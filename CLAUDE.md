@@ -2,10 +2,19 @@
 
 A World of Warcraft addon for the WoW Forever classic client (`## Interface: 16001`).
 Lua 5.1, no build step: the game loads the files listed in `PoogeyTools.toc`, in
-that order. There is no test suite and no Lua on this PC, so **nothing you write
-is checked until the user reloads the game**. A single syntax error stops the
-whole file from loading, and a runtime error in load order can take later files
-down with it. Be careful in proportion.
+that order. There is no test suite and nothing runs the code until the user
+reloads the game. A single syntax error stops the whole file from loading, and
+a runtime error in load order can take later files down with it. Be careful in
+proportion.
+
+**luacheck** (static checker) is installed: run `luacheck .` from this folder
+after every change (full path if it's not on PATH:
+`$env:LOCALAPPDATA\Programs\luacheck\luacheck.exe`). It catches syntax errors,
+typos in variable names, accidental globals and unused variables, but not
+runtime nil errors or logic bugs. The baseline is **0 warnings / 0 errors**;
+keep it there. If it flags a new Blizzard global, confirm the API exists on
+this classic client before adding it to `read_globals` in `.luacheckrc`.
+Never silence a warning just to get a clean run.
 
 The user is a player, not a Lua developer. README.md is their manual: it is
 written in plain language and must stay accurate.
@@ -24,13 +33,14 @@ written in plain language and must stay accurate.
    settle its concerns with the user if they're real choices.
 3. **Make the change** in small, focused edits. Don't refactor or restyle code
    you weren't asked to touch.
-4. **QA review every change before saying it's done:** run the `poogey-qa`
+4. **Run `luacheck .`** and fix everything it reports.
+5. **QA review every change before saying it's done:** run the `poogey-qa`
    agent on the files you changed. Fix what it finds that is real, then re-run
    it if the fixes were non-trivial.
-5. **Tell the user how to test it in game:** the exact `/reload`, slash
+6. **Tell the user how to test it in game:** the exact `/reload`, slash
    commands, clicks and what they should see. Say plainly that it hasn't been
    run in game yet.
-6. Update README.md (features, commands table, Known limits) when behaviour
+7. Update README.md (features, commands table, Known limits) when behaviour
    changes. Bump `## Version:` in the .toc when the user is about to share a build.
 
 ## Rules that keep it from breaking
@@ -108,8 +118,8 @@ written in plain language and must stay accurate.
 ### Lua 5.1 gotchas
 - No `goto`, no `//`, no bit operators, no `table.unpack` (use `unpack`),
   no integer division. `#t` is unreliable on tables with holes.
-- Every `function`/`if`/`for`/`while`/`do` needs its `end`: count them when
-  editing nested code, since nothing will catch a missing one before the game.
+- Every `function`/`if`/`for`/`while`/`do` needs its `end` (luacheck catches
+  a missing one, but not one closed in the wrong place).
 - `local` functions must be defined above the code that calls them.
 - String patterns are Lua patterns, not regex: escape `-`, `.`, `%`, `(` with `%`.
 

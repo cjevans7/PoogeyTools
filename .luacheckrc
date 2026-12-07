@@ -1,0 +1,51 @@
+-- luacheck config for Poogey Tools (WoW addon, Lua 5.1).
+-- Run from the addon folder:  luacheck .
+--
+-- Any global not listed here is reported. That catches typos and accidental
+-- globals. When code starts using a new Blizzard API, check it really exists
+-- on this client, then add it to read_globals below.
+
+std = "lua51"
+max_line_length = false
+exclude_files = { ".claude/**", ".git/**" }
+
+-- Globals the addon is allowed to create or change.
+globals = {
+    "PoogeyToolsDB",
+    "SLASH_POOGEYTOOLS1", "SLASH_POOGEYTOOLS2", "SLASH_POOGEYTOOLS3",
+    "SlashCmdList",
+    "StaticPopupDialogs",
+    "UISpecialFrames",
+}
+
+-- WoW API, frames and constants the addon reads.
+read_globals = {
+    -- Lua extensions in the WoW client
+    "date", "time", "wipe", "strtrim", "geterrorhandler",
+
+    -- C_ namespaces
+    "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",
+    "C_Reputation", "C_Spell", "C_Timer", "C_TradeSkillUI",
+
+    -- Functions
+    "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",
+    "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
+    "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
+    "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
+    "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
+    "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",
+    "GetTradeSkillInfo", "InterfaceOptions_AddCategory",
+    "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound",
+    "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
+    "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
+    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName",
+
+    -- Frames, mixins and tables
+    "BackdropTemplateMixin", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",
+    "FACTION_BAR_COLORS", "GameTooltip", "RAID_CLASS_COLORS", "RaidWarningFrame",
+    "ReputationFrame", "Settings", "SOUNDKIT", "UIParent",
+
+    -- Localized strings
+    "ACCEPT", "DECLINE", "DELETE", "NO", "YES",
+    "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_TRADE_COMPLETE",
+}
