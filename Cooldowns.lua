@@ -94,7 +94,7 @@ ns.On("TRADE_SKILL_LIST_UPDATE", ScanTradeSkill)
 --    tradeskill window to be reopened.
 ---------------------------------------------------------------------------
 ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
-    if unit ~= "player" or not spellID then return end
+    if unit ~= "player" or not spellID or api.IsSecret(spellID) then return end
     local name = api.SpellName(spellID)
     if not name then return end
     local c = ns.CurrentChar()
@@ -133,10 +133,14 @@ local function ScanItems()
     for _, item in ipairs(TRACKED_ITEMS) do
         if GetCount(item.id) > 0 then
             local start, duration = GetItemCD(item.id)
-            if start and duration and duration > 2 then
-                Store("item:" .. item.id, item.label, ReadyAtFromStart(start, duration))
-            else
-                Store("item:" .. item.id, item.label, 0)
+            -- nil means the game won't say right now (e.g. in combat):
+            -- keep what we already have rather than marking it ready.
+            if start and duration then
+                if duration > 2 then
+                    Store("item:" .. item.id, item.label, ReadyAtFromStart(start, duration))
+                else
+                    Store("item:" .. item.id, item.label, 0)
+                end
             end
         end
     end

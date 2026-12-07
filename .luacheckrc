@@ -22,6 +22,7 @@ globals = {
 read_globals = {
     -- Lua extensions in the WoW client
     "date", "time", "wipe", "strtrim", "geterrorhandler",
+    "issecretvalue",   -- newer engines only; always existence-checked
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",

@@ -243,8 +243,20 @@ local function OverRepeatLimit(name)
     return s.repeatFilter and #log > (tonumber(s.repeatMax) or 4)
 end
 
+-- Newer engines can hide chat text and senders as "secret" values in
+-- restricted content (instances). Those can't be compared or used as table
+-- keys, so such messages are skipped. True if any argument is secret.
+local IsSecret = ns.API.IsSecret
+local function AnySecret(...)
+    for i = 1, select("#", ...) do
+        if IsSecret((select(i, ...))) then return true end
+    end
+    return false
+end
+
 local function OnPublic(label, text, sender, guid)
     if not Working() or type(text) ~= "string" then return end
+    if AnySecret(text, sender, guid) then return end
     local name = ShortName(sender)
     if not name or name == UnitName("player") then return end
     local s = S()
@@ -278,6 +290,7 @@ local function OnPublic(label, text, sender, guid)
 end
 
 ns.On("CHAT_MSG_CHANNEL", function(_, text, sender, _, channelName, _, _, _, _, baseName, _, _, guid)
+    if not Working() or AnySecret(text, sender, channelName, baseName, guid) then return end
     local ch = (baseName and baseName ~= "") and baseName or channelName or "?"
     ch = ch:gsub("^%d+%.%s*", ""):match("^[^%s%-]+") or ch
     if ch == "LookingForGroup" then ch = "LFG" end
@@ -291,7 +304,7 @@ ns.On("CHAT_MSG_YELL", function(_, text, sender, ...)
 end)
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
-    if not Working() then return end
+    if not Working() or AnySecret(text, sender, (select(10, ...))) then return end
     local name = ShortName(sender)
     if not name then return end
     local reqs = Requests()
@@ -313,7 +326,7 @@ end)
 -- Your own whispers: a reply moves a request on; whispering someone from
 -- the board starts tracking them.
 ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
-    if not Working() then return end
+    if not Working() or AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
     local reqs = Requests()
@@ -336,6 +349,7 @@ ns.On("TRADE_SHOW", function()
     tradeTarget = ShortName(UnitName("NPC"))
 end)
 ns.On("UI_INFO_MESSAGE", function(_, a, b)
+    if AnySecret(a, b) then return end
     local msg = type(b) == "string" and b or a
     if msg ~= ERR_TRADE_COMPLETE or not tradeTarget then return end
     local req = Requests()[tradeTarget]

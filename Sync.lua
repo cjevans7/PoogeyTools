@@ -154,6 +154,8 @@ local buffers = {}   -- "<sender>:<seq>" -> partially received payload
 local handlers = {}
 
 ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
+    local IsSecret = ns.API.IsSecret
+    if IsSecret(prefix) or IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
     if prefix ~= PREFIX or channel ~= "WHISPER" then return end
     local from = ShortName(sender)
     if not from or from == UnitName("player") then return end
@@ -410,7 +412,8 @@ end
 
 local AddFilter = ChatFrame_AddMessageEventFilter or function() end
 AddFilter("CHAT_MSG_SYSTEM", function(_, _, msg)
-    if not notFoundPattern or type(msg) ~= "string" then return false end
+    -- Secret (hidden) messages can't be pattern-matched; leave them alone.
+    if not notFoundPattern or type(msg) ~= "string" or ns.API.IsSecret(msg) then return false end
     local name = msg:match(notFoundPattern)
     if not name then return false end
     name = ShortName(name)

@@ -10,6 +10,37 @@ local api = {}
 ns.API = api
 
 ---------------------------------------------------------------------------
+-- Secret values
+-- Newer engines hand addons "secret" numbers in restricted situations (e.g.
+-- spell cooldowns in combat). Addon code may hold them but any comparison
+-- throws an error. api.IsSecret(v) says whether v is one; the cooldown
+-- wrappers below return nil instead of a secret, so callers never see one.
+---------------------------------------------------------------------------
+local issecret = _G.issecretvalue
+
+local function ComparisonFails(v)
+    return not pcall(function() return v < 0 end)
+end
+
+-- Must never compare v itself before knowing it's not secret (even v == nil
+-- could error). issecretvalue and type() are both safe on any value.
+function api.IsSecret(v)
+    if issecret then return issecret(v) and true or false end
+    -- Clients without issecretvalue: test whether comparing it errors.
+    -- This only detects secret numbers; such clients aren't expected to
+    -- have secret strings.
+    if type(v) == "number" then return ComparisonFails(v) end
+    return false
+end
+
+-- Returns start, duration only if both are plain numbers; otherwise nil.
+local function Readable(start, duration)
+    if type(start) ~= "number" or type(duration) ~= "number" then return nil end
+    if api.IsSecret(start) or api.IsSecret(duration) then return nil end
+    return start, duration
+end
+
+---------------------------------------------------------------------------
 -- Reputation
 -- api.FactionInfo(i) returns a table:
 --   { name, standing, value, min, max, id, isHeader, isCollapsed, hasRep, isChild }
@@ -71,13 +102,14 @@ function api.SpellName(spellID)
 end
 
 -- Returns start, duration (GetTime() based), like the classic API.
+-- Returns nil when the game won't tell us right now (secret values).
 function api.SpellCooldown(spellID)
     if C_Spell and C_Spell.GetSpellCooldown then
         local cd = C_Spell.GetSpellCooldown(spellID)
-        if cd then return cd.startTime, cd.duration end
+        if cd then return Readable(cd.startTime, cd.duration) end
         return nil
     end
-    if GetSpellCooldown then return GetSpellCooldown(spellID) end
+    if GetSpellCooldown then return Readable(GetSpellCooldown(spellID)) end
 end
 
 ---------------------------------------------------------------------------
@@ -93,7 +125,11 @@ local function OldTradeSkillList()
     for i = 1, GetNumTradeSkills() do
         local name, skillType = GetTradeSkillInfo(i)
         if name and skillType ~= "header" and skillType ~= "subheader" then
-            list[#list + 1] = { name = name, remaining = (GetTradeSkillCooldown(i)) or 0 }
+            local remaining = (GetTradeSkillCooldown(i)) or 0
+            -- A secret cooldown is unknown: leave the recipe out of this scan.
+            if not api.IsSecret(remaining) then
+                list[#list + 1] = { name = name, remaining = remaining }
+            end
         end
     end
     return list
@@ -108,7 +144,9 @@ local function NewTradeSkillList()
             if T.GetRecipeCooldown then
                 remaining = (T.GetRecipeCooldown(recipeID)) or 0
             end
-            list[#list + 1] = { name = info.name, remaining = remaining, spellID = recipeID }
+            if not api.IsSecret(remaining) then
+                list[#list + 1] = { name = info.name, remaining = remaining, spellID = recipeID }
+            end
         end
     end
     return list
@@ -130,7 +168,14 @@ end
 ---------------------------------------------------------------------------
 -- Items
 ---------------------------------------------------------------------------
-api.ItemCooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+local getItemCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+if getItemCD then
+    -- Same as SpellCooldown: start, duration, or nil if secret/unavailable.
+    function api.ItemCooldown(itemID)
+        local start, duration = getItemCD(itemID)
+        return Readable(start, duration)
+    end
+end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 
 ---------------------------------------------------------------------------
