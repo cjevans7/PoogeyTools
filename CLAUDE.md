@@ -12,6 +12,10 @@ written in plain language and must stay accurate.
 
 ## How to work on a feature
 
+0. **Start from a clean commit.** The folder is a git repo. If `git status`
+   shows uncommitted changes, ask the user whether to commit them first, so a
+   bad change can always be rolled back. Commit finished features only once
+   the user confirms they work in game.
 1. **Read before you write.** Read every file you'll touch, plus `Core.lua`
    (shared helpers) and `Compat.lua` (API wrappers). Reuse what's there.
 2. **Design check for anything bigger than a small fix** (new feature, new
