@@ -403,10 +403,10 @@ local function SmallButton(parent, text, width, onClick, tip)
     b:SetScript("OnClick", onClick)
     if tip then
         b:SetScript("OnEnter", function(self)
-            local text = type(tip) == "function" and tip(self) or tip
-            if not text then return end
+            local tipText = type(tip) == "function" and tip(self) or tip
+            if not tipText then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(text, 1, 1, 1, true)
+            GameTooltip:AddLine(tipText, 1, 1, 1, true)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
