@@ -1,0 +1,5 @@
+# Release zips built by package.ps1
+*.zip
+
+# Personal Claude Code settings (shared ones in .claude/ are kept)
+.claude/settings.local.json

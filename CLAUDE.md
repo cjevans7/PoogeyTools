@@ -1,0 +1,126 @@
+# Poogey Tools — rules for Claude
+
+A World of Warcraft addon for the WoW Forever classic client (`## Interface: 16001`).
+Lua 5.1, no build step: the game loads the files listed in `PoogeyTools.toc`, in
+that order. There is no test suite and no Lua on this PC, so **nothing you write
+is checked until the user reloads the game**. A single syntax error stops the
+whole file from loading, and a runtime error in load order can take later files
+down with it. Be careful in proportion.
+
+The user is a player, not a Lua developer. README.md is their manual: it is
+written in plain language and must stay accurate.
+
+## How to work on a feature
+
+1. **Read before you write.** Read every file you'll touch, plus `Core.lua`
+   (shared helpers) and `Compat.lua` (API wrappers). Reuse what's there.
+2. **Design check for anything bigger than a small fix** (new feature, new
+   setting, new saved data, new window/tab, anything touching Sync): before
+   writing code, run the `poogey-design` agent with what you plan to do, and
+   settle its concerns with the user if they're real choices.
+3. **Make the change** in small, focused edits. Don't refactor or restyle code
+   you weren't asked to touch.
+4. **QA review every change before saying it's done:** run the `poogey-qa`
+   agent on the files you changed. Fix what it finds that is real, then re-run
+   it if the fixes were non-trivial.
+5. **Tell the user how to test it in game:** the exact `/reload`, slash
+   commands, clicks and what they should see. Say plainly that it hasn't been
+   run in game yet.
+6. Update README.md (features, commands table, Known limits) when behaviour
+   changes. Bump `## Version:` in the .toc when the user is about to share a build.
+
+## Rules that keep it from breaking
+
+### Load order and namespace
+- Every file starts with `local _, ns = ...` (Core uses `ADDON_NAME, ns`).
+  Share things through `ns`, never new globals. The only globals are
+  `PoogeyToolsDB`, the `SLASH_POOGEYTOOLS*` / `SlashCmdList` entries, and
+  named frames that Blizzard templates require.
+- A new .lua file must be added to `PoogeyTools.toc` in the right place
+  (after anything it uses at load time). `package.ps1` ships only what the .toc
+  lists, and fails if a listed file is missing.
+- At file load time, `ns.db` does **not** exist yet (it's set in
+  `ADDON_LOADED`). Only touch `ns.db` inside event handlers, commands, UI
+  callbacks or later.
+- Functions from a later file in the .toc aren't defined yet at load time of
+  an earlier file. Call across modules only at runtime, and guard optional
+  ones (`if ns.RecordGold then ... end`), as the existing code does.
+
+### Errors must stay contained
+- Subscribe to events with `ns.On("EVENT", fn)`, never your own
+  `RegisterEvent` frame. It survives unknown event names and isolates errors.
+- Wrap timer callbacks and script handlers that can fail in `ns.Safe(fn)`.
+- Register commands with `ns.AddCommand(name, help, fn)`. Add every new
+  command to the README commands table.
+- Use `ns.Print` for chat output and `ns.ReportError` for errors.
+
+### Client API differences
+- Use the `ns.API` wrappers in `Compat.lua` for reputation, spells, profession
+  and item calls. If you need a new Blizzard API, add a wrapper there that
+  checks both the classic global and the `C_` namespace version, and that
+  returns safely when neither exists. Never assume a retail-only API exists.
+- Don't add libraries (Ace3 etc.) without asking the user first.
+
+### Saved data (`PoogeyToolsDB`) — the riskiest part
+- Losing or mangling a user's saved characters is the worst bug possible.
+- Reading: always tolerate missing fields and wrong types (old data, data from
+  the other account). `x = x or {}`, `type(v) == "table"` checks.
+- New optional fields with a nil default need no migration. **Renaming,
+  moving, re-typing or removing** a saved field does: bump `ns.DB_VERSION` in
+  `Core.lua` and add `migrations[n]` that upgrades version n-1 data in place.
+  Never delete user data in a migration unless it's clearly corrupt.
+- Settings live in `ns.db.settings`. "Default on" settings treat nil as on
+  (see `Options.lua`); keep that convention so existing users aren't flipped.
+- Characters played on this account are never overwritten by sync data.
+
+### Sync (`Sync.lua`) — two installs talking to each other
+- The two accounts may run **different versions** for a while. Any change to
+  the wire format (`Pack`/`Unpack`, message types, payload fields) must be
+  backward compatible: append new positional fields at the end, treat every
+  received field as untrusted and optional, and never error on unknown or
+  missing data. Old clients must ignore new data; new clients must accept old.
+- Keep messages under the 255-byte limit (`CHUNK`) and respect `SEND_INTERVAL`.
+- If compatibility truly can't be kept, stop and tell the user before doing it:
+  README says both accounts need the same version, and they'd have to update
+  both PCs at once.
+
+### Anything that acts in the game on the user's behalf
+- Whispers (`SendChatMessage`), invites, trades etc. must only happen from a
+  direct click or command by the user, never automatically from an event,
+  and never in a loop. Sending messages from events can get the account
+  muted or flagged. Keep the "thank-you goes out once per person" style guards.
+- No protected/secure functions from addon code (casting, targeting, moving,
+  using items); they're blocked in combat and taint the UI.
+
+### UI
+- Follow `UI.lua` / `Trade.lua` patterns. Skin new widgets through `ns.Skin.*`
+  (it no-ops without atrocityEssentials, so both looks must work).
+- Resizable/movable windows remember size and position in settings.
+- Every button gets a tooltip that says exactly what it does.
+- Refresh through the existing `ns.Refresh*` functions instead of rebuilding
+  frames; don't create frames on every refresh (memory leak).
+- Escape should close new top-level windows (`UISpecialFrames`).
+
+### Lua 5.1 gotchas
+- No `goto`, no `//`, no bit operators, no `table.unpack` (use `unpack`),
+  no integer division. `#t` is unreliable on tables with holes.
+- Every `function`/`if`/`for`/`while`/`do` needs its `end`: count them when
+  editing nested code, since nothing will catch a missing one before the game.
+- `local` functions must be defined above the code that calls them.
+- String patterns are Lua patterns, not regex: escape `-`, `.`, `%`, `(` with `%`.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `Core.lua` | event dispatch, saved data + migrations, character records, slash commands, shared helpers |
+| `Compat.lua` | API wrappers for different clients, `/poogey debug` |
+| `Skin.lua` | optional atrocityEssentials skinning, resize grip |
+| `Gold.lua`, `Reputation.lua`, `Cooldowns.lua` | per-character tracking |
+| `UI.lua` | main window and tabs |
+| `Notify.lua` | cooldown alerts |
+| `GoldPerHour.lua` | gold-per-hour session and floating window |
+| `Trade.lua` | trade/enchanting work mode: board, requests, setup |
+| `Sync.lua` | cross-account sync over addon whispers |
+| `Options.lua` | Interface Options panel |
+| `package.ps1` | builds the release zip from the .toc file list |

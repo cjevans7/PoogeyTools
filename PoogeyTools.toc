@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Poogey Tools
+## Notes: Poogey's toolbox: alt gold, reputation, craft cooldowns, a trade/enchanting work mode (gold per hour, trade chat board, whisper requests) and cross-account sync.
+## Author: Poogey
+## Version: 2.5.1
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## SavedVariables: PoogeyToolsDB
+## OptionalDeps: atrocityEssentials
+
+Core.lua
+Compat.lua
+Skin.lua
+Gold.lua
+Reputation.lua
+Cooldowns.lua
+UI.lua
+Notify.lua
+GoldPerHour.lua
+Trade.lua
+Sync.lua
+Options.lua

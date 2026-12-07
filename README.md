@@ -1,0 +1,156 @@
+# Poogey Tools
+
+Poogey's toolbox for WoW Forever: gold across your alts, reputation, craft
+cooldowns (Mooncloth, alchemy transmutes, the Salt Shaker), a gold-per-hour
+tracker, and syncing between two accounts. Formerly called AltLedger.
+
+An addon can only read the character you're logged in on, so each alt's data
+is saved when you play it. Log in each character once after installing.
+
+## Install (any PC)
+
+1. Close WoW.
+2. Unzip `PoogeyTools-<version>.zip` into
+   `World of Warcraft\_forever_\Interface\AddOns\` so you end up with
+   `AddOns\PoogeyTools\PoogeyTools.toc` (not `AddOns\PoogeyTools\PoogeyTools\...`).
+3. **If that PC had the old AltLedger addon**, run the migration once so you
+   keep its characters and account link, and so the old addon is removed:
+   `powershell -ExecutionPolicy Bypass -File "<AddOns>\PoogeyTools\migrate-from-altledger.ps1"`
+4. Start WoW, check **Poogey Tools** is ticked in the AddOns list, and type `/poogey`.
+
+Saved data is per PC: a fresh install starts empty and fills in as you log
+characters in, or straight away from your other account once linked.
+
+## Using it
+
+- **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
+  Tabs for Gold, Reputation, Cooldowns and Trade. Drag the title to move,
+  the bottom-right corner to resize (both remembered); Escape closes it.
+- **Cooldowns:** open each crafter's profession window once so the addon can
+  see their recipes. After that, crafting updates the timer immediately.
+- **Reputation tab:** tracks the main rep grinds out of the box: Argent Dawn,
+  Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
+  Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
+  and the battleground factions. A faction only shows once at least one of
+  your characters has met it. Add others with `/poogey watch <faction>` (part of
+  the name is enough) and remove any with `/poogey unwatch <faction>`.
+  Tick **All factions** on the tab (or in settings) to instead list
+  every faction any character has met, grouped like the reputation screen.
+- **Alerts:** a chat summary of ready cooldowns at login, plus an on-screen
+  alert when one finishes while you play.
+- **Trade tab (working trade / enchanting):** press **Start working** (or
+  `/poogey work`) when you sit down to sell enchants. Until you stop:
+  - **Gold per hour** runs for the character you're playing: time, net and
+    gold per hour at the top, plus a small floating window. Every money
+    change counts (tips, mats bought, repairs), so **Pause** for errands. It
+    survives `/reload` and relogs without counting offline time.
+  - **Board** lists posts from any chat channel you're in (Trade, LFG,
+    World...) and /say or /yell that contain your watch words, one line per
+    player, newest first. Hover for the full message. Posts are forgotten
+    after 15 minutes.
+  - **Requests** lists everyone who whispers you, and anyone you whisper from
+    the Board, with the conversation in the tooltip. They go new → replied
+    → done; a finished trade with them marks them done, or click **Done**,
+    which also whispers them your thank-you ("Thanks king and GL!" by
+    default; change or blank it under Setup). The thank-you goes out once per
+    person. **Reopen** undoes Done, silently. Someone already done who
+    whispers again stays done: the message is just added to the conversation.
+  - Each row has **Whisper** (with your quick reply typed in if you set
+    one; you still press Enter), **Invite** and **Remove**. Board rows also
+    have **Ask**, which whispers your ask message right away ("Hey! What
+    enchant are you looking for?" by default; change it under Setup) for
+    vague posts like "LF enchanter", and moves them onto Requests. Hover any
+    button to see exactly what it does. Clicking the row itself does nothing.
+  - A sound plays for new posts and whispers, and the tab and floating
+    window show how many are new.
+  - **Pop out** (top right of the tab) moves Trade into its own resizable
+    "Working trade" window with just Board and Requests; Setup moves to the
+    main window's Trade tab meanwhile. Press **Dock** or close the window (X)
+    to put it back in the main window.
+  - **Keeping other enchanters off the Board:**
+    - **Buyer words:** by default a post only shows if it also has a buyer
+      word (`lf`, `wtb`, `need`, `anyone`, `who can`, `please`...). Sellers
+      almost never write those. Buyer and ignore words match whole words, so
+      `lf` doesn't catch `LFW`.
+    - **Ignore words:** `wts`, `lfw`, `selling`, `your mats`, `tips`, group
+      and guild spam and so on.
+    - **Block** on a Board row hides that player for good (`/poogey block`,
+      `/poogey unblock`, or edit the list under Setup). Their whispers still
+      reach Requests.
+    - **Repeat posters:** anyone posting more than 4 times in 15 minutes is
+      hidden for the session (the same post in several channels at once
+      counts once). Setup shows who and has an Unhide button; turn it off or
+      change the number there.
+  - **Setup** holds all of the above plus the quick reply, the thank-you
+    whisper, how long posts stay, and the sound and floating window switches.
+- **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
+  Toggle alerts, current-realm-only view, and hide or
+  delete characters.
+
+## Look
+
+If atrocityEssentials is installed, Poogey Tools uses its skinning (flat dark
+windows, its font and accent colour) so it matches the rest of an atrocityUI
+setup. Without it, the standard Blizzard look is used.
+
+## Two WoW accounts
+
+WoW saves addon data per account, so each account only sees its own
+characters until you link them. Linking works when both accounts are logged
+in on the **same realm and faction** — no party needed.
+
+1. Log in on both accounts.
+2. On one of them, type `/poogey link <name of the character on the other account>`.
+3. Accept the popup on the other account.
+
+The first sync sends every character and can take up to a minute. After
+that, whenever both accounts are online they find each other automatically
+(about 10 seconds after login), swap anything new, and keep each other
+updated live. Data synced earlier stays visible when the other account is
+offline.
+
+Both accounts need the same Poogey Tools version to sync: AltLedger and
+Poogey Tools don't talk to each other.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/poogey` | Open or close the window |
+| `/poogey gold` | Print gold on every character |
+| `/poogey work` | Start or stop working trade (gold per hour + chat watching) |
+| `/poogey trade` | Open Trade (its own window if popped out) |
+| `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
+| `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
+| `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
+| `/poogey watch <faction>` / `unwatch <faction>` | Choose Reputation tab factions |
+| `/poogey cd` | Print every character's craft cooldowns |
+| `/poogey cdclear <recipe>` | Stop tracking a cooldown on this character |
+| `/poogey rescan` | Re-read this character's reputation now |
+| `/poogey delete <Realm-Name>` | Remove a character's saved data |
+| `/poogey link [character]` | Link with your other account (no name: show links) |
+| `/poogey sync` | Look for your linked account now |
+| `/poogey unlink` | Stop syncing (already-synced characters stay) |
+| `/poogey config` | Open the settings panel |
+| `/poogey version` | Show the addon version |
+| `/poogey debug` | Print diagnostic info for bug reports |
+| `/poogey help` | List commands |
+
+## Known limits
+
+- Recipe names are matched in English, so cooldown tracking assumes an
+  English client.
+- Recipes inside a collapsed section of the profession window aren't read.
+- Cooldown times use your computer's clock. If you change the clock,
+  reopen each crafter's profession window to correct them.
+- Realm transfers create a new record. Delete the old one in settings.
+
+## Development
+
+- Saved data lives in `WTF\Account\<ACCOUNT>\SavedVariables\PoogeyTools.lua`.
+- Changing the saved data layout: bump `ns.DB_VERSION` in `Core.lua` and add
+  a `migrations[n]` function that upgrades version n-1 data.
+- `package.ps1` builds a release zip (see the comments at the top of it).
+  To share a new version, run it, copy the zip to the other PC, close WoW
+  there and unzip over the old folder (saved data isn't in the zip, so
+  nothing is lost).

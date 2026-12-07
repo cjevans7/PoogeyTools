@@ -1,0 +1,301 @@
+-- PoogeyTools: Gold per hour
+-- A session tracker for the character you're playing. Turn it on, farm, and
+-- a small window shows time, gold earned/spent and net gold per hour.
+-- Survives /reload and relogging (offline time isn't counted).
+--
+--   /poogey gph          turn on / off
+--   /poogey gph pause    pause or resume
+--   /poogey gph reset    start the count again
+-- This is the "working" session behind the Trade tab (Trade.lua): Start
+-- working there starts it, and chat watching runs only while it's on.
+
+local _, ns = ...
+
+local win
+
+-- Session state lives on the character record (never synced):
+--   { accum = seconds banked, segStart = time() or nil when paused,
+--     earned, spent, lastMoney, resume = true if it was running at logout }
+local function Session()
+    return ns.CurrentChar().gph
+end
+
+local function Elapsed(s)
+    return s.accum + (s.segStart and (time() - s.segStart) or 0)
+end
+
+local function SignedMoney(copper)
+    if copper < 0 then return "|cffff6060-|r" .. ns.FormatMoney(-copper) end
+    return ns.FormatMoney(copper)
+end
+
+local function FormatDuration(sec)
+    local h = math.floor(sec / 3600)
+    local m = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
+    return string.format("%d:%02d", m, s)
+end
+
+-- Net gold per hour, or nil for the first minute (too noisy to be useful).
+local function PerHour(s)
+    local elapsed = Elapsed(s)
+    if elapsed < 60 then return nil end
+    return math.floor((s.earned - s.spent) / elapsed * 3600)
+end
+ns.GphPerHour = function()
+    local s = Session()
+    return s and PerHour(s), s and (s.segStart ~= nil)
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+local function Refresh()
+    local s = Session()
+    if not win or not s then return end
+    local perHour = PerHour(s)
+    win.time:SetText((s.segStart and "" or "|cffffd100paused|r  ") .. FormatDuration(Elapsed(s)))
+    win.earned:SetText("Earned: " .. ns.FormatMoney(s.earned))
+    win.spent:SetText("Spent: " .. ns.FormatMoney(s.spent))
+    win.net:SetText("Net: " .. SignedMoney(s.earned - s.spent))
+    win.rate:SetText(perHour and (SignedMoney(perHour) .. " |cffaaaaaa/ hour|r")
+        or "|cffaaaaaarate after 1 minute|r")
+    win.pause:SetText(s.segStart and "Pause" or "Resume")
+    if ns.TradeSummary then win.trade.text:SetText(ns.TradeSummary()) end
+end
+
+local function CreateWindow()
+    win = CreateFrame("Frame", "PoogeyToolsGphFrame", UIParent,
+        BackdropTemplateMixin and "BackdropTemplate" or nil)
+    win:SetSize(200, 150)
+    win:SetFrameStrata("MEDIUM")
+    win:SetClampedToScreen(true)
+    win:SetMovable(true)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint()
+        ns.db.settings.gphWindow = { point, relPoint, x, y }
+    end)
+    if win.SetBackdrop then
+        win:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 16,
+            insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+        win:SetBackdropColor(0, 0, 0, 0.8)
+    end
+
+    local pos = ns.db.settings.gphWindow
+    if pos then
+        win:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        win:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
+    end
+
+    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 10, -9)
+    title:SetText("Working trade")
+
+    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+    close:SetSize(22, 22)
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() ns.GphStop() end)
+
+    local function Line(y, font)
+        local fs = win:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+        fs:SetPoint("TOPLEFT", 10, y)
+        fs:SetJustifyH("LEFT")
+        return fs
+    end
+    win.time = Line(-26)
+    win.earned = Line(-40)
+    win.spent = Line(-54)
+    win.net = Line(-68)
+    win.rate = Line(-84, "GameFontHighlight")
+
+    -- Board / whisper counts from Trade.lua; click to open the Trade tab.
+    win.trade = CreateFrame("Button", nil, win)
+    win.trade:SetSize(184, 16)
+    win.trade:SetPoint("TOPLEFT", 8, -102)
+    win.trade.text = win.trade:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.trade.text:SetPoint("LEFT", 2, 0)
+    win.trade:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    win.trade:SetScript("OnClick", function() if ns.ShowTrade then ns.ShowTrade() end end)
+
+    win.pause = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    win.pause:SetSize(80, 20)
+    win.pause:SetPoint("BOTTOMLEFT", 8, 7)
+    win.pause:SetScript("OnClick", function() ns.GphPause() end)
+
+    local reset = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    reset:SetSize(80, 20)
+    reset:SetPoint("BOTTOMRIGHT", -8, 7)
+    reset:SetText("Reset")
+    reset:SetScript("OnClick", function() ns.GphReset() end)
+
+    -- atrocityEssentials look, when it's installed (see Skin.lua).
+    ns.Skin.Panel(win)
+    ns.Skin.Close(close)
+    ns.Skin.Button(win.pause)
+    ns.Skin.Button(reset)
+    ns.Skin.Fonts(win, 0)
+
+    local elapsed = 0
+    win:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed >= 1 then
+            elapsed = 0
+            Refresh()
+        end
+    end)
+end
+
+-- The floating window can be turned off (Trade tab > Setup);
+-- tracking keeps running either way.
+local function WindowWanted()
+    return ns.db.settings.gphShowWindow ~= false
+end
+
+local function ShowWindow()
+    if not WindowWanted() then
+        if win then win:Hide() end
+        return
+    end
+    if not win then CreateWindow() end
+    win:Show()
+    Refresh()
+end
+
+local function Changed()
+    Refresh()
+    if ns.RefreshUI then ns.RefreshUI() end
+    if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- Trade pop-out
+end
+
+function ns.GphSetWindowShown(show)
+    ns.db.settings.gphShowWindow = show and true or false
+    if Session() then ShowWindow() elseif win then win:Hide() end
+end
+
+-- Cheap check for Trade.lua, which asks on every chat message.
+function ns.GphActive()
+    return Session() ~= nil
+end
+
+-- Snapshot for the main window's Trade tab. nil when tracking is off.
+function ns.GphState()
+    local s = Session()
+    if not s then return nil end
+    return {
+        running = s.segStart ~= nil,
+        elapsed = FormatDuration(Elapsed(s)),
+        earned = ns.FormatMoney(s.earned),
+        spent = ns.FormatMoney(s.spent),
+        net = SignedMoney(s.earned - s.spent),
+        perHour = PerHour(s) and SignedMoney(PerHour(s)) or nil,
+    }
+end
+
+---------------------------------------------------------------------------
+-- Session control
+---------------------------------------------------------------------------
+local function NewSession()
+    return { accum = 0, segStart = time(), earned = 0, spent = 0, lastMoney = GetMoney() }
+end
+
+function ns.GphStart()
+    ns.CurrentChar().gph = NewSession()
+    ShowWindow()
+    ns.Print("working: counting gold per hour and watching chat. /poogey work to stop.")
+    Changed()
+end
+
+function ns.GphStop()
+    local s = Session()
+    if not s then return end
+    local perHour = PerHour(s)
+    ns.Print(string.format("stopped working after %s: net %s%s",
+        FormatDuration(Elapsed(s)), SignedMoney(s.earned - s.spent),
+        perHour and (" (" .. SignedMoney(perHour) .. " / hour)") or ""))
+    ns.CurrentChar().gph = nil
+    if win then win:Hide() end
+    Changed()
+end
+
+function ns.GphPause()
+    local s = Session()
+    if not s then return end
+    if s.segStart then
+        s.accum = s.accum + (time() - s.segStart)
+        s.segStart = nil
+    else
+        s.segStart = time()
+        s.lastMoney = GetMoney()   -- money moved while paused doesn't count
+    end
+    Changed()
+end
+
+function ns.GphReset()
+    if not Session() then return end
+    ns.CurrentChar().gph = NewSession()
+    Changed()
+end
+
+function ns.GphToggle()
+    if Session() then ns.GphStop() else ns.GphStart() end
+end
+
+---------------------------------------------------------------------------
+-- Money and lifecycle
+---------------------------------------------------------------------------
+ns.On("PLAYER_MONEY", function()
+    local s = Session()
+    if not s then return end
+    local money = GetMoney()
+    local delta = money - (s.lastMoney or money)
+    s.lastMoney = money
+    if not s.segStart then return end   -- paused
+    if delta > 0 then
+        s.earned = s.earned + delta
+    elseif delta < 0 then
+        s.spent = s.spent - delta
+    end
+    Refresh()
+end)
+
+-- Bank the running time at logout (and /reload) so offline time is skipped.
+ns.On("PLAYER_LOGOUT", function()
+    local s = Session()
+    if s and s.segStart then
+        s.accum = s.accum + (time() - s.segStart)
+        s.segStart = nil
+        s.resume = true
+    end
+end)
+
+ns.On("PLAYER_LOGIN", function()
+    local s = Session()
+    if not s then return end
+    if s.resume then
+        s.segStart = time()
+        s.resume = nil
+    end
+    s.lastMoney = GetMoney()   -- mail etc. received while offline doesn't count
+    ShowWindow()
+end)
+
+ns.AddCommand("gph", "[pause|reset] gold per hour tracker: turn on/off, pause, reset", function(arg)
+    arg = (arg or ""):lower()
+    if arg == "pause" or arg == "resume" then
+        if Session() then ns.GphPause() else ns.Print("tracker is off. Type /poogey gph to start.") end
+    elseif arg == "reset" then
+        if Session() then ns.GphReset() else ns.Print("tracker is off. Type /poogey gph to start.") end
+    else
+        ns.GphToggle()
+    end
+end)

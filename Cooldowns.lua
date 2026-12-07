@@ -1,0 +1,217 @@
+-- PoogeyTools: Cooldowns
+-- Tracks craft cooldowns (Mooncloth, transmutes, Salt Shaker, and any other
+-- recipe the game reports a cooldown for) and stores them as absolute
+-- real-world times, so they stay correct across characters and relogs.
+--
+-- Cooldown lengths are never hardcoded: they're read from the game.
+
+local _, ns = ...
+
+-- Recipes to track even while they're ready (so they show "Ready" instead of
+-- not appearing at all). Any recipe that is on cooldown is tracked anyway.
+local ALWAYS_TRACK = {
+    "^Mooncloth$",
+    "^Transmute",
+}
+
+-- Items with a use cooldown. Verify IDs on Wowhead if your server differs.
+local TRACKED_ITEMS = {
+    { id = 15846, label = "Salt Shaker" },
+}
+
+-- Craft spells checked directly at login and after any cooldown change, so a
+-- cooldown is caught even if the profession window was never opened.
+-- Only recorded while actually on cooldown (an unknown spell reads as 0).
+local TRACKED_SPELLS = {
+    18560,  -- Mooncloth
+    17187,  -- Transmute: Arcanite
+}
+
+local api = ns.API
+local GetItemCD = api.ItemCooldown
+local GetCount = api.ItemCount
+ns.cdScanInfo = { result = "profession window not opened yet" }   -- for /poogey debug
+
+local function IsAlwaysTracked(name)
+    for _, pattern in ipairs(ALWAYS_TRACK) do
+        if name:find(pattern) then return true end
+    end
+    return false
+end
+
+-- Converts a cooldown that the game reports in GetTime() terms (seconds
+-- since the client started) into an absolute time() value.
+local function ReadyAtFromStart(start, duration)
+    return time() + math.max(0, (start + duration) - GetTime())
+end
+
+local function Store(key, label, readyAt)
+    local c = ns.CurrentChar()
+    c.cooldowns = c.cooldowns or {}
+    c.cooldowns[key] = { name = label, readyAt = math.floor(readyAt) }
+end
+
+---------------------------------------------------------------------------
+-- 1. Tradeskill window: the most reliable source. Reads every visible
+--    recipe's remaining cooldown when you open a profession.
+---------------------------------------------------------------------------
+local function ScanTradeSkill()
+    local recipes, source = api.TradeSkillRecipes()
+    if not recipes then
+        ns.cdScanInfo = { result = "no profession API found on this client", at = time() }
+        return
+    end
+    local now, stored = time(), 0
+    local c = ns.CurrentChar()
+    for _, r in ipairs(recipes) do
+        local name, remaining = r.name, r.remaining or 0
+        if remaining > 0 then
+            Store(name, name, now + remaining)
+            stored = stored + 1
+        elseif IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name]) then
+            -- Ready (or a recipe we tracked earlier that's now off cooldown).
+            Store(name, name, 0)
+            stored = stored + 1
+        end
+    end
+    ns.cdScanInfo = {
+        result = string.format("%d recipes read via %s, %d tracked", #recipes, source, stored),
+        at = now,
+    }
+end
+
+-- The recipe list can arrive a moment after the window opens, so scan on
+-- every update event and once more shortly after opening.
+ns.On("TRADE_SKILL_SHOW", function()
+    ScanTradeSkill()
+    C_Timer.After(1, ns.Safe(ScanTradeSkill))
+end)
+ns.On("TRADE_SKILL_UPDATE", ScanTradeSkill)
+ns.On("TRADE_SKILL_LIST_UPDATE", ScanTradeSkill)
+
+---------------------------------------------------------------------------
+-- 2. Casting a tracked craft: update immediately, without needing the
+--    tradeskill window to be reopened.
+---------------------------------------------------------------------------
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+    if unit ~= "player" or not spellID then return end
+    local name = api.SpellName(spellID)
+    if not name then return end
+    local c = ns.CurrentChar()
+    local known = c.cooldowns and c.cooldowns[name]
+    if not known and not IsAlwaysTracked(name) then return end
+
+    -- The cooldown is applied a moment after the cast completes.
+    C_Timer.After(0.5, ns.Safe(function()
+        local start, duration = api.SpellCooldown(spellID)
+        -- Ignore the 1.5s global cooldown; only real craft cooldowns count.
+        if start and duration and duration > 2 then
+            Store(name, name, ReadyAtFromStart(start, duration))
+        end
+    end))
+end)
+
+-- Direct check of the known craft spells (see TRACKED_SPELLS).
+local function ScanSpells()
+    for _, spellID in ipairs(TRACKED_SPELLS) do
+        local start, duration = api.SpellCooldown(spellID)
+        if start and duration and duration > 2 and start > 0 then
+            local name = api.SpellName(spellID) or ("Spell " .. spellID)
+            Store(name, name, ReadyAtFromStart(start, duration))
+        end
+    end
+end
+
+ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(3, ns.Safe(ScanSpells)) end)
+ns.On("SPELL_UPDATE_COOLDOWN", ScanSpells)
+
+---------------------------------------------------------------------------
+-- 3. Items with a use cooldown (Salt Shaker).
+---------------------------------------------------------------------------
+local function ScanItems()
+    if not GetItemCD or not GetCount then return end
+    for _, item in ipairs(TRACKED_ITEMS) do
+        if GetCount(item.id) > 0 then
+            local start, duration = GetItemCD(item.id)
+            if start and duration and duration > 2 then
+                Store("item:" .. item.id, item.label, ReadyAtFromStart(start, duration))
+            else
+                Store("item:" .. item.id, item.label, 0)
+            end
+        end
+    end
+end
+
+ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, ns.Safe(ScanItems)) end)
+ns.On("BAG_UPDATE_COOLDOWN", ScanItems)
+
+---------------------------------------------------------------------------
+-- Report
+---------------------------------------------------------------------------
+function ns.FormatRemaining(seconds)
+    if seconds <= 0 then return "|cff00ff00Ready|r" end
+    local d = math.floor(seconds / 86400)
+    local h = math.floor((seconds % 86400) / 3600)
+    local m = math.floor((seconds % 3600) / 60)
+    if d > 0 then return string.format("%dd %dh", d, h) end
+    if h > 0 then return string.format("%dh %dm", h, m) end
+    return string.format("%dm", math.max(m, 1))
+end
+
+local function CooldownReport()
+    local chars = {}
+    for key, c in pairs(ns.db.chars) do
+        if c.cooldowns and next(c.cooldowns) and ns.IsVisible(key, c) then
+            table.insert(chars, { key = key, c = c })
+        end
+    end
+    if #chars == 0 then
+        ns.Print("no cooldowns tracked yet. Open a profession window on each crafter once.")
+        return
+    end
+    table.sort(chars, function(a, b) return a.key < b.key end)
+
+    local now = time()
+    for _, e in ipairs(chars) do
+        local list = {}
+        for _, cd in pairs(e.c.cooldowns) do table.insert(list, cd) end
+        table.sort(list, function(a, b)
+            if a.readyAt ~= b.readyAt then return a.readyAt < b.readyAt end
+            return a.name < b.name
+        end)
+
+        -- Classic transmutes may share one cooldown; collapse transmutes
+        -- that are ready at the same moment into a single line.
+        local lines, seenTransmute = {}, {}
+        for _, cd in ipairs(list) do
+            local remaining = cd.readyAt - now
+            if cd.name:find("^Transmute") then
+                local bucket = remaining > 0 and math.floor(cd.readyAt / 60) or "ready"
+                if not seenTransmute[bucket] then
+                    seenTransmute[bucket] = true
+                    table.insert(lines, "Transmute " .. ns.FormatRemaining(remaining))
+                end
+            else
+                table.insert(lines, cd.name .. " " .. ns.FormatRemaining(remaining))
+            end
+        end
+
+        DEFAULT_CHAT_FRAME:AddMessage(string.format("%s: %s",
+            ns.ClassColored(e.c.name or e.key, e.c.class),
+            table.concat(lines, ", ")))
+    end
+end
+
+ns.AddCommand("cd", "craft cooldowns on every character", CooldownReport)
+
+ns.AddCommand("cdclear", "<recipe> stop tracking a cooldown on this character", function(arg)
+    local c = ns.CurrentChar()
+    for key, cd in pairs(c.cooldowns or {}) do
+        if cd.name:lower() == arg:lower() then
+            c.cooldowns[key] = nil
+            ns.Print("stopped tracking " .. cd.name .. " on this character.")
+            return
+        end
+    end
+    ns.Print("no tracked cooldown named '" .. arg .. "' on this character.")
+end)
