@@ -75,6 +75,34 @@ function ns.GoldDelta(c, days)
     return (c.gold or 0) - h[best]
 end
 
+-- Characters saved before gold history existed get one starting snapshot:
+-- the gold they had when last seen. Gold can't change while logged out, so
+-- that's their real balance at the end of that day. If that was today, it
+-- goes on yesterday instead, so "Today" works right away (counting from
+-- the last logout rather than midnight). Runs once per load, after Core's
+-- ADDON_LOADED handler has set up ns.db and before PLAYER_LOGIN updates
+-- lastSeen and gold for the current character.
+local seeded = false
+ns.On("ADDON_LOADED", function()
+    if seeded or not ns.db then return end
+    seeded = true
+    local today = DayKey(time())
+    local yesterday = time() - 86400
+    for _, c in pairs(ns.db.chars) do
+        if type(c) == "table" and type(c.gold) == "number" and type(c.lastSeen) == "number" then
+            local hasEarlier = false
+            if type(c.goldHistory) == "table" then
+                for day in pairs(c.goldHistory) do
+                    if type(day) == "number" and day < today then hasEarlier = true end
+                end
+            end
+            if not hasEarlier then
+                ns.RecordGold(c, c.gold, math.min(c.lastSeen, yesterday))
+            end
+        end
+    end
+end)
+
 local function SaveMoney()
     local c = ns.CurrentChar()
     c.gold = GetMoney()

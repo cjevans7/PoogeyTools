@@ -24,9 +24,12 @@ local DEFAULT_WORDS = "enchant, ench, enchanter, crusader, fiery, lifesteal, icy
 local OLD_DEFAULT_IGNORE = "wts, lfw, selling, lfm, lf1m, lf2m, lf3m, lf4m, recruit"
 local DEFAULT_IGNORE = "wts, lfw, selling, lfm, lf1m, lf2m, lf3m, lf4m, recruit, recruiting, "
     .. "your mats, ur mats, tips, guild"
--- Words buyers use and advertisers almost never do.
-local DEFAULT_BUYERS = "lf, lfe, wtb, need, needs, needing, looking for, anyone, any enchanter, "
+-- Words buyers use and advertisers almost never do. Phrases containing an
+-- ignore word ("anyone selling") override that ignore word.
+local OLD_DEFAULT_BUYERS = "lf, lfe, wtb, need, needs, needing, looking for, anyone, any enchanter, "
     .. "who can, can someone, can anyone, someone, pls, plz, please"
+local DEFAULT_BUYERS = OLD_DEFAULT_BUYERS .. ", anyone selling, anybody selling, someone selling, "
+    .. "any1 selling, who is selling, who's selling, whos selling"
 -- Trade ad (TradeAds.lua). {loc} and {enchants} are filled in when posting.
 local DEFAULT_AD = "LFW Enchanter at {loc}: {enchants} & more! Your mats + tip, /w me"
 local DEFAULT_PLACES = "Orgrimmar = Org AH, Undercity = UC AH, Thunder Bluff = TB AH"
@@ -51,7 +54,8 @@ local function S()
     local t = s.trade
     if t.words == nil then t.words = DEFAULT_WORDS end
     if t.ignore == nil or t.ignore == OLD_DEFAULT_IGNORE then t.ignore = DEFAULT_IGNORE end
-    if t.buyers == nil then t.buyers = DEFAULT_BUYERS end
+    -- Upgrade the untouched old default; a list you edited is left alone.
+    if t.buyers == nil or t.buyers == OLD_DEFAULT_BUYERS then t.buyers = DEFAULT_BUYERS end
     if t.requireBuyer == nil then t.requireBuyer = true end
     if t.repeatFilter == nil then t.repeatFilter = true end
     if t.repeatMax == nil then t.repeatMax = 4 end
@@ -127,6 +131,25 @@ local function FindIn(text, list)
             return e[1]
         end
     end
+end
+
+-- True if the post has an ignore word, unless a buyer phrase that contains
+-- that word also matches: "anyone selling fiery?" is a buyer even though
+-- "selling" is ignored (it hides "selling enchants, your mats" adverts).
+local function Ignored(plain, buyers)
+    for _, e in ipairs(List("ignore", true)) do
+        if plain:find(e[2]) then
+            local excused = false
+            for _, b in ipairs(buyers) do
+                if b[1]:find(e[2]) and plain:find(b[2]) then
+                    excused = true
+                    break
+                end
+            end
+            if not excused then return true end
+        end
+    end
+    return false
 end
 
 -- Lowercase text with links and colours reduced to their visible words.
@@ -286,8 +309,8 @@ local function OnPublic(label, text, sender, guid)
         Changed()
         return
     end
-    if FindIn(plain, List("ignore", true)) then return end
     local buyers = List("buyers", true)
+    if Ignored(plain, buyers) then return end
     if s.requireBuyer and #buyers > 0 and not FindIn(plain, buyers) then return end
 
     local isNew = board[name] == nil

@@ -26,6 +26,12 @@ characters in, or straight away from your other account once linked.
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
   Tabs for Gold, Reputation, Cooldowns and Trade. Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
+- **Gold tab:** each character's gold, plus how much it changed **Today**
+  (since the end of yesterday) and over the last **7 days**, in green for
+  gains and red for losses. The day you install this version, "Today" counts
+  from each character's last logout; "7 days" fills in once a character has a
+  week of history (or was last seen over a week ago). Characters from a
+  linked account only update when a sync comes in.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
 - **Reputation tab:** tracks the main rep grinds out of the box: Argent Dawn,
@@ -74,7 +80,11 @@ characters in, or straight away from your other account once linked.
       almost never write those. Buyer and ignore words match whole words, so
       `lf` doesn't catch `LFW`.
     - **Ignore words:** `wts`, `lfw`, `selling`, `your mats`, `tips`, group
-      and guild spam and so on.
+      and guild spam and so on. A buyer phrase that contains an ignore word
+      wins over it, so "anyone selling fiery?" still shows (the buyer words
+      include `anyone selling`, `who's selling` and similar). If you edited
+      your buyer words before, add those phrases yourself or press
+      **Default word lists** under Setup.
     - **Block** on a Board row hides that player for good (`/poogey block`,
       `/poogey unblock`, or edit the list under Setup). Their whispers still
       reach Requests.
