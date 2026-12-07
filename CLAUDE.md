@@ -48,8 +48,12 @@ written in plain language and must stay accurate.
 ### Load order and namespace
 - Every file starts with `local _, ns = ...` (Core uses `ADDON_NAME, ns`).
   Share things through `ns`, never new globals. The only globals are
-  `PoogeyToolsDB`, the `SLASH_POOGEYTOOLS*` / `SlashCmdList` entries, and
-  named frames that Blizzard templates require.
+  `PoogeyToolsDB`, the `SLASH_POOGEYTOOLS*` / `SlashCmdList` entries, the
+  `BINDING_HEADER_`/`BINDING_NAME_POOGEYTOOLS*` strings for `Bindings.xml`,
+  and named frames that Blizzard templates require.
+- `Bindings.xml` (key bindings) is loaded by the game by name, not via the
+  .toc; `package.ps1` lists it explicitly. Its bindings call the slash
+  command (`SlashCmdList.POOGEYTOOLS(...)`) rather than adding globals.
 - A new .lua file must be added to `PoogeyTools.toc` in the right place
   (after anything it uses at load time). `package.ps1` ships only what the .toc
   lists, and fails if a listed file is missing.

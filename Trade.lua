@@ -6,8 +6,9 @@
 --     contain one of your watch words, newest first, one line per player
 --   * Requests: everyone who whispers you, and everyone you whisper from
 --     the board, with the conversation, until you mark them done
--- Nothing is ever sent for you: W opens a whisper (with your quick reply
--- typed in, if you set one) and you press Enter yourself.
+-- Whisper opens a whisper (with your quick reply typed in, if you set one)
+-- and clicking a row opens a blank one; you press Enter yourself. Only Ask,
+-- Done's thank-you and Post ad (TradeAds.lua) send straight from a click.
 
 local _, ns = ...
 
@@ -26,6 +27,9 @@ local DEFAULT_IGNORE = "wts, lfw, selling, lfm, lf1m, lf2m, lf3m, lf4m, recruit,
 -- Words buyers use and advertisers almost never do.
 local DEFAULT_BUYERS = "lf, lfe, wtb, need, needs, needing, looking for, anyone, any enchanter, "
     .. "who can, can someone, can anyone, someone, pls, plz, please"
+-- Trade ad (TradeAds.lua). {loc} and {enchants} are filled in when posting.
+local DEFAULT_AD = "LFW Enchanter at {loc}: {enchants} & more! Your mats + tip, /w me"
+local DEFAULT_PLACES = "Orgrimmar = Org AH, Undercity = UC AH, Thunder Bluff = TB AH"
 local REPEAT_WINDOW = 15 * 60  -- the repeat-poster filter looks at this many seconds
 local REPEAT_GAP = 20          -- posts closer together than this count once (multi-channel)
 
@@ -35,7 +39,7 @@ local postLog = {}           -- name -> { times of their matching posts }
 local autoHidden = {}        -- name -> true: hidden by the repeat filter this session
 local tradeTarget            -- who the open trade window is with
 local lastSound = 0
-local view = "board"         -- board | requests | setup
+local view = "board"         -- board | requests | ad | setup
 local panel
 
 ---------------------------------------------------------------------------
@@ -57,13 +61,22 @@ local function S()
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
+    if t.ad == nil then t.ad = DEFAULT_AD end
+    if t.places == nil then t.places = DEFAULT_PLACES end
+    if t.adInterval == nil then t.adInterval = 3 end
+    if t.adMax == nil then t.adMax = 8 end
+    if t.adSound == nil then t.adSound = true end
     return t
 end
+ns.TradeSettings = S
+ns.TradeDefaultAd = DEFAULT_AD
 
 -- Requests are per character and saved, so a /reload mid-session keeps them.
+-- c.trade also holds lastAd (TradeAds.lua), so create each part on its own.
 local function Requests()
     local c = ns.CurrentChar()
-    c.trade = c.trade or { requests = {} }
+    c.trade = c.trade or {}
+    c.trade.requests = c.trade.requests or {}
     return c.trade.requests
 end
 
@@ -89,6 +102,7 @@ local function WordPattern(phrase)
     local post = phrase:match("%w$") and "%f[%W]" or ""
     return pre .. escaped .. post
 end
+ns.TradeWordPattern = WordPattern
 
 -- Parsed word lists, rebuilt only when the setting text changes.
 local lists = {}
@@ -285,6 +299,8 @@ local function OnPublic(label, text, sender, guid)
         boardSeen[name] = nil
         Trim(board, MAX_BOARD)
         Alert()
+        -- Learn which enchants buyers ask for (orders the ad's {enchants}).
+        if ns.AdNoteDemand then ns.AdNoteDemand(plain) end
     end
     Changed()
 end
@@ -447,6 +463,7 @@ local function RowTooltip(row)
             end
         end
     end
+    GameTooltip:AddLine("Click to whisper " .. e.name .. ".", 0.5, 0.8, 1)
     GameTooltip:Show()
 end
 
@@ -548,8 +565,17 @@ local function CreateRow(parent, i)
     row.text = FS(170)
     row.text:SetPoint("RIGHT", row.w, "LEFT", -6, 0)
 
-    -- Hover only: clicking a row does nothing, so a stray click can't open
-    -- a whisper. Use the buttons.
+    -- Clicking the row (not its buttons) opens a blank whisper to them;
+    -- nothing is sent until you type and press Enter.
+    row:SetScript("OnClick", ns.Safe(function()
+        local e = row.entry
+        if not e then return end
+        if ChatFrame_SendTell then
+            ChatFrame_SendTell(e.name)
+        elseif ChatFrame_OpenChat then
+            ChatFrame_OpenChat("/w " .. e.name .. " ")
+        end
+    end))
     row:SetScript("OnEnter", RowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.Skin.Row(row)
@@ -770,8 +796,11 @@ local function CreateSetup(parent)
     note:SetJustifyH("LEFT")
     note:SetText("Watches every chat channel you've joined (Trade, LFG, World...) plus /say "
         .. "and /yell, only while you're working. Whispers always reach Requests, even "
-        .. "from blocked players. A finished trade marks that request done.")
-    y = y - 40
+        .. "from blocked players. A finished trade marks that request done. "
+        .. "Your trade ad is edited in the Ad view. "
+        .. "Post ad sends one message per click; the timer only stops double posts, and "
+        .. "posting the same ad too often can still get you reported for spam.")
+    y = y - 54
     f:SetHeight(-y + 10)
 
     -- Live bits (checkboxes, auto-hidden list); safe to call every second.
@@ -840,11 +869,12 @@ local function BuildPanel()
 
     -- View switcher.
     panel.views = {}
-    local names = { { "board", "Board" }, { "requests", "Requests" }, { "setup", "Setup" } }
+    -- Narrow enough that four fit left of Post ad at the minimum width.
+    local names = { { "board", "Board" }, { "requests", "Requests" }, { "ad", "Ad" }, { "setup", "Setup" } }
     for i, v in ipairs(names) do
         local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        b:SetSize(100, 20)
-        b:SetPoint("TOPLEFT", 4 + (i - 1) * 104, -28)
+        b:SetSize(82, 20)
+        b:SetPoint("TOPLEFT", 4 + (i - 1) * 85, -28)
         b.label = v[2]
         b:SetScript("OnClick", function() view = v[1]; ns.RefreshTradePanel() end)
         panel.views[v[1]] = b
@@ -866,6 +896,12 @@ local function BuildPanel()
         Changed()
     end)
 
+    -- Post ad (TradeAds.lua), left of Clear on the view row.
+    if ns.CreateAdButton then
+        panel.ad = ns.CreateAdButton(panel, 96, 20)
+        panel.ad:SetPoint("TOPRIGHT", -98, -28)
+    end
+
     -- List
     panel.scroll = CreateFrame("ScrollFrame", "PoogeyToolsTradeScroll", panel, "UIPanelScrollFrameTemplate")
     panel.scroll:SetPoint("TOPLEFT", 4, -54)
@@ -884,6 +920,15 @@ local function BuildPanel()
     panel.setupScroll:SetPoint("TOPLEFT", 4, -54)
     panel.setupScroll:SetPoint("BOTTOMRIGHT", -24, 4)
     panel.setupScroll:SetScript("OnSizeChanged", function(_, w) panel.setup:SetWidth(w) end)
+
+    -- Ad view: the ad editor and enchant picker (TradeAds.lua).
+    if ns.CreateAdEditor then
+        panel.adScroll, panel.adEdit = ns.CreateAdEditor(panel)
+        panel.adScroll:SetPoint("TOPLEFT", 4, -54)
+        panel.adScroll:SetPoint("BOTTOMRIGHT", -24, 4)
+        panel.adScroll:Hide()
+        ns.Skin.Scroll(panel.adScroll)
+    end
 
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     for _, b in ipairs({ panel.work, panel.pause, panel.pop, panel.clear }) do ns.Skin.Button(b) end
@@ -1056,6 +1101,7 @@ function ns.RefreshTradePanel()
     if popped and view == "setup" then view = "board" end
 
     panel.work:SetText(st and "Stop working" or "Start working")
+    if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
     if st then
         panel.pause:Enable()
         panel.pause:SetText(st.running and "Pause" or "Resume")
@@ -1074,14 +1120,22 @@ function ns.RefreshTradePanel()
     local unseen, newReq = 0, 0
     for name in pairs(board) do if not boardSeen[name] then unseen = unseen + 1 end end
     for _, r in pairs(Requests()) do if r.status == "new" then newReq = newReq + 1 end end
-    local counts = { board = unseen, requests = newReq, setup = 0 }
+    local counts = { board = unseen, requests = newReq, ad = 0, setup = 0 }
     for key, b in pairs(panel.views) do
         local n = counts[key]
         b:SetText(b.label .. ((n > 0 and key ~= view) and (" |cff00ff00(" .. n .. ")|r") or ""))
         ns.Skin.SetSelected(b, key == view)
     end
 
-    if view == "setup" then
+    if view == "ad" and not panel.adScroll then view = "board" end
+    if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
+    if view == "ad" then
+        panel.scroll:Hide()
+        panel.empty:Hide()
+        panel.clear:Hide()
+        if not popped then panel.setupScroll:Hide() end
+        panel.adEdit.Refresh()
+    elseif view == "setup" then
         panel.scroll:Hide()
         panel.empty:Hide()
         panel.clear:Hide()

@@ -1,0 +1,11 @@
+<Bindings>
+	<!-- Key Bindings > AddOns > Poogey Tools. A key press counts as a hardware
+	     event, so these can post to Trade like a click on Post ad does.
+	     Names are set in TradeAds.lua (BINDING_HEADER_/BINDING_NAME_ globals). -->
+	<Binding name="POOGEYTOOLS_POSTAD" header="POOGEYTOOLS" category="ADDONS">
+		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad") end
+	</Binding>
+	<Binding name="POOGEYTOOLS_POSTAD_NOW" category="ADDONS">
+		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad now") end
+	</Binding>
+</Bindings>

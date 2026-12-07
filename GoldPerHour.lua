@@ -63,12 +63,13 @@ local function Refresh()
         or "|cffaaaaaarate after 1 minute|r")
     win.pause:SetText(s.segStart and "Pause" or "Resume")
     if ns.TradeSummary then win.trade.text:SetText(ns.TradeSummary()) end
+    if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
 end
 
 local function CreateWindow()
     win = CreateFrame("Frame", "PoogeyToolsGphFrame", UIParent,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
-    win:SetSize(200, 150)
+    win:SetSize(200, 176)
     win:SetFrameStrata("MEDIUM")
     win:SetClampedToScreen(true)
     win:SetMovable(true)
@@ -126,6 +127,12 @@ local function CreateWindow()
     win.trade.text:SetPoint("LEFT", 2, 0)
     win.trade:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     win.trade:SetScript("OnClick", function() if ns.ShowTrade then ns.ShowTrade() end end)
+
+    -- Post ad (TradeAds.lua): one click = one post to Trade.
+    if ns.CreateAdButton then
+        win.ad = ns.CreateAdButton(win, 184, 20)
+        win.ad:SetPoint("BOTTOMLEFT", 8, 31)
+    end
 
     win.pause = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
     win.pause:SetSize(80, 20)

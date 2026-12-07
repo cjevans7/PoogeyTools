@@ -1,0 +1,848 @@
+-- PoogeyTools: Trade ads
+-- The Post ad button (Trade tab, floating window) and /poogey ad.
+--   * One click or command = one message to the Trade channel. Nothing is
+--     ever posted automatically: the game only allows posting to public
+--     channels from a click or key press, and automating it breaks the rules.
+--   * After posting, the button counts down (3 minutes by default) and plays
+--     a sound when you can post again. Shift-click posts early.
+--   * The ad text can use {loc} (your spot, e.g. "Org AH" / "UC AH") and
+--     {enchants} (the best enchants this character knows, most requested
+--     first, as many as fit in one message).
+-- Settings live in the Trade settings (Trade.lua S()) and are edited in the
+-- Trade tab's Ad view (ns.CreateAdEditor below).
+
+local _, ns = ...
+local api = ns.API
+
+local MAX_LEN = 255
+local FALLBACK_ENCHANTS = "all enchants"
+local DEMAND_CAP = 100       -- halve all demand counts once one passes this
+
+---------------------------------------------------------------------------
+-- Enchant catalogue: popular classic enchants, most requested first.
+--   name  - exact recipe name (anchored, so "Greater Agility" never matches
+--           "Agility")
+--   label - what the ad says
+--   keys  - for learning demand from the Board: each key is a list of
+--           words that must all appear (whole words) in a buyer's post.
+--           Words shared by several enchants ("agility", "stam") are only
+--           counted together with a slot word.
+---------------------------------------------------------------------------
+local CATALOGUE = {
+    { "Weapon - Crusader", "Crusader", { { "crusader" } } },
+    { "Chest - Greater Stats", "+4 Stats Chest", { { "chest", "stats" } } },
+    { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "run speed" }, { "boots", "speed" } } },
+    { "Weapon - Fiery Weapon", "Fiery", { { "fiery" } } },
+    { "Weapon - Spell Power", "Spell Power", { { "spell power" }, { "spellpower" } } },
+    { "Weapon - Healing Power", "Healing Power", { { "weapon", "healing" } } },
+    { "Weapon - Lifestealing", "Lifesteal", { { "lifesteal" }, { "lifestealing" } } },
+    { "Bracer - Superior Healing", "Bracer Healing", { { "bracer", "healing" }, { "bracers", "healing" } } },
+    { "Gloves - Riding Skill", "Riding Gloves", { { "riding" } } },
+    { "2H Weapon - Agility", "2H Agility", { { "2h", "agi" }, { "2h", "agility" } } },
+    { "Weapon - Mighty Intellect", "Mighty Int", { { "mighty int" }, { "mighty intellect" } } },
+    { "Boots - Greater Stamina", "Boots Stam", { { "boots", "stam" }, { "boots", "stamina" } } },
+    { "Bracer - Superior Strength", "Bracer Str", { { "bracer", "str" }, { "bracer", "strength" },
+        { "bracers", "str" }, { "bracers", "strength" } } },
+    { "Bracer - Superior Stamina", "Bracer Stam", { { "bracer", "stam" }, { "bracer", "stamina" },
+        { "bracers", "stam" }, { "bracers", "stamina" } } },
+    { "Gloves - Greater Agility", "Gloves Agi", { { "gloves", "agi" }, { "gloves", "agility" } } },
+    { "Weapon - Icy Chill", "Icy Chill", { { "icy chill" }, { "icy" } } },
+    { "Weapon - Unholy Weapon", "Unholy", { { "unholy" } } },
+    { "2H Weapon - Superior Impact", "Superior Impact", { { "impact" } } },
+    { "Boots - Greater Agility", "Boots Agi", { { "boots", "agi" }, { "boots", "agility" } } },
+    { "Chest - Major Health", "+100 HP Chest", { { "chest", "health" }, { "chest", "hp" } } },
+    { "Chest - Major Mana", "+100 Mana Chest", { { "chest", "mana" } } },
+    { "Bracer - Greater Intellect", "Bracer Int", { { "bracer", "int" }, { "bracer", "intellect" },
+        { "bracers", "int" }, { "bracers", "intellect" } } },
+    { "Shield - Greater Stamina", "Shield Stam", { { "shield", "stam" }, { "shield", "stamina" } } },
+    { "Cloak - Subtlety", "Subtlety", { { "subtlety" } } },
+    { "Gloves - Threat", "Threat Gloves", { { "threat" } } },
+    { "Gloves - Fire Power", "Fire Power Gloves", { { "gloves", "fire" } } },
+    { "Gloves - Shadow Power", "Shadow Power Gloves", { { "gloves", "shadow" } } },
+    { "Gloves - Frost Power", "Frost Power Gloves", { { "gloves", "frost" } } },
+    { "Gloves - Healing Power", "Gloves Healing", { { "gloves", "healing" } } },
+    { "Gloves - Superior Agility", "Gloves Superior Agi", {} },
+    { "Cloak - Greater Resistance", "Cloak Resist", { { "cloak", "resist" }, { "cloak", "resistance" } } },
+    { "Cloak - Superior Defense", "Cloak Defense", { { "cloak", "defense" } } },
+    { "Weapon - Agility", "1H Agility", {} },
+    { "Weapon - Superior Striking", "Superior Striking", { { "striking" } } },
+    { "Weapon - Strength", "Weapon Str", {} },
+    { "2H Weapon - Major Intellect", "2H Int", { { "2h", "int" }, { "2h", "intellect" } } },
+    { "Weapon - Mighty Spirit", "Mighty Spirit", { { "mighty spirit" } } },
+    { "Bracer - Mana Regeneration", "Bracer MP5", { { "bracer", "mp5" }, { "bracers", "mp5" } } },
+}
+local byName = {}
+for i, e in ipairs(CATALOGUE) do
+    e.name, e.label, e.keys, e.order = "Enchant " .. e[1], e[2], e[3], i
+    byName[e.name] = e
+end
+
+local function S() return ns.TradeSettings() end
+
+local function Changed()
+    if ns.RefreshUI then ns.RefreshUI() end
+    if ns.RefreshTradePanel then ns.RefreshTradePanel() end
+end
+
+local function FormatLeft(sec)
+    return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+---------------------------------------------------------------------------
+-- Known enchants: read from the Enchanting window, saved per character as
+-- c.enchants = { [recipe name] = true }. Scans only ever add: a collapsed
+-- header or "have materials" filter hides recipes, and enchants can't be
+-- unlearned (dropping Enchanting is the exception: /poogey adforget).
+---------------------------------------------------------------------------
+local function SaveEnchants(names)
+    if not names then return end
+    local c = ns.CurrentChar()
+    local added = 0
+    for _, n in ipairs(names) do
+        -- Only Enchanting: hunters' Beast Training uses the same window.
+        if type(n) == "string" and n:find("^Enchant ") then
+            if type(c.enchants) ~= "table" then c.enchants = {} end
+            if not c.enchants[n] then
+                c.enchants[n] = true
+                added = added + 1
+            end
+        end
+    end
+    if added > 0 then Changed() end
+end
+
+local function ScanCraft() SaveEnchants(api.CraftRecipes()) end
+local function ScanTradeSkill()
+    -- Someone else's profession opened from a link isn't ours to save.
+    local linked = (C_TradeSkillUI and C_TradeSkillUI.IsTradeSkillLinked) or IsTradeSkillLinked
+    if linked and linked() then return end
+    local list = api.TradeSkillRecipes()
+    if not list then return end
+    local names = {}
+    for _, r in ipairs(list) do names[#names + 1] = r.name end
+    SaveEnchants(names)
+end
+
+-- The recipe list can arrive a moment after the window opens.
+ns.On("CRAFT_SHOW", function()
+    ScanCraft()
+    C_Timer.After(1, ns.Safe(ScanCraft))
+end)
+ns.On("CRAFT_UPDATE", ScanCraft)
+ns.On("TRADE_SKILL_SHOW", function()
+    ScanTradeSkill()
+    C_Timer.After(1, ns.Safe(ScanTradeSkill))
+end)
+ns.On("TRADE_SKILL_UPDATE", ScanTradeSkill)
+ns.On("TRADE_SKILL_LIST_UPDATE", ScanTradeSkill)
+
+local function KnownEnchants()
+    local e = ns.CurrentChar().enchants
+    return type(e) == "table" and e or {}
+end
+
+-- Entry for any known recipe: the catalogue one, or for enchants not in the
+-- catalogue (rare ones like Spellblasting, or old low-level ones) one made
+-- from the recipe name. Those only go in the ad once ticked in the Ad view.
+local extras = {}
+local function Entry(name)
+    if byName[name] then return byName[name] end
+    local e = extras[name]
+    if e then return e end
+    local slot, effect = name:match("^Enchant (.-) %- (.+)$")
+    local label, keys
+    if not slot then
+        label = name:gsub("^Enchant ", "")
+        keys = { { label:lower() } }
+    elseif slot == "Weapon" then
+        label, keys = effect, { { effect:lower() } }
+    elseif slot == "2H Weapon" then
+        label, keys = "2H " .. effect, { { "2h", effect:lower() } }
+    else
+        label, keys = slot .. " " .. effect, { { slot:lower(), effect:lower() } }
+    end
+    e = { name = name, label = label, keys = keys, order = 10000, extra = true }
+    extras[name] = e
+    return e
+end
+
+local function KnownEntries()
+    local list = {}
+    for name in pairs(KnownEnchants()) do list[#list + 1] = Entry(name) end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Demand: when a new buyer post reaches the Board, count which enchants it
+-- asks for. Ranking = demand, then catalogue order.
+---------------------------------------------------------------------------
+local keyPatterns = {}   -- word -> whole-word pattern
+local function HasWord(text, word)
+    local p = keyPatterns[word]
+    if not p then
+        p = ns.TradeWordPattern(word)
+        keyPatterns[word] = p
+    end
+    return text:find(p) ~= nil
+end
+
+local function Demand()
+    local s = S()
+    if type(s.demand) ~= "table" then s.demand = {} end
+    return s.demand
+end
+
+-- `plain` is the lowercased post text (Trade.lua OnPublic).
+function ns.AdNoteDemand(plain)
+    if type(plain) ~= "string" then return end
+    local demand, top = Demand(), 0
+    local entries = {}
+    for _, e in ipairs(CATALOGUE) do entries[#entries + 1] = e end
+    for _, e in ipairs(KnownEntries()) do
+        if e.extra then entries[#entries + 1] = e end
+    end
+    local popularHit = false
+    for _, e in ipairs(entries) do
+        -- A post already credited to a popular enchant isn't also counted for
+        -- a lesser one with the same words ("Chest - Stats" vs "+4 Stats Chest").
+        if e.extra and popularHit then break end
+        for _, key in ipairs(e.keys) do
+            local all = true
+            for _, word in ipairs(key) do
+                if not HasWord(plain, word) then all = false; break end
+            end
+            if all then
+                demand[e.label] = (tonumber(demand[e.label]) or 0) + 1
+                top = math.max(top, demand[e.label])
+                if not e.extra then popularHit = true end
+                break   -- once per enchant per post
+            end
+        end
+    end
+    if top > DEMAND_CAP then
+        for label, n in pairs(demand) do
+            n = math.floor((tonumber(n) or 0) / 2)
+            demand[label] = n > 0 and n or nil
+        end
+    end
+end
+
+-- Ad view picker choices: popular enchants are in the ad unless unticked
+-- (adExclude); other enchants are out unless ticked (adInclude).
+local function Excluded()
+    local s = S()
+    if type(s.adExclude) ~= "table" then s.adExclude = {} end
+    return s.adExclude
+end
+local function Included()
+    local s = S()
+    if type(s.adInclude) ~= "table" then s.adInclude = {} end
+    return s.adInclude
+end
+
+local function InAd(e)
+    if e.extra then return Included()[e.label] == true end
+    return not Excluded()[e.label]
+end
+
+-- Every enchant this character knows, best first: ticked rare ones (you
+-- chose them on purpose), then by demand, then popularity.
+local function RankedAll()
+    local demand, list = Demand(), KnownEntries()
+    local tier = {}   -- worked out once, not on every comparison
+    for _, e in ipairs(list) do tier[e] = (e.extra and InAd(e)) and 0 or 1 end
+    table.sort(list, function(a, b)
+        local ta, tb = tier[a], tier[b]
+        if ta ~= tb then return ta < tb end
+        local da, db = tonumber(demand[a.label]) or 0, tonumber(demand[b.label]) or 0
+        if da ~= db then return da > db end
+        if a.order ~= b.order then return a.order < b.order end
+        return a.label < b.label
+    end)
+    return list
+end
+
+local function Ranked()
+    local list = {}
+    for _, e in ipairs(RankedAll()) do
+        if InAd(e) then list[#list + 1] = e end
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Location: {loc} = the text for your zone from the places setting
+-- ("Orgrimmar = Org AH, Undercity = UC AH"), or the zone name.
+---------------------------------------------------------------------------
+local placesCache = {}
+local function Places()
+    local src = S().places or ""
+    if placesCache.src ~= src then
+        placesCache = { src = src, map = {} }
+        for part in src:gmatch("[^,]+") do
+            local zone, text = part:match("^([^=]+)=(.*)$")
+            if zone then
+                zone, text = strtrim(zone):lower(), strtrim(text)
+                if zone ~= "" and text ~= "" then placesCache.map[zone] = text end
+            end
+        end
+    end
+    return placesCache.map
+end
+
+local function Zone()
+    local z = GetRealZoneText and GetRealZoneText()
+    if not z or z == "" then z = GetZoneText and GetZoneText() end
+    return z or ""
+end
+
+local function Location()
+    local zone = Zone()
+    return Places()[zone:lower()] or zone
+end
+
+---------------------------------------------------------------------------
+-- Building the message
+---------------------------------------------------------------------------
+-- "|" starts an escape code in chat and breaks the message; "||" is a plain
+-- bar. Edit boxes may already hand back "||", so collapse first.
+local function Clean(text)
+    text = text:gsub("[\r\n]+", " "):gsub("||", "|")
+    return (text:gsub("|", "||"))
+end
+
+local function Fill(template, enchants)
+    return (template:gsub("{enchants}", function() return enchants end))
+end
+
+-- Returns msg, listed labels; or nil, reason.
+local function BuildAd()
+    local s = S()
+    local template = strtrim(s.ad or "")
+    if template == "" then return nil, "your ad is empty. Write one in the Trade tab's Ad view." end
+    local loc = Location()
+    template = Clean(template:gsub("{loc}", function() return loc end))
+
+    local labels = {}
+    if template:find("{enchants}", 1, true) then
+        local max = math.max(1, tonumber(s.adMax) or 8)
+        for _, e in ipairs(Ranked()) do
+            if #labels >= max then break end
+            labels[#labels + 1] = e.label
+            if #Fill(template, table.concat(labels, ", ")) > MAX_LEN then
+                labels[#labels] = nil
+                break
+            end
+        end
+    end
+    local msg = Fill(template, #labels > 0 and table.concat(labels, ", ") or FALLBACK_ENCHANTS)
+    if #msg > MAX_LEN then
+        return nil, string.format("your ad is %d characters; Trade allows %d. Shorten it in the Trade tab's Ad view.",
+            #msg, MAX_LEN)
+    end
+    return msg, labels
+end
+
+---------------------------------------------------------------------------
+-- Timer: last post time per character (survives /reload and relogging).
+---------------------------------------------------------------------------
+local function LastAd()
+    local c = ns.CurrentChar()
+    return c.trade and tonumber(c.trade.lastAd)
+end
+
+local function Remaining()
+    local last = LastAd()
+    if not last then return 0 end
+    local interval = math.max(1, tonumber(S().adInterval) or 3) * 60
+    return math.max(0, last + interval - time())
+end
+
+-- One reminder per post: a newer post (or stopping work) makes older
+-- timers do nothing when they fire.
+local function ScheduleReminder()
+    local left, stamp = Remaining(), LastAd()
+    if left <= 0 or not stamp then return end
+    C_Timer.After(left + 0.5, ns.Safe(function()
+        if LastAd() ~= stamp then return end
+        -- The interval was raised since posting: wait for the new time.
+        if Remaining() > 0 then ScheduleReminder() return end
+        Changed()
+        if ns.TradeWorking() and S().adSound then
+            pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960)
+        end
+    end))
+end
+
+ns.On("PLAYER_LOGIN", function() C_Timer.After(3, ns.Safe(ScheduleReminder)) end)
+
+---------------------------------------------------------------------------
+-- Which channel to post in: the Channel setting (a name or number, e.g.
+-- "World" or "4") or, when it's blank, Trade. Returns number, name, how;
+-- or nil, a reason to show the player.
+---------------------------------------------------------------------------
+local function AdChannel()
+    local want = strtrim(S().adChannel or "")
+    if want == "" then
+        local id, name, how = api.TradeChannel()
+        if id then return id, name, how end
+        return nil, "can't find your Trade channel (it only works in cities). "
+            .. "Type its number (e.g. 8) in the Ad view's Post in channel box; "
+            .. "/poogey debug lists your channels."
+    end
+    local num, lower = tonumber(want), want:lower()
+    for _, ch in ipairs(api.JoinedChannels()) do
+        if (num and ch[1] == num) or (not num and ch[2]:lower():find(lower, 1, true) == 1) then
+            return ch[1], ch[2], "Channel setting"
+        end
+    end
+    return nil, "you're not in channel '" .. want .. "' (Ad view > Post in channel)."
+end
+
+---------------------------------------------------------------------------
+-- Posting: only ever from a click or typed command (force = Shift-click or
+-- "/poogey ad now").
+---------------------------------------------------------------------------
+function ns.TradePostAd(force)
+    local left = Remaining()
+    if left > 0 and not force then
+        ns.Print("ad ready again in " .. FormatLeft(left) .. ". Shift-click Post ad (or /poogey ad now) to post anyway.")
+        return
+    end
+    local yell = S().adYell and true or false
+    local id, nameOrWhy = AdChannel()
+    if not id and not yell then
+        ns.Print(nameOrWhy)
+        return
+    end
+    local msg, err = BuildAd()
+    if not msg then
+        ns.Print(err)
+        return
+    end
+    -- Both sends happen right here, inside the same click or key press.
+    local sent = false
+    if id then
+        local ok, sendErr = pcall(api.SendChat, msg, "CHANNEL", nil, id)
+        if ok then sent = true else ns.ReportError("posting ad: " .. tostring(sendErr)) end
+    else
+        ns.Print(nameOrWhy .. " Yelling it only.")
+    end
+    if yell then
+        local ok, sendErr = pcall(api.SendChat, msg, "YELL")
+        if ok then sent = true else ns.Print("couldn't /yell your ad: " .. tostring(sendErr)) end
+    end
+    if not sent then return end
+    local c = ns.CurrentChar()
+    c.trade = c.trade or {}
+    c.trade.lastAd = time()
+    ScheduleReminder()
+    Changed()
+end
+
+---------------------------------------------------------------------------
+-- Button (Trade panel and floating window)
+---------------------------------------------------------------------------
+local function ButtonTooltip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Post ad")
+    local left = Remaining()
+    if left > 0 then
+        GameTooltip:AddLine("Ready again in " .. FormatLeft(left) .. ". Shift-click to post now.", 1, 0.82, 0, true)
+    else
+        GameTooltip:AddLine("Click to post this once:", 0, 1, 0, true)
+    end
+    local id, nameOrWhy = AdChannel()
+    local yell = S().adYell and "  +  /yell" or ""
+    if id then
+        GameTooltip:AddLine("To: /" .. id .. " " .. nameOrWhy .. yell, 0.7, 0.7, 0.7)
+    else
+        GameTooltip:AddLine(nameOrWhy:gsub("^%l", string.upper), 1, 0.3, 0.3, true)
+        if yell ~= "" then GameTooltip:AddLine("Will /yell it only.", 0.7, 0.7, 0.7) end
+    end
+    local msg, labelsOrErr = BuildAd()
+    if msg then
+        GameTooltip:AddLine(msg, 1, 1, 1, true)   -- "||" displays as "|"
+        if #labelsOrErr == 0 and msg:find(FALLBACK_ENCHANTS, 1, true) then
+            GameTooltip:AddLine("Open your Enchanting window once so your enchants can be listed.", 0.7, 0.7, 0.7, true)
+        end
+    else
+        GameTooltip:AddLine(labelsOrErr, 1, 0.3, 0.3, true)
+    end
+    local key = ns.AdHotkey()
+    if key then
+        GameTooltip:AddLine("Hotkey: " .. key, 0.7, 0.7, 0.7)
+    else
+        GameTooltip:AddLine("Tip: bind a key in Key Bindings > AddOns > Poogey Tools.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+function ns.CreateAdButton(parent, width, height)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, height)
+    -- ns.Safe is a plain pcall, so the post still happens inside the click.
+    b:SetScript("OnClick", ns.Safe(function() ns.TradePostAd(IsShiftKeyDown and IsShiftKeyDown()) end))
+    b:SetScript("OnEnter", ns.Safe(ButtonTooltip))
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(b)
+    ns.RefreshAdButton(b)
+    return b
+end
+
+-- Called from the panels' 1-second refreshes.
+function ns.RefreshAdButton(b)
+    if not b then return end
+    local left = Remaining()
+    if left > 0 then
+        b:SetText("|cffaaaaaaAd " .. FormatLeft(left) .. "|r")
+    else
+        b:SetText("|cff00ff00Post ad|r")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Ad view (Trade panel): editor, preview, settings and the enchant picker.
+-- Returns the scroll frame and its content; content.Refresh() is safe to
+-- call every second (it never overwrites a box you're typing in).
+---------------------------------------------------------------------------
+local PICK_ROW = 20
+
+function ns.CreateAdEditor(parent)
+    local scroll = CreateFrame("ScrollFrame", "PoogeyToolsAdScroll", parent, "UIPanelScrollFrameTemplate")
+    local f = CreateFrame("Frame", nil, scroll)
+    f:SetSize(560, 400)
+    scroll:SetScrollChild(f)
+    scroll:SetScript("OnSizeChanged", function(_, w) f:SetWidth(w) end)
+    f.boxes = {}
+
+    local function Label(text, x, y, font)
+        local fs = f:CreateFontString(nil, "OVERLAY", font or "GameFontNormalSmall")
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
+        fs:SetJustifyH("LEFT")
+        fs:SetText(text)
+        return fs
+    end
+    local function Button(text, width, onClick, tip)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(width, 20)
+        b:SetText(text)
+        b:SetScript("OnClick", ns.Safe(onClick))
+        if tip then
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine(tip, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        ns.Skin.Button(b)
+        return b
+    end
+    -- One-line box bound to a setting; saved on Enter or when you click away.
+    local function SettingBox(key, width, numeric)
+        local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        eb:SetSize(width, 20)
+        eb:SetAutoFocus(false)
+        if numeric then eb:SetNumeric(true) end
+        eb:SetMaxLetters(numeric and 3 or 500)
+        eb.Get = function() return tostring(S()[key] or "") end
+        local function Save(self)
+            local v = self:GetText()
+            if numeric then v = math.max(1, tonumber(v) or 1) end
+            S()[key] = v
+        end
+        eb:SetScript("OnEnterPressed", function(self) Save(self); self:ClearFocus() end)
+        eb:SetScript("OnEditFocusLost", Save)
+        eb:SetScript("OnEscapePressed", function(self) self:SetText(self.Get()); self:ClearFocus() end)
+        table.insert(f.boxes, eb)
+        ns.Skin.Edit(eb)
+        return eb
+    end
+
+    -- The ad itself: a big box that wraps. Chat is one line, so Enter
+    -- finishes editing instead of adding a line. Saved as you type.
+    Label("Your ad: one Trade message, sent once each time you click Post ad", 4, -4)
+    local frame = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    frame:SetPoint("TOPLEFT", 4, -20)
+    frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -20)
+    frame:SetHeight(80)
+    if frame.SetBackdrop then
+        frame:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        frame:SetBackdropColor(0, 0, 0, 0.6)
+    end
+    ns.Skin.Panel(frame)
+    local ad = CreateFrame("EditBox", nil, frame)
+    ad:SetMultiLine(true)
+    ad:SetAutoFocus(false)
+    ad:SetFontObject(ChatFontNormal or "GameFontHighlight")
+    ad:SetMaxLetters(255)   -- Trade's limit; with {enchants} filled it's checked again
+    ad:SetPoint("TOPLEFT", 8, -7)
+    ad:SetPoint("BOTTOMRIGHT", -8, 7)
+    -- Pasted line breaks become spaces (chat is one line).
+    local function OneLine(text) return (text:gsub("[\r\n]+", " ")) end
+    ad:SetScript("OnTextChanged", ns.Safe(function(self, userInput)
+        if userInput then S().ad = OneLine(self:GetText()) end
+    end))
+    -- Enter inserts its line break before this runs: drop it, then finish.
+    ad:SetScript("OnEnterPressed", ns.Safe(function(self)
+        local text = self:GetText():gsub("[\r\n]", "", 1)
+        S().ad = OneLine(text)
+        self:ClearFocus()
+    end))
+    ad:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    ad:SetScript("OnEditFocusLost", ns.Safe(function(self)
+        self:SetText(S().ad or "")
+    end))
+    -- Clicking anywhere in the frame starts editing.
+    frame:EnableMouse(true)
+    frame:SetScript("OnMouseDown", function() ad:SetFocus() end)
+    f.ad = ad
+
+    local function Insert(token)
+        ad:SetFocus()
+        ad:Insert(token)
+        S().ad = OneLine(ad:GetText())
+    end
+    local locBtn = Button("Insert {loc}", 110, function() Insert("{loc}") end,
+        "Insert {loc} at the cursor: becomes where you are (Org AH, UC AH...).")
+    locBtn:SetPoint("TOPLEFT", 4, -106)
+    local enchBtn = Button("Insert {enchants}", 130, function() Insert("{enchants}") end,
+        "Insert {enchants} at the cursor: becomes your ticked enchants below, most requested first, "
+        .. "as many as fit in one message.")
+    enchBtn:SetPoint("LEFT", locBtn, "RIGHT", 4, 0)
+    local resetBtn = Button("Default text", 100, function()
+        ad:ClearFocus()   -- first: losing focus rewrites the box from S().ad
+        S().ad = ns.TradeDefaultAd
+        ad:SetText(S().ad)
+    end, "Replace your ad with the default text.")
+    resetBtn:SetPoint("LEFT", enchBtn, "RIGHT", 4, 0)
+
+    -- Fixed room (about 5 lines) so a long preview can't run into Places.
+    f.preview = Label("", 4, -132, "GameFontHighlightSmall")
+    f.preview:SetHeight(64)
+    f.preview:SetJustifyV("TOP")
+
+    -- Settings
+    Label("Places for {loc}  (Zone = text, comma separated; other zones use the zone name)", 4, -200)
+    local places = SettingBox("places", 300)
+    places:SetPoint("TOPLEFT", 10, -214)
+    places:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -214)
+
+    local chText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chText:SetPoint("TOPLEFT", 4, -248)
+    chText:SetText("Post in channel")
+    local channel = SettingBox("adChannel", 120)
+    channel:SetPoint("LEFT", chText, "RIGHT", 10, 0)
+    local chHint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    chHint:SetPoint("LEFT", channel, "RIGHT", 8, 0)
+    chHint:SetText("blank = Trade; or a name/number, e.g. World or 4")
+
+    local intText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    intText:SetPoint("TOPLEFT", 4, -274)
+    intText:SetText("Ready again after")
+    local interval = SettingBox("adInterval", 34, true)
+    interval:SetPoint("LEFT", intText, "RIGHT", 10, 0)
+    local minText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    minText:SetPoint("LEFT", interval, "RIGHT", 4, 0)
+    minText:SetText("min (Shift-click posts early).   List at most")
+    local maxBox = SettingBox("adMax", 34, true)
+    maxBox:SetPoint("LEFT", minText, "RIGHT", 8, 0)
+    local maxText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    maxText:SetPoint("LEFT", maxBox, "RIGHT", 4, 0)
+    maxText:SetText("enchants")
+
+    local sound = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    sound:SetSize(22, 22)
+    sound:SetPoint("TOPLEFT", 2, -292)
+    sound.label = sound:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sound.label:SetPoint("LEFT", sound, "RIGHT", 2, 0)
+    sound.label:SetText("Sound when I can post my ad again (while working)")
+    sound:SetScript("OnClick", function(self) S().adSound = self:GetChecked() and true or false end)
+    ns.Skin.Check(sound)
+
+    local yell = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    yell:SetSize(22, 22)
+    yell:SetPoint("TOPLEFT", 2, -312)
+    yell.label = yell:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    yell.label:SetPoint("LEFT", yell, "RIGHT", 2, 0)
+    yell.label:SetText("Also /yell it (players around you) with each Post ad")
+    yell:SetScript("OnClick", function(self) S().adYell = self:GetChecked() and true or false end)
+    ns.Skin.Check(yell)
+
+    -- Enchant picker
+    local pickLabel = Label("Enchants the ad lists, best first (tick / untick to choose)", 4, -342)
+    pickLabel:SetPoint("TOPRIGHT", f, "TOPRIGHT", -150, -342)
+    f.pickEmpty = Label("", 10, -362, "GameFontDisableSmall")
+    f.picks = {}
+    local PICK_TOP = -362
+
+    -- Other known enchants (not on the popular list) stay hidden until asked
+    -- for: an enchanter knows dozens of low-level ones.
+    f.showAll = false
+    f.allBtn = Button("Show all", 136, function()
+        f.showAll = not f.showAll
+        f.Refresh()
+    end, "Show every enchant this character knows, including rare ones like "
+        .. "Spellblasting. Tick one to add it to your ad; ticked ones go first.")
+    f.allBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -338)
+
+    local function Pick(i)
+        local cb = f.picks[i]
+        if cb then return cb end
+        cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+        cb:SetSize(20, 20)
+        cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        cb:SetScript("OnClick", ns.Safe(function(self)
+            local e, on = self.entry, self:GetChecked() and true or false
+            if e.extra then
+                Included()[e.label] = on or nil
+            else
+                Excluded()[e.label] = (not on) or nil
+            end
+            f.Refresh()
+        end))
+        ns.Skin.Check(cb)
+        f.picks[i] = cb
+        return cb
+    end
+
+    -- Live bits; boxes are only reloaded when you aren't typing in them.
+    function f.Refresh()
+        if not ad:HasFocus() then
+            local text = S().ad or ""
+            if ad:GetText() ~= text then ad:SetText(text) end
+        end
+        for _, eb in ipairs(f.boxes) do
+            if not eb:HasFocus() then eb:SetText(eb.Get()) end
+        end
+        sound:SetChecked(S().adSound and true or false)
+        yell:SetChecked(S().adYell and true or false)
+        f.preview:SetText(ns.AdPreview())
+
+        local all, list, hidden, demand = RankedAll(), {}, 0, Demand()
+        for _, e in ipairs(all) do
+            if not e.extra or InAd(e) or f.showAll then
+                list[#list + 1] = e
+            else
+                hidden = hidden + 1
+            end
+        end
+        if f.showAll then
+            f.allBtn:SetText("Popular only")
+            f.allBtn:Show()
+        else
+            f.allBtn:SetText("Show all (" .. hidden .. " more)")
+            f.allBtn:SetShown(hidden > 0)
+        end
+        local cols = f:GetWidth() >= 440 and 2 or 1
+        local colW = (f:GetWidth() - 20) / cols
+        for i, e in ipairs(list) do
+            local cb = Pick(i)
+            local row, col = math.floor((i - 1) / cols), (i - 1) % cols
+            cb:ClearAllPoints()
+            cb:SetPoint("TOPLEFT", 8 + col * colW, PICK_TOP - row * PICK_ROW)
+            cb.entry = e
+            cb:SetChecked(InAd(e))
+            local asked = tonumber(demand[e.label]) or 0
+            cb.label:SetText((e.extra and "|cffa335ee" .. e.label .. "|r" or e.label)
+                .. (asked > 0 and ("  |cff888888asked " .. asked .. "x|r") or ""))
+            cb:Show()
+        end
+        for i = #list + 1, #f.picks do f.picks[i]:Hide() end
+        if #list == 0 then
+            f.pickEmpty:SetText("Open your Enchanting window once so your enchants show here.")
+            f.pickEmpty:Show()
+        else
+            f.pickEmpty:Hide()
+        end
+        local rows = math.ceil(#list / cols)
+        f:SetHeight(-PICK_TOP + math.max(rows, 1) * PICK_ROW + 12)
+    end
+    f:SetScript("OnShow", ns.Safe(function() f.Refresh() end))
+    ns.Skin.Fonts(f, 0)
+    return scroll, f
+end
+
+---------------------------------------------------------------------------
+-- Preview and /poogey debug
+---------------------------------------------------------------------------
+function ns.AdPreview()
+    local known, catalogued = 0, 0
+    for name in pairs(KnownEnchants()) do
+        known = known + 1
+        if byName[name] then catalogued = catalogued + 1 end
+    end
+    local lines = {}
+    if known == 0 then
+        lines[1] = "|cffffd100Open your Enchanting window once|r so {enchants} can list what you know."
+    else
+        lines[1] = string.format("%d enchants known, %d of them popular ones the ad can list.", known, catalogued)
+    end
+    local msg, labelsOrErr = BuildAd()
+    if msg then
+        lines[2] = string.format("Preview (%d/%d): |cffffffff%s|r", #msg, MAX_LEN, msg)
+    else
+        lines[2] = "|cffff4040" .. labelsOrErr .. "|r"
+    end
+    -- Hotkey first: the preview may be cut off at the bottom of its space.
+    local key = ns.AdHotkey()
+    local hotkey = key and ("Hotkey: |cffffd100" .. key .. "|r")
+        or "Hotkey: none yet (Esc > Key Bindings > AddOns > Poogey Tools)"
+    return lines[1] .. "  " .. hotkey .. "\n" .. lines[2]
+end
+
+function ns.AdDebugInfo()
+    local id, nameOrWhy, how = AdChannel()
+    local channel = id and ("/" .. id .. " " .. nameOrWhy .. " (by " .. how .. ")") or ("no channel: " .. nameOrWhy)
+    local known, catalogued, unmatched = 0, 0, {}
+    for n in pairs(KnownEnchants()) do
+        known = known + 1
+        if byName[n] then catalogued = catalogued + 1 else table.insert(unmatched, (n:gsub("^Enchant ", ""))) end
+    end
+    table.sort(unmatched)
+    local extra = #unmatched > 0 and ("; not in list: " .. table.concat(unmatched, ", ", 1, math.min(#unmatched, 8))
+        .. (#unmatched > 8 and ", ..." or "")) or ""
+    return string.format("%s; zone '%s' -> '%s'; %d enchants known, %d catalogued%s",
+        channel, Zone(), Location(), known, catalogued, extra)
+end
+
+---------------------------------------------------------------------------
+-- Key bindings (Bindings.xml): Esc > Key Bindings > AddOns > Poogey Tools.
+-- Blizzard reads these globals for the names shown there.
+---------------------------------------------------------------------------
+BINDING_HEADER_POOGEYTOOLS = "Poogey Tools"
+BINDING_NAME_POOGEYTOOLS_POSTAD = "Post trade ad"
+BINDING_NAME_POOGEYTOOLS_POSTAD_NOW = "Post trade ad now (even if the timer isn't up)"
+
+-- "F5" / "Shift-F5" for the Post ad binding (or the "now" one, if that's
+-- the only one set), or nil if neither is bound.
+function ns.AdHotkey()
+    if not GetBindingKey then return nil end
+    local key, suffix = GetBindingKey("POOGEYTOOLS_POSTAD"), ""
+    if not key then
+        key, suffix = GetBindingKey("POOGEYTOOLS_POSTAD_NOW"), " (now)"
+    end
+    if not key then return nil end
+    return (GetBindingText and GetBindingText(key) or key) .. suffix
+end
+
+---------------------------------------------------------------------------
+-- Commands
+---------------------------------------------------------------------------
+ns.AddCommand("ad", "[now] post your trade ad (now: even if the timer isn't up)", function(arg)
+    ns.TradePostAd((arg or ""):lower() == "now")
+end)
+
+ns.AddCommand("adforget", "forget this character's known enchants (reopen Enchanting to re-read)", function()
+    ns.CurrentChar().enchants = nil
+    ns.Print("forgot this character's enchants. Open your Enchanting window to read them again.")
+    Changed()
+end)

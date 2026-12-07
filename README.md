@@ -60,7 +60,8 @@ characters in, or straight away from your other account once linked.
     have **Ask**, which whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
     vague posts like "LF enchanter", and moves them onto Requests. Hover any
-    button to see exactly what it does. Clicking the row itself does nothing.
+    button to see exactly what it does. Clicking the row itself opens a blank
+    whisper to that player (you type and press Enter).
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
   - **Pop out** (top right of the tab) moves Trade into its own resizable
@@ -81,8 +82,39 @@ characters in, or straight away from your other account once linked.
       hidden for the session (the same post in several channels at once
       counts once). Setup shows who and has an Unhide button; turn it off or
       change the number there.
-  - **Setup** holds all of the above plus the quick reply, the thank-you
-    whisper, how long posts stay, and the sound and floating window switches.
+  - **Post ad** (next to Clear, and on the floating window) posts your ad to
+    the Trade channel: **one click, one message**. Nothing is ever posted for
+    you; the game only allows Trade posts from a click or key press, and
+    automating it breaks Blizzard's rules. After posting, the button counts
+    down (3 minutes by default) and, while you're working, a sound plays
+    when you can post again (switch it off in the Ad view).
+    Shift-click posts early. Hover it to see exactly what will be sent.
+    - **Ad** view (next to Board and Requests) is where you write it: a big
+      text box, buttons to insert `{loc}` and `{enchants}`, a live preview
+      with the length (Trade allows 255), the timer and place settings, and
+      a list of your enchants to tick or untick.
+    - Tick **Also /yell it** in the Ad view to yell the same message to
+      players around you (e.g. at the AH) with each click.
+    - The ad goes to the Trade channel. If your server trades somewhere
+      else, put that channel's name or number (e.g. `World` or `4`) in the
+      Ad view's **Post in channel** box. `/poogey debug` lists your channels.
+    - `{loc}` in the ad becomes where you are, set in the Ad view as
+      `Orgrimmar = Org AH, Undercity = UC AH, ...`. Other zones use the zone name.
+    - `{enchants}` becomes your ticked enchants, most requested first, as
+      many as fit (8 at most by default). Open your Enchanting window once so
+      the addon can read your recipes. The order starts from the usual
+      favourites (Crusader, +4 Stats Chest, Minor Speed...) and learns from
+      what buyers ask for on the Board ("asked 5x" in the list).
+    - Enchants that aren't on the popular list (rare ones like
+      Spellblasting) are hidden in the Ad view until you press
+      **Show all**. Tick one to add it; ticked rare ones go first.
+    - **Hotkey:** Esc > Key Bindings > AddOns > Poogey Tools has
+      "Post trade ad" and "Post trade ad now" (skips the timer). Pressing the
+      key posts exactly like clicking the button. Or use `/poogey ad` in a
+      macro on your action bar.
+  - **Setup** holds all of the above (except the ad) plus the quick reply,
+    the thank-you whisper, how long posts stay, and the sound and floating
+    window switches.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, and hide or
   delete characters.
@@ -120,6 +152,8 @@ Poogey Tools don't talk to each other.
 | `/poogey gold` | Print gold on every character |
 | `/poogey work` | Start or stop working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
+| `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
+| `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
@@ -138,8 +172,9 @@ Poogey Tools don't talk to each other.
 
 ## Known limits
 
-- Recipe names are matched in English, so cooldown tracking assumes an
-  English client.
+- Recipe names are matched in English, so cooldown tracking and the ad's
+  `{enchants}` list assume an English client (elsewhere the ad says
+  "all enchants").
 - Recipes inside a collapsed section of the profession window aren't read.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.

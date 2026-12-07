@@ -15,9 +15,10 @@ $toc = Join-Path $src 'PoogeyTools.toc'
 $version = (Select-String -Path $toc -Pattern '^## Version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
 
 # The .toc lists every Lua file the game loads; ship those plus the .toc,
-# README and the one-time AltLedger migration script.
+# Bindings.xml (the game loads it by name, it isn't in the .toc), README and
+# the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
 
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-pkg-" + [guid]::NewGuid())
 $dest = Join-Path $stage 'PoogeyTools'
@@ -25,7 +26,7 @@ New-Item -ItemType Directory -Path $dest | Out-Null
 try {
     foreach ($f in $files) {
         $path = Join-Path $src $f
-        if (-not (Test-Path $path)) { throw "Listed in the .toc but missing: $f" }
+        if (-not (Test-Path $path)) { throw "Missing file to package: $f" }
         Copy-Item $path $dest
     }
     $zip = Join-Path $OutDir "PoogeyTools-$version.zip"

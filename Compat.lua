@@ -165,6 +165,149 @@ function api.TradeSkillRecipes()
     return nil, "none"
 end
 
+-- Craft window (classic Enchanting, and hunters' Beast Training).
+-- Returns a list of recipe names, or nil if this client has no Craft API.
+-- Recipes inside collapsed headers aren't visible, so the list may be partial.
+function api.CraftRecipes()
+    if not (GetNumCrafts and GetCraftInfo) then return nil end
+    local list = {}
+    for i = 1, GetNumCrafts() or 0 do
+        local name, _, craftType = GetCraftInfo(i)
+        if craftType ~= "header" and type(name) == "string" and not api.IsSecret(name) then
+            list[#list + 1] = name
+        end
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Chat
+---------------------------------------------------------------------------
+-- Newer engines move SendChatMessage into C_ChatInfo. Public channels only
+-- accept it during a click or key press, so call this straight from one.
+function api.SendChat(msg, chatType, language, target)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    return send(msg, chatType, language, target)
+end
+
+-- The Trade channel's number and name, and how it was found; nil if you
+-- aren't in it (it only exists in cities). Prefers the game's own channel
+-- type (Trade is zone channel 2 in every language) over the English name.
+-- Clients differ in how they report channels, so three sources are tried:
+--   1. the channel a Trade message last arrived on (CHAT_MSG_CHANNEL says
+--      which channel number and type it came from)
+--   2. GetChannelList()   3. GetChannelName(1..n)
+local learned          -- { number, name } from incoming Trade messages
+local TRADE_ZONE_CHANNEL = 2
+
+local function Plain(v) return type(v) == "string" and not api.IsSecret(v) and v ~= "" end
+
+-- Every joined, active channel: list of { number, name }.
+function api.JoinedChannels()
+    local list, seen = {}, {}
+    local function add(num, name)
+        if api.IsSecret(num) then return end
+        num = tonumber(num)
+        if num and num > 0 and Plain(name) and not seen[num] then
+            seen[num] = true
+            list[#list + 1] = { num, name }
+        end
+    end
+    if GetChannelList then
+        -- (number, name, disabled) triples on newer clients, pairs on old
+        -- ones. Disabled = greyed out, e.g. Trade outside a city: skip it.
+        local n = select("#", GetChannelList())
+        local t = { GetChannelList() }
+        local step = (n % 3 == 0 and type(t[2]) == "string" and type(t[3]) ~= "number") and 3 or 2
+        for i = 1, n - 1, step do
+            if step == 3 and t[i + 2] == true then
+                -- Mark it seen so the GetChannelName loop can't re-add it.
+                if not api.IsSecret(t[i]) and tonumber(t[i]) then seen[tonumber(t[i])] = true end
+            else
+                add(t[i], t[i + 1])
+            end
+        end
+    end
+    for i = 1, (MAX_WOW_CHAT_CHANNELS or 20) do
+        local num, name = GetChannelName(i)
+        add(num, name)
+    end
+    table.sort(list, function(a, b) return a[1] < b[1] end)
+    return list
+end
+
+local function IsTradeName(name)
+    local n = name:lower()
+    -- "Trade - City" / "Trade - Orgrimmar" / "Trade"; not "Trade (Services)".
+    return n:find("^trade%s*%-") or n == "trade" or n:find("^trade%s*%(global")
+end
+
+function api.TradeChannel()
+    local joined = api.JoinedChannels()
+    -- 1. Learned from chat, if that number is still the same channel.
+    if learned then
+        for _, ch in ipairs(joined) do
+            if ch[1] == learned[1] and (ch[2] == learned[2] or IsTradeName(ch[2])) then
+                return ch[1], ch[2], "seen in chat"
+            end
+        end
+    end
+    -- 2. The game's channel type, then the English name.
+    local info = C_ChatInfo and C_ChatInfo.GetChannelInfoFromIdentifier
+    if info then
+        for _, ch in ipairs(joined) do
+            local ok, data = pcall(info, ch[2])
+            if ok and type(data) == "table" and data.zoneChannelID == TRADE_ZONE_CHANNEL then
+                return ch[1], ch[2], "channel type"
+            end
+        end
+    end
+    for _, ch in ipairs(joined) do
+        if IsTradeName(ch[2]) then return ch[1], ch[2], "name" end
+    end
+    -- Channel list unreadable on this client: trust what chat told us
+    -- (cleared when you leave the channel or change zone).
+    if learned and #joined == 0 then return learned[1], learned[2], "seen in chat" end
+    return nil
+end
+
+-- Both events carry (arg1, sender, lang, channelName, target, flags,
+-- zoneChannelID, channelNumber, channelBaseName, ...). For the NOTICE event
+-- arg1 is what happened: YOU_JOINED, YOU_CHANGED, YOU_LEFT, SUSPENDED...
+local function IsTradeEvent(channelName, zoneID, baseName)
+    return zoneID == TRADE_ZONE_CHANNEL
+        or (Plain(baseName) and IsTradeName(baseName))
+        or (Plain(channelName) and IsTradeName((channelName:gsub("^%d+%.%s*", ""))))
+end
+
+local function Learn(channelName, number)
+    learned = { number, Plain(channelName) and (channelName:gsub("^%d+%.%s*", "")) or "Trade" }
+end
+
+local function ChannelArgs(zoneID, number)
+    if api.IsSecret(zoneID) or api.IsSecret(number) then return nil end
+    number = tonumber(number)
+    if not number or number <= 0 then return nil end
+    return number
+end
+
+ns.On("CHAT_MSG_CHANNEL", function(_, _, _, _, channelName, _, _, zoneID, number, baseName)
+    number = ChannelArgs(zoneID, number)
+    if number and IsTradeEvent(channelName, zoneID, baseName) then Learn(channelName, number) end
+end)
+
+ns.On("CHAT_MSG_CHANNEL_NOTICE", function(_, what, _, _, channelName, _, _, zoneID, number, baseName)
+    number = ChannelArgs(zoneID, number)
+    if not number or api.IsSecret(what) then return end
+    if what == "YOU_JOINED" or what == "YOU_CHANGED" then
+        if IsTradeEvent(channelName, zoneID, baseName) then Learn(channelName, number) end
+    elseif (what == "YOU_LEFT" or what == "SUSPENDED") and learned and learned[1] == number then
+        learned = nil   -- left it, or suspended (outside a city)
+    end
+end)
+
+ns.On("ZONE_CHANGED_NEW_AREA", function() learned = nil end)
+
 ---------------------------------------------------------------------------
 -- Items
 ---------------------------------------------------------------------------
@@ -222,6 +365,19 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     for _ in pairs(c.reps or {}) do nReps = nReps + 1 end
     for _ in pairs(c.cooldowns or {}) do nCds = nCds + 1 end
     line("this character", nReps .. " reps, " .. nCds .. " cooldowns saved")
+    local okC, chans = pcall(api.JoinedChannels)
+    if okC then
+        local parts = {}
+        for _, ch in ipairs(chans) do parts[#parts + 1] = ch[1] .. ". " .. ch[2] end
+        line("channels", (#parts > 0 and table.concat(parts, ", ") or "none found")
+            .. "  (GetChannelList=" .. Has("GetChannelList") .. ")")
+    else
+        line("channels", "error: " .. tostring(chans))
+    end
+    if ns.AdDebugInfo then
+        local okA, info = pcall(ns.AdDebugInfo)
+        line("trade ad", okA and info or ("error: " .. tostring(info)))
+    end
     line("unknown events", #ns.unknownEvents > 0 and table.concat(ns.unknownEvents, ", ") or "none")
     if #ns.errors > 0 then
         for i, err in ipairs(ns.errors) do line("error " .. i, err) end

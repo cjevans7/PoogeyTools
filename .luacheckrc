@@ -16,6 +16,8 @@ globals = {
     "SlashCmdList",
     "StaticPopupDialogs",
     "UISpecialFrames",
+    -- Key Bindings screen names for Bindings.xml
+    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW",
 }
 
 -- WoW API, frames and constants the addon reads.
@@ -32,6 +34,9 @@ read_globals = {
     "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",
     "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
     "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
+    "GetBindingKey", "GetBindingText",
+    "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
+    "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
     "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
     "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",
@@ -42,7 +47,7 @@ read_globals = {
     "UnitFullName", "UnitGUID", "UnitLevel", "UnitName",
 
     -- Frames, mixins and tables
-    "BackdropTemplateMixin", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",
+    "BackdropTemplateMixin", "ChatFontNormal", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",
     "FACTION_BAR_COLORS", "GameTooltip", "RAID_CLASS_COLORS", "RaidWarningFrame",
     "ReputationFrame", "Settings", "SOUNDKIT", "UIParent",
 
