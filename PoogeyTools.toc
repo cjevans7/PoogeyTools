@@ -19,5 +19,6 @@ GoldPerHour.lua
 Trade.lua
 TradeAds.lua
 TradeMats.lua
+TradeDemand.lua
 Sync.lua
 Options.lua

@@ -366,6 +366,8 @@ local function OnPublic(label, text, sender, guid)
         class = ClassFromGUID(guid) or (board[name] and board[name].class),
         wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil,
     }
+    -- Weekly demand log (TradeDemand.lua): each buyer counts once per week.
+    if ns.DemandNote then ns.DemandNote(name, "b", board[name].wants) end
     -- Already talking to them: their new post's enchants go on the request.
     -- (A finished request's old tags start over first, as with whispers.)
     local req = Requests()[name]

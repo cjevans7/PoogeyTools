@@ -26,6 +26,7 @@ RegisterPrefix(PREFIX)
 local online = {}       -- character name -> account ID, for linked characters online now
 local pinged = {}       -- character name -> time() of our last whisper to it
 local pendingLink = {}  -- lowercased name -> true while a link request is out
+local demandPeers = {}  -- character name -> true if its install shares demand (sent dHave)
 ns.SyncOnline = online
 
 local function Links()
@@ -273,6 +274,9 @@ end
 --   DATA      one character record
 --   LINKREQ / LINKOK   one-time pairing of two accounts
 --   BYE       logging out
+--   DEMAND    one page of a week of the Demand tab's history (TradeDemand.lua).
+--             HELLO's dHave lists the weeks we already hold; versions
+--             without it get no DEMAND messages (and would ignore them).
 ---------------------------------------------------------------------------
 local function MarkOnline(name, account)
     if not online[name] then
@@ -282,12 +286,13 @@ local function MarkOnline(name, account)
     Links()[account].name = name
 end
 
-local function SendHello(target, isReply)
+local function SendHello(target, isReply, account)
     local have = {}
     for key, c in pairs(ns.db.chars) do
         if c.account ~= ns.db.accountId then have[key] = c.lastSeen or 0 end
     end
-    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have })
+    local dHave = ns.DemandHave and ns.DemandHave(online[target] or account) or nil
+    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -316,6 +321,21 @@ handlers.HELLO = function(from, p)
         end
     end
     if not p.reply then SendHello(from, true) end
+    -- Demand history last: the first exchange can be long, and character
+    -- data shouldn't wait behind it.
+    if type(p.dHave) == "table" and ns.DemandFull then
+        demandPeers[from] = true
+        for _, page in ipairs(ns.DemandFull(p.dHave)) do
+            page.type, page.account = "DEMAND", ns.db.accountId
+            Send(from, page)
+        end
+    end
+end
+
+handlers.DEMAND = function(from, p)
+    if not IsLinked(p.account) then return end
+    MarkOnline(from, p.account)
+    if ns.DemandMerge then ns.DemandMerge(p.account, p) end
 end
 
 handlers.DATA = function(from, p)
@@ -328,11 +348,12 @@ handlers.DATA = function(from, p)
 end
 
 handlers.BYE = function(from, p)
-    if IsLinked(p.account) then online[from] = nil end
+    if IsLinked(p.account) then online[from], demandPeers[from] = nil, nil end
 end
 
 local function GoneOffline(name)
     online[name] = nil
+    demandPeers[name] = nil
     for i = #queue, 2, -1 do
         if queue[i].target == name then table.remove(queue, i) end
     end
@@ -341,7 +362,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation and cooldowns.",
+        .. "share every character's gold, reputation and cooldowns, and the Demand history.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)
@@ -349,7 +370,7 @@ StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
         Send(data.from, { type = "LINKOK", account = ns.db.accountId })
         ns.Print("linked with " .. data.from .. "'s account. Syncing now.")
         -- The requesting side waits for this HELLO, so only one full exchange runs.
-        SendHello(data.from)
+        SendHello(data.from, nil, data.account)
     end,
     timeout = 60,
     whileDead = true,
@@ -362,7 +383,7 @@ handlers.LINKREQ = function(from, p)
     if IsLinked(p.account) then
         -- Already linked (e.g. the other side reinstalled): confirm and sync.
         Send(from, { type = "LINKOK", account = ns.db.accountId })
-        SendHello(from)
+        SendHello(from, nil, p.account)
         return
     end
     StaticPopup_Show("POOGEYTOOLS_LINK", from, nil, { from = from, account = p.account })
@@ -441,7 +462,22 @@ local function LiveUpdate()
         if now - buf.started > 120 then buffers[k] = nil end
     end
 
-    if not next(online) then return end
+    if not next(online) then
+        if ns.DemandClearLive then ns.DemandClearLive() end
+        return
+    end
+    -- New demand this week (only to installs that share it).
+    local pages = ns.DemandLive and ns.DemandLive()
+    if pages then
+        for name in pairs(online) do
+            if demandPeers[name] then
+                for _, page in ipairs(pages) do
+                    page.type, page.account = "DEMAND", ns.db.accountId
+                    Send(name, page)
+                end
+            end
+        end
+    end
     local c, key = ns.CurrentChar()
     local rec = Pack(c)
     local out = {}
@@ -457,7 +493,7 @@ end
 ns.On("PLAYER_LOGIN", function()
     -- Give the other modules a moment to record gold, reps and cooldowns.
     C_Timer.After(10, PingPartners)
-    C_Timer.NewTicker(LIVE_INTERVAL, LiveUpdate)
+    C_Timer.NewTicker(LIVE_INTERVAL, ns.Safe(LiveUpdate))
 end)
 
 ns.On("PLAYER_LOGOUT", function()
@@ -499,6 +535,7 @@ end)
 ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data)", function()
     ns.db.links = {}
     wipe(online)
+    wipe(demandPeers)
     ns.Print("unlinked. Characters already synced stay listed; delete them in /poogey config if you like.")
 end)
 
