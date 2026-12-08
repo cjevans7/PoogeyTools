@@ -207,6 +207,18 @@ local function GotYou(name)
     SendChatMessage(reply, "WHISPER", nil, name)
 end
 
+-- "Ask": sends your ask message straight away, with the same double-click
+-- guard as Got you. With no ask message set it does nothing.
+local lastAsk = {}
+local function Ask(name)
+    local ask = strtrim(S().ask or "")
+    if ask == "" then return end
+    local now = GetTime()
+    if lastAsk[name] and now - lastAsk[name] < 3 then return end
+    lastAsk[name] = now
+    SendChatMessage(ask, "WHISPER", nil, name)
+end
+
 local function Invite(name)
     local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
     if fn then fn(name) end
@@ -735,10 +747,7 @@ local function CreateRow(parent, i)
 
     -- Board only: Ask sends your ask message straight away, for vague posts
     -- like "LF enchanter". Sending it moves them onto Requests.
-    row.ask = SmallButton(row, "Ask", 40, function()
-        local ask = strtrim(S().ask or "")
-        if ask ~= "" then SendChatMessage(ask, "WHISPER", nil, row.entry.name) end
-    end, function()
+    row.ask = SmallButton(row, "Ask", 40, function() Ask(row.entry.name) end, function()
         local ask = strtrim(S().ask or "")
         if ask == "" then return "Set an ask message under Setup first." end
         return "Whisper " .. row.entry.name .. " right now:\n\"" .. ask .. "\""
