@@ -191,6 +191,15 @@ local function Changed()
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- the pop-out, if open
 end
 
+-- Whispers go through the Compat wrapper (newer engines moved the call into
+-- C_ChatInfo). Returns true if it was sent, so callers only record a send
+-- that actually happened.
+local function Whisper(msg, name)
+    local ok, err = pcall(ns.API.SendChat, msg, "WHISPER", nil, name)
+    if not ok then ns.ReportError("whispering " .. tostring(name) .. ": " .. tostring(err)) end
+    return ok
+end
+
 -- "Got you": sends your quick reply straight away. A second click on the
 -- same person within a few seconds (a double-click) sends nothing more.
 -- With no quick reply set it just opens a blank whisper.
@@ -204,7 +213,7 @@ local function GotYou(name)
     local now = GetTime()
     if lastGotYou[name] and now - lastGotYou[name] < 3 then return end
     lastGotYou[name] = now
-    SendChatMessage(reply, "WHISPER", nil, name)
+    Whisper(reply, name)
 end
 
 local function Invite(name)
@@ -698,8 +707,7 @@ local function CreateRow(parent, i)
             -- reopened and finished again.
             local thanks = strtrim(S().thanks or "")
             if thanks ~= "" and not e.thanked then
-                SendChatMessage(thanks, "WHISPER", nil, e.name)
-                e.thanked = true
+                if Whisper(thanks, e.name) then e.thanked = true end
             end
         end
         Changed()
@@ -735,7 +743,7 @@ local function CreateRow(parent, i)
     -- like "LF enchanter". Sending it moves them onto Requests.
     row.ask = SmallButton(row, "Ask", 40, function()
         local ask = strtrim(S().ask or "")
-        if ask ~= "" then SendChatMessage(ask, "WHISPER", nil, row.entry.name) end
+        if ask ~= "" then Whisper(ask, row.entry.name) end
     end, function()
         local ask = strtrim(S().ask or "")
         if ask == "" then return "Set an ask message under Setup first." end
