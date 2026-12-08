@@ -194,6 +194,34 @@ offline.
 Both accounts need the same Poogey Tools version to sync: AltLedger and
 Poogey Tools don't talk to each other.
 
+### Same key bindings on both accounts
+
+Poogey Tools can keep the Key Bindings screen (which key does what) the
+same on both linked accounts. It's off until you turn it on.
+
+1. On **both** accounts: tick "Sync key bindings with my linked account" in
+   `/poogey config`, or type `/poogey keys on`.
+2. On the account whose bindings you want to keep, type `/poogey keys push`.
+   The other account copies them within about 20 seconds (you get a chat
+   line). Until the first push, nothing is copied either way.
+3. From then on, change a key on either account and the other copies it
+   while both are online, or next time both are online. If you changed
+   keys on both while apart, the most recent change wins for the whole set.
+
+- Logging in never counts as a change. Only key changes you make while
+  it's on (after the first push), a push, or an undo get copied. Turning it
+  on can bring in a newer set from the other account straight away.
+- Keys you change while it's off count as the newest when you turn it back on.
+- Nothing is changed in combat or while the Key Bindings screen (or the
+  game's Options) is open. It waits until you're out of combat and the
+  screen is closed.
+- `/poogey keys undo` puts back the bindings you had before the last
+  update from the other account, and sends them to the other account too
+  (if it's on). Type it again to switch back.
+- `/poogey keys` shows whether it's on, the newest change and whether the
+  other account has it on.
+- Only key bindings are copied, not which spells are on your action bars.
+
 ## Commands
 
 | Command | What it does |
@@ -215,6 +243,10 @@ Poogey Tools don't talk to each other.
 | `/poogey link [character]` | Link with your other account (no name: show links) |
 | `/poogey sync` | Look for your linked account now |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
+| `/poogey keys` | Key binding sync: show status |
+| `/poogey keys on` / `off` | Turn key binding sync on or off for this account |
+| `/poogey keys push` | Send this account's key bindings to your other account |
+| `/poogey keys undo` | Put back your key bindings from before the last sync update |
 | `/poogey config` | Open the settings panel |
 | `/poogey version` | Show the addon version |
 | `/poogey debug` | Print diagnostic info for bug reports |
@@ -236,6 +268,23 @@ Poogey Tools don't talk to each other.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.
 - Realm transfers create a new record. Delete the old one in settings.
+- Key binding sync:
+  - Both accounts need a Poogey Tools version with key sync, turned on,
+    and they're only linked when both are online on the same realm and faction.
+  - A character that uses "Character Specific Key Bindings" is skipped: its
+    own bindings are never sent or changed.
+  - Click, spell and macro bindings from addons like Clique or BindPad
+    aren't copied.
+  - A key bound to an addon that only one account has stays bound on that
+    account. The other account remembers it and sends it back, so it isn't lost.
+    If both accounts use the same key for two different such addons, each
+    account keeps its own.
+  - Key changes made in the first 15 seconds after logging in aren't synced.
+  - The first time, a key bound on the receiving account to something the
+    other account has never bound stays bound. Unbind it yourself if you
+    don't want it.
+  - It uses each PC's clock to decide which change is newest. Two changes on
+    both accounts within a minute or so of each other may go either way.
 
 ## Development
 

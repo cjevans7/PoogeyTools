@@ -287,7 +287,13 @@ local function SendHello(target, isReply)
     for key, c in pairs(ns.db.chars) do
         if c.account ~= ns.db.accountId then have[key] = c.lastSeen or 0 end
     end
-    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have })
+    -- keysAt (key binding sync) is only included when that's switched on.
+    local keysAt
+    if ns.KeybindsHelloAt then
+        local ok, at = pcall(ns.KeybindsHelloAt)
+        if ok then keysAt = at else ns.ReportError(at) end
+    end
+    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, keysAt = keysAt })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -301,6 +307,10 @@ end
 handlers.HELLO = function(from, p)
     if not IsLinked(p.account) then return end
     MarkOnline(from, p.account)
+    if ns.KeybindsOnHello then
+        local ok, err = pcall(ns.KeybindsOnHello, from, p.keysAt)
+        if not ok then ns.ReportError(err) end
+    end
     local have = type(p.have) == "table" and p.have or {}
     local currentKey = ns.CharKey()
     for key, c in pairs(ns.db.chars) do
@@ -469,6 +479,12 @@ ns.On("PLAYER_LOGOUT", function()
         SendAddon(PREFIX, text, "WHISPER", name)
     end
 end)
+
+-- For Keybinds.lua (loaded after this file), used at runtime only.
+ns.SyncSend = Send
+ns.SyncHandlers = handlers
+ns.SyncIsLinked = IsLinked
+ns.SyncHello = SendHello
 
 ---------------------------------------------------------------------------
 -- Commands

@@ -35,6 +35,9 @@ read_globals = {
     "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
     "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
     "GetBindingKey", "GetBindingText",
+    -- Key binding sync (all existence-checked in Compat.lua / Keybinds.lua)
+    "GetNumBindings", "GetBinding", "SetBinding", "SaveBindings", "GetCurrentBindingSet",
+    "InCombatLockdown", "KeyBindingFrame", "SettingsPanel", "QuickKeybindFrame", "CHARACTER_BINDINGS", "ACCOUNT_BINDINGS",
     "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
     "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
     -- Groups and raid markers (all existence-checked in Compat.lua)

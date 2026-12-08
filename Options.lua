@@ -145,9 +145,19 @@ local function CreatePanel()
         function() return ns.db.settings.currentRealmOnly == true end,
         function(v) ns.db.settings.currentRealmOnly = v end)
 
+    AddCheck("Sync key bindings with my linked account (newest change wins)",
+        function() return ns.db.settings.syncKeybinds == true end,
+        function(v)
+            if ns.SetKeybindSync then ns.SetKeybindSync(v) else ns.db.settings.syncKeybinds = v or nil end
+        end)
+
     local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     note:SetPoint("TOPLEFT", 20, y - 4)
     note:SetText("Reputation tab factions: |cffffd100/poogey watch <faction>|r and |cffffd100/poogey unwatch <faction>|r")
+    y = y - 18
+    local keysNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    keysNote:SetPoint("TOPLEFT", 20, y - 4)
+    keysNote:SetText("Key binding sync: |cffffd100/poogey keys|r for status, |cffffd100push|r to send yours, |cffffd100undo|r to put yours back")
     y = y - 32
 
     local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")

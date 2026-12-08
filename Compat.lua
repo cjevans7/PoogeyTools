@@ -422,6 +422,53 @@ end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 
 ---------------------------------------------------------------------------
+-- Key bindings (the Key Bindings screen). These are long-standing globals,
+-- but each is still checked so a client without them just disables sync.
+-- api.ReadBindings() returns { [key] = command } and a set of every command
+-- this client knows. Only the first return of GetBinding is used, because
+-- its other returns differ between client versions. Click, spell and macro
+-- bindings (Clique, BindPad...) aren't in this list.
+---------------------------------------------------------------------------
+function api.CanBind()
+    return (GetNumBindings and GetBinding and GetBindingKey and SetBinding and SaveBindings) and true or false
+end
+
+function api.ReadBindings()
+    local binds, commands = {}, {}
+    if not api.CanBind() then return binds, commands end
+    for i = 1, GetNumBindings() or 0 do
+        local command = GetBinding(i)
+        if type(command) == "string" and command ~= "" and not command:find("^HEADER_") then
+            commands[command] = true
+            local keys = { GetBindingKey(command) }
+            for _, key in ipairs(keys) do
+                if type(key) == "string" and key ~= "" then binds[key] = command end
+            end
+        end
+    end
+    return binds, commands
+end
+
+-- True when the logged-in character uses its own (character-specific) set.
+function api.UsesCharacterBindings()
+    if not GetCurrentBindingSet then return false end
+    return GetCurrentBindingSet() == (CHARACTER_BINDINGS or 2)
+end
+
+function api.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+-- The Key Bindings screen keeps its own copy of the bindings and saves it
+-- over ours when closed with Okay, so nothing is changed while it's open.
+function api.KeyBindingScreenOpen()
+    if KeyBindingFrame and KeyBindingFrame:IsShown() then return true end
+    if SettingsPanel and SettingsPanel:IsShown() then return true end
+    if QuickKeybindFrame and QuickKeybindFrame:IsShown() then return true end
+    return false
+end
+
+---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
 local function Has(path)
