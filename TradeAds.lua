@@ -30,27 +30,27 @@ local DEMAND_CAP = 100       -- halve all demand counts once one passes this
 ---------------------------------------------------------------------------
 local CATALOGUE = {
     { "Weapon - Crusader", "Crusader", { { "crusader" } } },
-    { "Chest - Greater Stats", "+4 Stats Chest", { { "chest", "stats" } } },
-    { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "run speed" }, { "boots", "speed" } } },
+    { "Chest - Greater Stats", "+4 Stats Chest", { { "chest", "stats" }, { "4", "stats" } } },
+    { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "run speed" }, { "boots", "speed" }, { "boot", "speed" } } },
     { "Weapon - Fiery Weapon", "Fiery", { { "fiery" } } },
     { "Weapon - Spell Power", "Spell Power", { { "spell power" }, { "spellpower" } } },
     { "Weapon - Healing Power", "Healing Power", { { "weapon", "healing" } } },
     { "Weapon - Lifestealing", "Lifesteal", { { "lifesteal" }, { "lifestealing" } } },
     { "Bracer - Superior Healing", "Bracer Healing", { { "bracer", "healing" }, { "bracers", "healing" } } },
     { "Gloves - Riding Skill", "Riding Gloves", { { "riding" } } },
-    { "2H Weapon - Agility", "2H Agility", { { "2h", "agi" }, { "2h", "agility" } } },
+    { "2H Weapon - Agility", "2H Agility", { { "2h", "agi" }, { "2h", "agility" }, { "25", "agi" }, { "25", "agility" } } },
     { "Weapon - Mighty Intellect", "Mighty Int", { { "mighty int" }, { "mighty intellect" } } },
-    { "Boots - Greater Stamina", "Boots Stam", { { "boots", "stam" }, { "boots", "stamina" } } },
+    { "Boots - Greater Stamina", "Boots Stam", { { "boots", "stam" }, { "boots", "stamina" }, { "7", "stam" } } },
     { "Bracer - Superior Strength", "Bracer Str", { { "bracer", "str" }, { "bracer", "strength" },
-        { "bracers", "str" }, { "bracers", "strength" } } },
+        { "bracers", "str" }, { "bracers", "strength" }, { "9", "str" } } },
     { "Bracer - Superior Stamina", "Bracer Stam", { { "bracer", "stam" }, { "bracer", "stamina" },
-        { "bracers", "stam" }, { "bracers", "stamina" } } },
+        { "bracers", "stam" }, { "bracers", "stamina" }, { "9", "stam" } } },
     { "Gloves - Greater Agility", "Gloves Agi", { { "gloves", "agi" }, { "gloves", "agility" } } },
     { "Weapon - Icy Chill", "Icy Chill", { { "icy chill" }, { "icy" } } },
     { "Weapon - Unholy Weapon", "Unholy", { { "unholy" } } },
     { "2H Weapon - Superior Impact", "Superior Impact", { { "impact" } } },
     { "Boots - Greater Agility", "Boots Agi", { { "boots", "agi" }, { "boots", "agility" } } },
-    { "Chest - Major Health", "+100 HP Chest", { { "chest", "health" }, { "chest", "hp" } } },
+    { "Chest - Major Health", "+100 HP Chest", { { "chest", "health" }, { "chest", "hp" }, { "100", "hp" }, { "100", "health" } } },
     { "Chest - Major Mana", "+100 Mana Chest", { { "chest", "mana" } } },
     { "Bracer - Greater Intellect", "Bracer Int", { { "bracer", "int" }, { "bracer", "intellect" },
         { "bracers", "int" }, { "bracers", "intellect" } } },
@@ -61,10 +61,11 @@ local CATALOGUE = {
     { "Gloves - Shadow Power", "Shadow Power Gloves", { { "gloves", "shadow" } } },
     { "Gloves - Frost Power", "Frost Power Gloves", { { "gloves", "frost" } } },
     { "Gloves - Healing Power", "Gloves Healing", { { "gloves", "healing" } } },
-    { "Gloves - Superior Agility", "Gloves Superior Agi", {} },
+    { "Gloves - Superior Agility", "Gloves Superior Agi", { { "gloves", "15", "agi" },
+        { "gloves", "15", "agility" }, { "glove", "15", "agi" } } },
     { "Cloak - Greater Resistance", "Cloak Resist", { { "cloak", "resist" }, { "cloak", "resistance" } } },
     { "Cloak - Superior Defense", "Cloak Defense", { { "cloak", "defense" } } },
-    { "Weapon - Agility", "1H Agility", {} },
+    { "Weapon - Agility", "1H Agility", { { "15", "agi" }, { "15", "agility" } } },
     { "Weapon - Superior Striking", "Superior Striking", { { "striking" } } },
     { "Weapon - Strength", "Weapon Str", {} },
     { "2H Weapon - Major Intellect", "2H Int", { { "2h", "int" }, { "2h", "intellect" } } },
@@ -192,32 +193,86 @@ local function Demand()
     return s.demand
 end
 
--- `plain` is the lowercased post text (Trade.lua OnPublic).
-function ns.AdNoteDemand(plain)
-    if type(plain) ~= "string" then return end
-    local demand, top = Demand(), 0
+-- Popular enchants first, then known extras (so the "popular first" rule
+-- below works).
+local function AllEntries()
     local entries = {}
     for _, e in ipairs(CATALOGUE) do entries[#entries + 1] = e end
     for _, e in ipairs(KnownEntries()) do
         if e.extra then entries[#entries + 1] = e end
     end
-    local popularHit = false
-    for _, e in ipairs(entries) do
-        -- A post already credited to a popular enchant isn't also counted for
-        -- a lesser one with the same words ("Chest - Stats" vs "+4 Stats Chest").
-        if e.extra and popularHit then break end
-        for _, key in ipairs(e.keys) do
-            local all = true
-            for _, word in ipairs(key) do
-                if not HasWord(plain, word) then all = false; break end
-            end
-            if all then
-                demand[e.label] = (tonumber(demand[e.label]) or 0) + 1
-                top = math.max(top, demand[e.label])
-                if not e.extra then popularHit = true end
-                break   -- once per enchant per post
+    return entries
+end
+
+-- Entries whose keys appear in `text` (lowercased), each at most once.
+-- Text already matched to a popular enchant isn't also matched to a lesser
+-- one with the same words ("Chest - Stats" vs "+4 Stats Chest").
+-- Slot words. A key starting with a bare number ("15 agi") is shorthand,
+-- and only counts when no other slot is named ("+15 agi gloves" is the
+-- gloves enchant, not the weapon one).
+local SLOT_WORDS = {
+    weapon = { "weapon" }, ["2h weapon"] = { "2h" }, boots = { "boots", "boot" },
+    bracer = { "bracer", "bracers" }, gloves = { "gloves", "glove" },
+    chest = { "chest" }, cloak = { "cloak" }, shield = { "shield" },
+}
+local function OtherSlotNamed(text, e)
+    local own = (e.name:match("^Enchant (.-) %- ") or ""):lower()
+    for slot, words in pairs(SLOT_WORDS) do
+        if slot ~= own then
+            for _, w in ipairs(words) do
+                if HasWord(text, w) then return true end
             end
         end
+    end
+    return false
+end
+
+local function MatchText(text, entries)
+    local hits, popularHit = {}, false
+    for _, e in ipairs(entries) do
+        if e.extra and popularHit then break end
+        for _, key in ipairs(e.keys) do
+            local all = #key > 0
+            if all and key[1]:find("^%d+$") and OtherSlotNamed(text, e) then all = false end
+            for _, word in ipairs(key) do
+                if not HasWord(text, word) then all = false; break end
+            end
+            if all then
+                hits[#hits + 1] = { e = e, key = key }
+                if not e.extra then popularHit = true end
+                break
+            end
+        end
+    end
+    -- A hit whose words are all part of another hit's longer key is the
+    -- vaguer guess: "+15 agi gloves" is Superior Agility, not also Greater.
+    local function Within(small, big)
+        if #small >= #big then return false end
+        for _, w in ipairs(small) do
+            local found = false
+            for _, b in ipairs(big) do if b == w then found = true; break end end
+            if not found then return false end
+        end
+        return true
+    end
+    local out = {}
+    for i, h in ipairs(hits) do
+        local covered = false
+        for j, o in ipairs(hits) do
+            if i ~= j and Within(h.key, o.key) then covered = true; break end
+        end
+        if not covered then out[#out + 1] = h.e end
+    end
+    return out
+end
+
+-- `plain` is the lowercased post text (Trade.lua OnPublic).
+function ns.AdNoteDemand(plain)
+    if type(plain) ~= "string" then return end
+    local demand, top = Demand(), 0
+    for _, e in ipairs(MatchText(plain, AllEntries())) do
+        demand[e.label] = (tonumber(demand[e.label]) or 0) + 1
+        top = math.max(top, demand[e.label])
     end
     if top > DEMAND_CAP then
         for label, n in pairs(demand) do
@@ -225,6 +280,80 @@ function ns.AdNoteDemand(plain)
             demand[label] = n > 0 and n or nil
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- What a buyer asks for, for the tags on Board and Requests rows (Trade.lua).
+-- Returns recipe names ("Enchant Weapon - Crusader"), at most MAX_WANTS.
+--   1. linked recipes/formulas are exact: "[Formula: Enchant Boots - X]"
+--   2. the rest is split into clauses ("bracer str and boots stam") and each
+--      clause matched on its own, so words from two requests don't combine
+--   3. if no clause matched, the whole message is tried once
+---------------------------------------------------------------------------
+local MAX_WANTS = 6
+ns.TradeMaxWants = MAX_WANTS
+
+local function Clauses(text)
+    local s = " " .. text .. " "
+    s = s:gsub(" and ", ","):gsub(" also ", ","):gsub("[;/&]", ",")
+    local list = {}
+    for part in s:gmatch("[^,]+") do
+        if part:find("%w") then list[#list + 1] = part end
+    end
+    return list
+end
+
+-- `plain` is lowercased with colour codes and link codes removed (the
+-- link's visible "[...]" text stays).
+function ns.EnchantsIn(plain)
+    if type(plain) ~= "string" then return {} end
+    local names, seen = {}, {}
+    local function Add(name)
+        if #names < MAX_WANTS and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    -- 1. Links. Recipe names are matched case-insensitively.
+    for inner in plain:gmatch("%[([^%]]+)%]") do
+        -- "[Formula: ...]", "[Enchanting: ...]" and the like: drop the prefix.
+        local n = inner:gsub("^[%a ]+:%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local proper
+        for name in pairs(byName) do
+            if name:lower() == n then proper = name; break end
+        end
+        if not proper then
+            for name in pairs(KnownEnchants()) do
+                if type(name) == "string" and name:lower() == n then proper = name; break end
+            end
+        end
+        if proper then Add(proper) end
+    end
+    -- 2. and 3. Words, with links taken out so their words don't count twice.
+    local text = plain:gsub("%b[]", " ")
+    local entries, any = AllEntries(), false
+    for _, clause in ipairs(Clauses(text)) do
+        for _, e in ipairs(MatchText(clause, entries)) do Add(e.name); any = true end
+    end
+    if not any then
+        for _, e in ipairs(MatchText(text, entries)) do Add(e.name) end
+    end
+    return names
+end
+
+-- Short label for a recipe name ("Crusader", "Boots Stam").
+function ns.EnchantLabel(name)
+    if type(name) ~= "string" then return "?" end
+    return Entry(name).label
+end
+
+-- True / false whether this character has the recipe; nil when we can't
+-- tell (its Enchanting window has never been scanned). "false" really means
+-- "not seen in the Enchanting window", so callers word it that way.
+function ns.EnchantKnown(name)
+    local known = KnownEnchants()
+    if type(name) ~= "string" or next(known) == nil then return nil end
+    return known[name] == true
 end
 
 -- Ad view picker choices: popular enchants are in the ad unless unticked

@@ -37,6 +37,14 @@ read_globals = {
     "GetBindingKey", "GetBindingText",
     "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
     "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
+    -- Groups and raid markers (all existence-checked in Compat.lua)
+    "IsControlKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
+    "GetNumRaidMembers", "GetRaidTargetIndex", "SetRaidTarget",
+    -- Recipe reagents and the trade window (existence-checked)
+    "GetCraftNumReagents", "GetCraftReagentInfo", "GetCraftReagentItemLink",
+    "GetTradeSkillNumReagents", "GetTradeSkillReagentInfo", "GetTradeSkillReagentItemLink",
+    "GetTradeTargetItemInfo", "GetTradeTargetItemLink", "GetItemInfo",
+    "TradeFrame", "TRADE_ENCHANT_SLOT",
     "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
     "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",

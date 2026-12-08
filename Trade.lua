@@ -2,13 +2,14 @@
 -- The "I'm working trade" tab, for selling enchants (or any service).
 -- Press Start working and, until you stop:
 --   * gold per hour runs (GoldPerHour.lua does the counting)
---   * Board: posts in any chat channel you're in, /say or /yell that
---     contain one of your watch words, newest first, one line per player
---   * Requests: everyone who whispers you, and everyone you whisper from
---     the board, with the conversation, until you mark them done
--- Whisper opens a whisper (with your quick reply typed in, if you set one)
--- and clicking a row opens a blank one; you press Enter yourself. Only Ask,
--- Done's thank-you and Post ad (TradeAds.lua) send straight from a click.
+-- The Board view shows two lists, one above the other:
+--   * Requests (top): everyone who whispers you, and everyone you whisper
+--     from the board, with the conversation, until you mark them done
+--   * Board (below): posts in any chat channel you're in, /say or /yell
+--     that contain one of your watch words, newest first, one per player
+-- Clicking a row opens a blank whisper; you press Enter yourself. Got you
+-- (quick reply), Ask, Done's thank-you and Post ad (TradeAds.lua) send
+-- straight from a click.
 
 local _, ns = ...
 
@@ -42,7 +43,7 @@ local postLog = {}           -- name -> { times of their matching posts }
 local autoHidden = {}        -- name -> true: hidden by the repeat filter this session
 local tradeTarget            -- who the open trade window is with
 local lastSound = 0
-local view = "board"         -- board | requests | ad | setup
+local view = "board"         -- board (Requests + Board) | ad | setup
 local panel
 
 ---------------------------------------------------------------------------
@@ -190,13 +191,20 @@ local function Changed()
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- the pop-out, if open
 end
 
-local function Whisper(name)
+-- "Got you": sends your quick reply straight away. A second click on the
+-- same person within a few seconds (a double-click) sends nothing more.
+-- With no quick reply set it just opens a blank whisper.
+local lastGotYou = {}
+local function GotYou(name)
     local reply = strtrim(S().reply or "")
-    if reply ~= "" and ChatFrame_OpenChat then
-        ChatFrame_OpenChat("/w " .. name .. " " .. reply)
-    elseif ChatFrame_SendTell then
-        ChatFrame_SendTell(name)
+    if reply == "" then
+        if ChatFrame_SendTell then ChatFrame_SendTell(name) end
+        return
     end
+    local now = GetTime()
+    if lastGotYou[name] and now - lastGotYou[name] < 3 then return end
+    lastGotYou[name] = now
+    SendChatMessage(reply, "WHISPER", nil, name)
 end
 
 local function Invite(name)
@@ -258,6 +266,45 @@ local function Trim(tbl, max, isDone)
     end
 end
 
+-- Enchant tags (TradeAds.lua ns.EnchantsIn): recipe names, saved on the
+-- request as req.wants. Old saves have none; anything odd is ignored.
+local function Wants(t)
+    return type(t) == "table" and type(t.wants) == "table" and t.wants or nil
+end
+
+local function MergeWants(req, names)
+    if type(names) ~= "table" or #names == 0 then return end
+    local wants = Wants(req) or {}
+    req.wants = wants
+    local max = ns.TradeMaxWants or 6
+    for _, n in ipairs(names) do
+        local have = false
+        for _, w in ipairs(wants) do if w == n then have = true; break end end
+        if not have and type(n) == "string" and #wants < max then wants[#wants + 1] = n end
+    end
+end
+
+-- Everything this player has asked for: their request's tags, then their
+-- Board post's (used by the trade-window mats panel, TradeMats.lua).
+function ns.TradeWantsFor(name)
+    local out, seen = {}, {}
+    if type(name) ~= "string" or not ns.db then return out end
+    local function AddAll(src)
+        if not src then return end
+        for _, n in ipairs(src) do
+            if type(n) == "string" and not seen[n] then seen[n] = true; out[#out + 1] = n end
+        end
+    end
+    AddAll(Wants(Requests()[name]))
+    AddAll(Wants(board[name]))
+    return out
+end
+
+local function TagsIn(text)
+    if not ns.EnchantsIn or type(text) ~= "string" then return nil end
+    return ns.EnchantsIn(Plain(text))
+end
+
 local function AddLine(req, text, outgoing)
     table.insert(req.msgs, { time(), text, outgoing or nil })
     while #req.msgs > MAX_MSGS do table.remove(req.msgs, 1) end
@@ -317,7 +364,17 @@ local function OnPublic(label, text, sender, guid)
     board[name] = {
         name = name, text = text, channel = label, time = time(), word = word,
         class = ClassFromGUID(guid) or (board[name] and board[name].class),
+        wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil,
     }
+    -- Already talking to them: their new post's enchants go on the request.
+    -- (A finished request's old tags start over first, as with whispers.)
+    local req = Requests()[name]
+    if req then
+        if req.status == "done" and not req.tagsRestarted then
+            req.wants, req.tagsRestarted = nil, true
+        end
+        MergeWants(req, board[name].wants)
+    end
     if isNew then
         boardSeen[name] = nil
         Trim(board, MAX_BOARD)
@@ -355,8 +412,17 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     end
     req.class = ClassFromGUID(select(10, ...)) or req.class or (board[name] and board[name].class)
     -- Done stays done: the message is added to the conversation (hover to
-    -- read it) but the request isn't reopened.
-    if req.status ~= "done" then req.status = "new" end
+    -- read it) but the request isn't reopened. Its old enchant tags were
+    -- for the finished job, so the first whisper after Done starts them over.
+    if req.status ~= "done" then
+        req.status = "new"
+    elseif not req.tagsRestarted then
+        req.wants, req.tagsRestarted = nil, true
+    end
+    -- Enchant tags: from their Board post, and from what they whisper you
+    -- (never from your own whispers: your ad would tag everything).
+    if board[name] then MergeWants(req, board[name].wants) end
+    MergeWants(req, TagsIn(text))
     AddLine(req, text, false)
     Alert()
     Changed()
@@ -378,7 +444,10 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
     if req.status ~= "done" then req.status = "replied" end
-    if board[name] then board[name].contacted = true end
+    if board[name] then
+        board[name].contacted = true
+        MergeWants(req, board[name].wants)
+    end
     AddLine(req, text, true)
     Changed()
 end)
@@ -393,12 +462,41 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if msg ~= ERR_TRADE_COMPLETE or not tradeTarget then return end
     local req = Requests()[tradeTarget]
     if req and req.status ~= "done" then
-        req.status = "done"
+        req.status, req.tagsRestarted = "done", nil
         AddLine(req, "|cff00ff00(trade completed)|r", false)
         Changed()
     end
     tradeTarget = nil
 end)
+
+-- Star yourself when a group forms while you're working (Setup switch,
+-- on by default), so customers can find you at the AH. Only on the
+-- change from solo to grouped, once per group; never a loop.
+local wasInGroup
+local settling       -- just logged in: group info may still be arriving
+local function CheckGroup()
+    local inGroup = ns.API.InGroup()
+    local formed = inGroup and wasInGroup == false and not settling
+    wasInGroup = inGroup
+    if not formed or not Working() or S().starSelf == false then return end
+    -- A moment's wait: the marker can't be set until the group exists fully.
+    C_Timer.After(1, ns.Safe(function()
+        if ns.API.InGroup() then ns.API.StarSelf() end
+    end))
+end
+-- After logging in, the group can show up a few seconds late; that's not a
+-- new group, so roster changes are only recorded until things settle.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    settling = true
+    wasInGroup = ns.API.InGroup()
+    C_Timer.After(5, ns.Safe(function()
+        settling = false
+        wasInGroup = ns.API.InGroup()
+    end))
+end)
+ns.On("GROUP_ROSTER_UPDATE", CheckGroup)
+ns.On("PARTY_MEMBERS_CHANGED", CheckGroup)   -- older clients
+ns.On("RAID_ROSTER_UPDATE", CheckGroup)
 
 ---------------------------------------------------------------------------
 -- Summary bits used by the tab button and the floating window
@@ -468,12 +566,71 @@ local function SmallButton(parent, text, width, onClick, tip)
     return b
 end
 
+-- Enchant tags as coloured text: green when you can do it from your bags
+-- right now, red when the recipe hasn't been seen in this character's
+-- Enchanting window, gold otherwise. `max` limits how many are spelled out
+-- (the rest become "+N").
+local function TagColour(name)
+    local known = ns.EnchantKnown and ns.EnchantKnown(name)
+    if known == false then return "|cffff5050" end
+    if ns.EnchantMatsStatus and ns.EnchantMatsStatus(name) == "ready" then return "|cff40ff40" end
+    return "|cffffd100"
+end
+
+local function TagText(wants, max)
+    if not wants or not ns.EnchantLabel then return nil end
+    local parts, n = {}, 0
+    for _, name in ipairs(wants) do
+        if type(name) == "string" then
+            n = n + 1
+            if not max or n <= max then
+                parts[#parts + 1] = TagColour(name) .. ns.EnchantLabel(name) .. "|r"
+            end
+        end
+    end
+    if n == 0 then return nil end
+    local s = table.concat(parts, ", ")
+    if max and n > max then s = s .. " |cffffd100+" .. (n - max) .. "|r" end
+    return s
+end
+
+-- Tooltip lines for the tags: all of them, and which ones you may lack.
+local function TagTooltip(wants)
+    local s = TagText(wants)
+    if not s then return end
+    GameTooltip:AddLine("Wants: " .. s, 1, 1, 1, true)
+    -- Mats per enchant against your bags (TradeMats.lua).
+    if ns.EnchantMatsStatus then
+        for _, name in ipairs(wants) do
+            if type(name) == "string" then
+                local status, parts = ns.EnchantMatsStatus(name)
+                local mats = status == "unknown" and "|cff999999mats unknown (open Enchanting once)|r"
+                    or ns.EnchantMatsText(parts)
+                if mats then
+                    GameTooltip:AddLine("  " .. ns.EnchantLabel(name) .. ": " .. mats, 0.8, 0.8, 0.8, true)
+                end
+            end
+        end
+    end
+    local missing = {}
+    for _, name in ipairs(wants) do
+        if type(name) == "string" and ns.EnchantKnown and ns.EnchantKnown(name) == false then
+            missing[#missing + 1] = ns.EnchantLabel(name)
+        end
+    end
+    if #missing > 0 then
+        GameTooltip:AddLine(table.concat(missing, ", ") .. ": not in this character's enchant list "
+            .. "(open Enchanting with all headers expanded to update it).", 1, 0.4, 0.4, true)
+    end
+end
+
 -- Hovering a row shows the whole post or the conversation.
 local function RowTooltip(row)
     local e = row.entry
     if not e then return end
     GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
     GameTooltip:AddLine(ns.ClassColored(e.name, e.class))
+    TagTooltip(Wants(e))
     if row.kind == "board" then
         GameTooltip:AddLine(e.channel .. ", " .. Age(e.time) .. " ago  (matched \"" .. e.word .. "\")", 0.7, 0.7, 0.7)
         GameTooltip:AddLine(e.text, 1, 1, 1, true)
@@ -486,7 +643,7 @@ local function RowTooltip(row)
             end
         end
     end
-    GameTooltip:AddLine("Click to whisper " .. e.name .. ".", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Click to whisper " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
     GameTooltip:Show()
 end
 
@@ -511,7 +668,7 @@ local function CreateRow(parent, i)
     row.name = FS(34, 84)
     row.info = FS(120, 48)
 
-    -- Buttons, right to left: Remove, Done/Block, Invite, Whisper.
+    -- Buttons, right to left: Remove, Done/Block, Invite, Got you.
     row.x = SmallButton(row, "Remove", 56, function()
         local e = row.entry
         if row.kind == "board" then board[e.name] = nil else Requests()[e.name] = nil end
@@ -536,7 +693,7 @@ local function CreateRow(parent, i)
         if e.status == "done" then
             e.status = "replied"
         else
-            e.status = "done"
+            e.status, e.tagsRestarted = "done", nil
             -- The thank-you goes out once per person, however often they're
             -- reopened and finished again.
             local thanks = strtrim(S().thanks or "")
@@ -564,11 +721,13 @@ local function CreateRow(parent, i)
         function() return "Invite " .. row.entry.name .. " to your group." end)
     row.inv:SetPoint("RIGHT", row.done, "LEFT", -3, 0)
 
-    row.w = SmallButton(row, "Whisper", 58, function() Whisper(row.entry.name) end, function()
+    row.w = SmallButton(row, "Got you", 58, function() GotYou(row.entry.name) end, function()
         local reply = strtrim(S().reply or "")
-        if reply == "" then return "Start a whisper to " .. row.entry.name .. "." end
-        return "Start a whisper to " .. row.entry.name .. " with your quick reply typed in "
-            .. "(you still press Enter):\n\"" .. reply .. "\""
+        if reply == "" then
+            return "No quick reply set (Setup), so this just opens a whisper to "
+                .. row.entry.name .. "."
+        end
+        return "Whisper " .. row.entry.name .. " right now:\n\"" .. reply .. "\""
     end)
     row.w:SetPoint("RIGHT", row.inv, "LEFT", -3, 0)
 
@@ -589,11 +748,13 @@ local function CreateRow(parent, i)
     row.text:SetPoint("RIGHT", row.w, "LEFT", -6, 0)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
-    -- nothing is sent until you type and press Enter.
+    -- nothing is sent until you type and press Enter. Ctrl-click invites.
     row:SetScript("OnClick", ns.Safe(function()
         local e = row.entry
         if not e then return end
-        if ChatFrame_SendTell then
+        if IsControlKeyDown and IsControlKeyDown() then
+            Invite(e.name)
+        elseif ChatFrame_SendTell then
             ChatFrame_SendTell(e.name)
         elseif ChatFrame_OpenChat then
             ChatFrame_OpenChat("/w " .. e.name .. " ")
@@ -606,35 +767,22 @@ local function CreateRow(parent, i)
     return row
 end
 
-local function DrawList()
-    local list, kind = {}, view
-    if view == "board" then
-        Expire()
-        for name, p in pairs(board) do
-            table.insert(list, p)
-            boardSeen[name] = true
-        end
-        table.sort(list, function(a, b) return a.time > b.time end)
-    else
-        for _, r in pairs(Requests()) do table.insert(list, r) end
-        table.sort(list, function(a, b)
-            local sa, sb = STATUS_ORDER[a.status] or 9, STATUS_ORDER[b.status] or 9
-            if sa ~= sb then return sa < sb end
-            return a.time > b.time
-        end)
-    end
-
-    local rows = panel.rows
+-- Fills one section's rows (reusing its row pool) from a sorted list.
+local function DrawRows(sec, list, kind)
+    local rows = sec.rows
     for i, e in ipairs(list) do
-        local row = rows[i] or CreateRow(panel.listChild, i)
+        local row = rows[i] or CreateRow(sec.child, i)
         rows[i] = row
         row.entry, row.kind = e, kind
         local dim = kind == "requests" and e.status == "done"
-        row.age:SetText(Age(e.time))
+        -- Anything under a minute old shows its age in green.
+        local age = Age(e.time)
+        row.age:SetText((not dim and time() - e.time < 60) and ("|cff00ff00" .. age .. "|r") or age)
         row.name:SetText(dim and ("|cff888888" .. e.name .. "|r") or ns.ClassColored(e.name, e.class))
         if kind == "board" then
             row.info:SetText(e.contacted and "|cff66bbffreplied|r" or ("|cffaaaaaa" .. e.channel .. "|r"))
-            row.text:SetText(e.text)
+            local tags = TagText(Wants(e), 2)
+            row.text:SetText(tags and (tags .. "  " .. e.text) or e.text)
             row.done:SetText("Block")
             row.ask:Show()
             row.text:SetPoint("RIGHT", row.ask, "LEFT", -6, 0)
@@ -643,6 +791,8 @@ local function DrawList()
             row.info:SetText(STATUS_TEXT[e.status] or e.status)
             local last = e.msgs[#e.msgs]
             local text = last and ((last[3] and "|cff99ccffyou:|r " or "") .. last[2]) or ""
+            local tags = TagText(Wants(e), 2)
+            if tags then text = tags .. "  |cff888888-|r " .. text end
             row.text:SetText(dim and ("|cff888888" .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r") or text)
             row.done:SetText(e.status == "done" and "Reopen" or "Done")
             row.ask:Hide()
@@ -652,21 +802,124 @@ local function DrawList()
         row:Show()
     end
     for i = #list + 1, #rows do rows[i]:Hide() end
-    panel.listChild:SetHeight(math.max(#list * ROW_H, 1))
+    sec.child:SetHeight(math.max(#list * ROW_H, 1))
+end
 
-    if #list == 0 then
-        if not Working() then
-            panel.empty:SetText("Press |cffffd100Start working|r to watch trade chat and track whispers.\n\n"
+local function SortedRequests()
+    local list = {}
+    for _, r in pairs(Requests()) do table.insert(list, r) end
+    table.sort(list, function(a, b)
+        local sa, sb = STATUS_ORDER[a.status] or 9, STATUS_ORDER[b.status] or 9
+        if sa ~= sb then return sa < sb end
+        return a.time > b.time
+    end)
+    return list
+end
+
+local HEAD_H = 20      -- a section's header line (title + Clear)
+local SECTION_GAP = 6
+
+-- Places the two sections: Requests on top, sized to its rows (at most
+-- half the space) or one header line when empty;
+-- Board gets the rest. Only re-anchors when something changed.
+local function LayoutLists(nReq)
+    if not panel or not panel.req then return end
+    local h = panel:GetHeight() or 0
+    local avail = h - 54 - 4 - HEAD_H * 2 - SECTION_GAP
+    local cap = 3
+    if avail > 0 then cap = math.max(1, math.floor(avail * 0.5 / ROW_H)) end
+    local shown = math.min(nReq, cap)
+    local key = shown .. ":" .. math.floor(h)
+    if panel.layoutKey == key then return end
+    panel.layoutKey = key
+
+    local req, bd = panel.req, panel.board
+    local top = -54
+    req.scroll:ClearAllPoints()
+    if shown > 0 then
+        req.scroll:SetPoint("TOPLEFT", 4, top - HEAD_H)
+        req.scroll:SetPoint("TOPRIGHT", -24, top - HEAD_H)
+        req.scroll:SetHeight(shown * ROW_H)
+        req.scroll:Show()
+    else
+        req.scroll:Hide()
+    end
+    local bTop = top - HEAD_H - shown * ROW_H - SECTION_GAP
+    bd.clear:ClearAllPoints()
+    bd.clear:SetPoint("TOPRIGHT", -4, bTop)
+    bd.head:ClearAllPoints()
+    bd.head:SetPoint("TOPLEFT", 8, bTop)
+    bd.head:SetPoint("BOTTOMRIGHT", bd.clear, "BOTTOMLEFT", -8, 0)
+    bd.scroll:ClearAllPoints()
+    bd.scroll:SetPoint("TOPLEFT", 4, bTop - HEAD_H)
+    bd.scroll:SetPoint("BOTTOMRIGHT", -24, 4)
+    bd.empty:ClearAllPoints()
+    bd.empty:SetPoint("TOPLEFT", 10, bTop - HEAD_H - 14)
+    bd.empty:SetPoint("TOPRIGHT", -10, bTop - HEAD_H - 14)
+    -- Rows stretch to their list's width (the scroll frame may have been
+    -- hidden when it last changed size).
+    for _, sec in ipairs({ req, bd }) do
+        local w = sec.scroll:GetWidth()
+        if w and w > 0 then sec.child:SetWidth(w) end
+    end
+end
+
+-- The Board view: Requests (whispers) on top, chat posts below.
+local function DrawLists()
+    Expire()
+    local req, bd = panel.req, panel.board
+
+    -- Requests
+    local reqs = SortedRequests()
+    local newReq, anyDone = 0, false
+    for _, r in ipairs(reqs) do
+        if r.status == "new" then newReq = newReq + 1 end
+        if r.status == "done" then anyDone = true end
+    end
+    LayoutLists(#reqs)
+    DrawRows(req, reqs, "requests")
+    if #reqs == 0 then
+        req.head:SetText("Requests  |cff888888- no whispers yet. Anyone who whispers you while you work shows here.|r")
+        req.clear:Hide()
+    else
+        req.head:SetText("Requests (" .. #reqs .. (newReq > 0 and (", |cff00ff00" .. newReq .. " new|r") or "") .. ")")
+        req.clear:Show()
+        -- "Clear done" while any are finished; otherwise "Clear all",
+        -- which needs a second click within a few seconds.
+        if anyDone then
+            req.clear.armed = nil
+            req.clear:SetText("Clear done")
+        elseif req.clear.armed and GetTime() - req.clear.armed < 4 then
+            req.clear:SetText("|cffff6060Click again|r")
+        else
+            req.clear.armed = nil
+            req.clear:SetText("Clear all")
+        end
+    end
+
+    -- Board
+    local posts = {}
+    for name, p in pairs(board) do
+        table.insert(posts, p)
+        boardSeen[name] = true
+    end
+    table.sort(posts, function(a, b) return a.time > b.time end)
+    DrawRows(bd, posts, "board")
+    bd.head:SetText(#posts > 0 and ("Board (" .. #posts .. ")") or "Board")
+    bd.clear:SetShown(#posts > 0)
+    if #posts > 0 then
+        bd.empty:Hide()
+    else
+        if not Working() and #reqs == 0 then
+            bd.empty:SetText("Press |cffffd100Start working|r to watch trade chat and track whispers.\n\n"
                 .. "While you work, gold per hour runs and posts mentioning your\n"
                 .. "watch words show here. Change the words under Setup.")
-        elseif view == "board" then
-            panel.empty:SetText("Watching chat... nothing matching your watch words yet.")
+        elseif not Working() then
+            bd.empty:SetText("Not watching chat. Press |cffffd100Start working|r to watch it.")
         else
-            panel.empty:SetText("No whispers yet. Anyone who whispers you while you work shows here.")
+            bd.empty:SetText("Watching chat... nothing matching your watch words yet.")
         end
-        panel.empty:Show()
-    else
-        panel.empty:Hide()
+        bd.empty:Show()
     end
 end
 
@@ -769,7 +1022,7 @@ local function CreateSetup(parent)
     ns.Skin.Button(unhide)
     y = y - 30
 
-    Label("Blocked players (comma separated; Blk on the Board adds one)")
+    Label("Blocked players (comma separated; Block on a Board post adds one)")
     Box("blocked", BOX_W, false,
         function() return table.concat(SortedKeys(S().blocked), ", ") end,
         function(v)
@@ -785,9 +1038,9 @@ local function CreateSetup(parent)
 
     -- Replies
     Gap()
-    Label("Quick reply, typed in when you click W (you still press Enter)")
+    Label("Quick reply, sent straight away when you click Got you")
     Box("reply", BOX_W)
-    Label("Thank-you whisper sent when you click OK on a request (blank = none)")
+    Label("Thank-you whisper sent when you click Done on a request (blank = none)")
     Box("thanks", BOX_W)
     Label("Ask message, sent straight away when you click Ask on a Board post")
     Box("ask", BOX_W)
@@ -808,6 +1061,10 @@ local function CreateSetup(parent)
     ns.Skin.Button(reset)
     Check("Sound for new board posts and whispers",
         function() return S().sound end, function(v) S().sound = v end)
+    Check("Put a star marker on yourself when a group forms while working",
+        function() return S().starSelf ~= false end, function(v) S().starSelf = v end)
+    Check("Show the mats helper next to the trade window while working",
+        function() return S().matsPanel ~= false end, function(v) S().matsPanel = v end)
     Check("Show the floating window while working",
         function() return ns.db.settings.gphShowWindow ~= false end,
         function(v) ns.GphSetWindowShown(v) end)
@@ -892,52 +1149,99 @@ local function BuildPanel()
 
     -- View switcher.
     panel.views = {}
-    -- Narrow enough that four fit left of Post ad at the minimum width.
-    local names = { { "board", "Board" }, { "requests", "Requests" }, { "ad", "Ad" }, { "setup", "Setup" } }
+    local names = { { "board", "Board" }, { "ad", "Ad" }, { "setup", "Setup" } }
+    local viewTips = {
+        board = "Whispers (Requests) on top, matching chat posts (Board) below.",
+        ad = "Edit your trade ad and pick which enchants it lists.",
+        setup = "Watch words, filters, replies and other Trade settings.",
+    }
     for i, v in ipairs(names) do
         local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        b:SetSize(82, 20)
-        b:SetPoint("TOPLEFT", 4 + (i - 1) * 85, -28)
+        b:SetSize(96, 20)
+        b:SetPoint("TOPLEFT", 4 + (i - 1) * 99, -28)
         b.label = v[2]
         b:SetScript("OnClick", function() view = v[1]; ns.RefreshTradePanel() end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(viewTips[v[1]], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         panel.views[v[1]] = b
     end
-    panel.clear = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.clear:SetSize(90, 20)
-    panel.clear:SetPoint("TOPRIGHT", -4, -28)
-    panel.clear:SetScript("OnClick", function()
-        if view == "board" then
-            wipe(board); wipe(boardSeen)
-        else
-            -- Clear finished requests; a second click clears the rest.
-            local reqs, any = Requests(), false
-            for name, r in pairs(reqs) do
-                if r.status == "done" then reqs[name] = nil; any = true end
-            end
-            if not any then wipe(reqs) end
-        end
-        Changed()
-    end)
 
-    -- Post ad (TradeAds.lua), left of Clear on the view row.
+    -- Post ad (TradeAds.lua), at the right end of the view row.
     if ns.CreateAdButton then
         panel.ad = ns.CreateAdButton(panel, 96, 20)
-        panel.ad:SetPoint("TOPRIGHT", -98, -28)
+        panel.ad:SetPoint("TOPRIGHT", -4, -28)
     end
 
-    -- List
-    panel.scroll = CreateFrame("ScrollFrame", "PoogeyToolsTradeScroll", panel, "UIPanelScrollFrameTemplate")
-    panel.scroll:SetPoint("TOPLEFT", 4, -54)
-    panel.scroll:SetPoint("BOTTOMRIGHT", -24, 4)
-    panel.listChild = CreateFrame("Frame", nil, panel.scroll)
-    panel.listChild:SetSize(ROW_W, 1)
-    panel.scroll:SetScrollChild(panel.listChild)
-    panel.scroll:SetScript("OnSizeChanged", function(_, w) panel.listChild:SetWidth(w) end)
-    panel.rows = {}
+    -- Board view: two sections, each a header line with a Clear button and
+    -- a named scroll list (named so the skin can find its scroll bar).
+    local function Section(scrollName, clearText, clearTip, onClear)
+        local sec = { rows = {} }
+        sec.head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        sec.head:SetJustifyH("LEFT")
+        if sec.head.SetWordWrap then sec.head:SetWordWrap(false) end
+        sec.clear = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        sec.clear:SetSize(90, 18)
+        sec.clear:SetText(clearText)
+        sec.clear:SetScript("OnClick", function(self) onClear(self); Changed() end)
+        sec.clear:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(type(clearTip) == "function" and clearTip(self) or clearTip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        sec.clear:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        sec.scroll = CreateFrame("ScrollFrame", scrollName, panel, "UIPanelScrollFrameTemplate")
+        sec.child = CreateFrame("Frame", nil, sec.scroll)
+        sec.child:SetSize(ROW_W, 1)
+        sec.scroll:SetScrollChild(sec.child)
+        sec.scroll:SetScript("OnSizeChanged", function(_, w) sec.child:SetWidth(w) end)
+        ns.Skin.Button(sec.clear)
+        ns.Skin.Scroll(sec.scroll)
+        return sec
+    end
 
-    panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    panel.empty:SetPoint("TOPLEFT", 10, -90)
-    panel.empty:SetPoint("TOPRIGHT", -10, -90)
+    panel.req = Section("PoogeyToolsTradeReqScroll", "Clear done", function()
+        local any = false
+        for _, r in pairs(Requests()) do if r.status == "done" then any = true end end
+        if any then return "Remove the requests you've marked done." end
+        return "Remove every request from the list. Click twice to confirm (sends nothing)."
+    end, function(self)
+        local reqs, any = Requests(), false
+        for name, r in pairs(reqs) do
+            if r.status == "done" then reqs[name] = nil; any = true end
+        end
+        if any then return end
+        -- Nothing finished: clearing everything needs a second click.
+        if self.armed and GetTime() - self.armed < 4 then
+            wipe(reqs)
+            self.armed = nil
+        else
+            self.armed = GetTime()
+            -- Put the label back once the few seconds are up.
+            C_Timer.After(4.1, ns.Safe(function() ns.RefreshTradePanel() end))
+        end
+    end)
+    panel.req.clear:SetPoint("TOPRIGHT", -4, -54)
+    panel.req.head:SetPoint("TOPLEFT", 8, -54)
+    panel.req.head:SetPoint("BOTTOMRIGHT", panel.req.clear, "BOTTOMLEFT", -8, 0)
+
+    panel.board = Section("PoogeyToolsTradeScroll", "Clear",
+        "Remove every post from the Board (players come back if they post again).",
+        function() wipe(board); wipe(boardSeen) end)
+    panel.board.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+
+    -- Re-place the sections whenever the window is resized.
+    panel:SetScript("OnSizeChanged", ns.Safe(function()
+        panel.layoutKey = nil
+        if ns.db and view == "board" then
+            local n = 0
+            for _ in pairs(Requests()) do n = n + 1 end
+            LayoutLists(n)
+        end
+    end))
 
     panel.setupScroll, panel.setup = CreateSetup(panel)
     panel.setupScroll:SetPoint("TOPLEFT", 4, -54)
@@ -954,9 +1258,8 @@ local function BuildPanel()
     end
 
     -- atrocityEssentials look, when it's installed (see Skin.lua).
-    for _, b in ipairs({ panel.work, panel.pause, panel.pop, panel.clear }) do ns.Skin.Button(b) end
+    for _, b in ipairs({ panel.work, panel.pause, panel.pop }) do ns.Skin.Button(b) end
     for _, b in pairs(panel.views) do ns.Skin.Button(b) end
-    ns.Skin.Scroll(panel.scroll)
     ns.Skin.Scroll(panel.setupScroll)
     ns.Skin.Fonts(panel, 0)
     return panel
@@ -995,7 +1298,8 @@ local function CreateTradeWindow()
     end
     if tradeWin.TitleText then tradeWin.TitleText:SetText("Working trade") end
 
-    ns.Skin.MakeResizable(tradeWin, 560, 240, "tradeWindowSize", SavePos)
+    -- Tall enough for both Board view sections.
+    ns.Skin.MakeResizable(tradeWin, 560, 300, "tradeWindowSize", SavePos)
 
     local elapsed = 0
     tradeWin:SetScript("OnUpdate", function(_, dt)
@@ -1047,13 +1351,14 @@ end
 
 -- Open Trade wherever it lives (used by /poogey trade and the floating window).
 function ns.ShowTrade()
+    view = "board"
     if Popped() then PopOut() else ns.ShowTab("trade") end
 end
 
 -- The main window's Trade tab. Holds the panel, or a note when it's popped out.
 function ns.CreateTradePanel(parent)
     -- While popped out this tab shows two buttons and, below them, Setup
-    -- (the pop-out itself only has Board and Requests).
+    -- (the pop-out itself only has the Board and Ad views).
     dock = CreateFrame("Frame", nil, parent)
     dock.back = CreateFrame("Button", nil, dock, "UIPanelButtonTemplate")
     dock.back:SetSize(130, 22)
@@ -1138,38 +1443,39 @@ function ns.RefreshTradePanel()
         panel.gph2:SetText("")
     end
 
-    -- View buttons with counts.
+    -- View buttons; Board shows what's new there while you're elsewhere.
     Expire()
-    local unseen, newReq = 0, 0
-    for name in pairs(board) do if not boardSeen[name] then unseen = unseen + 1 end end
-    for _, r in pairs(Requests()) do if r.status == "new" then newReq = newReq + 1 end end
-    local counts = { board = unseen, requests = newReq, ad = 0, setup = 0 }
+    if view == "ad" and not panel.adScroll then view = "board" end
     for key, b in pairs(panel.views) do
-        local n = counts[key]
-        b:SetText(b.label .. ((n > 0 and key ~= view) and (" |cff00ff00(" .. n .. ")|r") or ""))
+        local n = (key == "board" and view ~= "board") and ns.TradeBadge() or 0
+        b:SetText(b.label .. (n > 0 and (" |cff00ff00(" .. n .. ")|r") or ""))
         ns.Skin.SetSelected(b, key == view)
     end
 
-    if view == "ad" and not panel.adScroll then view = "board" end
+    local onBoard = view == "board"
+    for _, sec in ipairs({ panel.req, panel.board }) do
+        sec.head:SetShown(onBoard)
+        if not onBoard then
+            sec.clear:Hide()
+            sec.scroll:Hide()
+        end
+    end
+    if not onBoard then
+        panel.board.empty:Hide()
+        panel.layoutKey = nil       -- re-place (and re-show) the sections on return
+    else
+        panel.board.scroll:Show()   -- Requests' scroll is shown by LayoutLists
+    end
     if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
     if view == "ad" then
-        panel.scroll:Hide()
-        panel.empty:Hide()
-        panel.clear:Hide()
         if not popped then panel.setupScroll:Hide() end
         panel.adEdit.Refresh()
     elseif view == "setup" then
-        panel.scroll:Hide()
-        panel.empty:Hide()
-        panel.clear:Hide()
         panel.setupScroll:Show()
         panel.setup.Refresh()
     else
         if not popped then panel.setupScroll:Hide() end
-        panel.scroll:Show()
-        panel.clear:Show()
-        panel.clear:SetText(view == "board" and "Clear board" or "Clear done")
-        DrawList()
+        DrawLists()
     end
 end
 

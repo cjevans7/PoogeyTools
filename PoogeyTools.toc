@@ -18,5 +18,6 @@ Notify.lua
 GoldPerHour.lua
 Trade.lua
 TradeAds.lua
+TradeMats.lua
 Sync.lua
 Options.lua

@@ -180,6 +180,75 @@ function api.CraftRecipes()
     return list
 end
 
+-- Item id from an item link, or nil.
+local function LinkID(link)
+    if type(link) ~= "string" or api.IsSecret(link) then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+api.LinkID = LinkID
+
+-- One recipe's reagents as { {id, name, count}, ... }, or nil when the game
+-- hasn't loaded them all yet (never a partial list).
+local function Reagents(numFn, infoFn, linkFn, i)
+    local n = numFn(i)
+    if api.IsSecret(n) or type(n) ~= "number" or n < 1 then return nil end
+    local list = {}
+    for r = 1, n do
+        local name, _, count = infoFn(i, r)
+        if api.IsSecret(name) or api.IsSecret(count) then return nil end
+        if type(name) ~= "string" or name == "" or type(count) ~= "number" then return nil end
+        list[r] = { id = linkFn and LinkID(linkFn(i, r)) or nil, name = name, count = count }
+    end
+    return list
+end
+
+-- Reagents of every recipe visible in the open Craft window (classic
+-- Enchanting) or TradeSkill window: { [recipe name] = reagents }, or nil if
+-- this client has no such API. Recipes in collapsed headers are missing.
+function api.CraftReagents()
+    if not (GetNumCrafts and GetCraftInfo and GetCraftNumReagents and GetCraftReagentInfo) then return nil end
+    local out = {}
+    for i = 1, GetNumCrafts() or 0 do
+        local name, _, craftType = GetCraftInfo(i)
+        if craftType ~= "header" and type(name) == "string" and not api.IsSecret(name) then
+            local ok, list = pcall(Reagents, GetCraftNumReagents, GetCraftReagentInfo, GetCraftReagentItemLink, i)
+            if ok and list then out[name] = list end
+        end
+    end
+    return out
+end
+
+function api.TradeSkillReagents()
+    if not (GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillNumReagents
+        and GetTradeSkillReagentInfo) then return nil end
+    local out = {}
+    for i = 1, GetNumTradeSkills() or 0 do
+        local name, skillType = GetTradeSkillInfo(i)
+        if skillType ~= "header" and skillType ~= "subheader" and type(name) == "string"
+            and not api.IsSecret(name) then
+            local ok, list = pcall(Reagents, GetTradeSkillNumReagents, GetTradeSkillReagentInfo,
+                GetTradeSkillReagentItemLink, i)
+            if ok and list then out[name] = list end
+        end
+    end
+    return out
+end
+
+-- What the other player has put in a trade slot: id (may be nil), name,
+-- quantity; or nil for an empty slot; "loading" while the item isn't known.
+function api.TradeTargetItem(slot)
+    if not GetTradeTargetItemInfo then return nil end
+    local ok, name, _, qty = pcall(GetTradeTargetItemInfo, slot)
+    if not ok or api.IsSecret(name) or api.IsSecret(qty) then return nil end
+    local link = GetTradeTargetItemLink and select(2, pcall(GetTradeTargetItemLink, slot))
+    if type(link) ~= "string" or api.IsSecret(link) or not link:find("|H") then link = nil end
+    local id = LinkID(link)
+    if type(name) ~= "string" or name == "" then
+        return id and "loading" or nil
+    end
+    return id, name, tonumber(qty) or 1, link
+end
+
 ---------------------------------------------------------------------------
 -- Chat
 ---------------------------------------------------------------------------
@@ -188,6 +257,37 @@ end
 function api.SendChat(msg, chatType, language, target)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     return send(msg, chatType, language, target)
+end
+
+---------------------------------------------------------------------------
+-- Groups. IsInGroup is the modern call; older clients only count members.
+function api.InGroup()
+    if IsInGroup then
+        local ok, v = pcall(IsInGroup)
+        if ok and not api.IsSecret(v) then return v and true or false end
+    end
+    local function Count(fn)
+        if not fn then return 0 end
+        local ok, n = pcall(fn)
+        if not ok or api.IsSecret(n) then return 0 end
+        return tonumber(n) or 0
+    end
+    return Count(GetNumGroupMembers) > 0 or Count(GetNumPartyMembers) > 0
+        or Count(GetNumRaidMembers) > 0
+end
+
+-- Puts the star raid marker (icon 1) on you, unless it's already there
+-- (setting the same icon again would take it off). Not a protected call,
+-- but in a raid it needs leader or assistant, so failures are ignored.
+-- Returns true when it set the star.
+function api.StarSelf()
+    if not SetRaidTarget then return false end
+    if GetRaidTargetIndex then
+        local ok, idx = pcall(GetRaidTargetIndex, "player")
+        if ok and not api.IsSecret(idx) and idx == 1 then return false end
+    end
+    local ok = pcall(SetRaidTarget, "player", 1)
+    return ok
 end
 
 -- The Trade channel's number and name, and how it was found; nil if you
@@ -377,6 +477,10 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     if ns.AdDebugInfo then
         local okA, info = pcall(ns.AdDebugInfo)
         line("trade ad", okA and info or ("error: " .. tostring(info)))
+    end
+    if ns.MatsDebugInfo then
+        local okM, info = pcall(ns.MatsDebugInfo)
+        line("enchant mats", okM and info or ("error: " .. tostring(info)))
     end
     line("unknown events", #ns.unknownEvents > 0 and table.concat(ns.unknownEvents, ", ") or "none")
     if #ns.errors > 0 then

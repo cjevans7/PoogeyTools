@@ -50,28 +50,68 @@ characters in, or straight away from your other account once linked.
     gold per hour at the top, plus a small floating window. Every money
     change counts (tips, mats bought, repairs), so **Pause** for errands. It
     survives `/reload` and relogs without counting offline time.
-  - **Board** lists posts from any chat channel you're in (Trade, LFG,
-    World...) and /say or /yell that contain your watch words, one line per
-    player, newest first. Hover for the full message. Posts are forgotten
-    after 15 minutes.
-  - **Requests** lists everyone who whispers you, and anyone you whisper from
-    the Board, with the conversation in the tooltip. They go new → replied
+  - The **Board** view shows two lists at once, so you never switch tabs:
+    **Requests** on top and the chat **Board** below. Requests takes up to
+    half the space (shrinking to one line when nobody has whispered), and
+    each list has its own count and **Clear** button. Anything under a
+    minute old shows its age in green.
+  - **Board** (bottom) lists posts from any chat channel you're in (Trade,
+    LFG, World...) and /say or /yell that contain your watch words, one line
+    per player, newest first. Hover for the full message. Posts are forgotten
+    after 15 minutes. **Clear** empties it.
+  - **Requests** (top) lists everyone who whispers you, and anyone you
+    whisper from the Board, with the conversation in the tooltip. **Clear
+    done** removes finished ones; when none are finished it becomes **Clear
+    all**, which needs a second click within a few seconds. They go new → replied
     → done; a finished trade with them marks them done, or click **Done**,
     which also whispers them your thank-you ("Thanks king and GL!" by
     default; change or blank it under Setup). The thank-you goes out once per
     person. **Reopen** undoes Done, silently. Someone already done who
     whispers again stays done: the message is just added to the conversation.
-  - Each row has **Whisper** (with your quick reply typed in if you set
-    one; you still press Enter), **Invite** and **Remove**. Board rows also
+  - Each row has **Got you**, which whispers your quick reply right away
+    (set it under Setup; with none set it just opens a whisper), **Invite**
+    and **Remove**. Board rows also
     have **Ask**, which whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
     vague posts like "LF enchanter", and moves them onto Requests. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
-    whisper to that player (you type and press Enter).
+    whisper to that player (you type and press Enter); **Ctrl-click** the row
+    to invite them.
+  - **Enchant tags:** rows show what the player asked for, e.g.
+    `Crusader, Boots Stam +1` (hover for the full list). Tags come from
+    their Board post and from every whisper they send you (never from yours),
+    and stay on their request after you start talking, so the ask doesn't
+    get lost. Someone can have several (up to 6). A linked formula is
+    matched exactly. Shorthand like "+15 agi", "+9 str", "+100 hp" works.
+    Tag colours:
+    - **Green:** you know it and have the mats in your bags right now.
+    - **Gold:** you know it but are short of mats, or the addon doesn't
+      know its mats yet.
+    - **Red:** it isn't in this character's enchant list yet.
+
+    Open Enchanting once with every header expanded: that teaches the addon
+    your recipes and what each one costs (shared by all your characters).
+    Hover a row to see each enchant's mats, e.g. "Large Brilliant Shard
+    3/4". When someone you've marked Done whispers again, their tags start
+    over.
+  - **Mats helper:** while you're working, a trade with someone on your
+    lists (or who puts mats in) opens a small panel next to the trade
+    window. It shows the item they want enchanted and each enchant they asked
+    for: **ready**, **ready after this trade** (their mats are needed), or
+    what's still missing. It also lists up to 5 of your enchants that their
+    mats could make, for their item's slot when it can tell. Mats in the
+    trade window can't be used until the trade is done, so for those you
+    accept, then trade again to enchant. The panel only reads; it never
+    casts or trades. Turn it off under Setup.
+  - When a group forms while you're working, you get the **star** raid
+    marker so customers can spot you. It only happens when you go from solo
+    to grouped (once per group), and in a raid it needs leader or assist.
+    Only one player can wear the star, so if someone else has it, it moves
+    to you. Turn it off under Setup.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
   - **Pop out** (top right of the tab) moves Trade into its own resizable
-    "Working trade" window with just Board and Requests; Setup moves to the
+    "Working trade" window with the Board and Ad views; Setup moves to the
     main window's Trade tab meanwhile. Press **Dock** or close the window (X)
     to put it back in the main window.
   - **Keeping other enchanters off the Board:**
@@ -92,14 +132,14 @@ characters in, or straight away from your other account once linked.
       hidden for the session (the same post in several channels at once
       counts once). Setup shows who and has an Unhide button; turn it off or
       change the number there.
-  - **Post ad** (next to Clear, and on the floating window) posts your ad to
+  - **Post ad** (right end of the Board / Ad / Setup row, and on the floating window) posts your ad to
     the Trade channel: **one click, one message**. Nothing is ever posted for
     you; the game only allows Trade posts from a click or key press, and
     automating it breaks Blizzard's rules. After posting, the button counts
     down (3 minutes by default) and, while you're working, a sound plays
     when you can post again (switch it off in the Ad view).
     Shift-click posts early. Hover it to see exactly what will be sent.
-    - **Ad** view (next to Board and Requests) is where you write it: a big
+    - **Ad** view (next to Board) is where you write it: a big
       text box, buttons to insert `{loc}` and `{enchants}`, a live preview
       with the length (Trade allows 255), the timer and place settings, and
       a list of your enchants to tick or untick.
@@ -186,6 +226,13 @@ Poogey Tools don't talk to each other.
   `{enchants}` list assume an English client (elsewhere the ad says
   "all enchants").
 - Recipes inside a collapsed section of the profession window aren't read.
+- Enchant tags are guessed from English words, so they can be wrong ("no
+  fiery, just crusader" tags both) or missing (a vague "can u do my
+  weapon?"). They can't be edited; they go when the request is removed.
+  On non-English clients nothing is ever shown red.
+- Mats counts are your bags only, not the bank. An item the game hasn't
+  loaded yet may be counted by name (marked `*`) and can read 0. Mats and
+  the helper's suggestions rely on English recipe names too.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.
 - Realm transfers create a new record. Delete the old one in settings.
