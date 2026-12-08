@@ -24,7 +24,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold, Reputation, Cooldowns and Trade. Drag the title to move,
+  Tabs for Gold, Reputation, Cooldowns, Trade and Demand. Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
 - **Gold tab:** each character's gold, plus how much it changed **Today**
   (since the end of yesterday) and over the last **7 days**, in green for
@@ -165,6 +165,35 @@ characters in, or straight away from your other account once linked.
   - **Setup** holds all of the above (except the ad) plus the quick reply,
     the thank-you whisper, how long posts stay, and the sound and floating
     window switches.
+- **Demand tab (what buyers ask for, week by week):** while you're working
+  trade, the addon counts what people want, so you can see which enchants
+  sell and tune your ad. Open it with the **Demand** tab or `/poogey demand`.
+  - **What counts:** every buyer post that reaches your Board (with or
+    without a named enchant), and every whisper that names an enchant.
+    Whispers that don't name one ("ty", guild chat) don't count, and neither
+    do your own characters. Each person counts **once per enchant per week**,
+    however often they ask or repost.
+  - The top line shows the week: **asked** (different people), **vague**
+    (asked on the Board without naming an enchant), **hours worked** (time
+    working trade, not paused), asks **per hour**, and **traded** (people who
+    asked, then finished a trade with you). Hover it for the explanation.
+  - The table lists each enchant asked for that week, most wanted first:
+    **Asks**, **Last wk**, **Change** (green up, red down, "new"), and how
+    many asked by **Whisper** or on the **Board**.
+  - The chart shows the last 8 weeks, this week in gold. By default it's
+    everyone asking; **click an enchant row** to chart just that enchant
+    (click it again to go back). Hover a bar for its numbers; click a bar to
+    show that week in the table. **<** and **>** step through weeks.
+  - Tick **Per hour** to chart asks per hour worked, so a week you worked
+    less doesn't look like a quiet week.
+  - Untick **Record** to stop counting (the history is kept). **Reset**
+    erases every week (click twice), as does `/poogey demand reset` typed
+    twice. Up to 26 weeks are kept.
+  - **Two accounts:** linked accounts (see below) share their demand
+    history, so the tab shows both. A buyer both accounts saw counts once,
+    and hours worked add up (hover a bar to see each account's hours). Reset
+    only clears the account you're on; the other account sends its copy
+    back at the next sync, so reset on both to start over.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, and hide or
   delete characters.
@@ -189,7 +218,8 @@ The first sync sends every character and can take up to a minute. After
 that, whenever both accounts are online they find each other automatically
 (about 10 seconds after login), swap anything new, and keep each other
 updated live. Data synced earlier stays visible when the other account is
-offline.
+offline. The Demand tab's history is shared the same way; the first time,
+sending every week of it can take a few minutes in the background.
 
 Both accounts need the same Poogey Tools version to sync: AltLedger and
 Poogey Tools don't talk to each other.
@@ -204,6 +234,7 @@ Poogey Tools don't talk to each other.
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
 | `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
+| `/poogey demand [reset]` | Open the Demand tab (`reset`, typed twice: erase its history) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
@@ -230,6 +261,12 @@ Poogey Tools don't talk to each other.
   fiery, just crusader" tags both) or missing (a vague "can u do my
   weapon?"). They can't be edited; they go when the request is removed.
   On non-English clients nothing is ever shown red.
+- Demand only counts while you're working trade. A week starts at
+  midnight on Tuesday, your computer's time (not the server's reset hour).
+  Buyers are stored by name without their realm, so two buyers with the
+  same name on different realms count as one. Demand uses
+  the same English enchant guesses as the tags, so a vague or unusual
+  request can be missed or land on the wrong enchant.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and
   the helper's suggestions rely on English recipe names too.

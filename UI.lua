@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Gold / Reputation / Cooldowns / Trade tabs.
+-- Main window with Gold / Reputation / Cooldowns / Trade / Demand tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -236,6 +236,8 @@ local builders = { gold = BuildGold, rep = BuildRep, cd = BuildCooldowns }
 local panelTabs = {
     trade = { create = function(parent) return ns.CreateTradePanel(parent) end,
               refresh = function() ns.RefreshTradePanel() end },
+    demand = { create = function(parent) return ns.CreateDemandPanel(parent) end,
+               refresh = function() ns.RefreshDemandPanel() end },
 }
 local panels = {}
 
@@ -247,7 +249,8 @@ local function TabLabel(key, label)
     return label
 end
 
-local TAB_LIST = { { "gold", "Gold" }, { "rep", "Reputation" }, { "cd", "Cooldowns" }, { "trade", "Trade" } }
+local TAB_LIST = { { "gold", "Gold" }, { "rep", "Reputation" }, { "cd", "Cooldowns" }, { "trade", "Trade" },
+    { "demand", "Demand" } }
 
 function ns.RefreshUI()
     if not frame or not frame:IsShown() then return end
@@ -322,8 +325,8 @@ local function CreateWindow()
     -- Tabs
     for i, t in ipairs(TAB_LIST) do
         local btn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        btn:SetSize(100, 22)
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12 + (i - 1) * 104, -30)
+        btn:SetSize(84, 22)
+        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12 + (i - 1) * 88, -30)
         btn:SetText(t[2])
         btn:SetScript("OnClick", function()
             activeTab = t[1]
@@ -336,7 +339,8 @@ local function CreateWindow()
     -- "Show all" toggle, only visible on the Reputation tab.
     local showAll = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
     showAll:SetSize(22, 22)
-    showAll:SetPoint("TOPLEFT", frame, "TOPLEFT", 440, -30)
+    -- Anchored to the right so it clears the tabs at the smallest width.
+    showAll:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -84, -30)
     local showAllText = showAll:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     showAllText:SetPoint("LEFT", showAll, "RIGHT", 2, 0)
     showAllText:SetText("All factions")

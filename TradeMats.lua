@@ -102,6 +102,9 @@ ns.On("TRADE_SKILL_SHOW", function()
     C_Timer.After(1, ns.Safe(ScanTradeSkill))
 end)
 ns.On("TRADE_SKILL_UPDATE", ScanTradeSkill)
+-- Some clients fill the recipe list with this event instead (Cooldowns.lua
+-- and TradeAds.lua listen for it too).
+ns.On("TRADE_SKILL_LIST_UPDATE", ScanTradeSkill)
 
 ---------------------------------------------------------------------------
 -- Counting: bag counts are cached for the current frame only, so one
