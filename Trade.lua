@@ -923,8 +923,26 @@ local function DrawLists()
     end
 end
 
--- Setup view: a scrolling page of edit boxes (saved when you press Enter or
--- click away) and switches. Returns the scroll frame and its content.
+-- Setup's word-list Reset buttons ask first. data = the setting key.
+local WORD_DEFAULTS = { words = DEFAULT_WORDS, buyers = DEFAULT_BUYERS, ignore = DEFAULT_IGNORE }
+StaticPopupDialogs["POOGEYTOOLS_RESET_WORDS"] = {
+    text = "Put the %s back to the default words?\nWords you added to it are lost.",
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function(_, key)
+        if not WORD_DEFAULTS[key] then return end
+        S()[key] = WORD_DEFAULTS[key]
+        if panel and panel.setup then panel.setup.Load() end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+-- Setup view: a scrolling page in four sections of edit boxes (saved when
+-- you press Enter or click away; "Saved" flashes when the value changed)
+-- and switches. Returns the scroll frame and its content.
 local function CreateSetup(parent)
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsSetupScroll", parent, "UIPanelScrollFrameTemplate")
     local f = CreateFrame("Frame", nil, scroll)
@@ -933,18 +951,41 @@ local function CreateSetup(parent)
     f.boxes, f.checks = {}, {}
     local y = -4
     local BOX_W = 550
+    local SAVE_TIP = "\n\nPress Enter or click elsewhere to save. Esc undoes typing that isn't saved yet."
 
-    local function Label(text)
-        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local function Tip(frame, text)
+        frame:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(text, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    -- A line of text across the page; `right` keeps room at the right end.
+    local function Text(text, font, right)
+        local fs = f:CreateFontString(nil, "OVERLAY", font)
         fs:SetPoint("TOPLEFT", 4, y)
-        fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
+        fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12 - (right or 0), y)
         fs:SetJustifyH("LEFT")
         fs:SetText(text)
-        y = y - 14
         return fs
     end
-    -- An edit box, not yet placed. get/set default to S()[key].
-    local function MakeBox(key, width, numeric, get, set)
+    local function Heading(text)
+        local fs = Text(text, "GameFontNormal")
+        if fs.SetWordWrap then fs:SetWordWrap(false) end
+        y = y - 20
+    end
+    -- Green "Saved" for a second or two. The counter stops an older
+    -- timer from hiding a newer flash early.
+    local function Flash(fs)
+        fs.n = (fs.n or 0) + 1
+        local n = fs.n
+        fs:Show()
+        C_Timer.After(2, ns.Safe(function() if fs.n == n then fs:Hide() end end))
+    end
+    -- An edit box, not yet placed; its "Saved" text is placed by the caller.
+    -- get/set default to S()[key].
+    local function MakeBox(key, width, numeric, tip, get, set)
         local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
         eb:SetSize(width, 20)
         eb:SetAutoFocus(false)
@@ -952,78 +993,125 @@ local function CreateSetup(parent)
         eb:SetMaxLetters(numeric and 3 or 1000)
         eb.Get = get or function() return tostring(S()[key] or "") end
         eb.Set = set or function(v) S()[key] = v end
+        eb.saved = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        eb.saved:SetText("|cff00ff00Saved|r")
+        eb.saved:Hide()
         local function Save(self)
+            local before = self.Get()
             local v = self:GetText()
             if numeric then v = math.max(1, tonumber(v) or 1) end
             self.Set(v)
+            local after = self.Get()
+            -- Show what was stored (a 0 becomes 1, names get capitalised).
+            if self:GetText() ~= after then self:SetText(after) end
+            if after ~= before then Flash(self.saved) end
         end
         eb:SetScript("OnEnterPressed", function(self) Save(self); self:ClearFocus() end)
         eb:SetScript("OnEditFocusLost", Save)
         eb:SetScript("OnEscapePressed", function(self) self:SetText(self.Get()); self:ClearFocus() end)
+        Tip(eb, tip .. SAVE_TIP)
         table.insert(f.boxes, eb)
         ns.Skin.Edit(eb)
         return eb
     end
-    local function Box(key, width, numeric, get, set)
-        local eb = MakeBox(key, width, numeric, get, set)
+    -- A labelled full-width box. With resetKey/resetName the label row also
+    -- gets a Reset button for that word list.
+    local function Field(label, key, tip, resetKey, resetName, get, set)
+        local right = resetKey and 100 or 44
+        local fs = Text(label, "GameFontNormalSmall", right)
+        if fs.SetWordWrap then fs:SetWordWrap(false) end
+        local eb = MakeBox(key, BOX_W, false, tip, get, set)
+        local reset
+        if resetKey then
+            reset = SmallButton(f, "Reset", 56, function()
+                StaticPopup_Show("POOGEYTOOLS_RESET_WORDS", resetName, nil, resetKey)
+            end, "Put the " .. resetName .. " back to the default words. Asks first.")
+            reset:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y + 2)
+            eb.saved:SetPoint("RIGHT", reset, "LEFT", -6, 0)
+            y = y - 20
+        else
+            eb.saved:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
+            y = y - 14
+        end
         eb:SetPoint("TOPLEFT", 10, y)
-        -- Full-width boxes stretch with the window.
-        if width == BOX_W then eb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y) end
+        eb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
         y = y - 26
         return eb
     end
-    local function Check(label, get, set)
+    local function Check(label, tip, get, set)
         local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
         cb:SetSize(22, 22)
         cb:SetPoint("TOPLEFT", 2, y + 2)
         cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
         cb.label:SetText(label)
+        -- The label is part of the button: hovering or clicking it works too.
+        cb:SetHitRectInsets(0, -(cb.label:GetStringWidth() + 4), 0, 0)
         cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+        Tip(cb, tip)
         cb.get = get
         table.insert(f.checks, cb)
         ns.Skin.Check(cb)
         y = y - 22
         return cb
     end
-    local function Gap(n) y = y - (n or 6) end
+    local function Gap(n) y = y - (n or 10) end
 
-    -- What to look for
-    Label("Watch words (comma separated; part of a word is enough)")
-    Box("words", BOX_W)
-    Check("Only show posts that also have one of these buyer words (whole words):",
+    -- Intro: what gets watched and how saving works. Room for 5 lines.
+    Text("Watches every chat channel you've joined (Trade, LFG, World...) plus /say and "
+        .. "/yell, only while you're working. Whispers always reach Requests, even from "
+        .. "blocked players. Typed changes save when you press Enter or click elsewhere; "
+        .. "Esc undoes typing that isn't saved yet. Post ad sends one message per click: "
+        .. "posting the same ad too often can still get you reported for spam.",
+        "GameFontDisableSmall")
+    y = y - 70
+
+    Heading("What to watch for")
+    Field("Watch words (comma separated; part of a word is enough)", "words",
+        "A chat post shows on the Board only if it contains one of these. "
+        .. "\"ench\" also matches \"enchanter\".", "words", "watch word list")
+    Field("Buyer words (whole words): words buyers use and sellers don't", "buyers",
+        "Used by the switch below. A buyer phrase that includes an ignore word, like "
+        .. "\"anyone selling\", still counts as a buyer, so that post isn't ignored.",
+        "buyers", "buyer word list")
+    Check("Only show posts that also have one of the buyer words",
+        "On: a post needs a watch word and a buyer word to show. Keeps most sellers' "
+        .. "adverts off the Board. Off: any post with a watch word shows.",
         function() return S().requireBuyer end, function(v) S().requireBuyer = v end)
-    Box("buyers", BOX_W)
-    Label("Ignore posts containing (whole words)")
-    Box("ignore", BOX_W)
+    Gap(4)
+    Field("Ignore posts containing (whole words)", "ignore",
+        "A post with any of these never shows, unless a buyer phrase that includes "
+        .. "the word matches (\"anyone selling\" beats \"selling\").", "ignore", "ignore word list")
 
-    -- Advert filters
     Gap()
+    Heading("Filtering out noise")
     local rep = Check("Hide players who post more than",
+        "On: anyone posting matching posts more often than this in 15 minutes is "
+        .. "hidden from the Board for this session (usually adverts). The same post "
+        .. "in several channels at once counts once.",
         function() return S().repeatFilter end, function(v) S().repeatFilter = v end)
-    local repBox = MakeBox("repeatMax", 30, true)
+    local repBox = MakeBox("repeatMax", 30, true,
+        "How many posts in 15 minutes are allowed before a player is hidden.")
     repBox:SetPoint("LEFT", rep.label, "RIGHT", 8, 0)
     local repText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     repText:SetPoint("LEFT", repBox, "RIGHT", 4, 0)
     repText:SetText("times in 15 minutes (adverts)")
+    repBox.saved:SetPoint("LEFT", repText, "RIGHT", 8, 0)
 
     f.hiddenText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.hiddenText:SetPoint("TOPLEFT", 28, y)
     f.hiddenText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -96, y)
     f.hiddenText:SetJustifyH("LEFT")
-    local unhide = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    unhide:SetSize(76, 18)
-    unhide:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y + 2)
-    unhide:SetText("Unhide")
-    unhide:SetScript("OnClick", function()
+    local unhide = SmallButton(f, "Unhide", 76, function()
         wipe(autoHidden); wipe(postLog)
         f.Refresh()
-    end)
-    ns.Skin.Button(unhide)
+    end, "Show everyone hidden as a repeat poster again and restart their post counts.")
+    unhide:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y + 2)
     y = y - 30
 
-    Label("Blocked players (comma separated; Block on a Board post adds one)")
-    Box("blocked", BOX_W, false,
+    Field("Blocked players (comma separated; Block on a Board post adds one)", "blocked",
+        "Their posts never show on the Board. Their whispers still reach Requests. "
+        .. "Delete a name here (or /poogey unblock Name) to unblock.", nil, nil,
         function() return table.concat(SortedKeys(S().blocked), ", ") end,
         function(v)
             local blocked = {}
@@ -1036,51 +1124,40 @@ local function CreateSetup(parent)
             S().blocked = blocked
         end)
 
-    -- Replies
     Gap()
-    Label("Quick reply, sent straight away when you click Got you")
-    Box("reply", BOX_W)
-    Label("Thank-you whisper sent when you click Done on a request (blank = none)")
-    Box("thanks", BOX_W)
-    Label("Ask message, sent straight away when you click Ask on a Board post")
-    Box("ask", BOX_W)
+    Heading("Messages you send")
+    Field("Quick reply, sent straight away when you click Got you", "reply",
+        "Whispered to the player when you click Got you on a request. "
+        .. "Blank: Got you just opens a whisper for you to type.")
+    Field("Thank-you whisper sent when you click Done on a request (blank = none)", "thanks",
+        "Whispered once per person when you click Done on a request. Blank sends nothing.")
+    Field("Ask message, sent straight away when you click Ask on a Board post", "ask",
+        "Whispered to the poster when you click Ask on a Board post.")
 
-    -- Misc
     Gap()
-    Label("Forget board posts after this many minutes")
-    local expireBox = Box("expire", 40, true)
-    local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    reset:SetSize(170, 20)
-    reset:SetPoint("LEFT", expireBox, "RIGHT", 16, 0)
-    reset:SetText("Default word lists")
-    reset:SetScript("OnClick", function()
-        local s = S()
-        s.words, s.buyers, s.ignore = DEFAULT_WORDS, DEFAULT_BUYERS, DEFAULT_IGNORE
-        f.Load()
-    end)
-    ns.Skin.Button(reset)
+    Heading("While working")
+    Text("Forget board posts after this many minutes", "GameFontNormalSmall")
+    y = y - 14
+    local expireBox = MakeBox("expire", 40, true,
+        "Board posts older than this many minutes are removed.")
+    expireBox:SetPoint("TOPLEFT", 10, y)
+    expireBox.saved:SetPoint("LEFT", expireBox, "RIGHT", 8, 0)
+    y = y - 26
     Check("Sound for new board posts and whispers",
+        "Plays a sound when a new post reaches the Board or someone whispers you.",
         function() return S().sound end, function(v) S().sound = v end)
     Check("Put a star marker on yourself when a group forms while working",
+        "When you go from solo to grouped while working, you get the star raid marker "
+        .. "so customers can spot you (in a raid this needs leader or assist).",
         function() return S().starSelf ~= false end, function(v) S().starSelf = v end)
     Check("Show the mats helper next to the trade window while working",
+        "A panel beside the trade window says whether the customer's mats are enough. "
+        .. "It only reads; it never casts or trades.",
         function() return S().matsPanel ~= false end, function(v) S().matsPanel = v end)
-    Check("Show the floating window while working",
+    Check("Show the gold-per-hour floating window while working",
+        "The small movable window with your gold per hour, new-post count and Post ad.",
         function() return ns.db.settings.gphShowWindow ~= false end,
         function(v) ns.GphSetWindowShown(v) end)
-
-    Gap()
-    local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 4, y)
-    note:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
-    note:SetJustifyH("LEFT")
-    note:SetText("Watches every chat channel you've joined (Trade, LFG, World...) plus /say "
-        .. "and /yell, only while you're working. Whispers always reach Requests, even "
-        .. "from blocked players. A finished trade marks that request done. "
-        .. "Your trade ad is edited in the Ad view. "
-        .. "Post ad sends one message per click; the timer only stops double posts, and "
-        .. "posting the same ad too often can still get you reported for spam.")
-    y = y - 54
     f:SetHeight(-y + 10)
 
     -- Live bits (checkboxes, auto-hidden list); safe to call every second.
@@ -1357,8 +1434,7 @@ end
 
 -- The main window's Trade tab. Holds the panel, or a note when it's popped out.
 function ns.CreateTradePanel(parent)
-    -- While popped out this tab shows two buttons and, below them, Setup
-    -- (the pop-out itself only has the Board and Ad views).
+    -- While popped out this tab just says so, with two buttons.
     dock = CreateFrame("Frame", nil, parent)
     dock.back = CreateFrame("Button", nil, dock, "UIPanelButtonTemplate")
     dock.back:SetSize(130, 22)
@@ -1372,7 +1448,7 @@ function ns.CreateTradePanel(parent)
     dock.note:SetPoint("TOPLEFT", 4, -4)
     dock.note:SetPoint("RIGHT", dock.open, "LEFT", -8, 0)
     dock.note:SetJustifyH("LEFT")
-    dock.note:SetText("Trade is popped out. Setup:")
+    dock.note:SetText("Trade is popped out into its own window.")
     dock.back:SetText("Put it back here")
     dock.back:SetScript("OnClick", function() Dock() end)
     ns.Skin.Button(dock.open)
@@ -1405,28 +1481,11 @@ function ns.RefreshTradePanel()
             panel:SetAllPoints(dock)
             panel:Show()
         end
-        -- Setup lives in this tab while popped out, in the panel otherwise.
-        if panel then
-            local s = panel.setupScroll
-            local host = popped and dock or panel
-            if s:GetParent() ~= host then
-                s:SetParent(host)
-                s:ClearAllPoints()
-                s:SetPoint("TOPLEFT", 4, popped and -30 or -54)
-                s:SetPoint("BOTTOMRIGHT", -24, 4)
-            end
-            if popped then
-                s:Show()
-                if dock:IsVisible() then panel.setup.Refresh() end
-            end
-        end
     end
     if not panel or not panel:IsVisible() then return end
     local st = ns.GphState()
     local popped = Popped()
     panel.pop:SetText(popped and "Dock" or "Pop out")
-    panel.views.setup:SetShown(not popped)
-    if popped and view == "setup" then view = "board" end
 
     panel.work:SetText(st and "Stop working" or "Start working")
     if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
@@ -1468,13 +1527,13 @@ function ns.RefreshTradePanel()
     end
     if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
     if view == "ad" then
-        if not popped then panel.setupScroll:Hide() end
+        panel.setupScroll:Hide()
         panel.adEdit.Refresh()
     elseif view == "setup" then
         panel.setupScroll:Show()
         panel.setup.Refresh()
     else
-        if not popped then panel.setupScroll:Hide() end
+        panel.setupScroll:Hide()
         DrawLists()
     end
 end

@@ -58,7 +58,7 @@ characters in, or straight away from your other account once linked.
   - **Board** (bottom) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
-    after 15 minutes. **Clear** empties it.
+    after 15 minutes (change it under Setup). **Clear** empties it.
   - **Requests** (top) lists everyone who whispers you, and anyone you
     whisper from the Board, with the conversation in the tooltip. **Clear
     done** removes finished ones; when none are finished it becomes **Clear
@@ -111,9 +111,8 @@ characters in, or straight away from your other account once linked.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
   - **Pop out** (top right of the tab) moves Trade into its own resizable
-    "Working trade" window with the Board and Ad views; Setup moves to the
-    main window's Trade tab meanwhile. Press **Dock** or close the window (X)
-    to put it back in the main window.
+    "Working trade" window with the same Board, Ad and Setup views. Press
+    **Dock** or close the window (X) to put it back in the main window.
   - **Keeping other enchanters off the Board:**
     - **Buyer words:** by default a post only shows if it also has a buyer
       word (`lf`, `wtb`, `need`, `anyone`, `who can`, `please`...). Sellers
@@ -124,7 +123,7 @@ characters in, or straight away from your other account once linked.
       wins over it, so "anyone selling fiery?" still shows (the buyer words
       include `anyone selling`, `who's selling` and similar). If you edited
       your buyer words before, add those phrases yourself or press
-      **Default word lists** under Setup.
+      **Reset** next to Buyer words under Setup.
     - **Block** on a Board row hides that player for good (`/poogey block`,
       `/poogey unblock`, or edit the list under Setup). Their whispers still
       reach Requests.
@@ -162,9 +161,15 @@ characters in, or straight away from your other account once linked.
       "Post trade ad" and "Post trade ad now" (skips the timer). Pressing the
       key posts exactly like clicking the button. Or use `/poogey ad` in a
       macro on your action bar.
-  - **Setup** holds all of the above (except the ad) plus the quick reply,
-    the thank-you whisper, how long posts stay, and the sound and floating
-    window switches.
+  - **Setup** holds all of the above (except the ad) in four sections:
+    **What to watch for** (watch, buyer and ignore words), **Filtering out
+    noise** (repeat posters, blocked players), **Messages you send** (quick
+    reply, thank-you, ask) and **While working** (how long posts stay, sound,
+    star, mats helper, floating window). Typed changes save when you press
+    Enter or click elsewhere, and a green **Saved** shows next to the box;
+    Esc undoes typing that isn't saved yet. Each word list has its own
+    **Reset** button, which asks before putting the default words back.
+    Hover over anything for what it does.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, and hide or
   delete characters.
