@@ -191,6 +191,15 @@ local function Changed()
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- the pop-out, if open
 end
 
+-- Whispers go through the Compat wrapper (newer engines moved the call into
+-- C_ChatInfo). Returns true if it was sent, so callers only record a send
+-- that actually happened.
+local function Whisper(msg, name)
+    local ok, err = pcall(ns.API.SendChat, msg, "WHISPER", nil, name)
+    if not ok then ns.ReportError("whispering " .. tostring(name) .. ": " .. tostring(err)) end
+    return ok
+end
+
 -- "Got you": sends your quick reply straight away. A second click on the
 -- same person within a few seconds (a double-click) sends nothing more.
 -- With no quick reply set it just opens a blank whisper.
@@ -204,7 +213,7 @@ local function GotYou(name)
     local now = GetTime()
     if lastGotYou[name] and now - lastGotYou[name] < 3 then return end
     lastGotYou[name] = now
-    SendChatMessage(reply, "WHISPER", nil, name)
+    Whisper(reply, name)
 end
 
 -- "Ask": sends your ask message straight away, with the same double-click
@@ -216,7 +225,7 @@ local function Ask(name)
     local now = GetTime()
     if lastAsk[name] and now - lastAsk[name] < 3 then return end
     lastAsk[name] = now
-    SendChatMessage(ask, "WHISPER", nil, name)
+    Whisper(ask, name)
 end
 
 local function Invite(name)
@@ -712,8 +721,7 @@ local function CreateRow(parent, i)
             -- reopened and finished again.
             local thanks = strtrim(S().thanks or "")
             if thanks ~= "" and not e.thanked then
-                SendChatMessage(thanks, "WHISPER", nil, e.name)
-                e.thanked = true
+                if Whisper(thanks, e.name) then e.thanked = true end
             end
         end
         Changed()
