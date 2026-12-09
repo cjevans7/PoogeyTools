@@ -351,6 +351,35 @@ handlers.BYE = function(from, p)
     if IsLinked(p.account) then online[from], demandPeers[from] = nil, nil end
 end
 
+-- For other modules (Keybinds.lua) to add their own message types. The link
+-- check and MarkOnline run here, so a module can't forget them: fn only
+-- ever sees messages from a linked account. Old versions ignore types they
+-- don't know, so new types don't break them.
+function ns.SyncRegister(msgType, fn)
+    handlers[msgType] = function(from, p)
+        if not IsLinked(p.account) then return end
+        MarkOnline(from, p.account)
+        fn(from, p)
+    end
+end
+
+-- Sends payload (a table with a type) to one linked character, or to every
+-- linked character online now. Returns how many it was sent to.
+function ns.SyncSend(payload, target)
+    payload.account = ns.db.accountId
+    if target then
+        if not online[target] then return 0 end
+        Send(target, payload)
+        return 1
+    end
+    local n = 0
+    for name in pairs(online) do
+        Send(name, payload)
+        n = n + 1
+    end
+    return n
+end
+
 local function GoneOffline(name)
     online[name] = nil
     demandPeers[name] = nil

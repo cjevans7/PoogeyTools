@@ -224,6 +224,24 @@ sending every week of it can take a few minutes in the background.
 Both accounts need the same Poogey Tools version to sync: AltLedger and
 Poogey Tools don't talk to each other.
 
+### Same keybinds on both accounts
+
+To copy your keybinds from one account to the other, log in on both (linked,
+same realm and faction) and type `/poogey keybinds send` on the account whose
+keys are set up the way you like. The other account gets a popup asking
+whether to copy them; nothing changes until you accept it there (or type
+`/poogey keybinds accept`). If you're in combat it waits until you're out.
+
+Every bound key is copied: Key Bindings screen commands, action bar keys,
+and keys bound to spells, macros or an action bar addon. They replace the
+keybinds that character uses now: the account-wide ones, or its own if it
+has "Character Specific Key Bindings" ticked. Other characters on that
+account that use the account-wide keybinds get them too.
+
+Changed your mind? `/poogey keybinds undo` puts back the keybinds from
+before the copy (type it again to swap back). It only remembers one step.
+Copying only happens when you type the command, never by itself.
+
 ## Commands
 
 | Command | What it does |
@@ -245,6 +263,7 @@ Poogey Tools don't talk to each other.
 | `/poogey delete <Realm-Name>` | Remove a character's saved data |
 | `/poogey link [character]` | Link with your other account (no name: show links) |
 | `/poogey sync` | Look for your linked account now |
+| `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
 | `/poogey config` | Open the settings panel |
 | `/poogey version` | Show the addon version |
@@ -273,6 +292,14 @@ Poogey Tools don't talk to each other.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.
 - Realm transfers create a new record. Delete the old one in settings.
+- Keybind copying: keys bound to an addon or macro that the other account
+  doesn't have are skipped (you're told how many). Characters with their own
+  "Character Specific" keybinds only change when you accept on that
+  character. Close the Key Bindings window before accepting. Mac and PC
+  modifier keys differ, and only common keys are checked (letters, numbers,
+  F1-F24, numpad, mouse buttons 1-31 and the wheel, with Shift/Ctrl/Alt), plus
+  any key the Key Bindings screen lists. Undo remembers one step, so
+  accepting a second copy replaces the backup of your original keys.
 
 ## Development
 

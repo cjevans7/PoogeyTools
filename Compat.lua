@@ -422,6 +422,82 @@ end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 
 ---------------------------------------------------------------------------
+-- Key bindings (Keybinds.lua). Thin, existence-checked wrappers; none of
+-- these have a C_ version on this client. Each returns safely if missing.
+---------------------------------------------------------------------------
+function api.HasBindings()
+    return GetBindingAction and SetBinding and SaveBindings and true or false
+end
+
+-- What a key (e.g. "SHIFT-1") is bound to: "JUMP", "SPELL Fireball",
+-- "MACRO name", "CLICK Button:LeftButton"... or nil when unbound.
+function api.BindingAction(key)
+    if not GetBindingAction then return nil end
+    local ok, action = pcall(GetBindingAction, key)
+    if ok and type(action) == "string" and action ~= "" then return action end
+    return nil
+end
+
+-- Every key bound to a command, as a list.
+function api.BindingKeys(command)
+    if not GetBindingKey then return {} end
+    local ok, a, b, c, d = pcall(GetBindingKey, command)
+    if not ok then return {} end
+    local keys = {}
+    for _, k in ipairs({ a, b, c, d }) do
+        if type(k) == "string" and k ~= "" then keys[#keys + 1] = k end
+    end
+    return keys
+end
+
+-- The names of all commands the Key Bindings screen lists (game + addons).
+function api.BindingCommands()
+    local list = {}
+    if not (GetNumBindings and GetBinding) then return list end
+    local okN, n = pcall(GetNumBindings)
+    for i = 1, (okN and tonumber(n) or 0) do
+        local ok, command = pcall(GetBinding, i)
+        if ok and type(command) == "string" and command ~= "" and not command:find("^HEADER_") then
+            list[#list + 1] = command
+        end
+    end
+    return list
+end
+
+-- Binds key to action, or unbinds it when action is nil. Returns true if
+-- the client accepted it.
+function api.SetBinding(key, action)
+    if not SetBinding then return false end
+    local ok, result
+    if action then
+        ok, result = pcall(SetBinding, key, action)
+    else
+        ok, result = pcall(SetBinding, key)
+    end
+    return ok and result ~= false
+end
+
+-- 1 = account-wide set, 2 = this character's own set.
+function api.BindingSet()
+    local set = GetCurrentBindingSet and GetCurrentBindingSet()
+    if set == 1 or set == 2 then return set end
+    return 1
+end
+
+function api.SaveBindings(set)
+    if SaveBindings then SaveBindings(set) end
+end
+
+-- Throws away unsaved binding changes by reloading the saved set.
+function api.LoadBindings(set)
+    if LoadBindings then pcall(LoadBindings, set) end
+end
+
+function api.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
 local function Has(path)
