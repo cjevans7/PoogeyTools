@@ -41,6 +41,12 @@ local board = {}             -- name -> post; not saved (old posts are stale any
 local boardSeen = {}         -- name -> true once shown on the Board view
 local postLog = {}           -- name -> { times of their matching posts }
 local autoHidden = {}        -- name -> true: hidden by the repeat filter this session
+local boardShiftAt = 0       -- GetTime() when a whisper last took a post off the Board
+
+-- Taking a post off the Board moves the rows under your mouse, so for half a
+-- second after that, row clicks are ignored: the second click of a
+-- double-click can't land on a different player's button.
+local function Settled() return GetTime() - boardShiftAt > 0.5 end
 local tradeTarget            -- who the open trade window is with
 local lastSound = 0
 local view = "board"         -- board (Requests + Board) | ad | setup
@@ -332,6 +338,29 @@ local function AddLine(req, text, outgoing)
     req.time = time()
 end
 
+-- When you last whispered them (nil if never, or old data).
+local function LastSaid(req)
+    if type(req.msgs) ~= "table" then return nil end
+    for i = #req.msgs, 1, -1 do
+        local m = req.msgs[i]
+        if type(m) == "table" and m[3] and type(m[1]) == "number" then return m[1] end
+    end
+end
+
+-- Adds their Board post to the conversation, unless it's the same text as
+-- the last thing they said (buyers repost the same line every minute).
+local function AddPostLine(req, text)
+    if type(text) ~= "string" or type(req.msgs) ~= "table" then return end
+    for i = #req.msgs, 1, -1 do
+        local m = req.msgs[i]
+        if type(m) == "table" and not m[3] then
+            if m[2] == text then return end
+            break
+        end
+    end
+    AddLine(req, text, false)
+end
+
 ---------------------------------------------------------------------------
 -- Chat watching
 ---------------------------------------------------------------------------
@@ -380,6 +409,21 @@ local function OnPublic(label, text, sender, guid)
     local buyers = List("buyers", true)
     if Ignored(plain, buyers) then return end
     if s.requireBuyer and #buyers > 0 and not FindIn(plain, buyers) then return end
+
+    -- You're talking to them (request open, and you whispered them within the
+    -- Board's expiry time): their reposts stay on Requests, not the Board.
+    -- Counted from your last whisper, so their own reposts can't extend it.
+    local open = Requests()[name]
+    local said = open and open.status ~= "done" and LastSaid(open)
+    if said and time() - said < (tonumber(s.expire) or 15) * 60 then
+        local wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil
+        if ns.DemandNote then ns.DemandNote(name, "b", wants) end
+        MergeWants(open, wants)
+        AddPostLine(open, text)
+        board[name], boardSeen[name] = nil, nil
+        Changed()
+        return
+    end
 
     local isNew = board[name] == nil
     board[name] = {
@@ -451,25 +495,42 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     Changed()
 end)
 
--- Your own whispers: a reply moves a request on; whispering someone from
--- the board starts tracking them.
+-- Your own whispers: a reply moves a request on. Whispering someone who's
+-- on the Board (any way: Ask, Got you, or a typed /w) takes their post off
+-- the Board and moves them onto Requests, with their post as the first line.
+-- (The server doesn't send this event when the player is offline, so a
+-- failed whisper leaves the post alone.)
 ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
-    if not Working() or AnySecret(text, target) then return end
+    if AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
+    local post = board[name]
+    if post then
+        board[name], boardSeen[name] = nil, nil
+        boardShiftAt = GetTime()
+    end
+    if not Working() then
+        if post then Changed() end
+        return
+    end
     local reqs = Requests()
     local req = reqs[name]
     if not req then
-        if not board[name] then return end
-        req = { name = name, msgs = {}, class = board[name].class, time = time() }
-        AddLine(req, board[name].text, false)
+        if not post then return end
+        req = { name = name, msgs = {}, class = post.class, time = time() }
         reqs[name] = req
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
-    if req.status ~= "done" then req.status = "replied" end
-    if board[name] then
-        board[name].contacted = true
-        MergeWants(req, board[name].wants)
+    if post then
+        AddPostLine(req, post.text)
+        MergeWants(req, post.wants)
+        -- A post made after you marked them done is a new job: reopen it.
+        -- (An older post doesn't, so your Done thank-you can't undo Done.)
+        if req.status ~= "done" or post.time > (tonumber(req.doneAt) or 0) then
+            req.status = "replied"
+        end
+    elseif req.status ~= "done" then
+        req.status = "replied"
     end
     AddLine(req, text, true)
     Changed()
@@ -485,7 +546,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if msg ~= ERR_TRADE_COMPLETE or not tradeTarget then return end
     local req = Requests()[tradeTarget]
     if req and req.status ~= "done" then
-        req.status, req.tagsRestarted = "done", nil
+        req.status, req.tagsRestarted, req.doneAt = "done", nil, time()
         AddLine(req, "|cff00ff00(trade completed)|r", false)
         Changed()
     end
@@ -693,6 +754,7 @@ local function CreateRow(parent, i)
 
     -- Buttons, right to left: Remove, Done/Block, Invite, Got you.
     row.x = SmallButton(row, "Remove", 56, function()
+        if not Settled() then return end
         local e = row.entry
         if row.kind == "board" then board[e.name] = nil else Requests()[e.name] = nil end
         GameTooltip:Hide()
@@ -707,6 +769,7 @@ local function CreateRow(parent, i)
     -- (Setup; blank sends nothing); Reopen undoes that silently.
     -- Board: the same slot is Block.
     row.done = SmallButton(row, "Done", 52, function()
+        if not Settled() then return end
         local e = row.entry
         if row.kind == "board" then
             GameTooltip:Hide()
@@ -716,7 +779,7 @@ local function CreateRow(parent, i)
         if e.status == "done" then
             e.status = "replied"
         else
-            e.status, e.tagsRestarted = "done", nil
+            e.status, e.tagsRestarted, e.doneAt = "done", nil, time()
             -- The thank-you goes out once per person, however often they're
             -- reopened and finished again.
             local thanks = strtrim(S().thanks or "")
@@ -739,11 +802,11 @@ local function CreateRow(parent, i)
     end)
     row.done:SetPoint("RIGHT", row.x, "LEFT", -3, 0)
 
-    row.inv = SmallButton(row, "Invite", 48, function() Invite(row.entry.name) end,
+    row.inv = SmallButton(row, "Invite", 48, function() if Settled() then Invite(row.entry.name) end end,
         function() return "Invite " .. row.entry.name .. " to your group." end)
     row.inv:SetPoint("RIGHT", row.done, "LEFT", -3, 0)
 
-    row.w = SmallButton(row, "Got you", 58, function() GotYou(row.entry.name) end, function()
+    row.w = SmallButton(row, "Got you", 58, function() if Settled() then GotYou(row.entry.name) end end, function()
         local reply = strtrim(S().reply or "")
         if reply == "" then
             return "No quick reply set (Setup), so this just opens a whisper to "
@@ -755,7 +818,7 @@ local function CreateRow(parent, i)
 
     -- Board only: Ask sends your ask message straight away, for vague posts
     -- like "LF enchanter". Sending it moves them onto Requests.
-    row.ask = SmallButton(row, "Ask", 40, function() Ask(row.entry.name) end, function()
+    row.ask = SmallButton(row, "Ask", 40, function() if Settled() then Ask(row.entry.name) end end, function()
         local ask = strtrim(S().ask or "")
         if ask == "" then return "Set an ask message under Setup first." end
         return "Whisper " .. row.entry.name .. " right now:\n\"" .. ask .. "\""
@@ -770,7 +833,7 @@ local function CreateRow(parent, i)
     -- nothing is sent until you type and press Enter. Ctrl-click invites.
     row:SetScript("OnClick", ns.Safe(function()
         local e = row.entry
-        if not e then return end
+        if not e or not Settled() then return end
         if IsControlKeyDown and IsControlKeyDown() then
             Invite(e.name)
         elseif ChatFrame_SendTell then
@@ -799,7 +862,7 @@ local function DrawRows(sec, list, kind)
         row.age:SetText((not dim and time() - e.time < 60) and ("|cff00ff00" .. age .. "|r") or age)
         row.name:SetText(dim and ("|cff888888" .. e.name .. "|r") or ns.ClassColored(e.name, e.class))
         if kind == "board" then
-            row.info:SetText(e.contacted and "|cff66bbffreplied|r" or ("|cffaaaaaa" .. e.channel .. "|r"))
+            row.info:SetText("|cffaaaaaa" .. e.channel .. "|r")
             local tags = TagText(Wants(e), 2)
             row.text:SetText(tags and (tags .. "  " .. e.text) or e.text)
             row.done:SetText("Block")

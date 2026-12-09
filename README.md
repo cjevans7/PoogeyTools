@@ -60,7 +60,14 @@ characters in, or straight away from your other account once linked.
     per player, newest first. Hover for the full message. Posts are forgotten
     after 15 minutes. **Clear** empties it.
   - **Requests** (top) lists everyone who whispers you, and anyone you
-    whisper from the Board, with the conversation in the tooltip. **Clear
+    whisper from the Board, with the conversation in the tooltip.
+    **Whispering someone who's on the Board** (Ask, Got you, or just typing
+    a /w to them) takes their post off the Board and moves them to Requests,
+    with their post as the first line of the conversation (when you're not
+    working the post just goes away). If they keep reposting within 15
+    minutes of your last whisper to them, the reposts stay on Requests
+    instead of coming back to the Board. A new post
+    from someone you already marked done reopens them once you whisper them. **Clear
     done** removes finished ones; when none are finished it becomes **Clear
     all**, which needs a second click within a few seconds. They go new → replied
     → done; a finished trade with them marks them done, or click **Done**,
@@ -169,7 +176,8 @@ characters in, or straight away from your other account once linked.
   trade, the addon counts what people want, so you can see which enchants
   sell and tune your ad. Open it with the **Demand** tab or `/poogey demand`.
   - **What counts:** every buyer post that reaches your Board (with or
-    without a named enchant), and every whisper that names an enchant.
+    without a named enchant; reposts from people you're already talking to
+    count too), and every whisper that names an enchant.
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
     however often they ask or repost.
