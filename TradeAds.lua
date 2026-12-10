@@ -31,7 +31,8 @@ local DEMAND_CAP = 100       -- halve all demand counts once one passes this
 local CATALOGUE = {
     { "Weapon - Crusader", "Crusader", { { "crusader" } } },
     { "Chest - Greater Stats", "+4 Stats Chest", { { "chest", "stats" }, { "4", "stats" } } },
-    { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "run speed" }, { "boots", "speed" }, { "boot", "speed" } } },
+    { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "minor", "speed" }, { "run speed" },
+        { "boots", "speed" }, { "boot", "speed" } }, generic = "Enchant Boots - Speed" },
     { "Weapon - Fiery Weapon", "Fiery", { { "fiery" } } },
     { "Weapon - Spell Power", "Spell Power", { { "spell power" }, { "spellpower" } } },
     { "Weapon - Healing Power", "Healing Power", { { "weapon", "healing" } } },
@@ -112,6 +113,59 @@ local function SaveEnchants(names)
     if added > 0 then Changed() end
 end
 
+-- A link fit to whisper: a hyperlink string short enough for one message.
+local function GoodLink(link)
+    return type(link) == "string" and link:find("|Htrade:", 1, true) ~= nil and #link <= 255
+end
+
+-- Whether the open window lists "Enchant ..." recipes.
+local function HasEnchants(names)
+    for _, n in ipairs(names or {}) do
+        if type(n) == "string" and n:find("^Enchant ") then return true end
+    end
+    return false
+end
+
+-- Whether a profession link is for Enchanting: its skill line (333) in the
+-- link data, its name matching the Enchanting spell's, or (when neither
+-- tells) the window listing "Enchant ..." recipes.
+local function IsEnchantingLink(link, names)
+    local data = link:match("|H([^|]*)|h") or ""
+    if (data .. ":"):find(":333:", 1, true) then return true end
+    local spell = api.SpellName(7411)
+    if spell and link:find("[" .. spell .. "]", 1, true) then return true end
+    return HasEnchants(names)
+end
+
+-- Saves your Enchanting window's link on this character (c.enchantLink),
+-- refreshed every time your own window opens so it lists new recipes.
+-- Never cleared: if the game gives no link this time, the old one stays.
+local noLink = false   -- the game gave no link while Enchanting was open
+local function SaveEnchantLink(names)
+    local link = api.TradeSkillListLink()
+    if not GoodLink(link) then
+        if HasEnchants(names) then noLink = true end
+        return
+    end
+    if not IsEnchantingLink(link, names) then return end
+    -- A link carrying another player's GUID isn't yours.
+    local guid = UnitGUID and UnitGUID("player")
+    if link:find("Player-", 1, true) and guid and not link:find(guid, 1, true) then return end
+    noLink = false
+    ns.CurrentChar().enchantLink = link
+end
+
+-- True once this session's Enchanting window opened without the game
+-- giving a link (the client can't make them).
+function ns.EnchantLinkMissing() return noLink end
+
+-- This character's saved Enchanting link, or nil (Shift-click on a
+-- Board/Requests row whispers it).
+function ns.EnchantLink()
+    local link = ns.CurrentChar().enchantLink
+    if GoodLink(link) then return link end
+end
+
 local function ScanCraft() SaveEnchants(api.CraftRecipes()) end
 local function ScanTradeSkill()
     -- Someone else's profession opened from a link isn't ours to save.
@@ -122,6 +176,10 @@ local function ScanTradeSkill()
     local names = {}
     for _, r in ipairs(list) do names[#names + 1] = r.name end
     SaveEnchants(names)
+    -- A guild member's or NPC's window isn't your recipe book either.
+    local T = C_TradeSkillUI
+    if T and ((T.IsTradeSkillGuild and T.IsTradeSkillGuild()) or (T.IsNPCCrafting and T.IsNPCCrafting())) then return end
+    SaveEnchantLink(names)
 end
 
 -- The recipe list can arrive a moment after the window opens.
@@ -227,7 +285,24 @@ local function OtherSlotNamed(text, e)
     return false
 end
 
-local function MatchText(text, entries)
+-- A plain ask ("boots speed", "run speed") on a catalogue entry with a
+-- `generic` recipe goes to that recipe when this character knows it: on
+-- clients with "Enchant Boots - Speed", that's what such buyers get. Asks
+-- naming "minor" stay Minor Speed. Uses this character's own recipe book,
+-- so an alt whose Enchanting window was never opened keeps Minor Speed.
+local function Resolve(e, key)
+    local alt = e.generic
+    if not alt then return e end
+    for _, w in ipairs(key) do
+        if w:find("minor", 1, true) then return e end
+    end
+    if KnownEnchants()[alt] == true then return Entry(alt) end
+    return e
+end
+
+-- resolve: apply Resolve (Board/Request tags and Demand asks); the ad's
+-- own demand ranking leaves it off, so it keeps ranking what the ad lists.
+local function MatchText(text, entries, resolve)
     local hits, popularHit = {}, false
     for _, e in ipairs(entries) do
         if e.extra and popularHit then break end
@@ -261,7 +336,7 @@ local function MatchText(text, entries)
         for j, o in ipairs(hits) do
             if i ~= j and Within(h.key, o.key) then covered = true; break end
         end
-        if not covered then out[#out + 1] = h.e end
+        if not covered then out[#out + 1] = resolve and Resolve(h.e, h.key) or h.e end
     end
     return out
 end
@@ -278,6 +353,22 @@ function ns.AdNoteDemand(plain)
         for label, n in pairs(demand) do
             n = math.floor((tonumber(n) or 0) / 2)
             demand[label] = n > 0 and n or nil
+        end
+    end
+end
+
+-- An enchant you actually gave in a completed trade (TradeDemand.lua):
+-- counts like one more ask for it.
+function ns.AdNoteGiven(recipe)
+    if type(recipe) ~= "string" or not ns.db then return end
+    local label = Entry(recipe).label
+    if type(label) ~= "string" then return end
+    local demand = Demand()
+    demand[label] = (tonumber(demand[label]) or 0) + 1
+    if demand[label] > DEMAND_CAP then
+        for l, n in pairs(demand) do
+            n = math.floor((tonumber(n) or 0) / 2)
+            demand[l] = n > 0 and n or nil
         end
     end
 end
@@ -333,10 +424,10 @@ function ns.EnchantsIn(plain)
     local text = plain:gsub("%b[]", " ")
     local entries, any = AllEntries(), false
     for _, clause in ipairs(Clauses(text)) do
-        for _, e in ipairs(MatchText(clause, entries)) do Add(e.name); any = true end
+        for _, e in ipairs(MatchText(clause, entries, true)) do Add(e.name); any = true end
     end
     if not any then
-        for _, e in ipairs(MatchText(text, entries)) do Add(e.name) end
+        for _, e in ipairs(MatchText(text, entries, true)) do Add(e.name) end
     end
     return names
 end

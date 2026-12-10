@@ -1,0 +1,1615 @@
+-- PoogeyTools: Sales (work log)
+-- Remembers when you worked and what you made, per character and per
+-- service, so you can see which days and hours sell best. Sales tab.
+--   * Time counts while you're working trade and not paused (the session in
+--     GoldPerHour.lua), per character, in the local hour it happened.
+--   * Trade gold is the gold a buyer puts in the trade window in a completed
+--     trade (minus any gold you put in), while working. Each trade is sorted
+--     into a service:
+--       Enchants  an enchant went on their item (TradeMats.lua)
+--       Food      you gave them conjured food or water
+--       Portals   you cast a mage portal in the 5 minutes before, or within
+--                 3 minutes after (then the trade is moved over)
+--       Other     anything else (tips, mats sold ...)
+--   * Tips: what each enchant (and each other service) earned per job. A
+--     buyer's trades within 15 minutes are one job: gold sent before or
+--     after the enchant counts toward it, split evenly over the enchants.
+--   * Every Start working .. Stop working (or Reset) is one session.
+-- Saved account-wide in ns.db.salesLog, one page per day:
+--   own    = { [day] = page }             this account
+--   remote = { [accountId] = { [day] = page } }   copies from linked accounts
+--   page   = { rev = time of last change,
+--              c = { [charKey] = { [hour 0-23] = { secs, enchGold, enchTrades,
+--                    portalGold, portalTrades, otherGold, otherTrades,
+--                    foodGold, foodTrades } } },   (old cells have 7: nil = 0)
+--              v = { [charKey] = { [key] = { n = jobs, g = gold, z = paid nothing } } },
+--                    key = "e:<enchant>", "port", "food" or "other"
+--              x = { [sessionId] = { c = charKey, st = start, sc = secs,
+--                    g = trade gold, t = trades, n = net gold, o = open } } }
+-- Linked accounts swap pages through Sync.lua (HELLO's sHave, SALES
+-- messages); a copy never touches this account's own pages. Everything
+-- read is type-checked. Nothing here sends a chat message.
+
+local _, ns = ...
+
+local KEEP_DAYS = 366
+local TICK = 60
+local MIN_RATE_SECS = 600     -- a cell needs 10 minutes worked to show a rate
+local MIN_BEST_SECS = 1800    -- and 30 minutes to be a "best time"
+local MAX_STEP = 120          -- seconds a single tick may add (skips jumps)
+local LIVE_EVERY = 300        -- seconds between live pushes to a linked account
+local MAX_FULL = 30           -- pages sent per sync exchange (newest first)
+local MAX_CHARS = 24          -- per page, received
+local MAX_SESS = 40           -- per page, received
+local PORTAL_BEFORE, PORTAL_AFTER = 300, 180
+local ROW_H = 16
+local CELL_W, CELL_H = 20, 15
+local RANGES = { { 14, "2 wk" }, { 28, "4 wk" }, { 84, "12 wk" }, { 0, "All" } }
+local DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
+-- Service -> index of its gold in a cell (trades are the next index).
+local SVC = { ench = 2, port = 4, other = 6, food = 8 }
+local CELL_N = 9
+local SVC_LIST = { { nil, "All" }, { "ench", "Enchants" }, { "port", "Portals" }, { "food", "Food & water" },
+    { "other", "Other" } }
+local SVC_NAME = { ench = "Enchants", port = "Portals", food = "Food & water", other = "Other" }
+local JOB_TIME = 900          -- a buyer's trades this close together are one job
+local MAX_KEYS = 80           -- tip-stat entries per character per day
+local MAX_ASKED = 300         -- people remembered as asked, per work session
+local MAX_ASK_KEYS = 15       -- enchants counted per session
+-- Conjured food and water (classic item IDs), plus an English-name fallback.
+local FOOD = { [5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true,
+    [8079] = true, [5349] = true, [1113] = true, [1114] = true, [1487] = true, [8075] = true, [8076] = true }
+-- Mage portal spells (classic), plus an English-name fallback below.
+local PORTALS = { [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true }
+
+local panel
+local dirty = 0
+local drawnSig
+local tradeOpen, tradeName, seenTarget, seenPlayer, seenFood, accepted
+local frozen                  -- { t, p, food } read when someone last accepted
+local jobs = {}               -- buyer name -> job (see Rebalance)
+local lastPortalAt, lastOther
+local pushed, lastPushAt, pushNow = {}, 0, false
+
+local function Num(v)
+    v = tonumber(v)
+    if not v or v ~= v or v == math.huge or v == -math.huge then return 0 end
+    return v
+end
+
+local function Changed()
+    dirty = dirty + 1
+end
+
+---------------------------------------------------------------------------
+-- Saved data
+---------------------------------------------------------------------------
+local function Log()
+    local db = ns.db
+    if type(db.salesLog) ~= "table" then db.salesLog = {} end
+    local log = db.salesLog
+    if type(log.own) ~= "table" then log.own = {} end
+    if type(log.remote) ~= "table" then log.remote = {} end
+    return log
+end
+
+local function Recording()
+    return ns.db and ns.db.settings.salesOff ~= true
+end
+
+local function DayKey(when)
+    return date("%Y-%m-%d", when)
+end
+
+local function ValidDay(key)
+    return type(key) == "string" and key:match("^%d%d%d%d%-%d%d%-%d%d$") ~= nil
+end
+
+local function FixPage(p)
+    if type(p.c) ~= "table" then p.c = {} end
+    if type(p.x) ~= "table" then p.x = {} end
+    if type(p.v) ~= "table" then p.v = {} end
+    return p
+end
+
+local function OwnPage(day)
+    local own = Log().own
+    local p = own[day]
+    if type(p) ~= "table" then
+        p = { rev = 0, c = {}, x = {} }
+        own[day] = p
+    end
+    return FixPage(p)
+end
+
+local function Touch(p)
+    p.rev = math.max(time(), Num(p.rev) + 1)
+    Changed()
+end
+
+-- This character's cell for the hour `when` falls in.
+local function Cell(when, charKey)
+    local p = OwnPage(DayKey(when))
+    local hours = p.c[charKey]
+    if type(hours) ~= "table" then
+        hours = {}
+        p.c[charKey] = hours
+    end
+    local h = tonumber(date("%H", when)) or 0
+    local cell = hours[h]
+    if type(cell) ~= "table" then
+        cell = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+        hours[h] = cell
+    end
+    for i = 1, CELL_N do cell[i] = Num(cell[i]) end
+    return cell, p
+end
+
+local function DropOld()
+    local log = Log()
+    local cutoff = DayKey(time() - KEEP_DAYS * 86400)
+    local function Trim(days)
+        for k in pairs(days) do
+            if type(k) ~= "string" or k < cutoff then days[k] = nil end
+        end
+    end
+    Trim(log.own)
+    for id, days in pairs(log.remote) do
+        if type(days) == "table" then Trim(days) else log.remote[id] = nil end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Sessions: one per Start working .. Stop working (or Reset)
+---------------------------------------------------------------------------
+local function Gph()
+    local c = ns.db and ns.db.chars[ns.CharKey()]
+    local g = type(c) == "table" and c.gph
+    return type(g) == "table" and g or nil
+end
+
+local function GphElapsed(g)
+    local seg = tonumber(g.segStart)
+    return Num(g.accum) + (seg and math.max(0, time() - seg) or 0)
+end
+
+-- The session with this id: looked up on its day when known, else searched.
+local function FindSession(id, day)
+    if type(id) ~= "string" then return nil end
+    local own = Log().own
+    local p = ValidDay(day) and own[day]
+    if type(p) == "table" and type(p.x) == "table" and type(p.x[id]) == "table" then
+        return p.x[id], p, day
+    end
+    for k, q in pairs(own) do
+        if type(q) == "table" and type(q.x) == "table" and type(q.x[id]) == "table" then
+            return q.x[id], q, k
+        end
+    end
+end
+
+-- The session behind the running work session, created when missing.
+local function Session(g)
+    local sess, p, day = FindSession(g.logId, g.logDay)
+    if sess then
+        g.logDay = day
+        return sess, p
+    end
+    local now = time()
+    local key = ns.CharKey()
+    -- secs starts at what the work session already has, so time worked
+    -- before this log existed isn't poured into the current hour.
+    local secs = GphElapsed(g)
+    local start = now - secs
+    local id = now .. "-" .. key
+    day = DayKey(start)
+    p = OwnPage(day)
+    local n = 1
+    while p.x[id] do   -- two sessions started in the same second
+        n = n + 1
+        id = now .. "-" .. key .. "-" .. n
+    end
+    sess = { c = key, st = start, sc = secs, g = 0, t = 0, n = 0, o = true }
+    p.x[id] = sess
+    g.logId, g.logDay = id, day
+    Touch(p)
+    return sess, p
+end
+
+-- Copies the work session's numbers in, and puts new worked time into the
+-- current hour (only while recording).
+local function Update(g)
+    if not Recording() then return end
+    local sess, p = Session(g)
+    local elapsed = GphElapsed(g)
+    local step = elapsed - Num(sess.sc)
+    if step > 0 and step <= MAX_STEP then
+        local cell, cp = Cell(time(), ns.CharKey())
+        cell[1] = cell[1] + step
+        Touch(cp)
+    end
+    sess.sc = math.max(Num(sess.sc), elapsed)
+    sess.n = Num(g.earned) - Num(g.spent)
+    Touch(p)
+end
+
+-- Called by GoldPerHour.lua just before a work session stops or resets.
+function ns.SalesSessionEnd(g)
+    if not ns.db or type(g) ~= "table" then return end
+    local ok, err = pcall(function()
+        Update(g)
+        local sess, p = FindSession(g.logId, g.logDay)
+        if sess then
+            sess.o = nil
+            sess.e = time()   -- real end (start + worked time is earlier if you paused)
+            -- Started and stopped within a minute with nothing sold: not kept.
+            if Num(sess.sc) < 60 and Num(sess.t) == 0 then p.x[g.logId] = nil end
+            Touch(p)
+        end
+        g.logId, g.logDay, g.asked = nil, nil, nil
+        pushNow = true
+    end)
+    if not ok then ns.ReportError(err) end
+end
+
+local function Tick()
+    if not ns.db then return end
+    local g = Gph()
+    if g then Update(g) end
+end
+
+ns.On("PLAYER_LOGIN", function()
+    DropOld()
+    -- Sessions this character left open (the game closed mid-session and the
+    -- work session is gone or new) are finished now.
+    local g = Gph()
+    local key = ns.CharKey()
+    for _, p in pairs(Log().own) do
+        if type(p) == "table" and type(p.x) == "table" then
+            for id, sess in pairs(p.x) do
+                if type(sess) == "table" and sess.o and sess.c == key and not (g and g.logId == id) then
+                    sess.o = nil
+                end
+            end
+        end
+    end
+    for day, p in pairs(Log().own) do
+        if type(p) == "table" then pushed[day] = Num(p.rev) end
+    end
+    lastPushAt = GetTime()
+    C_Timer.NewTicker(TICK, ns.Safe(Tick))
+end)
+
+-- The last minute before logging out or /reload.
+ns.On("PLAYER_LOGOUT", function()
+    if not ns.db or not Recording() then return end
+    local g = Gph()
+    local sess = g and FindSession(g.logId, g.logDay)
+    if not sess then return end
+    -- GoldPerHour.lua has already banked the time (it loads first).
+    local step = GphElapsed(g) - Num(sess.sc)
+    if step > 0 and step <= MAX_STEP then
+        local cell = Cell(time(), ns.CharKey())
+        cell[1] = cell[1] + step
+    end
+    sess.sc = math.max(Num(sess.sc), GphElapsed(g))
+    sess.n = Num(g.earned) - Num(g.spent)
+end)
+
+---------------------------------------------------------------------------
+-- Trade gold. The game closes the trade window before it says "Trade
+-- complete", and the amounts read 0 after that, so they're remembered
+-- while the window is open. Changing anything in a trade clears both
+-- Accept buttons, so what's seen while nobody has accepted is final once
+-- someone does (and is then kept, as the slots may empty out).
+---------------------------------------------------------------------------
+local function GaveFood()
+    for slot = 1, 6 do
+        local id, name = ns.API.TradePlayerItem(slot)
+        if (type(id) == "number" and FOOD[id]) or (type(name) == "string" and name:find("^Conjured ")) then
+            return true
+        end
+    end
+    return false
+end
+
+local function ReadTrade()
+    if not tradeOpen then return end
+    if ns.TradePartnerName then tradeName = ns.TradePartnerName() or tradeName end
+    if accepted then return end   -- frozen: someone accepted
+    local t, p = ns.API.TradeMoney()
+    if t then seenTarget = t end
+    if p then seenPlayer = p end
+    seenFood = GaveFood()
+end
+
+ns.On("TRADE_SHOW", function()
+    tradeOpen, tradeName, accepted, frozen = true, nil, false, nil
+    seenTarget, seenPlayer, seenFood = 0, 0, false
+    ReadTrade()
+end)
+for _, ev in ipairs({ "TRADE_MONEY_CHANGED", "TRADE_UPDATE", "TRADE_TARGET_ITEM_CHANGED",
+        "TRADE_PLAYER_ITEM_CHANGED" }) do
+    ns.On(ev, ReadTrade)
+end
+ns.On("TRADE_ACCEPT_UPDATE", function(_, playerAccepted, targetAccepted)
+    if not tradeOpen then return end
+    local any = playerAccepted == 1 or targetAccepted == 1 or playerAccepted == true or targetAccepted == true
+    if not any then
+        accepted = false   -- a change cleared the accepts: read again
+        ReadTrade()
+    elseif not accepted then
+        ReadTrade()        -- last read before freezing
+        accepted = true
+        frozen = { t = seenTarget, p = seenPlayer, food = seenFood }
+    end
+end)
+ns.On("TRADE_CLOSED", function()
+    tradeOpen = false
+end)
+
+local function IsOwnChar(name)
+    local bare = name:gsub("%-.*$", "")
+    for _, c in pairs(ns.db.chars) do
+        if type(c) == "table" and (c.name == name or c.name == bare) then return true end
+    end
+    return false
+end
+
+-- A place in the log: { day, char, hour } of one trade.
+local function Here(now)
+    return { day = DayKey(now), char = ns.CharKey(), hour = tonumber(date("%H", now)) or 0 }
+end
+
+-- The cell at a place (nil if it's gone, e.g. after a Reset).
+local function CellAt(at)
+    local p = Log().own[at.day]
+    local hours = type(p) == "table" and type(p.c) == "table" and p.c[at.char]
+    local cell = type(hours) == "table" and hours[at.hour]
+    if type(cell) ~= "table" then return nil end
+    for i = 1, CELL_N do cell[i] = Num(cell[i]) end
+    return cell, p
+end
+
+-- Adds gold and trades to a service in the cell at a place.
+local function CellAdd(at, svc, gold, trades)
+    local cell, p = CellAt(at)
+    if not cell then return end
+    local i = SVC[svc]
+    cell[i] = math.max(0, cell[i] + gold)
+    cell[i + 1] = math.max(0, cell[i + 1] + trades)
+    Touch(p)
+end
+
+-- Tip stats at a place: page.v[char][key] = { n jobs, g gold, z paid nothing }.
+local function StatAdd(at, key, n, gold, zero)
+    local p = Log().own[at.day]
+    if type(p) ~= "table" then return end
+    FixPage(p)
+    local byKey = p.v[at.char]
+    if type(byKey) ~= "table" then
+        byKey = {}
+        p.v[at.char] = byKey
+    end
+    local s = byKey[key]
+    if type(s) ~= "table" then
+        local count = 0
+        for _ in pairs(byKey) do count = count + 1 end
+        if count >= MAX_KEYS then return end
+        s = { n = 0, g = 0, z = 0 }
+        byKey[key] = s
+    end
+    s.n = math.max(0, Num(s.n) + n)
+    s.g = math.max(0, Num(s.g) + gold)
+    s.z = math.max(0, Num(s.z) + zero)
+    Touch(p)
+end
+
+-- The Poor button (Trade.lua) was used: its no-tip whisper went out to
+-- `name`. Counted on today's page for this character (page.v[char].poor)
+-- and on the open work session, if there is one. Never starts a session.
+function ns.SalesNotePoor(name)
+    if not ns.db or not Recording() or type(name) ~= "string" then return end
+    local ok, err = pcall(function()
+        local p = OwnPage(DayKey(time()))
+        local key = ns.CharKey()
+        local byKey = p.v[key]
+        if type(byKey) ~= "table" then
+            byKey = {}
+            p.v[key] = byKey
+        end
+        local st = type(byKey.poor) == "table" and byKey.poor or { n = 0, g = 0, z = 0 }
+        st.n = Num(st.n) + 1
+        byKey.poor = st
+        Touch(p)
+        local g = Gph()
+        local sess, sp
+        if g then sess, sp = FindSession(g.logId, g.logDay) end
+        if sess then
+            sess.p = Num(sess.p) + 1
+            Touch(sp)
+        end
+    end)
+    if not ok then ns.ReportError(err) end
+end
+
+-- Someone asked (TradeDemand.lua ns.DemandNote: a Board post, with or
+-- without a known enchant, or a whisper naming one). Counted on the running
+-- work session: each person once (sess.a), and once per enchant (sess.d).
+-- Who was counted is kept on the character's work session (g.asked, never
+-- synced) so a /reload doesn't count them twice.
+function ns.SalesNoteAsk(name, tags)
+    if not ns.db or not Recording() or type(name) ~= "string" then return end
+    local g = Gph()
+    if not g or not g.segStart then return end   -- working, not paused
+    local ok, err = pcall(function()
+        local sess, p = Session(g)
+        if type(g.asked) ~= "table" then g.asked = {} end
+        local seen = g.asked
+        local count = 0
+        for _ in pairs(seen) do count = count + 1 end
+        local changed = false
+        if not seen[name] then
+            if count >= MAX_ASKED then return end
+            seen[name] = {}
+            sess.a = Num(sess.a) + 1
+            changed = true
+        end
+        local mine = type(seen[name]) == "table" and seen[name] or {}
+        seen[name] = mine
+        if type(sess.d) ~= "table" then sess.d = {} end
+        for _, r in ipairs(type(tags) == "table" and tags or {}) do
+            if type(r) == "string" then
+                local key = r:sub(1, 60)
+                if not mine[key] then
+                    local nd = 0
+                    for _ in pairs(sess.d) do nd = nd + 1 end
+                    if sess.d[key] or nd < MAX_ASK_KEYS then
+                        mine[key] = true
+                        sess.d[key] = Num(sess.d[key]) + 1
+                        changed = true
+                    end
+                end
+            end
+        end
+        if changed then Touch(p) end
+    end)
+    if not ok then ns.ReportError(err) end
+end
+
+-- Jobs: everything one buyer pays within JOB_TIME of their last trade
+-- counts toward the enchants they got, split evenly between them. Gold
+-- they sent before the enchant went on moves from Other to Enchants;
+-- gold sent after it is added to it. Kept in memory only.
+local function Rebalance(job)
+    local nE = #job.ench
+    if nE == 0 then return end
+    local share = math.floor(job.gold / nE)
+    for _, e in ipairs(job.ench) do
+        local old = e.applied or 0
+        if e.applied then
+            StatAdd(e.at, e.key, 0, -old, old == 0 and -1 or 0)
+        end
+        StatAdd(e.at, e.key, 0, share, share == 0 and 1 or 0)
+        e.applied = share
+    end
+end
+
+local function JobFor(name, now)
+    local job = jobs[name]
+    if not job or now - job.at > JOB_TIME then
+        job = { gold = 0, ench = {}, pre = {} }
+        jobs[name] = job
+    end
+    job.at = now
+    return job
+end
+
+ns.On("UI_INFO_MESSAGE", function(_, a, b)
+    if ns.API.IsSecret(a) or ns.API.IsSecret(b) then return end
+    local msg = type(b) == "string" and b or a
+    if msg ~= ERR_TRADE_COMPLETE then return end
+    local name, food = tradeName, seenFood
+    local t, pl = Num(seenTarget), Num(seenPlayer)
+    -- The game may clear both accepts as the trade goes through, and a read
+    -- then sees an empty window: fall back to what was seen at the accept.
+    if frozen and t == 0 and pl == 0 and not food then
+        t, pl, food = Num(frozen.t), Num(frozen.p), frozen.food
+    end
+    local gold = t - pl
+    -- Counted once: a repeated message finds nothing left.
+    tradeName, seenTarget, seenPlayer, seenFood, accepted, frozen = nil, 0, 0, false, false, nil
+    if type(name) ~= "string" or IsOwnChar(name) then return end
+    -- Repeat customers (Regulars.lua) count whether or not you're working.
+    if ns.RegularsNoteTrade then
+        local _, given
+        if ns.TradeGivenEnchant then _, given = ns.TradeGivenEnchant() end
+        ns.RegularsNoteTrade(name, math.max(0, gold), given ~= nil, food)
+    end
+    if not Recording() then return end
+    local g = Gph()
+    if not g or not g.segStart then return end   -- only while working, not paused
+    gold = math.max(0, gold)
+    -- Which service: an enchant on their item, food/water you gave, a
+    -- portal just cast, or other.
+    local recipe, shown
+    if ns.TradeGivenEnchant then recipe, shown = ns.TradeGivenEnchant() end
+    local now = time()
+    local portalRecent = lastPortalAt and now - lastPortalAt <= PORTAL_BEFORE
+    local svc = "other"
+    if shown then
+        svc = "ench"
+    elseif food then
+        svc = "food"
+    elseif portalRecent then
+        svc = "port"
+    end
+    local at = Here(now)
+    Cell(now, at.char)   -- make sure the cell exists
+    local job = JobFor(name, now)
+    lastOther = nil
+    if svc == "ench" then
+        CellAdd(at, "ench", gold, 1)
+        -- Gold they sent before this enchant goes with it.
+        for _, pre in ipairs(job.pre) do
+            CellAdd(pre.at, "other", -pre.gold, 0)
+            CellAdd(pre.at, "ench", pre.gold, 0)
+            StatAdd(pre.at, "other", -1, -pre.gold, 0)
+            job.gold = job.gold + pre.gold
+        end
+        job.pre = {}
+        local key = "e:" .. tostring(recipe or shown):sub(1, 60)
+        local e = { at = at, key = key }
+        job.ench[#job.ench + 1] = e
+        StatAdd(at, key, 1, 0, 0)
+        job.gold = job.gold + gold
+        Rebalance(job)
+    elseif svc == "other" and gold > 0 and #job.ench > 0 and not portalRecent then
+        -- Paid after the enchant went on.
+        CellAdd(at, "ench", gold, 1)
+        job.gold = job.gold + gold
+        Rebalance(job)
+    else
+        CellAdd(at, svc, gold, 1)
+        -- A free "other" trade (say, handing over mats) isn't a job.
+        if svc ~= "other" or gold > 0 then StatAdd(at, svc, 1, gold, gold == 0 and 1 or 0) end
+        if svc == "other" then
+            local rec = { at = at, gold = gold, when = now, job = job }
+            if gold > 0 then job.pre[#job.pre + 1] = rec end
+            lastOther = rec
+        end
+    end
+    local sess, p = Session(g)
+    sess.g = Num(sess.g) + gold
+    sess.t = Num(sess.t) + 1
+    Touch(p)
+end)
+
+-- A portal cast right after an "other" trade: they paid first, so that
+-- trade was for the portal.
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+    if unit ~= "player" or not spellID or ns.API.IsSecret(spellID) then return end
+    local portal = PORTALS[tonumber(spellID) or 0]
+    if not portal then
+        local n = ns.API.SpellName(spellID)
+        portal = type(n) == "string" and not ns.API.IsSecret(n) and n:find("^Portal: ") ~= nil
+    end
+    if not portal then return end
+    local now = time()
+    lastPortalAt = now
+    local o = lastOther
+    lastOther = nil
+    if not o or now - o.when > PORTAL_AFTER or not ns.db then return end
+    -- Not if it has since gone toward an enchant.
+    local list = o.job.pre
+    local idx
+    for i, r in ipairs(list) do if r == o then idx = i end end
+    if o.gold > 0 and not idx then return end
+    if idx then table.remove(list, idx) end
+    CellAdd(o.at, "other", -o.gold, -1)
+    CellAdd(o.at, "port", o.gold, 1)
+    if o.gold > 0 then StatAdd(o.at, "other", -1, -o.gold, 0) end
+    StatAdd(o.at, "port", 1, o.gold, o.gold == 0 and 1 or 0)
+end)
+
+---------------------------------------------------------------------------
+-- Sync (called by Sync.lua; it checks the link first)
+---------------------------------------------------------------------------
+-- A page made safe to keep: only known fields, sane sizes and numbers.
+local function CleanPage(src)
+    if type(src) ~= "table" then return nil end
+    local out = { c = {}, x = {} }
+    local nChars = 0
+    if type(src.c) == "table" then
+        for key, hours in pairs(src.c) do
+            if type(key) == "string" and #key <= 64 and type(hours) == "table" then
+                nChars = nChars + 1
+                if nChars > MAX_CHARS then break end
+                local cells = {}
+                for h, cell in pairs(hours) do
+                    h = tonumber(h)
+                    if h and h >= 0 and h <= 23 and h == math.floor(h) and type(cell) == "table" then
+                        local c = {}
+                        for i = 1, CELL_N do c[i] = math.max(0, Num(cell[i])) end
+                        c[1] = math.min(c[1], 3600 * 2)
+                        cells[h] = c
+                    end
+                end
+                out.c[key] = cells
+            end
+        end
+    end
+    out.v = {}
+    local nStat = 0
+    if type(src.v) == "table" then
+        for key, byKey in pairs(src.v) do
+            if type(key) == "string" and #key <= 64 and type(byKey) == "table" then
+                nStat = nStat + 1
+                if nStat > MAX_CHARS then break end
+                local clean, n = {}, 0
+                for k, st in pairs(byKey) do
+                    if type(k) == "string" and #k <= 64 and type(st) == "table" then
+                        n = n + 1
+                        if n > MAX_KEYS + 1 then break end   -- +1: "poor" isn't capped
+                        clean[k] = { n = math.max(0, Num(st.n)), g = math.max(0, Num(st.g)), z = math.max(0, Num(st.z)) }
+                    end
+                end
+                out.v[key] = clean
+            end
+        end
+    end
+    local nSess = 0
+    if type(src.x) == "table" then
+        for id, s in pairs(src.x) do
+            if type(id) == "string" and #id <= 90 and type(s) == "table" and type(s.c) == "string" and #s.c <= 64 then
+                nSess = nSess + 1
+                if nSess > MAX_SESS then break end
+                out.x[id] = { c = s.c, st = Num(s.st), sc = math.max(0, Num(s.sc)), g = math.max(0, Num(s.g)),
+                    t = math.max(0, Num(s.t)), n = Num(s.n), o = s.o == true or nil,
+                    p = math.max(0, Num(s.p)), a = math.max(0, Num(s.a)),
+                    e = tonumber(s.e) and Num(s.e) or nil }
+                if type(s.d) == "table" then
+                    local d, nd = {}, 0
+                    for k, v in pairs(s.d) do
+                        if type(k) == "string" and #k <= 64 then
+                            nd = nd + 1
+                            if nd > MAX_ASK_KEYS then break end
+                            d[k] = math.max(0, Num(v))
+                        end
+                    end
+                    out.x[id].d = d
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Days we hold from `account`: { [day] = rev }, sent in HELLO.
+function ns.SalesHave(account)
+    local have = {}
+    local log = ns.db and ns.db.salesLog
+    local days = type(log) == "table" and type(log.remote) == "table" and log.remote[account]
+    if type(days) == "table" then
+        for k, p in pairs(days) do
+            if ValidDay(k) and type(p) == "table" then have[k] = Num(p.rev) end
+        end
+    end
+    return have
+end
+
+-- Our pages the other side lacks (newest first, at most MAX_FULL; the rest
+-- go at the next exchange): { { day, rev, c, x, v }, ... }
+function ns.SalesFull(theirHave)
+    local out = {}
+    local log = ns.db and ns.db.salesLog
+    if type(log) ~= "table" or type(log.own) ~= "table" then return out end
+    theirHave = type(theirHave) == "table" and theirHave or {}
+    local keys = {}
+    for k, p in pairs(log.own) do
+        if ValidDay(k) and type(p) == "table" and Num(p.rev) > (tonumber(theirHave[k]) or -1) then
+            keys[#keys + 1] = k
+        end
+    end
+    table.sort(keys, function(a, b) return a > b end)
+    for i = 1, math.min(MAX_FULL, #keys) do
+        local p = FixPage(log.own[keys[i]])
+        out[#out + 1] = { day = keys[i], rev = Num(p.rev), c = p.c, x = p.x, v = p.v }
+    end
+    return out
+end
+
+-- Pages changed since the last push, every LIVE_EVERY seconds or right
+-- after a session ends; nil when there's nothing to send.
+function ns.SalesLive()
+    if not ns.db or type(ns.db.salesLog) ~= "table" then return nil end
+    if not pushNow and GetTime() - lastPushAt < LIVE_EVERY then return nil end
+    pushNow, lastPushAt = false, GetTime()
+    local out = {}
+    for k, p in pairs(Log().own) do
+        if ValidDay(k) and type(p) == "table" and Num(p.rev) > Num(pushed[k]) then
+            pushed[k] = Num(p.rev)
+            FixPage(p)
+            out[#out + 1] = { day = k, rev = Num(p.rev), c = p.c, x = p.x, v = p.v }
+        end
+    end
+    return #out > 0 and out or nil
+end
+
+-- A SALES message: one whole day page from a linked account.
+function ns.SalesMerge(account, msg)
+    if not ns.db or type(account) ~= "string" or account == ns.db.accountId or type(msg) ~= "table" then return end
+    local day, rev = msg.day, tonumber(msg.rev)
+    if not ValidDay(day) or not rev then return end
+    if day < DayKey(time() - KEEP_DAYS * 86400) or day > DayKey(time() + 2 * 86400) then return end
+    local page = CleanPage(msg)
+    if not page then return end
+    local log = Log()
+    if type(log.remote[account]) ~= "table" then log.remote[account] = {} end
+    local held = log.remote[account][day]
+    if type(held) == "table" and Num(held.rev) >= rev then return end
+    page.rev = rev
+    log.remote[account][day] = page
+    Changed()
+end
+
+---------------------------------------------------------------------------
+-- Totals for the tab
+---------------------------------------------------------------------------
+local function Range()
+    local r = tonumber(ns.db.settings.salesRange)
+    for _, x in ipairs(RANGES) do
+        if x[1] == r then return r end
+    end
+    return 28
+end
+
+local function Cutoff()
+    local r = Range()
+    if r == 0 then return nil end
+    return DayKey(time() - (r - 1) * 86400)
+end
+
+-- Every page shown: this account's, then linked accounts' (an unlinked
+-- account's old copy isn't shown). fn(day, page, accountId or nil).
+local function EachPage(fn)
+    local log = Log()
+    local cutoff = Cutoff()
+    for day, p in pairs(log.own) do
+        if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), nil) end
+    end
+    local links = type(ns.db.links) == "table" and ns.db.links or {}
+    for id, days in pairs(log.remote) do
+        if links[id] ~= nil and type(days) == "table" then
+            for day, p in pairs(days) do
+                if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), id) end
+            end
+        end
+    end
+end
+
+-- Monday = 1 .. Sunday = 7 for a day key (worked out at noon so daylight
+-- saving can't shift the day).
+local rowCache = {}
+local function RowOf(key)
+    local hit = rowCache[key]
+    if hit then return hit end
+    local y, m, d = key:match("^(%d+)%-(%d+)%-(%d+)$")
+    if not y then return nil end
+    local ok, t = pcall(time, { year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })
+    if not ok or not t then return nil end
+    local wday = tonumber(date("%w", t))   -- 0 = Sunday
+    if not wday then return nil end
+    rowCache[key] = (wday + 6) % 7 + 1
+    return rowCache[key]
+end
+
+local function CharFilter() return type(ns.db.settings.salesChar) == "string" and ns.db.settings.salesChar or nil end
+local function SvcFilter()
+    local s = ns.db.settings.salesSvc
+    return SVC[s] and s or nil
+end
+
+-- Gold and trades of a cell for the service filter.
+local function CellSales(cell, svc)
+    if svc then
+        local i = SVC[svc]
+        return math.max(0, Num(cell[i])), math.max(0, Num(cell[i + 1]))
+    end
+    local g, t = 0, 0
+    for _, i in pairs(SVC) do
+        g, t = g + math.max(0, Num(cell[i])), t + math.max(0, Num(cell[i + 1]))
+    end
+    return g, t
+end
+
+-- Grid, weekday totals and grand total for the filters, plus a per-character
+-- table and the characters that have data in the range.
+local function Totals()
+    local grid, rows, all = {}, {}, { s = 0, g = 0, t = 0 }
+    for r = 1, 7 do
+        grid[r] = {}
+        rows[r] = { s = 0, g = 0, t = 0 }
+        for h = 0, 23 do grid[r][h] = { s = 0, g = 0, t = 0 } end
+    end
+    local chars = {}   -- charKey -> { s, gold = { ench, port, other }, t, remote }
+    local charF, svcF = CharFilter(), SvcFilter()
+    EachPage(function(day, p, account)
+        local r = RowOf(day)
+        if not r then return end
+        for key, hours in pairs(p.c) do
+            if type(key) == "string" and type(hours) == "table" then
+                local ch = chars[key]
+                if not ch then
+                    ch = { s = 0, t = 0, gold = { ench = 0, port = 0, other = 0, food = 0 }, remote = account ~= nil }
+                    chars[key] = ch
+                end
+                for h, cell in pairs(hours) do
+                    h = tonumber(h)
+                    if h and h >= 0 and h <= 23 and type(cell) == "table" then
+                        local s = math.max(0, Num(cell[1]))
+                        ch.s = ch.s + s
+                        for svc, i in pairs(SVC) do
+                            ch.gold[svc] = ch.gold[svc] + math.max(0, Num(cell[i]))
+                            ch.t = ch.t + math.max(0, Num(cell[i + 1]))
+                        end
+                        if not charF or charF == key then
+                            local gold, t = CellSales(cell, svcF)
+                            for _, into in ipairs({ grid[r][h], rows[r], all }) do
+                                into.s, into.g, into.t = into.s + s, into.g + gold, into.t + t
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return grid, rows, all, chars
+end
+
+local function MetricTrades()
+    return ns.db.settings.salesMetric == "trades"
+end
+
+-- Gold (copper) or trades per hour worked; nil under minSecs.
+local function Rate(x, minSecs)
+    if x.s < (minSecs or MIN_RATE_SECS) then return nil end
+    local n = MetricTrades() and x.t or x.g
+    return n / (x.s / 3600)
+end
+
+-- "1,234g", "56s" or "78c": the biggest unit only, so columns stay narrow.
+local function Short(copper)
+    copper = math.floor(Num(copper))
+    if copper >= 10000 then return (ns.FormatMoney(copper - copper % 10000):gsub(" .*$", "")) end
+    if copper >= 100 then return (ns.FormatMoney(copper - copper % 100):gsub(" .*$", "")) end
+    return ns.FormatMoney(copper)
+end
+
+local function RateText(v)
+    if not v then return "-" end
+    if MetricTrades() then return string.format("%.1f", v) end
+    return Short(v)
+end
+
+local function HourName(h)
+    local suffix = h < 12 and "am" or "pm"
+    local n = h % 12
+    if n == 0 then n = 12 end
+    return n .. suffix
+end
+
+local function Duration(secs)
+    secs = math.floor(Num(secs))
+    local h = math.floor(secs / 3600)
+    local m = math.floor((secs % 3600) / 60)
+    return string.format("%d:%02d", h, m)
+end
+
+-- A character's name (class coloured when known) from its "Realm-Name" key.
+local function CharName(key)
+    if key == "?" then return "|cff888888(earlier)|r" end
+    local c = ns.db.chars[key]
+    local name = type(c) == "table" and type(c.name) == "string" and c.name
+        or (type(key) == "string" and key:match("%-([^%-]+)$")) or tostring(key)
+    if type(c) == "table" and ns.CharFullName then name = ns.CharFullName(c, name) end
+    return ns.ClassColored(name, type(c) == "table" and c.class or nil)
+end
+
+---------------------------------------------------------------------------
+-- Sales tab
+---------------------------------------------------------------------------
+local function Tip(frame, lines)
+    frame:SetScript("OnEnter", function(self)
+        local l = lines
+        if type(l) == "function" then l = l(self) end
+        if not l then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if type(l) == "table" then
+            GameTooltip:AddLine(l[1], 1, 0.82, 0)
+            for i = 2, #l do GameTooltip:AddLine(l[i], 1, 1, 1, true) end
+        else
+            GameTooltip:AddLine(l, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function Button(parent, text, width, onClick, tip)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 20)
+    b:SetText(text)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", ns.Safe(function(self, mouse)
+        onClick(self, mouse)
+        Changed()
+        ns.RefreshSalesPanel()
+    end))
+    Tip(b, tip)
+    ns.Skin.Button(b)
+    return b
+end
+
+local function Text(parent, template)
+    local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+    fs:SetJustifyH("LEFT")
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    ns.Skin.Font(fs)
+    return fs
+end
+
+local function ClearLog()
+    ns.db.salesLog = nil
+    pushed = {}
+    local g = Gph()
+    if g then g.logId, g.logDay, g.asked = nil, nil, nil end
+    lastOther = nil
+    jobs = {}
+    Changed()
+end
+
+local function Reset(btn)
+    if btn.armed and GetTime() - btn.armed < 4 then
+        btn.armed = nil
+        ClearLog()
+        ns.Print("sales history cleared on this account.")
+    else
+        btn.armed = GetTime()
+        C_Timer.After(4.1, ns.Safe(function() Changed() end))
+    end
+end
+
+local SVC_NOTE = "With a service picked, gold per hour still divides by all hours worked (time isn't split by service)."
+local TILE_W, TILE_H, TILE_GAP = 120, 28, 6
+local TILES = { { "hours", "hours" }, { "gold", "trade gold" }, { "rate", "/ hour" }, { "trades", "trades" } }
+local TILE_TIPS = {
+    hours = { "Hours worked", "Time spent working trade (not paused) in the range, by the characters picked, on both accounts." },
+    gold = { "Trade gold", "Gold buyers put in the trade window in completed trades while you were working "
+        .. "(minus any gold you put in), for the service picked. Loot, vendor sales and mail don't count." },
+    rate = { "Trade gold per hour worked", "Shows - until 10 minutes have been worked.", SVC_NOTE },
+    trades = { "Trades", "Completed trades with other players while you were working, for the service picked." },
+}
+
+local function MakeTile(i, id, label)
+    local t = CreateFrame("Frame", nil, panel)
+    t:SetSize(TILE_W, TILE_H)
+    t:SetPoint("TOPLEFT", 4 + (i - 1) * (TILE_W + TILE_GAP), -26)
+    t:EnableMouse(true)
+    t.bg = t:CreateTexture(nil, "BACKGROUND")
+    t.bg:SetAllPoints()
+    t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t.bg:SetVertexColor(1, 1, 1, 0.06)
+    t.line = t:CreateTexture(nil, "BORDER")
+    t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t.line:SetVertexColor(0.9, 0.75, 0.3, 0.7)
+    t.line:SetWidth(2)
+    t.line:SetPoint("TOPLEFT")
+    t.line:SetPoint("BOTTOMLEFT")
+    t.num = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    t.num:SetPoint("LEFT", 8, 0)
+    t.num:SetJustifyH("LEFT")
+    t.label = Text(t)
+    t.label:SetPoint("LEFT", t.num, "RIGHT", 5, -1)
+    t.label:SetTextColor(0.6, 0.6, 0.6)
+    t.label:SetText(label)
+    Tip(t, TILE_TIPS[id])
+    return t
+end
+
+local function CellTip(self)
+    local x = self.data
+    if not x then return nil end
+    local title = self.row and (DAY_NAMES[self.row] .. (self.hour and (" " .. HourName(self.hour) .. " - "
+        .. HourName((self.hour + 1) % 24)) or " (whole day)")) or "?"
+    local lines = { title }
+    if x.s <= 0 then
+        lines[#lines + 1] = "You haven't worked at this time in the range you picked."
+        return lines
+    end
+    lines[#lines + 1] = string.format("Worked: %s (h:mm)", Duration(x.s))
+    lines[#lines + 1] = "Trade gold: " .. ns.FormatMoney(math.floor(x.g))
+    lines[#lines + 1] = "Trades: " .. x.t
+    local gph = x.s >= MIN_RATE_SECS and (x.g / (x.s / 3600)) or nil
+    lines[#lines + 1] = "Trade gold per hour: " .. (gph and ns.FormatMoney(math.floor(gph)) or "- (needs 10 minutes)")
+    if x.s >= MIN_RATE_SECS then
+        lines[#lines + 1] = string.format("Trades per hour: %.1f", x.t / (x.s / 3600))
+    end
+    if x.s < 2 * 3600 then
+        lines[#lines + 1] = "|cffaaaaaaNot much time here yet, so this can swing a lot.|r"
+    end
+    if SvcFilter() then lines[#lines + 1] = "|cffaaaaaa" .. SVC_NOTE .. "|r" end
+    return lines
+end
+
+local function BuildGrid()
+    local grid = CreateFrame("Frame", nil, panel)
+    grid:SetPoint("TOPLEFT", 4, -96)
+    grid:SetSize(36 + 24 * CELL_W + 80, 14 + 7 * (CELL_H + 1))
+    grid.cells, grid.totals = {}, {}
+    for h = 0, 23, 3 do
+        local fs = Text(grid)
+        fs:SetPoint("TOPLEFT", 36 + h * CELL_W, 0)
+        fs:SetText(HourName(h))
+        fs:SetTextColor(0.6, 0.6, 0.6)
+    end
+    local head = Text(grid)
+    head:SetPoint("TOPLEFT", 36 + 24 * CELL_W + 8, 0)
+    head:SetText("Whole day")
+    head:SetTextColor(0.6, 0.6, 0.6)
+    for r = 1, 7 do
+        local y = -14 - (r - 1) * (CELL_H + 1)
+        local label = Text(grid)
+        label:SetPoint("TOPLEFT", 0, y - 2)
+        label:SetText(DAY_NAMES[r])
+        grid.cells[r] = {}
+        for h = 0, 23 do
+            local c = CreateFrame("Frame", nil, grid)
+            c:SetSize(CELL_W - 1, CELL_H)
+            c:SetPoint("TOPLEFT", 36 + h * CELL_W, y)
+            c:EnableMouse(true)
+            c.tex = c:CreateTexture(nil, "ARTWORK")
+            c.tex:SetAllPoints()
+            c.tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+            c.row, c.hour = r, h
+            Tip(c, CellTip)
+            grid.cells[r][h] = c
+        end
+        local t = CreateFrame("Frame", nil, grid)
+        t:SetSize(80, CELL_H)
+        t:SetPoint("TOPLEFT", 36 + 24 * CELL_W + 8, y)
+        t:EnableMouse(true)
+        t.text = Text(t)
+        t.text:SetPoint("LEFT", 0, 0)
+        t.row = r
+        Tip(t, CellTip)
+        grid.totals[r] = t
+    end
+    return grid
+end
+
+-- A scrolling table (Sessions, Characters). cols: { { title, width, tip }, ... }
+local function BuildList(cols, emptyText, scrollName, top)
+    local box = CreateFrame("Frame", nil, panel)
+    box:SetPoint("TOPLEFT", 4, top or -80)
+    box:SetPoint("BOTTOMRIGHT", -4, 0)
+    box.cols = cols
+    local x = 0
+    for _, col in ipairs(cols) do
+        local h = CreateFrame("Frame", nil, box)
+        h:SetSize(col[2], 14)
+        h:SetPoint("TOPLEFT", x, 0)
+        local fs = Text(h, "GameFontNormalSmall")
+        fs:SetPoint("LEFT", 0, 0)
+        fs:SetText(col[1])
+        if col[3] then
+            h:EnableMouse(true)
+            Tip(h, col[3])
+        end
+        x = x + col[2]
+    end
+    -- Named: some versions of this template look up "<name>ScrollBar".
+    box.scroll = CreateFrame("ScrollFrame", scrollName, box, "UIPanelScrollFrameTemplate")
+    box.scroll:SetPoint("TOPLEFT", 0, -16)
+    box.scroll:SetPoint("BOTTOMRIGHT", -22, 0)
+    box.content = CreateFrame("Frame", nil, box.scroll)
+    box.content:SetSize(x, 1)
+    box.scroll:SetScrollChild(box.content)
+    ns.Skin.Scroll(box.scroll)
+    box.rows = {}
+    box.empty = Text(box)
+    box.empty:SetPoint("TOPLEFT", 0, -20)
+    box.empty:SetText("|cff888888" .. emptyText .. "|r")
+    return box
+end
+
+local function ListRow(box, i)
+    local row = box.rows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, box.content)
+    row:SetSize(box.content:GetWidth(), ROW_H)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    row.cells = {}
+    local x = 0
+    for c, col in ipairs(box.cols) do
+        local fs = Text(row)
+        fs:SetPoint("LEFT", x, 0)
+        fs:SetWidth(col[2] - 4)
+        row.cells[c] = fs
+        x = x + col[2]
+    end
+    box.rows[i] = row
+    return row
+end
+
+local function FinishList(box, n)
+    for i = n + 1, #box.rows do box.rows[i]:Hide() end
+    box.content:SetHeight(math.max(1, n * ROW_H))
+    box.empty:SetShown(n == 0)
+end
+
+-- "Enchant Weapon - Crusader" -> "Weapon: Crusader".
+local function EnchantName(text)
+    local slot, effect = text:match("^Enchant (.-) %- (.+)$")
+    if slot then return slot .. ": " .. effect end
+    return (text:gsub("^Enchant ", ""))
+end
+
+local SESSION_COLS = { { "Day", 66 }, { "Time", 100 }, { "Character", 78 },
+    { "Worked", 50, "Time worked (hours:minutes), not counting pauses. The Time column shows when "
+        .. "the session started and stopped, pauses included." },
+    { "Asks", 40, "Different people who asked for an enchant during the session (Board posts and "
+        .. "whispers naming one). Hover a row to see which enchants." },
+    { "Trade gold", 70, "All services together (sessions aren't split by service)." }, { "Trades", 46 },
+    { "Poor", 40, "How many times you clicked Poor (the no-tip whisper) during the session." },
+    { "Net", 72, "All gold in minus gold out during the session: loot, vendor, repairs and trades." },
+    { "Gold / h", 66, "Trade gold per hour worked in the session." } }
+local CHAR_COLS = { { "Character", 90 }, { "Account", 46 }, { "Hours", 42 }, { "Enchants", 60 },
+    { "Portals", 54 }, { "Food", 50, "Conjured food and water you traded." },
+    { "Other", 52, "Trades with no enchant, portal or food: tips, mats and so on." },
+    { "Total", 60 }, { "Trades", 42 }, { "Gold / h", 56, "All trade gold per hour worked on that character." } }
+local TIP_COLS = { { "Enchant / service", 200 },
+    { "Jobs", 46, "Jobs done: each enchant counts once (a buyer's trades within 15 minutes are one job); "
+        .. "each portal, food or other trade counts once." },
+    { "Total", 70, "All gold paid for it." },
+    { "Average", 70, "Average gold per job." },
+    { "No pay", 60, "Share of jobs where they paid nothing." } }
+
+local VIEWS = { grid = true, sessions = true, chars = true, tips = true }
+local function View()
+    local v = ns.db.settings.salesView
+    return VIEWS[v] and v or "grid"
+end
+
+-- The characters to cycle through: those with data in the range, sorted.
+local function CharList(chars)
+    local list = {}
+    for key in pairs(chars) do list[#list + 1] = key end
+    table.sort(list)
+    return list
+end
+
+local function Build(parent)
+    panel = CreateFrame("Frame", nil, parent)
+    panel.bg = panel:CreateTexture(nil, "BACKGROUND")
+    panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    panel.bg:SetAllPoints()
+
+    -- Top line: view, range, Record, Reset.
+    panel.viewGrid = Button(panel, "Best times", 76, function()
+        ns.db.settings.salesView = nil
+    end, "Show which days and hours you made the most per hour worked.")
+    panel.viewGrid:SetPoint("TOPLEFT", 4, 0)
+    panel.viewList = Button(panel, "Sessions", 66, function()
+        ns.db.settings.salesView = "sessions"
+    end, "Show each time you worked: when, on which character, how long and what you made.")
+    panel.viewList:SetPoint("LEFT", panel.viewGrid, "RIGHT", 2, 0)
+    panel.viewChars = Button(panel, "Characters", 76, function()
+        ns.db.settings.salesView = "chars"
+    end, "Show each character on both accounts: hours worked and trade gold per service.")
+    panel.viewChars:SetPoint("LEFT", panel.viewList, "RIGHT", 2, 0)
+    panel.viewTips = Button(panel, "Tips", 44, function()
+        ns.db.settings.salesView = "tips"
+    end, "Show what each enchant (and portals, food and other trades) earns per job: average, total "
+        .. "and how often they paid nothing.")
+    panel.viewTips:SetPoint("LEFT", panel.viewChars, "RIGHT", 2, 0)
+
+    panel.ranges = {}
+    local prev = panel.viewTips
+    for i, r in ipairs(RANGES) do
+        local b = Button(panel, r[2], 44, function()
+            ns.db.settings.salesRange = r[1]
+        end, r[1] == 0 and "Count everything kept (up to a year)."
+            or ("Count only the last " .. r[1] .. " days."))
+        b:SetPoint("LEFT", prev, "RIGHT", i == 1 and 10 or 2, 0)
+        b.days = r[1]
+        panel.ranges[i] = b
+        prev = b
+    end
+
+    local rec = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    rec:SetSize(22, 22)
+    rec:SetPoint("LEFT", prev, "RIGHT", 8, 0)
+    rec.text = Text(panel)
+    rec.text:SetPoint("LEFT", rec, "RIGHT", 2, 0)
+    rec.text:SetText("Record")
+    rec:SetScript("OnClick", ns.Safe(function(self)
+        ns.db.settings.salesOff = (not self:GetChecked()) and true or nil
+        Changed()
+        ns.RefreshSalesPanel()
+    end))
+    Tip(rec, "Log your working time and trade gold on this account. Untick to stop logging (history is kept).")
+    ns.Skin.Check(rec)
+    panel.rec = rec
+
+    panel.reset = Button(panel, "Reset", 56, Reset,
+        "Erase all sales history on this account (your own and the copy from your linked account). "
+        .. "Click twice to confirm. The linked account keeps its own history and sends it back at the next sync: "
+        .. "reset there too to start over.")
+    panel.reset:SetPoint("TOPRIGHT", -4, 0)
+
+    panel.tiles = {}
+    for i, t in ipairs(TILES) do panel.tiles[t[1]] = MakeTile(i, t[1], t[2]) end
+    panel.off = Text(panel)
+    panel.off:SetPoint("LEFT", panel.tiles.trades, "RIGHT", 10, 0)
+    panel.off:SetText("|cffff6060Recording is off|r")
+
+    -- Filters: character and service (cycle buttons).
+    panel.charBtn = Button(panel, "Character: All", 170, function(_, mouse)
+        local list = panel.charList or {}
+        local cur = CharFilter()
+        local idx = 0
+        for i, k in ipairs(list) do if k == cur then idx = i end end
+        idx = idx + ((mouse == "RightButton") and -1 or 1)
+        if idx > #list then idx = 0 elseif idx < 0 then idx = #list end
+        ns.db.settings.salesChar = list[idx]
+    end, "Which character to count: All, or one character (from either account). "
+        .. "Click: next. Right-click: previous. Only characters with data in the range are listed.")
+    panel.charBtn:SetPoint("TOPLEFT", 4, -58)
+    panel.svcBtn = Button(panel, "Service: All", 130, function(_, mouse)
+        local cur = SvcFilter()
+        local idx = 1
+        for i, s in ipairs(SVC_LIST) do if s[1] == cur then idx = i end end
+        idx = idx + ((mouse == "RightButton") and -1 or 1)
+        if idx > #SVC_LIST then idx = 1 elseif idx < 1 then idx = #SVC_LIST end
+        ns.db.settings.salesSvc = SVC_LIST[idx][1]
+    end, "Which service's trade gold to count: All, Enchants (an enchant went on their item), "
+        .. "Portals (you cast a mage portal within 5 minutes before or 3 minutes after), "
+        .. "Food & water (you gave conjured food or water) or Other (tips and the rest). "
+        .. "Click: next. Right-click: previous.")
+    panel.svcBtn:SetPoint("LEFT", panel.charBtn, "RIGHT", 4, 0)
+    panel.metric = Button(panel, "Gold / hour", 110, function()
+        ns.db.settings.salesMetric = (not MetricTrades()) and "trades" or nil
+    end, "Switch the colours and Best times between trade gold per hour and trades per hour.")
+    panel.metric:SetPoint("TOPRIGHT", -4, -58)
+
+    -- Best times view.
+    panel.best = Text(panel)
+    panel.best:SetPoint("TOPLEFT", 4, -82)
+    panel.best:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
+    panel.grid = BuildGrid()
+
+    panel.list = BuildList(SESSION_COLS,
+        "No sessions in this range yet. Click Start working on the Trade tab to begin one.",
+        "PoogeyToolsSalesSessionScroll")
+    panel.chars = BuildList(CHAR_COLS, "No characters have worked in this range yet.", "PoogeyToolsSalesCharScroll")
+    panel.tips = BuildList(TIP_COLS, "No paid jobs in this range yet.", "PoogeyToolsSalesTipScroll", -98)
+    panel.tipLine = Text(panel)
+    panel.tipLine:SetPoint("TOPLEFT", 4, -82)
+    panel.tipLine:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
+
+    ns.Skin.Fonts(panel, 2)
+    for _, t in pairs(panel.tiles) do ns.Skin.Font(t.num, 16) end
+end
+
+local function DrawGrid(grid, rows)
+    local best, top = {}, 0
+    for r = 1, 7 do
+        for h = 0, 23 do
+            local x = grid[r][h]
+            local v = Rate(x)
+            if v and v > top then top = v end
+            if x.s >= MIN_BEST_SECS then best[#best + 1] = { r = r, h = h, v = Rate(x, MIN_BEST_SECS) } end
+        end
+    end
+    for r = 1, 7 do
+        for h = 0, 23 do
+            local c = panel.grid.cells[r][h]
+            local x = grid[r][h]
+            c.data = x
+            local v = Rate(x)
+            if v and top > 0 and v > 0 then
+                local f = v / top
+                c.tex:SetVertexColor(0.15 + 0.75 * f, 0.55 + 0.35 * f, 0.15, 0.35 + 0.6 * f)
+            elseif x.s > 0 then
+                c.tex:SetVertexColor(0.45, 0.45, 0.5, 0.35)   -- worked, nothing sold / too little time
+            else
+                c.tex:SetVertexColor(1, 1, 1, 0.05)           -- never worked here
+            end
+        end
+        local t = panel.grid.totals[r]
+        t.data = rows[r]
+        local v = Rate(rows[r])
+        t.text:SetText(rows[r].s > 0 and (RateText(v) .. " |cff888888(" .. Duration(rows[r].s) .. ")|r") or "|cff555555-|r")
+    end
+    table.sort(best, function(a, b)
+        if a.v ~= b.v then return a.v > b.v end
+        if a.r ~= b.r then return a.r < b.r end
+        return a.h < b.h
+    end)
+    local parts = {}
+    for i = 1, math.min(3, #best) do
+        local b = best[i]
+        if b.v <= 0 then break end
+        parts[#parts + 1] = "|cffffffff" .. DAY_NAMES[b.r] .. " " .. HourName(b.h) .. "|r " .. RateText(b.v)
+    end
+    if #parts > 0 then
+        panel.best:SetText("|cffffd100Best:|r " .. table.concat(parts, "   "))
+    else
+        panel.best:SetText("|cffffd100Best:|r |cff888888needs 30 minutes worked in an hour slot with a sale|r")
+    end
+end
+
+-- Hovering a session: who asked for what during it.
+local function SessionTip(row)
+    local s = row.sess
+    if type(s) ~= "table" then return nil end
+    local lines = { "Asked during this session" }
+    local asked = math.floor(Num(s.a))
+    if asked == 0 then
+        lines[#lines + 1] = "Nobody asked for an enchant (or this session is from before asks were counted)."
+        return lines
+    end
+    lines[#lines + 1] = asked .. (asked == 1 and " person" or " people") .. " asked."
+    local list = {}
+    if type(s.d) == "table" then
+        for k, v in pairs(s.d) do
+            if type(k) == "string" and Num(v) > 0 then list[#list + 1] = { k = k, n = Num(v) } end
+        end
+    end
+    table.sort(list, function(x, y)
+        if x.n ~= y.n then return x.n > y.n end
+        return x.k < y.k
+    end)
+    for i = 1, math.min(10, #list) do
+        lines[#lines + 1] = EnchantName(list[i].k) .. ": " .. math.floor(list[i].n)
+    end
+    if #list == 0 then lines[#lines + 1] = "None of them named an enchant." end
+    return lines
+end
+
+local function DrawSessions()
+    local box = panel.list
+    local cur = Gph()
+    local curId = cur and cur.logId
+    local charF = CharFilter()
+    local list = {}
+    EachPage(function(_, p, account)
+        for id, s in pairs(p.x) do
+            if type(s) == "table" and type(s.c) == "string" and tonumber(s.st) and (not charF or s.c == charF) then
+                list[#list + 1] = { id = id, s = s, remote = account ~= nil }
+            end
+        end
+    end)
+    table.sort(list, function(a, b) return Num(a.s.st) > Num(b.s.st) end)
+    local n = 0
+    for _, e in ipairs(list) do
+        if n >= 200 then break end
+        n = n + 1
+        local s = e.s
+        local row = ListRow(box, n)
+        local c = row.cells
+        local start = Num(s.st)
+        local secs = Num(s.sc)
+        local running = s.o and not e.remote and e.id == curId
+        c[1]:SetText(date("%a %m/%d", start))
+        -- The real end when known; older sessions only have start + worked time.
+        local stop = (tonumber(s.e) and Num(s.e) >= start and Num(s.e) <= start + 2 * 86400) and Num(s.e)
+            or (start + secs)
+        local endText = running and "|cff00ff00now|r"
+            or (s.o and "|cffaaaaaa?|r" or date("%H:%M", stop))
+        c[2]:SetText(date("%H:%M", start) .. " - " .. endText)
+        c[3]:SetText(CharName(s.c))
+        c[4]:SetText(Duration(secs))
+        c[5]:SetText(tostring(math.floor(Num(s.a))))
+        c[6]:SetText(Short(s.g))
+        c[7]:SetText(tostring(math.floor(Num(s.t))))
+        local poorN = math.floor(Num(s.p))
+        c[8]:SetText(poorN > 0 and ("|cffff6060" .. poorN .. "|r") or "0")
+        local net = Num(s.n)
+        c[9]:SetText(net < 0 and ("|cffff6060-|r" .. Short(-net)) or Short(net))
+        c[10]:SetText(secs >= MIN_RATE_SECS and Short(Num(s.g) / (secs / 3600)) or "-")
+        row.sess = s
+        if not row.hasTip then
+            row.hasTip = true
+            row:EnableMouse(true)
+            Tip(row, SessionTip)
+        end
+        row:Show()
+    end
+    FinishList(box, n)
+end
+
+local function DrawChars(chars)
+    local box = panel.chars
+    local list = CharList(chars)
+    table.sort(list, function(a, b)
+        local ga = chars[a].gold.ench + chars[a].gold.port + chars[a].gold.other + chars[a].gold.food
+        local gb = chars[b].gold.ench + chars[b].gold.port + chars[b].gold.other + chars[b].gold.food
+        if ga ~= gb then return ga > gb end
+        return a < b
+    end)
+    for n, key in ipairs(list) do
+        local ch = chars[key]
+        local row = ListRow(box, n)
+        local c = row.cells
+        local total = ch.gold.ench + ch.gold.port + ch.gold.other + ch.gold.food
+        c[1]:SetText(CharName(key))
+        c[2]:SetText(ch.remote and "|cff66bbffother|r" or "this")
+        c[3]:SetText(string.format("%.1f", ch.s / 3600))
+        c[4]:SetText(Short(ch.gold.ench))
+        c[5]:SetText(Short(ch.gold.port))
+        c[6]:SetText(Short(ch.gold.food))
+        c[7]:SetText(Short(ch.gold.other))
+        c[8]:SetText("|cffffffff" .. Short(total) .. "|r")
+        c[9]:SetText(tostring(math.floor(ch.t)))
+        c[10]:SetText(ch.s >= MIN_RATE_SECS and Short(total / (ch.s / 3600)) or "-")
+        row:Show()
+    end
+    FinishList(box, #list)
+end
+
+-- Tip stats for the filters: { [key] = { n, g, z } } and the overall sums.
+local function TipStats()
+    local out, all = {}, { n = 0, g = 0, z = 0, poor = 0 }
+    local charF, svcF = CharFilter(), SvcFilter()
+    EachPage(function(_, p)
+        for charKey, byKey in pairs(p.v) do
+            if type(byKey) == "table" and (not charF or charKey == charF) then
+                if type(byKey.poor) == "table" then all.poor = all.poor + math.max(0, Num(byKey.poor.n)) end
+                for key, st in pairs(byKey) do
+                    local svc = type(key) == "string" and (key:find("^e:") and "ench" or (SVC[key] and key))
+                    if svc and type(st) == "table" and (not svcF or svcF == svc) then
+                        local o = out[key]
+                        if not o then
+                            o = { n = 0, g = 0, z = 0, svc = svc }
+                            out[key] = o
+                        end
+                        local n, g, z = math.max(0, Num(st.n)), math.max(0, Num(st.g)), math.max(0, Num(st.z))
+                        o.n, o.g, o.z = o.n + n, o.g + g, o.z + z
+                        all.n, all.g, all.z = all.n + n, all.g + g, all.z + z
+                    end
+                end
+            end
+        end
+    end)
+    return out, all
+end
+
+local SVC_ORDER = { ench = 1, port = 2, food = 3, other = 4 }
+
+local function DrawTips()
+    local box = panel.tips
+    local stats, all = TipStats()
+    local list = {}
+    for key, o in pairs(stats) do
+        if o.n > 0 then
+            o.key, o.avg = key, o.g / o.n
+            list[#list + 1] = o
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.svc ~= b.svc then return SVC_ORDER[a.svc] < SVC_ORDER[b.svc] end
+        if a.avg ~= b.avg then return a.avg > b.avg end
+        return a.key < b.key
+    end)
+    for n, o in ipairs(list) do
+        local row = ListRow(box, n)
+        local c = row.cells
+        local label = o.svc == "ench" and EnchantName(o.key:sub(3)) or ("|cffffd100" .. SVC_NAME[o.svc] .. "|r")
+        c[1]:SetText(label)
+        c[2]:SetText(tostring(math.floor(o.n)))
+        c[3]:SetText(Short(o.g))
+        c[4]:SetText("|cffffffff" .. Short(o.avg) .. "|r")
+        local pct = math.floor(o.z / o.n * 100 + 0.5)
+        c[5]:SetText(pct > 0 and ((pct >= 25 and "|cffff6060" or "") .. pct .. "%" .. (pct >= 25 and "|r" or "")) or "0%")
+        row:Show()
+    end
+    FinishList(box, #list)
+    -- Summary: average, no-pay share, best enchant with 3+ jobs.
+    local poor = all.poor >= 1 and ("   |cffffd100Poor:|r |cffff6060" .. math.floor(all.poor) .. "|r") or ""
+    if all.n == 0 then
+        panel.tipLine:SetText("|cff888888Nothing paid yet in this range.|r" .. poor)
+        return
+    end
+    local best
+    for _, o in ipairs(list) do
+        if o.svc == "ench" and o.n >= 3 and (not best or o.avg > best.avg) then best = o end
+    end
+    local parts = { "|cffffd100Average:|r " .. Short(all.g / all.n) .. " a job",
+        "|cffffd100No pay:|r " .. math.floor(all.z / all.n * 100 + 0.5) .. "%" }
+    if best then
+        parts[#parts + 1] = "|cffffd100Best payer:|r " .. EnchantName(best.key:sub(3)) .. " (" .. Short(best.avg) .. ")"
+    end
+    panel.tipLine:SetText(table.concat(parts, "   ") .. poor)
+end
+
+function ns.CreateSalesPanel(parent)
+    if not panel then Build(parent) end
+    return panel
+end
+
+function ns.RefreshSalesPanel()
+    if not panel or not panel:IsVisible() then return end
+    local view = View()
+    local armed = panel.reset.armed and GetTime() - panel.reset.armed < 4
+    -- Redrawn only when something changed (the window refreshes every second).
+    local sig = table.concat({ dirty, view, Range(), tostring(MetricTrades()), tostring(Recording()),
+        tostring(armed), tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H") }, "|")
+    if sig == drawnSig then return end
+    drawnSig = sig
+
+    ns.Skin.SetSelected(panel.viewGrid, view == "grid")
+    ns.Skin.SetSelected(panel.viewList, view == "sessions")
+    ns.Skin.SetSelected(panel.viewChars, view == "chars")
+    ns.Skin.SetSelected(panel.viewTips, view == "tips")
+    local range = Range()
+    for _, b in ipairs(panel.ranges) do ns.Skin.SetSelected(b, b.days == range) end
+    panel.rec:SetChecked(Recording())
+    panel.off:SetShown(not Recording())
+    panel.reset:SetText(armed and "Sure?" or "Reset")
+
+    local grid, rows, all, chars = Totals()
+    panel.charList = CharList(chars)
+    local charF, svcF = CharFilter(), SvcFilter()
+    panel.charBtn:SetText("Character: " .. (charF and CharName(charF) or "All"))
+    local svcName = "All"
+    for _, s in ipairs(SVC_LIST) do if s[1] == svcF then svcName = s[2] end end
+    panel.svcBtn:SetText("Service: " .. svcName)
+    panel.metric:SetText(MetricTrades() and "Trades / hour" or "Gold / hour")
+
+    local tiles = panel.tiles
+    tiles.hours.num:SetText(string.format("%.1f", all.s / 3600))
+    tiles.gold.num:SetText(Short(all.g))
+    tiles.rate.num:SetText(all.s >= MIN_RATE_SECS and Short(all.g / (all.s / 3600)) or "-")
+    tiles.trades.num:SetText(tostring(all.t))
+
+    local onGrid = view == "grid"
+    panel.best:SetShown(onGrid)
+    panel.metric:SetShown(onGrid)
+    panel.grid:SetShown(onGrid)
+    panel.list:SetShown(view == "sessions")
+    panel.chars:SetShown(view == "chars")
+    panel.tips:SetShown(view == "tips")
+    panel.tipLine:SetShown(view == "tips")
+    -- The Characters view lists everyone; the filters don't apply there.
+    panel.charBtn:SetShown(view ~= "chars")
+    panel.svcBtn:SetShown(view ~= "chars")
+    if onGrid then
+        DrawGrid(grid, rows)
+    elseif view == "sessions" then
+        DrawSessions()
+    elseif view == "tips" then
+        DrawTips()
+    else
+        DrawChars(chars)
+    end
+end
+
+local resetArmed
+ns.AddCommand("sales", "open the Sales tab (when you worked and what you made); 'reset' erases it", function(arg)
+    if (arg or ""):lower() == "reset" then
+        -- Typed twice within 10 seconds, so a stray command can't erase it.
+        if resetArmed and GetTime() - resetArmed < 10 then
+            resetArmed = nil
+            ClearLog()
+            ns.Print("sales history cleared on this account.")
+        else
+            resetArmed = GetTime()
+            ns.Print("this erases all sales history on this account. Type /poogey sales reset again within 10 seconds to confirm.")
+        end
+        return
+    end
+    if ns.ShowTab then ns.ShowTab("sales") end
+end)

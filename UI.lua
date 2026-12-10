@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Gold / Reputation / Cooldowns / Trade / Demand tabs.
+-- Main window with Gold / Reputation / Cooldowns / Trade / Demand / Sales / Guide tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -84,39 +84,7 @@ end
 -- Tab contents
 ---------------------------------------------------------------------------
 local function CharLabel(e)
-    return ns.ClassColored(e.c.name or e.key, e.c.class)
-end
-
-local function BuildGold()
-    local list = ns.SortedChars()
-    table.sort(list, function(a, b) return (a.c.gold or 0) > (b.c.gold or 0) end)
-    local rows, total = {}, 0
-    local dayTotal, weekTotal   -- stay nil until some character has history
-    local current = ns.CharKey()
-    local realm = ns.RealmName()
-    for _, e in ipairs(list) do
-        total = total + (e.c.gold or 0)
-        local day, week = ns.GoldDelta(e.c, 1), ns.GoldDelta(e.c, 7)
-        if day then dayTotal = (dayTotal or 0) + day end
-        if week then weekTotal = (weekTotal or 0) + week end
-        -- Online: this character, or the one your linked account is playing.
-        local isOnline = e.key == current
-            or (ns.SyncOnline and e.c.realm == realm and ns.SyncOnline[e.c.name])
-        table.insert(rows, {
-            CharLabel(e),
-            tostring(e.c.level or "?"),
-            e.c.realm or "?",
-            ns.FormatMoney(e.c.gold),
-            ns.FormatMoneyDelta(day),
-            ns.FormatMoneyDelta(week),
-            isOnline and "|cff00ff00online|r" or ns.TimeAgo(e.c.lastSeen),
-        })
-    end
-    table.insert(rows, { "", "", "", "", "", "", "" })
-    table.insert(rows, { "|cffffd100Total|r", "", "", ns.FormatMoney(total),
-        ns.FormatMoneyDelta(dayTotal), ns.FormatMoneyDelta(weekTotal), "" })
-    Render({ { "Character", 130 }, { "Lvl", 30 }, { "Realm", 95 }, { "Gold", 115 },
-        { "Today", 75 }, { "7 days", 80 }, { "Seen", 60 } }, rows)
+    return ns.ClassColored(ns.CharFullName(e.c, e.key), e.c.class)
 end
 
 -- "Show all factions" mode: every faction any character has met, grouped by
@@ -232,12 +200,18 @@ end
 
 -- Table tabs are drawn by a builder into the shared scroll area. Panel tabs
 -- (the Trade tab, see Trade.lua) bring their own frame instead.
-local builders = { gold = BuildGold, rep = BuildRep, cd = BuildCooldowns }
+local builders = { rep = BuildRep, cd = BuildCooldowns }
 local panelTabs = {
+    gold = { create = function(parent) return ns.CreateGoldPanel(parent) end,
+             refresh = function() ns.RefreshGoldPanel() end },
     trade = { create = function(parent) return ns.CreateTradePanel(parent) end,
               refresh = function() ns.RefreshTradePanel() end },
     demand = { create = function(parent) return ns.CreateDemandPanel(parent) end,
                refresh = function() ns.RefreshDemandPanel() end },
+    sales = { create = function(parent) return ns.CreateSalesPanel(parent) end,
+              refresh = function() ns.RefreshSalesPanel() end },
+    guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
+              refresh = function() ns.RefreshGuidePanel() end },
 }
 local panels = {}
 
@@ -249,8 +223,12 @@ local function TabLabel(key, label)
     return label
 end
 
-local TAB_LIST = { { "gold", "Gold" }, { "rep", "Reputation" }, { "cd", "Cooldowns" }, { "trade", "Trade" },
-    { "demand", "Demand" } }
+-- Optional third field: button width (default 84). Short labels get
+-- narrower buttons so seven tabs still clear the Reputation tab's
+-- "All factions" box at minimum width. Trade stays wide for its "(12)" badge.
+local TAB_LIST = { { "gold", "Gold", 60 }, { "rep", "Reputation" }, { "cd", "Cooldowns", 80 }, { "trade", "Trade" },
+    { "demand", "Demand", 66 }, { "sales", "Sales", 60 }, { "guide", "Guide", 54 } }
+local TAB_GAP = 4
 
 function ns.RefreshUI()
     if not frame or not frame:IsShown() then return end
@@ -295,7 +273,7 @@ end
 ---------------------------------------------------------------------------
 local function CreateWindow()
     frame = CreateFrame("Frame", "PoogeyToolsFrame", UIParent, "BasicFrameTemplateWithInset")
-    frame:SetSize(640, 420)
+    frame:SetSize(680, 420)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
@@ -323,10 +301,12 @@ local function CreateWindow()
     table.insert(UISpecialFrames, "PoogeyToolsFrame")
 
     -- Tabs
-    for i, t in ipairs(TAB_LIST) do
+    local tabX = 12
+    for _, t in ipairs(TAB_LIST) do
         local btn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        btn:SetSize(84, 22)
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12 + (i - 1) * 88, -30)
+        btn:SetSize(t[3] or 84, 22)
+        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", tabX, -30)
+        tabX = tabX + (t[3] or 84) + TAB_GAP
         btn:SetText(t[2])
         btn:SetScript("OnClick", function()
             activeTab = t[1]
@@ -378,7 +358,7 @@ local function CreateWindow()
     ns.Skin.Fonts(frame, 1)
 
     -- Drag the bottom-right corner to resize; size and position are saved.
-    ns.Skin.MakeResizable(frame, 560, 300, "windowSize", function(self)
+    ns.Skin.MakeResizable(frame, 680, 300, "windowSize", function(self)
         local point, _, relPoint, x, y = self:GetPoint()
         ns.db.settings.window = { point, relPoint, x, y }
     end)

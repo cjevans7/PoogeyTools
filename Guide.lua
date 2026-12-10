@@ -1,0 +1,649 @@
+-- PoogeyTools: Guide
+-- The Guide tab: a short walk-through of every feature, one topic at a time.
+--
+-- KEEP THIS UP TO DATE: when a feature, command, key binding or setting is
+-- added or changes, edit SECTIONS below in the same change (and README.md).
+--
+-- How to write a section (plain data, no code needed):
+--   id       short key, used by "/poogey guide <id>" and saved as the last topic
+--   title    shown in the list on the left; keep it under ~16 letters
+--   summary  one line: what it's for
+--   steps    "How to use": short lines, in the order a player does them
+--   tips     optional extra lines
+--   commands optional { "/poogey x", "what it does" } pairs
+--   tab      optional main-window tab to open from the bottom button
+-- In any text, `backticks` show as a blue command and *stars* as a gold
+-- button or tab name. Keep every list free of gaps (no nil entries).
+
+local _, ns = ...
+
+local SECTIONS = {
+    {
+        id = "start", title = "Start here",
+        summary = "Poogey's toolbox: gold, reputation and cooldowns across all your alts, plus a work mode for selling enchants.",
+        steps = {
+            "Type `/poogey` (or `/pt`) to open or close this window. Drag the title to move it, drag the bottom-right corner to resize it, press Escape to close it.",
+            "Log in each character once. An addon can only read the character you're playing, so each alt fills in the first time you play it.",
+            "Got two WoW accounts? Link them (see *Two accounts*) and both see every character.",
+            "Settings are under `/poogey config`, or Interface Options > AddOns > Poogey Tools.",
+        },
+        tips = {
+            "Pick a topic on the left. Every button in the addon has a tooltip: hover it to see exactly what it does.",
+            "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
+        },
+        commands = {
+            { "/poogey", "open or close this window" },
+            { "/poogey config", "open the settings" },
+            { "/poogey help", "list every command in chat" },
+        },
+    },
+    {
+        id = "gold", title = "Gold", tab = "gold",
+        summary = "Every character's gold on both accounts, and how much it went up or down today and this week.",
+        steps = {
+            "Open the *Gold* tab. The tiles at the top show *Total gold*, *Today*, *Last 7 days* and how many *Characters* you have.",
+            "Below, one row per character, richest first: full name, level, gold, *Today*, *7 days* (green = gained, red = lost) and when you last played it.",
+            "The faint gold bar behind a row is that character's share of your total. Hover a row for details: which account, share in %, when you last played it.",
+            "\"online\" means you're on that character, or your linked account is.",
+        },
+        tips = {
+            "The *7 days* tile and column appear once the addon has a week of history.",
+            "Characters from your other account update whenever the accounts sync.",
+            "Hide characters in `/poogey config`.",
+        },
+        commands = {
+            { "/poogey gold", "print every character's gold in chat" },
+        },
+    },
+    {
+        id = "rep", title = "Reputation", tab = "rep",
+        summary = "The big reputation grinds, for all your characters side by side.",
+        steps = {
+            "Open the *Reputation* tab. Tracked from the start: Argent Dawn, Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe, Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers and the battleground factions.",
+            "A faction only shows once one of your characters has met it.",
+            "Tick *All factions* (top right) to list every faction anyone has met, grouped like the reputation screen.",
+        },
+        commands = {
+            { "/poogey watch <faction>", "add a faction (part of the name is enough)" },
+            { "/poogey unwatch <faction>", "remove one" },
+            { "/poogey rep [faction]", "print it in chat" },
+            { "/poogey rescan", "re-read this character's reputation now" },
+        },
+    },
+    {
+        id = "cd", title = "Cooldowns", tab = "cd",
+        summary = "Mooncloth, transmutes, the Salt Shaker and other craft cooldowns: what's ready and when.",
+        steps = {
+            "Open each crafter's profession window once, so the addon learns their recipes.",
+            "After that, crafting updates the timer straight away. The *Cooldowns* tab shows how long each one has left.",
+            "At login, chat lists the cooldowns that are ready. An alert pops up on screen when one finishes while you play.",
+        },
+        tips = {
+            "Times use your computer's clock. If you change the clock, reopen each crafter's profession window.",
+            "Turn the alerts off in `/poogey config`.",
+        },
+        commands = {
+            { "/poogey cd", "print every character's cooldowns" },
+            { "/poogey cdclear <recipe>", "stop tracking one on this character" },
+        },
+    },
+    {
+        id = "work", title = "Working trade", tab = "trade",
+        summary = "Sitting down to sell enchants? One button turns on gold per hour, chat watching and everything below.",
+        steps = {
+            "Open the *Trade* tab and press *Start working* (or type `/poogey work`). Press it again to stop.",
+            "Gold per hour shows at the top and in a small floating window: time, net gold and gold per hour.",
+            "Every money change counts (tips, mats you buy, repairs), so press *Pause* when you go do errands.",
+            "*Pop out* (top right) moves Trade into its own window. *Dock* or its X puts it back.",
+            "*Setup* (in the Trade tab) has every switch: quick reply, thank-you and no-tip whispers, sounds, floating window and more.",
+        },
+        tips = {
+            "It keeps going through /reload and relogs, and never counts time you're offline.",
+            "A sound plays and the tab shows a count when someone new posts or whispers.",
+            "Each time you work is logged on the *Sales* tab, so you can see which days and hours sell best.",
+        },
+        commands = {
+            { "/poogey work", "start or stop working trade" },
+            { "/poogey trade", "open Trade" },
+            { "/poogey gph pause", "pause or resume the gold count" },
+            { "/poogey gph reset", "start the gold count over" },
+        },
+    },
+    {
+        id = "board", title = "Board & Requests", tab = "trade",
+        summary = "Who wants an enchant right now: buyers from chat on the Board, people you're talking to on Requests.",
+        steps = {
+            "*Board* (bottom) shows posts with your watch words from every chat channel you're in, plus /say and /yell. One line per player, newest first; hover for the full message.",
+            "*Requests* (top) shows everyone who whispers you, with the conversation in the tooltip.",
+            "Whispering someone on the Board (by button or by typing) moves them to Requests.",
+            "Row buttons: *Ask* whispers your ask message, *Got you* whispers your quick reply, *Invite* invites them, *Remove* takes them off.",
+            "*Done* marks a request finished and whispers your thank-you (once per person). A finished trade marks them done too. *Reopen* undoes it.",
+            "Each Requests row has a coloured status, sorted by what needs you first: *In trade* (blue, trading now), *New* (green, unanswered whisper), *Mats in* (orange, they gave you mats but their enchant isn't on yet), *Paid* (gold sent, no enchant yet), *1 left* (part done), *Replied*, *Done* (no enchant) and *Enchanted* (green tick). Hover a row for what it means and what their last trade had in it.",
+            "Enchanted rows start with what you gave them, e.g. \"Gave: Crusader\". Anyone you trade who isn't on Requests yet is added, working or not.",
+            "Someone who asked for enchants on several items (say Crusader and boots) stays open after the first trade: their status shows \"1 left\", and the done one is ticked in their tags. Trade them again for the next one. The enchant popup marks what they already got with (done).",
+            "Someone asking for Crusader gets a gold *Cru* button in place of *Ask*: it whispers your Crusader price (mats + a tip, customary 3-5g, whatever they like) and goes away once they've had it. For anyone else, target them and type `/poogey cru`, or `/poogey cru Name`. Change or blank the message under *Setup*.",
+            "Got stiffed? The red *Poor* button whispers your no-tip message instead of the thank-you, then takes them off Requests. It shows on finished rows too, so you can use it after the trade. Change or blank the message under *Setup*.",
+            "On a finished row (done or traded), the green *Ty* button (leftmost, so it's the easy one to hit) whispers your thank-you and takes them off Requests. If they whisper again later, they come back as a new request. *Got you* and *Invite* are hidden on finished rows (Ctrl-click the row still invites).",
+            "Click a row to whisper that player. Ctrl-click a row to invite them.",
+            "Alt-click a row to take that player off the list (same as *Remove*).",
+            "Right-click a row to open a trade with that player. They must be in your group (or your target) and close by. Works on finished rows too.",
+            "Once a buyer joins your group, their *Invite* button turns into *Trade*.",
+            "Shift-click a row to whisper that player your Enchanting link, so they can browse your recipes (from the Board this moves them to Requests).",
+            "*Party chat* (bottom strip) repeats your party and raid chat, newest at the bottom, so you don't miss it when it's busy. Buyers on Requests show their status, e.g. \"(Mats in)\". Click a name to whisper them, Shift-click to send your Enchanting link. Mouse wheel scrolls back.",
+            "While you're working, a short ping plays for party chat from others. On another view, the *Board* button shows a blue \"+N\" for unread party lines. Turn the strip or the ping off under *Setup*.",
+        },
+        tips = {
+            "Other enchanters are kept off: a post needs a buyer word (lf, wtb, need...) and is hidden by ignore words (wts, selling...). Edit both under *Setup*.",
+            "Shift-click needs your Enchanting window opened once on this character first, so the addon can grab the link. It refreshes every time you open it.",
+            "*Block* hides a player for good. Anyone posting more than 4 times in 15 minutes is hidden until you /reload.",
+            "Posts leave the Board after 15 minutes. On Requests, *Clear done* turns into *Clear all* when nothing is finished, and that needs a second click.",
+        },
+        commands = {
+            { "/poogey block [name]", "hide a player from the Board (no name: list)" },
+            { "/poogey unblock <name>", "show them again" },
+            { "/poogey cru [name]", "whisper your Crusader price (no name: your target)" },
+        },
+    },
+    {
+        id = "tags", title = "Enchant tags", tab = "trade",
+        summary = "See at a glance what each buyer wants and whether you can make it.",
+        steps = {
+            "Open Enchanting once with every header expanded. That teaches the addon your recipes and their mats.",
+            "Board and Requests rows then show what the player asked for, e.g. \"Crusader, Boots Stam +1\".",
+            "Green = you know it and have the mats. Gold = you know it but are short of mats (or the addon doesn't know its mats yet). Red = this character doesn't know it.",
+            "Hover a row to see each enchant's mats, e.g. \"Large Brilliant Shard 3/4\".",
+            "*Mats helper:* while working, trading with someone on your lists opens a small panel by the trade window: what's ready, what's ready after this trade, what's missing, and what their mats could make.",
+        },
+        tips = {
+            "Mats are counted from your bags only, not the bank.",
+            "Tags are guessed from English words, so a vague or odd request can be missed or tagged wrong.",
+            "The mats helper only reads; it never casts or trades. Turn it off under *Setup*.",
+        },
+    },
+    {
+        id = "popup", title = "Enchant popup",
+        summary = "Enchant a customer's item straight from a list under the trade window.",
+        steps = {
+            "Open your Enchanting window, then trade. When they put an item in *Will not be traded*, a popup lists every enchant you know for that slot.",
+            "Enchants they asked for are at the top, marked with a yellow asterisk.",
+            "Click a green or yellow row to put it on their item. If the glowing hand stays on your cursor, click their item yourself.",
+            "Already enchanted? The game asks to replace it: click the same row again (or double-click), or click Yes on its question.",
+            "Once the enchant shows on their item, click the row again or *Accept trade*. They still accept on their side.",
+            "When the trade completes, the enchant that went on their item is saved: it shows on their Requests row and counts as *given* on the Demand tab. Enchants cast by hand from your Enchanting window count too.",
+        },
+        tips = {
+            "Colours: green = you have the mats, blue = needs the mats they put in (accept, then trade again), red = missing mats, yellow = mats unknown.",
+            "Works in any trade, working or not. It hides during combat.",
+            "The X hides it until the next trade. Turn it off in `/poogey config`.",
+        },
+    },
+    {
+        id = "invite", title = "Invites & star", tab = "trade",
+        summary = "Invites handled for you while working, and a star on your head so buyers can find you.",
+        steps = {
+            "*Auto-invite:* while working, a short whisper like \"inv\", \"inv pls\" or \"invite me\" gets an invite right away. Their request says (auto-invited).",
+            "*Auto-decline:* while working, group invites are turned down for you and the inviter goes onto Requests with an *Ask* button. Your own characters still get through.",
+            "*Star marker:* addons can't place markers, so bind a key: Esc > Key Bindings > AddOns > Poogey Tools > \"Put the star marker on yourself\". Chat reminds you when to press it.",
+        },
+        tips = {
+            "The star only works in a group; in a raid you need lead or assist.",
+            "Rather use a macro? `/poogey star` shows the line to copy.",
+            "Turn auto-invite, auto-decline and the star reminder off under *Setup*.",
+        },
+        commands = {
+            { "/poogey star", "how to set up the star key or macro" },
+        },
+    },
+    {
+        id = "ad", title = "Trade ad", tab = "trade",
+        summary = "Write your enchanting ad once, then post it with one click.",
+        steps = {
+            "In the Trade tab, open the *Ad* view and write your ad. `{loc}` becomes where you are; `{enchants}` becomes your ticked enchants, most wanted first.",
+            "*Post ad* (or the floating window's button) posts it to Trade: one click, one message.",
+            "The button then counts down (3 minutes by default); while you're working, a sound plays when you can post again. Shift-click posts early.",
+            "Hover *Post ad* to see exactly what will be sent.",
+        },
+        tips = {
+            "Nothing is ever posted for you: the game only allows it from a click or key press.",
+            "Tick *Also /yell it* to reach players around you, e.g. at the auction house.",
+            "Trade happens in another channel on your server? Put its name or number in *Post in channel*.",
+            "Bind a key: Key Bindings > AddOns > Poogey Tools > \"Post trade ad\".",
+        },
+        commands = {
+            { "/poogey ad", "post your ad once" },
+            { "/poogey ad now", "post it even if the timer isn't up" },
+            { "/poogey adforget", "forget this character's enchants" },
+        },
+    },
+    {
+        id = "regulars", title = "Regulars", tab = "trade",
+        summary = "Spot and spoil your repeat customers: stars, welcome-backs, milestone cheers and a special thank-you.",
+        steps = {
+            "Nothing to set up. Anyone who pays you, or gets an enchant or conjured food/water from you in a trade, becomes a customer (working or not). Free mats-only trades don't count.",
+            "Trades with the same person within 2 hours are one visit.",
+            "On *Board* and *Requests*, a past customer has a gold star and their visit count before their name. Hover the row for visits, gold paid and when you last saw them.",
+            "When a past customer posts on the Board or whispers you while you're working, you get a \"welcome back\" line in your chat (only you see it, once per person per session).",
+            "Visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.",
+            "From their 2nd visit, *Done* and *Ty* send your *thank-you for regulars* instead of the normal one. `{n}` in it becomes the visit number. Hover the button to see exactly what goes out.",
+            "The *Regulars* view on the Trade tab lists everyone: visits, gold paid, per visit, last and first seen, top fan first. Click a name to whisper them; Alt-click twice to take someone off.",
+        },
+        tips = {
+            "Change or blank the regular thank-you under *Setup* (blank = everyone gets the normal one). Untick *Celebrate regulars* there to stop the chat lines and cheers; counting carries on.",
+            "Linked accounts share customers, so visits on both accounts add up.",
+            "Nothing is ever whispered on its own: the regular thank-you only goes out when you click *Done* or *Ty*.",
+        },
+        commands = {
+            { "/poogey regulars", "open the Regulars list" },
+        },
+    },
+    {
+        id = "demand", title = "Demand", tab = "demand",
+        summary = "What buyers ask for, week by week, so you know what sells.",
+        steps = {
+            "While you're working, it counts every buyer post on your Board and every whisper that names an enchant. Each person counts once per enchant per week.",
+            "The tiles at the top: people who *asked*, enchants *given*, how many *traded*, and asks *per hour* worked. Hover a tile for more (vague asks, hours worked).",
+            "*Given* is real, not guessed: each enchant you actually put on someone's item in a completed trade (read from the trade window), working or not.",
+            "The table shows the top 10 enchants with their slot (\"Weapon: Crusader\"): asks and how many you gave. Last week and the change show once last week has data. Hover a row for whispers vs Board posts.",
+            "Tick *Show all* (top line, next to *Given*) or click the \"+N more\" line to list every enchant, grouped by slot.",
+            "Plain speed asks (\"boots speed\", \"run speed\") count (and show on Board and Requests rows) as *Boots: Speed* if you know that recipe. Only asks saying \"minor\" count as *Minor Speed*.",
+            "The chart shows the weeks with data out of the last 8. Click an enchant row to chart only that one; click a bar to see that week; *<* and *>* step through weeks.",
+        },
+        tips = {
+            "Tick *Per hour* so a week you worked less doesn't look quiet.",
+            "Tick *Given* to chart the enchants you gave instead of what people asked for.",
+            "Enchants you give also push them up your ad's \"most wanted\" order.",
+            "Untick *Record* to stop counting; the history stays.",
+            "Weeks start Tuesday at midnight, your computer's time. Linked accounts share demand.",
+        },
+        commands = {
+            { "/poogey demand", "open this tab" },
+            { "/poogey demand reset", "erase the history (type it twice)" },
+        },
+    },
+    {
+        id = "sales", title = "Sales & times", tab = "sales",
+        summary = "When you worked and what you made, per character and service, so you can see which days and hours sell best.",
+        steps = {
+            "Just work as usual: *Start working* on the Trade tab, on any character. Every minute you work (not paused) is logged in the hour it happened.",
+            "Gold a buyer puts in the trade window counts as *trade gold* when the trade completes (minus any gold you put in). Loot, vendor, mail and your own alts don't count.",
+            "Each trade gets a service: *Enchants* (an enchant went on their item), *Food & water* (you gave conjured food or water), *Portals* (you cast a mage portal 5 minutes before or 3 minutes after) or *Other* (tips and the rest).",
+            "Open the *Sales* tab. Pick a range at the top: *2 wk*, *4 wk*, *12 wk* or *All*. The tiles show hours, trade gold, gold per hour and trades.",
+            "*Character* and *Service* (click: next, right-click: back) pick whose time and which service's gold to count.",
+            "*Best times*: one row per weekday, one square per hour. Brighter = more gold per hour worked; grey = worked but sold nothing; faint = never worked then. Hover a square for its numbers.",
+            "The *Best:* line names your top 3 hour slots (30+ minutes worked there). *Whole day* on the right sums up each weekday.",
+            "*Sessions* lists each time you worked: when, which character, how long, trade gold, trades, net gold and gold per hour.",
+            "*Characters* lists every character on both accounts: hours, gold from Enchants, Portals, Food and Other, total, trades and gold per hour.",
+            "*Tips* shows what each enchant earns per job: jobs, total, average and how often they paid nothing (red at 25% or more), plus Portals, Food & water and Other. The top line has your overall average, no-pay share and best-paying enchant (3+ jobs).",
+            "A buyer's trades within 15 minutes are one job: gold they send before or after the enchant counts toward it, split evenly if they got several enchants.",
+            "Every *Poor* you click (the no-tip whisper on Requests) is counted: per session in *Sessions*, and in total on the *Tips* top line.",
+            "*Sessions* also shows *Asks*: how many different people asked for an enchant while that session ran (Board posts and whispers naming one). Hover a session for which enchants they asked for.",
+        },
+        tips = {
+            "Linked accounts share their sales logs, so everything adds up across both accounts.",
+            "Click *Gold / hour* to switch the colours and Best line to trades per hour.",
+            "Time isn't split by service: Portals gold per hour divides by all the hours that character worked.",
+            "A short range has few samples per square, so it swings a lot. Use *12 wk* once you have the history.",
+            "A session runs from Start to Stop working; *Reset* in the floating window starts a new one.",
+            "Untick *Record* to stop logging; the history stays.",
+        },
+        commands = {
+            { "/poogey sales", "open this tab" },
+            { "/poogey sales reset", "erase the history (type it twice)" },
+        },
+    },
+    {
+        id = "accounts", title = "Two accounts",
+        summary = "Link your two WoW accounts so each sees all your characters, and copy keybinds across.",
+        steps = {
+            "Log in on both accounts on the same realm and faction (no group needed).",
+            "On one, type `/poogey link <character on the other account>`, then accept the popup on the other.",
+            "From then on they find each other about 10 seconds after login and stay in sync. The first sync can take a minute.",
+            "Characters, Demand and Sales history, and your regulars, are all shared.",
+            "*Keybinds:* on the account whose keys you like, type `/poogey kb send`, then accept the popup on the other one.",
+        },
+        tips = {
+            "Both accounts need the same Poogey Tools version.",
+            "Characters you play on an account are never overwritten by synced data.",
+            "Keybinds only copy when you type the command. `/poogey kb undo` puts the old keys back.",
+        },
+        commands = {
+            { "/poogey link [character]", "link accounts (no name: show links)" },
+            { "/poogey sync", "look for the other account now" },
+            { "/poogey unlink", "stop syncing (synced characters stay)" },
+            { "/poogey kb send", "copy your keybinds to the other account" },
+            { "/poogey kb accept", "accept a copy" },
+            { "/poogey kb undo", "put back your keys from before" },
+        },
+    },
+    {
+        id = "commands", title = "Commands & keys",
+        summary = "Every command and key binding in one place. Commands also work with /pt.",
+        keys = true,       -- adds the key bindings, with the keys you've set
+        allCommands = true, -- adds every registered command (so it can't go stale)
+    },
+}
+
+-- Key bindings shown in "Commands & keys": { binding command, description }.
+local BINDINGS = {
+    { "POOGEYTOOLS_POSTAD", "Post trade ad" },
+    { "POOGEYTOOLS_POSTAD_NOW", "Post trade ad now (skips the timer)" },
+    { "CLICK PoogeyToolsStarButton:LeftButton", "Put the star marker on yourself" },
+}
+
+local TAB_NAMES = { gold = "Gold", rep = "Reputation", cd = "Cooldowns", trade = "Trade", demand = "Demand",
+    sales = "Sales" }
+
+---------------------------------------------------------------------------
+-- Text helpers
+---------------------------------------------------------------------------
+local BLUE, GOLD, GREY = "|cff66bbff", "|cffffd100", "|cff999999"
+
+-- `command` -> blue, *Name* -> gold.
+local function Markup(text)
+    text = tostring(text or "")
+    text = text:gsub("`([^`]+)`", BLUE .. "%1|r")
+    text = text:gsub("%*([^%*]+)%*", GOLD .. "%1|r")
+    return text
+end
+
+local function BindingLine(b)
+    local key = GetBindingKey and GetBindingKey(b[1])
+    if key then
+        key = GetBindingText and GetBindingText(key) or key
+        return b[2] .. ": |cff00ff00" .. key .. "|r"
+    end
+    return b[2] .. ": " .. GREY .. "not bound|r"
+end
+
+local function SectionById(id)
+    for i, s in ipairs(SECTIONS) do
+        if s.id == id then return s, i end
+    end
+    return SECTIONS[1], 1
+end
+
+-- The blocks one section draws, top to bottom:
+-- { text, kind } with kind "title", "summary", "head", "bullet" or "cmd".
+local function Blocks(s)
+    local out = {}
+    local function add(text, kind) out[#out + 1] = { text, kind } end
+    add(s.title, "title")
+    if s.summary then add(Markup(s.summary), "summary") end
+    if type(s.steps) == "table" and #s.steps > 0 then
+        add("How to use", "head")
+        for _, line in ipairs(s.steps) do add(Markup(line), "bullet") end
+    end
+    if type(s.tips) == "table" and #s.tips > 0 then
+        add("Good to know", "head")
+        for _, line in ipairs(s.tips) do add(Markup(line), "bullet") end
+    end
+    if s.keys then
+        add("Key bindings", "head")
+        add("Set them in Esc > Key Bindings > AddOns > Poogey Tools.", "bullet")
+        for _, b in ipairs(BINDINGS) do add(BindingLine(b), "bullet") end
+    end
+    if type(s.commands) == "table" and #s.commands > 0 then
+        add("Commands", "head")
+        for _, c in ipairs(s.commands) do
+            add(BLUE .. tostring(c[1]) .. "|r  " .. GREY .. "-|r  " .. tostring(c[2] or ""), "cmd")
+        end
+    end
+    if s.allCommands and ns.CommandList then
+        add("All commands", "head")
+        for _, c in ipairs(ns.CommandList()) do
+            -- Escape "|" so help like "[pause|reset]" isn't read as a colour code.
+            local help = (tostring(c.help or ""):gsub("|", "||"))
+            add(BLUE .. "/poogey " .. tostring(c.name) .. "|r  " .. GREY .. "-|r  " .. help, "cmd")
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Panel
+---------------------------------------------------------------------------
+local NAV_W, NAV_H, NAV_STEP = 132, 20, 22
+local panel, navScroll, navChild, navMore, detail, body, openBtn
+local navButtons = {}
+local pool = {}        -- reusable font strings for the detail pane
+local dashes = {}      -- the "-" in front of bullet lines
+local drawnSig
+
+local FONTS = {
+    title = "GameFontNormalLarge",
+    summary = "GameFontHighlight",
+    head = "GameFontNormal",
+    bullet = "GameFontHighlight",
+    cmd = "GameFontHighlight",
+}
+
+local function Current()
+    return SectionById(ns.db.settings.guideSection)
+end
+
+local function GetString(list, i, kind)
+    local fs = list[i]
+    if not fs then
+        fs = body:CreateFontString(nil, "OVERLAY", FONTS[kind] or "GameFontHighlight")
+        ns.Skin.Font(fs)
+        fs:SetJustifyH("LEFT")
+        fs:SetJustifyV("TOP")
+        if fs.SetWordWrap then fs:SetWordWrap(true) end
+        list[i] = fs
+    end
+    if FONTS[kind] and fs.SetFontObject and _G[FONTS[kind]] then
+        fs:SetFontObject(_G[FONTS[kind]])
+        ns.Skin.Font(fs)
+    end
+    return fs
+end
+
+local function Select(id)
+    ns.db.settings.guideSection = id
+    if detail then detail:SetVerticalScroll(0) end
+    drawnSig = nil
+    ns.RefreshGuidePanel()
+end
+
+local function OpenTab(key)
+    if key == "trade" then
+        if ns.ShowTrade then ns.ShowTrade() end
+    elseif ns.ShowTab then
+        ns.ShowTab(key)
+    end
+end
+
+local function Layout(s, width)
+    local blocks = Blocks(s)
+    local y, n, nd = 0, 0, 0
+    local prevKind
+    for _, b in ipairs(blocks) do
+        local text, kind = b[1], b[2]
+        local gap = 4
+        if kind == "summary" then gap = 6
+        elseif kind == "head" then gap = 12
+        elseif prevKind == "title" then gap = 6
+        end
+        if n == 0 then gap = 0 end
+        y = y + gap
+
+        local indent = (kind == "bullet" or kind == "cmd") and 14 or 0
+        n = n + 1
+        local fs = GetString(pool, n, kind)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", body, "TOPLEFT", indent, -y)
+        fs:SetWidth(width - indent)        -- width before text, so wrapping is measured
+        fs:SetText(text)
+        fs:Show()
+        if kind == "bullet" then
+            nd = nd + 1
+            local d = GetString(dashes, nd, "head")
+            d:ClearAllPoints()
+            d:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -y)
+            d:SetWidth(10)
+            d:SetText("-")
+            d:Show()
+        end
+        local h = fs:GetStringHeight() or 0
+        if h < 10 then h = 12 end
+        y = y + h
+        prevKind = kind
+    end
+    for i = n + 1, #pool do pool[i]:Hide() end
+    for i = nd + 1, #dashes do dashes[i]:Hide() end
+
+    local tab = s.tab and TAB_NAMES[s.tab]
+    if tab then
+        openBtn:ClearAllPoints()
+        openBtn:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(y + 14))
+        openBtn:SetText("Open the " .. tab .. " tab")
+        openBtn.tab = s.tab
+        openBtn.tabName = tab
+        openBtn:Show()
+        y = y + 14 + 22
+    else
+        openBtn:Hide()
+    end
+    body:SetHeight(math.max(y + 8, 1))
+end
+
+local function Build(parent)
+    panel = CreateFrame("Frame", nil, parent)
+
+    -- Topic list on the left. Scrolls with the mouse wheel when the window
+    -- is too short to show every topic.
+    navScroll = CreateFrame("ScrollFrame", nil, panel)
+    navScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+    navScroll:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 12)
+    navScroll:SetWidth(NAV_W)
+    navChild = CreateFrame("Frame", nil, navScroll)
+    navChild:SetSize(NAV_W, #SECTIONS * NAV_STEP)
+    navScroll:SetScrollChild(navChild)
+    navScroll:EnableMouseWheel(true)
+    navScroll:SetScript("OnMouseWheel", ns.Safe(function(self, delta)
+        self:SetVerticalScroll(self:GetVerticalScroll() - delta * NAV_STEP * 2)
+        if ns.RefreshGuidePanel then ns.RefreshGuidePanel() end
+    end))
+    -- Shown under the list when some topics are out of sight.
+    navMore = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ns.Skin.Font(navMore)
+    navMore:SetPoint("TOP", navScroll, "BOTTOM", 0, 2)
+    navMore:SetText("scroll for more")
+    navMore:Hide()
+
+    for i, s in ipairs(SECTIONS) do
+        local btn = CreateFrame("Button", nil, navChild, "UIPanelButtonTemplate")
+        btn:SetSize(NAV_W - 4, NAV_H)
+        btn:SetPoint("TOPLEFT", navChild, "TOPLEFT", 0, -(i - 1) * NAV_STEP)
+        btn:SetText(s.title)
+        btn.id = s.id
+        btn:SetScript("OnClick", ns.Safe(function() Select(s.id) end))
+        btn:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(s.title)
+            if s.summary then GameTooltip:AddLine("Show this topic: " .. s.summary, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ns.Skin.Button(btn)
+        navButtons[i] = btn
+    end
+
+    -- The selected topic, on the right.
+    detail = CreateFrame("ScrollFrame", "PoogeyToolsGuideScroll", panel, "UIPanelScrollFrameTemplate")
+    detail:SetPoint("TOPLEFT", navScroll, "TOPRIGHT", 14, 0)
+    detail:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -24, 0)
+    body = CreateFrame("Frame", nil, detail)
+    body:SetSize(300, 1)
+    detail:SetScrollChild(body)
+    detail:HookScript("OnSizeChanged", ns.Safe(function()
+        if ns.RefreshGuidePanel then ns.RefreshGuidePanel() end
+    end))
+    ns.Skin.Scroll(detail)
+
+    openBtn = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+    openBtn:SetSize(170, 22)
+    openBtn:SetScript("OnClick", ns.Safe(function(self)
+        if self.tab then OpenTab(self.tab) end
+    end))
+    openBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        -- This client's SetText takes (text, color, alpha, wrap), not r, g, b.
+        GameTooltip:SetText("Open the " .. tostring(self.tabName or "") .. " tab")
+        GameTooltip:AddLine("Switches the window to that tab.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    openBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(openBtn)
+    openBtn:Hide()
+end
+
+function ns.CreateGuidePanel(parent)
+    if not panel then Build(parent) end
+    ns.Skin.Fonts(panel, 3)
+    return panel
+end
+
+-- Keeps the topic list's scroll in range (the window can grow) and shows
+-- "scroll for more" while topics are hidden below.
+local function ClampNav()
+    local max = math.max(0, navChild:GetHeight() - navScroll:GetHeight())
+    local v = math.min(max, math.max(0, navScroll:GetVerticalScroll()))
+    if v ~= navScroll:GetVerticalScroll() then navScroll:SetVerticalScroll(v) end
+    if v < max - 1 then navMore:Show() else navMore:Hide() end
+end
+
+function ns.RefreshGuidePanel()
+    if not panel or not panel:IsShown() then return end
+    ClampNav()
+    local s = Current()
+    local width = math.floor((detail:GetWidth() or 0) + 0.5)
+    if width < 60 then return end   -- not laid out yet; the next refresh tries again
+
+    -- The window refreshes every second; only redraw when something changed.
+    -- Key bindings can change while the Guide is open, so they're part of it.
+    local sig = s.id .. "|" .. width
+    if s.keys then
+        for _, b in ipairs(BINDINGS) do sig = sig .. "|" .. BindingLine(b) end
+    end
+    if sig == drawnSig then return end
+    drawnSig = sig
+
+    for _, btn in ipairs(navButtons) do ns.Skin.SetSelected(btn, btn.id == s.id) end
+    body:SetWidth(width)
+    Layout(s, width)
+end
+
+---------------------------------------------------------------------------
+-- Command
+---------------------------------------------------------------------------
+local function FindSection(arg)
+    arg = (arg or ""):lower()
+    if arg == "" then return nil end
+    for _, s in ipairs(SECTIONS) do
+        if s.id == arg then return s end
+    end
+    for _, s in ipairs(SECTIONS) do
+        if s.id:sub(1, #arg) == arg or s.title:lower():sub(1, #arg) == arg then return s end
+    end
+    for _, s in ipairs(SECTIONS) do
+        if s.title:lower():find(arg, 1, true) then return s end
+    end
+end
+
+ns.AddCommand("guide", "[topic] open the Guide tab: how every feature works", function(arg)
+    arg = strtrim(arg or "")
+    if arg ~= "" then
+        local s = FindSection(arg)
+        if not s then
+            local ids = {}
+            for _, x in ipairs(SECTIONS) do ids[#ids + 1] = x.id end
+            ns.Print("no guide topic '" .. arg .. "'. Topics: " .. table.concat(ids, ", ") .. ".")
+            return
+        end
+        ns.db.settings.guideSection = s.id
+        drawnSig = nil
+        if detail then detail:SetVerticalScroll(0) end
+    end
+    if ns.ShowTab then ns.ShowTab("guide") end
+end)

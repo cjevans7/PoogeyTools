@@ -10,7 +10,8 @@ is saved when you play it. Log in each character once after installing.
 ## Install (any PC)
 
 1. Close WoW.
-2. Unzip `PoogeyTools-<version>.zip` into
+2. Download the latest `PoogeyTools-<version>.zip` from
+   https://github.com/cjevans7/PoogeyTools/releases and unzip it into
    `World of Warcraft\_forever_\Interface\AddOns\` so you end up with
    `AddOns\PoogeyTools\PoogeyTools.toc` (not `AddOns\PoogeyTools\PoogeyTools\...`).
 3. **If that PC had the old AltLedger addon**, run the migration once so you
@@ -24,14 +25,23 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold, Reputation, Cooldowns, Trade and Demand. Drag the title to move,
+  Tabs for Gold, Reputation, Cooldowns, Trade, Demand and Guide. Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
-- **Gold tab:** each character's gold, plus how much it changed **Today**
-  (since the end of yesterday) and over the last **7 days**, in green for
-  gains and red for losses. The day you install this version, "Today" counts
-  from each character's last logout; "7 days" fills in once a character has a
-  week of history (or was last seen over a week ago). Characters from a
-  linked account only update when a sync comes in.
+- **Guide tab:** a short how-to for every feature, one topic at a time: pick
+  a topic on the left to see what it's for, how to use it, tips and its
+  commands. "Commands & keys" lists every command and shows which keys
+  you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
+  on a topic.
+- **Gold tab:** tiles at the top show your **Total gold**, how much it went
+  up or down **Today** (since midnight) and over the **Last 7 days**, and
+  how many **Characters** you have. Below, one row per character on both
+  accounts, richest first: full name (first and last name), level, gold,
+  Today, 7 days and when you last played it. The faint gold bar behind a
+  row is its share of your total; hover a row for details (which account,
+  share in %, the exact time you last played it). Gains are green, losses
+  red. The 7-day tile and column only appear once the addon has a week of
+  history. Characters from a linked account only update when a sync comes
+  in.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
 - **Reputation tab:** tracks the main rep grinds out of the box: Argent Dawn,
@@ -60,7 +70,14 @@ characters in, or straight away from your other account once linked.
     per player, newest first. Hover for the full message. Posts are forgotten
     after 15 minutes. **Clear** empties it.
   - **Requests** (top) lists everyone who whispers you, and anyone you
-    whisper from the Board, with the conversation in the tooltip. **Clear
+    whisper from the Board, with the conversation in the tooltip.
+    **Whispering someone who's on the Board** (Ask, Got you, or just typing
+    a /w to them) takes their post off the Board and moves them to Requests,
+    with their post as the first line of the conversation (when you're not
+    working the post just goes away). If they keep reposting within 15
+    minutes of your last whisper to them, the reposts stay on Requests
+    instead of coming back to the Board. A new post
+    from someone you already marked done reopens them once you whisper them. **Clear
     done** removes finished ones; when none are finished it becomes **Clear
     all**, which needs a second click within a few seconds. They go new → replied
     → done; a finished trade with them marks them done, or click **Done**,
@@ -68,15 +85,75 @@ characters in, or straight away from your other account once linked.
     default; change or blank it under Setup). The thank-you goes out once per
     person. **Reopen** undoes Done, silently. Someone already done who
     whispers again stays done: the message is just added to the conversation.
-  - Each row has **Got you**, which whispers your quick reply right away
+  - **Status pill:** every Requests row has a coloured status, and the
+    list is sorted by it, what needs you first:
+    **In trade** (blue: the trade window is open with them now),
+    **New** (green: they whispered, you haven't answered),
+    **Mats in** (orange: they traded you mats but their enchant isn't on
+    yet, so trade again and put it on), **Paid** (gold: they sent gold,
+    no enchant yet), **1 left** (gold: part of what they asked for is done),
+    **Replied** (grey-white: you've answered, no trade yet),
+    **Done** (grey: finished without an enchant) and **Enchanted** (green
+    with a tick: their enchant is done; their name turns green too).
+    Hover the row for what the status means and what their last trade had
+    in it ("3 stacks of items, 2g"). Any completed trade counts, even with
+    someone not on Requests yet (they're added: with mats, as Mats in).
+    The row starts with what you gave them ("Gave: Crusader"), the
+    conversation gets a "(trade completed: gave Crusader, got 2 stacks)"
+    line, and the Requests header counts who's at Mats in and Enchanted.
+    A trade with no enchant no longer marks someone done (older builds
+    did), and people marked done in older builds without an enchant
+    recorded now show as Done rather than traded.
+  - **Several enchants for one buyer:** only one enchant fits in a trade,
+    so someone who asked for enchants on more than one item (say Crusader
+    and Boots Stamina) stays open after the first trade instead of being
+    marked done. Their status shows how many are **left** ("1
+    left"), the enchant already done is ticked and greyed in their tags,
+    and the tooltip lists what's still to do. Once the last one goes on,
+    they're marked traded as usual. Asking for alternatives for the same
+    item ("crusader or fiery") counts as one job. The enchant popup and mats
+    panel mark what you already gave them with **(done)**.
+  - **Poor** (red, next to Done or Reopen) is for buyers who didn't tip: it whispers your
+    no-tip message ("All good, broke days happen to the best of us. GL!" by
+    default; change it under Setup, or blank it to hide the button) instead
+    of the thank-you, then takes them off Requests. It still shows after a
+    finished trade has marked them done, so you can click it once you've
+    seen the trade. If they whisper you again later they come back as a new
+    request. It only shows once you've
+    whispered them (not on brand-new requests or while Ask is showing).
+  - **Ty** (green, the leftmost button) shows on finished rows (done or traded) that haven't had a
+    closing whisper yet: it whispers your thank-you without reopening the
+    request, since a finished trade marks them done before you get the
+    chance to click Done, then takes them off Requests like Poor does.
+    Ty and Poor don't show for someone who already got a thank-you from
+    Done. Finished rows don't show **Got you** or **Invite** (Ctrl-click the row still invites).
+  - Open rows have **Got you**, which whispers your quick reply right away
     (set it under Setup; with none set it just opens a whisper), **Invite**
     and **Remove**. Board rows also
     have **Ask**, which whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
-    vague posts like "LF enchanter", and moves them onto Requests. Hover any
+    vague posts like "LF enchanter", and moves them onto Requests. Requests
+    rows have Ask too until you whisper that player (and again after they
+    invite you, if you haven't whispered them since).
+  - **Cru** (gold) replaces Ask on rows asking for Crusader (Board rows and
+    open Requests): it whispers your Crusader price right away ("Crusader is
+    just your mats + a tip! Customary is 3-5g, but I'll happily take
+    whatever you feel like :)" by default; change it under Setup, or blank
+    it to hide the button). It goes away once that player has had the
+    message. For posts that don't name Crusader, target the player and type
+    `/poogey cru`, or type `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
-    to invite them.
+    to invite them; **Shift-click** the row to whisper them your Enchanting
+    link, the one they click to browse your recipes (from the Board, this
+    moves them onto Requests like any whisper); **Alt-click** the row to
+    take them off the list, same as Remove; **right-click** the row to open
+    a trade with them (on finished rows too). Trading needs them in your
+    group or targeted, and close by; if not, chat says why. Once a buyer is
+    in your group, their **Invite** button turns into **Trade**, which does
+    the same. Open your Enchanting window
+    once on each character first so the addon can grab the link; it
+    refreshes every time you open it.
   - **Enchant tags:** rows show what the player asked for, e.g.
     `Crusader, Boots Stam +1` (hover for the full list). Tags come from
     their Board post and from every whisper they send you (never from yours),
@@ -103,13 +180,69 @@ characters in, or straight away from your other account once linked.
     trade window can't be used until the trade is done, so for those you
     accept, then trade again to enchant. The panel only reads; it never
     casts or trades. Turn it off under Setup.
-  - When a group forms while you're working, you get the **star** raid
-    marker so customers can spot you. It only happens when you go from solo
-    to grouped (once per group), and in a raid it needs leader or assist.
-    Only one player can wear the star, so if someone else has it, it moves
-    to you. Turn it off under Setup.
+  - **Enchant popup:** in any trade (working or not), when the other player
+    puts an item in the **Will not be traded** slot, a popup under the
+    trade window lists every enchant you know for that item's slot (boots,
+    bracer, weapon...). Ones they asked for come first with a yellow `*`.
+    **Green** = you have the mats, **blue** = needs the mats they put in
+    (accept, then trade again), **red** = missing mats, **yellow** = mats
+    unknown (open Enchanting once). Your Enchanting window must be open
+    when you click: click a green or yellow row to cast that enchant; it
+    then aims it at their item for you. If the glowing hand stays on your cursor, click their item in
+    the Will not be traded slot yourself. If their item already has an
+    enchant, the game asks whether to replace it: click the same row again
+    (a double-click does it) to answer Yes, or click Yes on the game's
+    question yourself. Once the enchant shows on their
+    item, clicking that same row again accepts the trade on your side. Chat stays quiet when it works; it
+    only speaks up when something needs you (once, not on every click).
+    The enchant goes on when you both click Trade. Once the enchant shows on
+    their item, the popup's **Accept trade** button accepts on your side
+    (same as the Trade button); they still accept on theirs. Nothing is ever cast
+    without your click. The X hides it until the next trade; turn it off in
+    Interface Options (`/poogey config`). It hides during combat and comes
+    back after.
+  - **Enchants given are recorded:** when a trade completes, the enchant
+    that was waiting on their item (as the trade window showed it) is saved
+    on their Requests row and counted as **given** on the Demand tab. It
+    doesn't matter whether you cast it from the popup or from your
+    Enchanting window. Nothing is recorded for a trade without an enchant.
+  - **Star marker:** the game doesn't let addons put raid markers on anyone,
+    so you set the **star** yourself with one key: Esc > Key Bindings >
+    AddOns > Poogey Tools > "Put the star marker on yourself" (or a macro:
+    type `/poogey star` and copy the exact `/click` line it shows; if you
+    later change the game's "cast on key down" option, `/reload` once). It puts the star on you, so customers can spot
+    you. It only works in a group, and in a raid it needs leader or assist.
+    To remind you, chat says when to press it: when you invite someone
+    (Invite button, Ctrl-click, `/invite` or the right-click menu) and they
+    accept within 2 minutes (or you're already in a group), and, while
+    you're working, when any group forms (unless auto-decline turned their
+    invite down). Once per group. Turn the reminder off under Setup.
+  - **Auto-invite:** while you're working, anyone who whispers you a short
+    "inv", "inv pls" or "invite me" is invited straight away (at most once a
+    minute per player), and their request shows "(auto-invited)". If your
+    group is full or you aren't the leader, the request says so instead.
+    Turn it off under Setup.
+  - **Auto-decline:** while you're working, a group invite is turned down
+    for you and the inviter goes onto Requests with "(invited you to a
+    group: declined)", so you can whisper or invite them yourself. Invites
+    from your own characters (this account or the linked one) still come
+    through. Their row gets an **Ask** button again. Turn it off under
+    Setup.
+  - **Join requests:** while you're working, someone who asks to join your
+    group (or whom a party member suggests) goes onto Requests with "(asked
+    to join your group)", a sound and an **Ask** button. You still accept
+    or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
+  - **Party chat:** a strip at the bottom of the Board view repeats your
+    party and raid chat (raid lines marked [R]), newest at the bottom, with
+    the time. Someone who's on Requests has their status next to their name,
+    e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
+    whisper; Shift-click it to whisper your Enchanting link. While you're
+    working, a short ping plays when someone else says something. On
+    another view, the Board button shows a blue "+N" for unread party lines. In a short
+    window it shrinks to one line showing the latest message. Turn the strip
+    or the ping off under Setup.
   - **Pop out** (top right of the tab) moves Trade into its own resizable
     "Working trade" window with the Board and Ad views; Setup moves to the
     main window's Trade tab meanwhile. Press **Dock** or close the window (X)
@@ -163,29 +296,84 @@ characters in, or straight away from your other account once linked.
       key posts exactly like clicking the button. Or use `/poogey ad` in a
       macro on your action bar.
   - **Setup** holds all of the above (except the ad) plus the quick reply,
-    the thank-you whisper, how long posts stay, and the sound and floating
+    the thank-you and no-tip whispers, how long posts stay, and the sound and floating
     window switches.
+- **Regulars (repeat customers):** the addon remembers everyone who buys
+  from you, so you can make a fuss of the ones who come back. Nothing to set up.
+  - **Who counts:** anyone who, in a completed trade, pays you gold, gets an
+    enchant on their item, or gets conjured food or water from you, working
+    or not. Free mats-only trades don't count on their own. Trades with the
+    same person within 2 hours are one visit.
+  - **Stars:** on Board and Requests rows, a past customer has a gold star
+    and their visit count before their name. Hover the row for their visits,
+    gold paid in all, and when you last (and first) saw them.
+  - **Welcome back:** when a past customer posts on your Board or whispers
+    you while you're working, a line in your chat says they're back, which
+    visit this is, and what they've paid so far. Only you see it, once per
+    person per session.
+  - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
+  - **Thank-you for regulars:** from someone's 2nd visit on, **Done** and
+    **Ty** whisper your regular thank-you instead of the normal one
+    ("Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
+    by default; `{n}` becomes the visit number). It's only sent from your
+    click, once per person like the normal one. Hover the button to see
+    exactly what goes out. Change it or blank it (everyone gets the normal
+    one) under Setup.
+  - **Regulars list:** the **Regulars** view on the Trade tab (or
+    `/poogey regulars`) lists every customer: visits, gold paid, gold per
+    visit, last and first seen, most visits first, with your top fan on the
+    top line. Click a name to open a whisper; Alt-click it twice to take
+    them off the list.
+  - Untick **Celebrate regulars** under Setup to turn off the chat lines
+    and cheers; the counting and stars carry on. Linked accounts share
+    their customers, so visits on both accounts add up.
 - **Demand tab (what buyers ask for, week by week):** while you're working
   trade, the addon counts what people want, so you can see which enchants
   sell and tune your ad. Open it with the **Demand** tab or `/poogey demand`.
   - **What counts:** every buyer post that reaches your Board (with or
-    without a named enchant), and every whisper that names an enchant.
+    without a named enchant; reposts from people you're already talking to
+    count too), and every whisper that names an enchant.
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
     however often they ask or repost.
-  - The top line shows the week: **asked** (different people), **vague**
-    (asked on the Board without naming an enchant), **hours worked** (time
-    working trade, not paused), asks **per hour**, and **traded** (people who
-    asked, then finished a trade with you). Hover it for the explanation.
-  - The table lists each enchant asked for that week, most wanted first:
-    **Asks**, **Last wk**, **Change** (green up, red down, "new"), and how
-    many asked by **Whisper** or on the **Board**.
-  - The chart shows the last 8 weeks, this week in gold. By default it's
+  - Four tiles at the top sum up the week: **Asks** (different people
+    who asked), **Given** (enchants you actually put on someone's item in a
+    completed trade), **Traded** (people who asked or got an enchant, then
+    finished a trade with you while working) and **Per hour** (asks per
+    hour worked, or given per hour when **Given** is ticked; "-" until
+    10 minutes are worked). Hover a tile for more:
+    the Asks tile shows **vague** asks (a Board post naming no enchant), the
+    Per hour tile shows **hours worked** (time working trade, not paused).
+  - **Given** is real, not guessed: it's read from the trade window when a
+    trade completes, working or not (as long as **Record** is ticked). Each
+    enchant counts, so Crusader on two weapons is 2 (before this build it
+    counted people, so older weeks may look a little lower). Someone you enchanted without
+    them asking doesn't count as asking. Enchants you give also move up
+    your ad's "most wanted" order.
+  - The table lists the **top 10** enchants asked for or given that week,
+    most wanted first, named with their slot ("Weapon: Crusader",
+    "Necklace: Deflection"): **Asks** and **Given** (green). Once the week
+    before has data, **Last wk** and **Change** (green up, red down, "new")
+    appear too. Hover a row to see how many asked by whisper vs on the
+    Board. Tick **Show all** (on the top line, next to **Given**), or click
+    the "+N more" line, to list every enchant, grouped by slot (Weapon,
+    Chest, Bracer...), busiest slot first. You can click a box's words as
+    well as the box.
+  - Speed to boots: a plain ask ("boots speed", "run speed") counts (and is
+    tagged on Board and Requests rows) as
+    **Boots: Speed** when the character you're on knows "Enchant Boots -
+    Speed", and as Minor Speed otherwise. Asks that say "minor" are always
+    Minor Speed. Asks already recorded before this change stay as they were.
+    (Your ad still lists Minor Speed unless you tick Boots Speed in the Ad
+    view.)
+  - The chart shows the weeks with data out of the last 8 (the week shown
+    in blue; empty weeks are left out). By default it's
     everyone asking; **click an enchant row** to chart just that enchant
     (click it again to go back). Hover a bar for its numbers; click a bar to
     show that week in the table. **<** and **>** step through weeks.
   - Tick **Per hour** to chart asks per hour worked, so a week you worked
     less doesn't look like a quiet week.
+  - Tick **Given** to chart the enchants you gave instead of the asks.
   - Untick **Record** to stop counting (the history is kept). **Reset**
     erases every week (click twice), as does `/poogey demand reset` typed
     twice. Up to 26 weeks are kept.
@@ -194,6 +382,71 @@ characters in, or straight away from your other account once linked.
     and hours worked add up (hover a bar to see each account's hours). Reset
     only clears the account you're on; the other account sends its copy
     back at the next sync, so reset on both to start over.
+- **Sales tab (when you worked and what you made):** every time you work
+  trade, on any character, the addon logs how long you worked and how much
+  gold buyers paid you, per character and per service, so you can see which
+  days and hours sell best. Open it with the **Sales** tab or `/poogey sales`.
+  - **What counts:** time working trade (not paused), split by the hour it
+    happened in (your computer's clock), and **trade gold**: the gold a
+    buyer puts in the trade window in a completed trade while you're
+    working, minus any gold you put in. Loot, vendor sales, mail and gold
+    traded to your own characters don't count as trade gold.
+  - **Services:** each trade is sorted into **Enchants** (an enchant went on
+    their item), **Food & water** (you gave them conjured food or water),
+    **Portals** (you cast a mage portal in the 5 minutes before the trade,
+    or within 3 minutes after it) or **Other** (tips and everything else).
+  - Pick the range at the top: the last **2 wk**, **4 wk**, **12 wk**, or
+    **All** (up to a year is kept). Four tiles sum it up: hours worked,
+    trade gold, trade gold per hour, and trades.
+  - **Character** and **Service** buttons pick what to count (click for the
+    next choice, right-click for the previous one). Time isn't split by
+    service, so Portals gold per hour divides Portals gold by all the hours
+    those characters worked.
+  - **Best times** shows a grid, one row per weekday and one square per
+    hour. Brighter squares made more per hour worked; grey means you worked
+    but sold nothing (or worked under 10 minutes there); faint means you
+    never worked then. Hover a square for its hours, gold, trades and rates.
+    **Whole day** at the right sums up each weekday. The **Best:** line
+    names your top 3 hour slots (only slots with 30+ minutes worked).
+    The **Gold / hour** button switches it all to trades per hour.
+  - **Sessions** lists each time you worked, newest first: day, start and
+    end time, character, time worked, trade gold, trades, **Net** (all
+    gold in minus out during the session, loot and vendor included) and
+    trade gold per hour. A session runs from **Start working** to **Stop
+    working** (or **Reset** in the floating window, which starts a new
+    one). A session that ended with the game closing (or is still running
+    on your other account) shows its end as "?".
+  - **Characters** lists every character that worked in the range, on both
+    accounts: hours, trade gold from Enchants, Portals, Food and Other, the
+    total, trades and gold per hour.
+  - **Tips** shows what each enchant earns: jobs, total gold, **average** per
+    job and **No pay** (the share of jobs where they paid nothing; red at
+    25% or more), best average first, then Portals, Food & water and Other.
+    The line above sums it up: your average per job, overall no-pay share
+    and best-paying enchant (with at least 3 jobs). A buyer's trades within
+    15 minutes count as one job: gold they send before the enchant (say,
+    mats and gold up front) or after it counts toward that enchant, split
+    evenly when they got several. A trade with no gold and no enchant,
+    portal or food (handing over mats) isn't counted as a job. The
+    Character and Service buttons apply. The line also shows **Poor**: how
+    many times you clicked **Poor** (the no-tip whisper) in the range, on
+    the character picked. Sessions has a **Poor** column too (clicks
+    while that session was open).
+  - **Demand per session:** Sessions has an **Asks** column: how many
+    different people asked for an enchant while that session was running
+    (Board posts and whispers naming an enchant, the same asks the Demand
+    tab counts). Hover a session to see which enchants they asked for and
+    how many people asked for each (top 10; up to 15 enchants are kept per
+    session). It counts even with the Demand tab's Record unticked, as
+    long as the Sales tab's Record is on. Sessions from before this
+    update show 0.
+  - Untick **Record** to stop logging (the history is kept). **Reset**
+    erases it on this account (click twice), as does `/poogey sales reset`
+    typed twice.
+  - **Two accounts:** linked accounts share their sales logs, so every
+    view adds up both. Updates go across every 5 minutes while you work
+    and when you stop. Reset only clears the account you're on; the other
+    account sends its days back at the next sync.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, and hide or
   delete characters.
@@ -218,23 +471,48 @@ The first sync sends every character and can take up to a minute. After
 that, whenever both accounts are online they find each other automatically
 (about 10 seconds after login), swap anything new, and keep each other
 updated live. Data synced earlier stays visible when the other account is
-offline. The Demand tab's history is shared the same way; the first time,
-sending every week of it can take a few minutes in the background.
+offline. The Demand and Sales tabs' history and your regulars are shared the same way; the
+first time, sending all of it can take a few minutes in the background
+(Sales sends the newest 30 days at a time; older days follow at the next
+sync).
 
 Both accounts need the same Poogey Tools version to sync: AltLedger and
 Poogey Tools don't talk to each other.
+
+### Same keybinds on both accounts
+
+To copy your keybinds from one account to the other, log in on both (linked,
+same realm and faction) and type `/poogey keybinds send` on the account whose
+keys are set up the way you like. The other account gets a popup asking
+whether to copy them; nothing changes until you accept it there (or type
+`/poogey keybinds accept`). If you're in combat it waits until you're out.
+
+Every bound key is copied: Key Bindings screen commands, action bar keys,
+and keys bound to spells, macros or an action bar addon. They replace the
+keybinds that character uses now: the account-wide ones, or its own if it
+has "Character Specific Key Bindings" ticked. Other characters on that
+account that use the account-wide keybinds get them too.
+
+Changed your mind? `/poogey keybinds undo` puts back the keybinds from
+before the copy (type it again to swap back). It only remembers one step.
+Copying only happens when you type the command, never by itself.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `/poogey` | Open or close the window |
+| `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
 | `/poogey work` | Start or stop working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
+| `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
 | `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
 | `/poogey demand [reset]` | Open the Demand tab (`reset`, typed twice: erase its history) |
+| `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
+| `/poogey regulars` | Open the Regulars list (your repeat customers) on the Trade tab |
+| `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
@@ -245,6 +523,7 @@ Poogey Tools don't talk to each other.
 | `/poogey delete <Realm-Name>` | Remove a character's saved data |
 | `/poogey link [character]` | Link with your other account (no name: show links) |
 | `/poogey sync` | Look for your linked account now |
+| `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
 | `/poogey config` | Open the settings panel |
 | `/poogey version` | Show the addon version |
@@ -253,6 +532,19 @@ Poogey Tools don't talk to each other.
 
 ## Known limits
 
+- Regulars: customers are told apart by name only, so a new character who
+  takes an old customer's name inherits their visits (Alt-click twice in
+  the Regulars list to remove them). A customer served by both your
+  accounts within 2 hours counts as a visit on each. The welcome-back line
+  can show again after a `/reload`. Taking someone off the list on one
+  account doesn't remove them on the other.
+
+- The party chat strip isn't saved: it keeps the last 50 lines and a
+  `/reload` or logout clears it. It shows only in the Board view.
+
+- Shift-click to send your Enchanting link only works if this game client
+  can make profession links. If it can't, Shift-click says so in chat and
+  sends nothing (`/poogey debug` shows "profession link API").
 - Recipe names are matched in English, so cooldown tracking and the ad's
   `{enchants}` list assume an English client (elsewhere the ad says
   "all enchants").
@@ -261,25 +553,90 @@ Poogey Tools don't talk to each other.
   fiery, just crusader" tags both) or missing (a vague "can u do my
   weapon?"). They can't be edited; they go when the request is removed.
   On non-English clients nothing is ever shown red.
-- Demand only counts while you're working trade. A week starts at
+  The **Cru** button follows the same tags, so it only shows when the
+  post or whisper says "crusader"; for anyone else use `/poogey cru`.
+- A buyer who wants the same enchant twice (Crusader on two weapons) is
+  marked done after the first trade, because their tags can't say "two".
+  Click **Reopen** to keep them open; the Demand tab still counts both.
+- Demand only counts asks while you're working trade (enchants given count
+  any time). Given enchants are matched to enchant recipe names in English
+  ("Enchant Boots - ..."); only ones that match count on the Demand tab,
+  anything else is just shown on the Requests row. Ad ranking learns from
+  given enchants even with Record unticked. An older version on your other account
+  ignores the given counts it receives (it still gets the asks). A week starts at
   midnight on Tuesday, your computer's time (not the server's reset hour).
   Buyers are stored by name without their realm, so two buyers with the
   same name on different realms count as one. Demand uses
   the same English enchant guesses as the tags, so a vague or unusual
   request can be missed or land on the wrong enchant.
+- Sales counts time and trade gold only while you're working trade and
+  not paused. Time is logged once a minute, so the last minute before a
+  crash can be missed. Hours use your computer's clock. Trade gold is read
+  from the trade window, so a tip sent by mail doesn't count. Services are
+  guessed: a trade counts as Portals only if you cast a mage portal within
+  5 minutes before or 3 minutes after it (a /reload in between forgets the
+  "after" link), and only the classic city portals (or spells named
+  "Portal: ..." in English) are recognised. Food & water knows the classic
+  conjured foods and waters (or anything named "Conjured ..." in English).
+  Tips group a buyer's trades into one job only within 15 minutes, and a
+  /reload in the middle of a job splits it. Free food or water counts as a
+  job that paid nothing. If your other account still runs the previous
+  version, it doesn't pass on its Food & water and Tips numbers. The main window is now a
+  little wider (680) to fit the Sales tab.
+- The enchant popup matches recipe names in English ("Enchant Boots -
+  ..."), shows at most 8 enchants, and only works for boots, bracers,
+  gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand
+  items. It's placed when the trade
+  changes, so if another window pushes the trade window aside, the popup
+  catches up at the next change.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and
   the helper's suggestions rely on English recipe names too.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.
+- Addons can't set raid markers on this client, so the star is never put
+  on automatically: the addon only reminds you, and the key binding or
+  the `/click` macro from `/poogey star` sets it (not during a `/reload` in
+  combat until the fight ends).
+- Auto-invite looks at whole words in short whispers (30 letters or less),
+  so "inv?" works but "can you send me an invite to your guild" doesn't.
+  It skips whispers with "no" or "don't" in them, but it can't read
+  meaning: "can I inv you?" still gets an invite.
+  If the game ever refuses an addon invite, you'll see its "addon blocked"
+  message once and auto-invite stays off until you /reload; the Invite
+  button keeps working.
+- Join requests are read one at a time, the way the game's popup shows
+  them: if several people ask at once, the next one reaches Requests after
+  you answer the popup in front of it.
 - Realm transfers create a new record. Delete the old one in settings.
+- WoW Forever gives the character's last name where other clients give the
+  realm, so the addon shows "First Last" and has no realm column. Saved
+  data still files characters as "Last-First" (you'll see that in
+  `/poogey delete` and the "rename detected" message), and the "only show
+  the current realm" setting is greyed out because it would hide every
+  other character. `/poogey debug` shows what the game reports ("names").
+  The addon spots this once you have characters with two different last
+  names; until then (one character, or all sharing a last name) it shows
+  first names only.
+- Keybind copying: keys bound to an addon or macro that the other account
+  doesn't have are skipped (you're told how many). Characters with their own
+  "Character Specific" keybinds only change when you accept on that
+  character. Close the Key Bindings window before accepting. Mac and PC
+  modifier keys differ, and only common keys are checked (letters, numbers,
+  F1-F24, numpad, mouse buttons 1-31 and the wheel, with Shift/Ctrl/Alt), plus
+  any key the Key Bindings screen lists. Undo remembers one step, so
+  accepting a second copy replaces the backup of your original keys.
 
 ## Development
 
 - Saved data lives in `WTF\Account\<ACCOUNT>\SavedVariables\PoogeyTools.lua`.
 - Changing the saved data layout: bump `ns.DB_VERSION` in `Core.lua` and add
   a `migrations[n]` function that upgrades version n-1 data.
-- `package.ps1` builds a release zip (see the comments at the top of it).
-  To share a new version, run it, copy the zip to the other PC, close WoW
-  there and unzip over the old folder (saved data isn't in the zip, so
-  nothing is lost).
+- `package.ps1` builds a release zip and `release.json` (see the comments at
+  the top of it). To share a new version: test it in game, commit, bump
+  `## Version:` in the .toc, commit that, then run
+  `.\package.ps1 -Publish -Notes "what changed"`. It pushes to GitHub and
+  publishes the release; it refuses if a shipped file has uncommitted
+  changes or that version is already released. Updating an install means
+  closing WoW and unzipping over the old folder (saved data isn't in the
+  zip, so nothing is lost); WowUp users just click Update.

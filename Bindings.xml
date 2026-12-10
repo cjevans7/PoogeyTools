@@ -8,4 +8,7 @@
 	<Binding name="POOGEYTOOLS_POSTAD_NOW" category="ADDONS">
 		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad now") end
 	</Binding>
+	<!-- Clicks the hidden secure star button (Trade.lua): addon code can't
+	     set raid markers itself. Its name is set in Trade.lua. -->
+	<Binding name="CLICK PoogeyToolsStarButton:LeftButton" category="ADDONS"/>
 </Bindings>

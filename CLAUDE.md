@@ -41,7 +41,13 @@ written in plain language and must stay accurate.
    commands, clicks and what they should see. Say plainly that it hasn't been
    run in game yet.
 7. Update README.md (features, commands table, Known limits) when behaviour
-   changes. Bump `## Version:` in the .toc when the user is about to share a build.
+   changes.
+8. **Update the in-game Guide** (`SECTIONS` at the top of `Guide.lua`) in the
+   same change whenever a feature, command, key binding or setting is added,
+   changed or removed. It's plain data: edit the matching section's steps,
+   tips and commands (or add a section), keep lines short and in plain
+   player language, and keep it in step with README. New key bindings also go
+   in its `BINDINGS` list. A change isn't done until the Guide matches. Bump `## Version:` in the .toc when the user is about to share a build.
 
 ## Rules that keep it from breaking
 
@@ -139,6 +145,8 @@ written in plain language and must stay accurate.
 | `Notify.lua` | cooldown alerts |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
+| `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
 | `Options.lua` | Interface Options panel |
+| `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
 | `package.ps1` | builds the release zip from the .toc file list |

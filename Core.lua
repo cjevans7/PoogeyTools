@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...
 
-ns.DB_VERSION = 3
+ns.DB_VERSION = 4
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -46,6 +46,47 @@ function ns.RealmName()
         if realm and realm ~= "" then return realm end
     end
     return ""
+end
+
+-- WoW Forever characters have a first and last name, and the client hands
+-- back the last name where other clients give the realm. So the "realm" we
+-- save (c.realm, and the "Realm-Name" key) is really the surname there.
+-- Keys and saved fields stay as they are; only what we show changes.
+-- Surname mode: the realm APIs give nothing, or saved characters have two or
+-- more different "realms" (this client has one realm). Only a yes is
+-- remembered: a no can turn into a yes when a new alt is saved.
+local realmIsSurname = false
+function ns.RealmIsSurname()
+    if realmIsSurname then return true end
+    local r = GetRealmName and GetRealmName()
+    local nr = GetNormalizedRealmName and GetNormalizedRealmName()
+    if (not r or r == "") and (not nr or nr == "") then
+        realmIsSurname = true
+        return true
+    end
+    if ns.db and type(ns.db.chars) == "table" then
+        local first
+        for _, c in pairs(ns.db.chars) do
+            if type(c) == "table" and type(c.realm) == "string" and c.realm ~= "" then
+                if first and c.realm ~= first then
+                    realmIsSurname = true
+                    return true
+                end
+                first = first or c.realm
+            end
+        end
+    end
+    return false
+end
+
+-- A character's name as the player knows it: "The Poogster" in surname mode,
+-- just the name elsewhere. Falls back to the key when the name is missing.
+function ns.CharFullName(c, key)
+    local name = type(c) == "table" and type(c.name) == "string" and c.name or key or "?"
+    if type(c) == "table" and type(c.realm) == "string" and c.realm ~= "" and ns.RealmIsSurname() then
+        return name .. " " .. c.realm
+    end
+    return name
 end
 
 ---------------------------------------------------------------------------
@@ -126,6 +167,62 @@ migrations[3] = function(db)
     end
 end
 
+-- v4: the Sales tab's first log (db.workLog: hour cells without a character
+-- or service, plus a session list) moves to db.salesLog, where every day is
+-- one page: c[charKey][hour] = { secs, enchGold, enchTrades, portalGold,
+-- portalTrades, otherGold, otherTrades } and x[sessionId] = session.
+-- Time and gold go to the session's character when a day had only one,
+-- otherwise to "?". Trade gold so far had no service: it becomes "other".
+-- (Field names below are the ones Sales.lua v1 saved: sessions {id, char,
+-- start, secs, tips, trades, earned, spent, open}, days[day][hour] {s, g, t}.)
+migrations[4] = function(db)
+    local old = db.workLog
+    if type(old) ~= "table" then return end
+    if type(db.salesLog) == "table" then return end
+    local own = {}
+    local function Page(day)
+        local p = own[day]
+        if not p then
+            p = { rev = time(), c = {}, x = {} }
+            own[day] = p
+        end
+        return p
+    end
+    local dayChar = {}   -- day -> charKey when one character, false when several
+    if type(old.sessions) == "table" then
+        for _, s in pairs(old.sessions) do
+            local start = type(s) == "table" and tonumber(s.start)
+            if start and type(s.id) == "string" and type(s.char) == "string" then
+                local day = date("%Y-%m-%d", start)
+                local p = Page(day)
+                p.x[s.id] = { c = s.char, st = start, sc = tonumber(s.secs) or 0, g = tonumber(s.tips) or 0,
+                    t = tonumber(s.trades) or 0, n = (tonumber(s.earned) or 0) - (tonumber(s.spent) or 0),
+                    o = s.open and true or nil }
+                if dayChar[day] == nil then dayChar[day] = s.char
+                elseif dayChar[day] ~= s.char then dayChar[day] = false end
+            end
+        end
+    end
+    if type(old.days) == "table" then
+        for day, hours in pairs(old.days) do
+            if type(day) == "string" and day:match("^%d+%-%d+%-%d+$") and type(hours) == "table" then
+                local key = dayChar[day] or "?"
+                local p = Page(day)
+                local cells = p.c[key] or {}
+                p.c[key] = cells
+                for h, cell in pairs(hours) do
+                    h = tonumber(h)
+                    if h and h >= 0 and h <= 23 and type(cell) == "table" then
+                        cells[h] = { tonumber(cell.s) or 0, 0, 0, 0, 0, tonumber(cell.g) or 0, tonumber(cell.t) or 0 }
+                    end
+                end
+            end
+        end
+    end
+    db.salesLog = { own = own, remote = {} }
+    -- db.workLog is left as it was (nothing reads it any more), so nothing is lost.
+end
+
 local function InitDB()
     if type(PoogeyToolsDB) ~= "table" then
         PoogeyToolsDB = { version = ns.DB_VERSION }
@@ -183,7 +280,10 @@ end
 function ns.IsVisible(key, c)
     local s = ns.db.settings
     if s.hiddenChars and s.hiddenChars[key] then return false end
-    if s.currentRealmOnly and c.realm and c.realm ~= ns.RealmName() then return false end
+    -- (Ignored where the "realm" is a surname: it would hide every other character.)
+    if s.currentRealmOnly and c.realm and c.realm ~= ns.RealmName() and not ns.RealmIsSurname() then
+        return false
+    end
     return true
 end
 
@@ -270,6 +370,15 @@ local defaultCommand
 function ns.AddCommand(name, help, fn, isDefault)
     commands[name] = { help = help, fn = fn }
     if isDefault then defaultCommand = name end
+end
+
+-- Every registered command, sorted: { { name =, help = }, ... } (read-only
+-- copy, for the Guide tab's command list).
+function ns.CommandList()
+    local list = {}
+    for n, c in pairs(commands) do list[#list + 1] = { name = n, help = c.help } end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
 end
 
 ns.AddCommand("help", "show this list", function()

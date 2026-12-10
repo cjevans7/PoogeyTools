@@ -6,6 +6,7 @@ local _, ns = ...
 local panel, charScroll, charContent
 local charRows = {}
 local checkboxes = {}
+local realmCheck
 
 ---------------------------------------------------------------------------
 -- Widgets
@@ -84,6 +85,17 @@ end
 function ns.RefreshOptions()
     if not panel then return end
     for _, cb in ipairs(checkboxes) do cb:SetChecked(cb.getter()) end
+    -- Where the "realm" is really a surname (WoW Forever), this setting would
+    -- hide every other character, so it's switched off (its saved value is kept).
+    if realmCheck then
+        if ns.RealmIsSurname() then
+            realmCheck:Disable()
+            realmCheck.label:SetText("|cff888888Only show characters on the current realm (not used: this client has no realms)|r")
+        else
+            realmCheck:Enable()
+            realmCheck.label:SetText("Only show characters on the current realm")
+        end
+    end
 
     local keys = {}
     for key in pairs(ns.db.chars) do table.insert(keys, key) end
@@ -94,8 +106,13 @@ function ns.RefreshOptions()
     for i, key in ipairs(keys) do
         local c = ns.db.chars[key]
         local row = GetCharRow(i)
-        row.name:SetText(string.format("%s |cff888888%s, level %s|r",
-            ns.ClassColored(c.name or key, c.class), c.realm or "?", tostring(c.level or "?")))
+        if ns.RealmIsSurname() then
+            row.name:SetText(string.format("%s |cff888888level %s|r",
+                ns.ClassColored(ns.CharFullName(c, key), c.class), tostring(c.level or "?")))
+        else
+            row.name:SetText(string.format("%s |cff888888%s, level %s|r",
+                ns.ClassColored(c.name or key, c.class), c.realm or "?", tostring(c.level or "?")))
+        end
         row.show:SetChecked(not hidden[key])
         row.show:SetScript("OnClick", function(self)
             ns.db.settings.hiddenChars = ns.db.settings.hiddenChars or {}
@@ -138,10 +155,17 @@ local function CreatePanel()
     AddCheck("List ready cooldowns in chat when you log in", OnByDefault("loginSummary"))
     AddCheck("Alert when a cooldown becomes ready while you're online", OnByDefault("readyAlert"))
     AddCheck("Play a sound with alerts", OnByDefault("alertSound"))
+    do
+        local get, set = OnByDefault("enchantPopup")
+        AddCheck("Trade window: show clickable enchant buttons for their item", get, function(v)
+            set(v)
+            if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
+        end)
+    end
     AddCheck("Reputation tab: show every faction your characters have met",
         function() return ns.db.settings.repShowAll == true end,
         function(v) ns.db.settings.repShowAll = v end)
-    AddCheck("Only show characters on the current realm",
+    realmCheck = AddCheck("Only show characters on the current realm",
         function() return ns.db.settings.currentRealmOnly == true end,
         function(v) ns.db.settings.currentRealmOnly = v end)
 

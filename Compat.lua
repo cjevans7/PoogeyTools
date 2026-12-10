@@ -37,6 +37,9 @@ end
 local function Readable(start, duration)
     if type(start) ~= "number" or type(duration) ~= "number" then return nil end
     if api.IsSecret(start) or api.IsSecret(duration) then return nil end
+    -- Belt and braces: a value issecretvalue() lets through can still
+    -- refuse comparison (seen on this client), so test that directly.
+    if ComparisonFails(start) or ComparisonFails(duration) then return nil end
     return start, duration
 end
 
@@ -165,6 +168,25 @@ function api.TradeSkillRecipes()
     return nil, "none"
 end
 
+-- The open profession's clickable recipe-list link (the "[Enchanting]"
+-- link others click to browse your recipes), or nil if this client can't
+-- make one. Most clients only answer while the window is open.
+function api.CanLinkTradeSkill()
+    return ((T and T.GetTradeSkillListLink) or GetTradeSkillListLink) and true or false
+end
+
+function api.TradeSkillListLink()
+    local fns = {}
+    if T and T.GetTradeSkillListLink then fns[#fns + 1] = T.GetTradeSkillListLink end
+    if GetTradeSkillListLink then fns[#fns + 1] = GetTradeSkillListLink end
+    for _, fn in ipairs(fns) do
+        local ok, link = pcall(fn)
+        if ok and type(link) == "string" and not api.IsSecret(link) and link:find("|H", 1, true) then
+            return link
+        end
+    end
+end
+
 -- Craft window (classic Enchanting, and hunters' Beast Training).
 -- Returns a list of recipe names, or nil if this client has no Craft API.
 -- Recipes inside collapsed headers aren't visible, so the list may be partial.
@@ -218,20 +240,130 @@ function api.CraftReagents()
     return out
 end
 
-function api.TradeSkillReagents()
-    if not (GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillNumReagents
-        and GetTradeSkillReagentInfo) then return nil end
+-- Newer clients keep the profession window in C_TradeSkillUI only (the old
+-- GetNumTradeSkills reports 0), so reagents are read by recipe id there:
+-- the per-reagent calls where they exist, else the recipe "schematic".
+-- Like Reagents(), nil unless every reagent's name has loaded.
+local function ItemName(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and GetItemInfo then name = GetItemInfo(id) end
+    if type(name) ~= "string" or api.IsSecret(name) or name == "" then
+        -- Ask the game to load it, so the next scan (window reopened) has it.
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        return nil
+    end
+    return name
+end
+
+local function RecipeReagents(recipeID)
+    if T.GetRecipeNumReagents and T.GetRecipeReagentInfo then
+        return Reagents(T.GetRecipeNumReagents, T.GetRecipeReagentInfo,
+            T.GetRecipeReagentItemLink, recipeID)
+    end
+    if not T.GetRecipeSchematic then return nil end
+    local schematic = T.GetRecipeSchematic(recipeID, false)
+    local slots = type(schematic) == "table" and schematic.reagentSlotSchematics
+    if type(slots) ~= "table" or #slots == 0 then return nil end
+    local list = {}
+    for _, slot in ipairs(slots) do
+        local reagent = type(slot) == "table" and type(slot.reagents) == "table" and slot.reagents[1]
+        local id = type(reagent) == "table" and tonumber(reagent.itemID)
+        local count = tonumber(slot.quantityRequired)
+        -- Optional/finishing slots (newer clients) need no reagent.
+        if id and count and count > 0 and slot.required ~= false then
+            local name = ItemName(id)
+            if not name then return nil end
+            list[#list + 1] = { id = id, name = name, count = count }
+        end
+    end
+    return #list > 0 and list or nil
+end
+
+local function NewTradeSkillReagents()
     local out = {}
-    for i = 1, GetNumTradeSkills() or 0 do
-        local name, skillType = GetTradeSkillInfo(i)
-        if skillType ~= "header" and skillType ~= "subheader" and type(name) == "string"
-            and not api.IsSecret(name) then
-            local ok, list = pcall(Reagents, GetTradeSkillNumReagents, GetTradeSkillReagentInfo,
-                GetTradeSkillReagentItemLink, i)
-            if ok and list then out[name] = list end
+    for _, recipeID in ipairs(T.GetAllRecipeIDs() or {}) do
+        local okInfo, info = pcall(T.GetRecipeInfo, recipeID)
+        if okInfo and type(info) == "table" and type(info.name) == "string" and not api.IsSecret(info.name)
+            and info.learned ~= false then
+            local ok, list = pcall(RecipeReagents, recipeID)
+            if ok and list then out[info.name] = list end
         end
     end
     return out
+end
+
+function api.TradeSkillReagents()
+    if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillNumReagents
+        and GetTradeSkillReagentInfo and (GetNumTradeSkills() or 0) > 0 then
+        local out = {}
+        for i = 1, GetNumTradeSkills() or 0 do
+            local name, skillType = GetTradeSkillInfo(i)
+            if skillType ~= "header" and skillType ~= "subheader" and type(name) == "string"
+                and not api.IsSecret(name) then
+                local ok, list = pcall(Reagents, GetTradeSkillNumReagents, GetTradeSkillReagentInfo,
+                    GetTradeSkillReagentItemLink, i)
+                if ok and list then out[name] = list end
+            end
+        end
+        return out
+    end
+    if T and T.GetAllRecipeIDs and T.GetRecipeInfo then return NewTradeSkillReagents() end
+    if GetNumTradeSkills then return {} end
+    return nil
+end
+
+-- Starts casting an enchant recipe by name through the open profession
+-- window (/cast can't reach profession recipes on this client). Call ONLY
+-- from a click. Returns true when the cast was started; false when no open
+-- window has that recipe (Enchanting isn't open).
+function api.CastEnchant(name)
+    if type(name) ~= "string" then return false end
+    -- Newer clients: by recipe id.
+    if T and T.CraftRecipe and T.GetAllRecipeIDs and T.GetRecipeInfo then
+        local okIDs, ids = pcall(T.GetAllRecipeIDs)
+        for _, recipeID in ipairs(okIDs and type(ids) == "table" and ids or {}) do
+            local okI, info = pcall(T.GetRecipeInfo, recipeID)
+            if okI and type(info) == "table" and info.name == name and info.learned ~= false then
+                return (pcall(T.CraftRecipe, recipeID, 1))
+            end
+        end
+    end
+    -- Classic Craft window (Enchanting), then the TradeSkill window: by index.
+    local function ByIndex(numFn, infoFn, doFn)
+        if not (numFn and infoFn and doFn) then return nil end
+        local okN, n = pcall(numFn)
+        if not okN or api.IsSecret(n) then return nil end
+        for i = 1, tonumber(n) or 0 do
+            local okI, recipe = pcall(infoFn, i)
+            if okI and recipe == name then return (pcall(doFn, i, 1)) end
+        end
+        return nil
+    end
+    local done = ByIndex(GetNumCrafts, GetCraftInfo, DoCraft)
+    if done == nil then done = ByIndex(GetNumTradeSkills, GetTradeSkillInfo, DoTradeSkill) end
+    return done == true
+end
+
+-- True while a spell waits for a target (the glowing hand is on the
+-- cursor); false otherwise or when the client can't say.
+function api.SpellTargeting()
+    if not SpellIsTargeting then return false end
+    local ok, targeting = pcall(SpellIsTargeting)
+    return ok and not api.IsSecret(targeting) and targeting and true or false
+end
+
+-- While a cast waits for a target (the glowing hand), aims it at the
+-- other player's item in a trade slot. Call ONLY from a click.
+-- force: click it even when SpellIsTargeting says no hand is waiting (it
+-- may not report it on every client; with no hand the click does nothing).
+function api.TargetTradeItem(slot, force)
+    if not ClickTargetTradeButton then return false end
+    if SpellIsTargeting and not force then
+        local okT, targeting = pcall(SpellIsTargeting)
+        if okT and not api.IsSecret(targeting) and not targeting then return false end
+    end
+    local ok, err = pcall(ClickTargetTradeButton, slot)
+    return ok, err
 end
 
 -- What the other player has put in a trade slot: id (may be nil), name,
@@ -249,6 +381,182 @@ function api.TradeTargetItem(slot)
     return id, name, tonumber(qty) or 1, link
 end
 
+-- What you've put in a trade slot: id (may be nil), name; nil when empty.
+function api.TradePlayerItem(slot)
+    if not GetTradePlayerItemInfo then return nil end
+    local ok, name = pcall(GetTradePlayerItemInfo, slot)
+    if not ok or api.IsSecret(name) then return nil end
+    local link = GetTradePlayerItemLink and select(2, pcall(GetTradePlayerItemLink, slot))
+    if type(link) ~= "string" or api.IsSecret(link) or not link:find("|H") then link = nil end
+    if type(name) ~= "string" or name == "" then name = nil end
+    local id = LinkID(link)
+    if not id and not name then return nil end
+    return id, name
+end
+
+-- The enchant waiting to go on the other player's item in a trade slot
+-- (6th value of GetTradeTargetItemInfo, what the trade window shows under
+-- "Will not be traded"), or nil when there's none or it can't be read.
+function api.TradeTargetEnchant(slot)
+    if not GetTradeTargetItemInfo then return nil end
+    local ok, _, _, _, _, _, enchant = pcall(GetTradeTargetItemInfo, slot)
+    if not ok or type(enchant) ~= "string" or api.IsSecret(enchant) or enchant == "" then return nil end
+    return enchant
+end
+
+-- True while the game asks whether to replace the enchant already on the
+-- item (its own Yes/No popup); the second value is that popup's name.
+-- Newer engines ask through REPLACE_TRADESKILL_ENCHANT when the enchant is
+-- cast from the profession window (C_TradeSkillUI.CraftRecipe), which is
+-- how the enchant popup casts here.
+local REPLACE_POPUPS = { "REPLACE_TRADESKILL_ENCHANT", "TRADE_REPLACE_ENCHANT", "REPLACE_ENCHANT" }
+api.REPLACE_POPUPS = REPLACE_POPUPS
+function api.ReplaceEnchantAsked()
+    for _, which in ipairs(REPLACE_POPUPS) do
+        local shown
+        if StaticPopup_Visible then
+            local ok, v = pcall(StaticPopup_Visible, which)
+            shown = ok and v
+        end
+        if not shown and StaticPopup_FindVisible then
+            local ok, v = pcall(StaticPopup_FindVisible, which)
+            shown = ok and v
+        end
+        if shown then return true, which end
+    end
+    return false
+end
+
+-- Answers Yes to that question, as its Yes button does. Call ONLY from a
+-- click of yours (the popup's second click), never from an event or timer.
+-- which: the popup's name, or nil when only its event was seen (then the
+-- answer matching how the popup casts is tried first).
+-- This client (forever 1.60) has only the C_Item versions; the plain
+-- globals are the older names, tried when C_Item lacks them.
+local function ItemFn(name)
+    local fn = C_Item and C_Item[name]
+    if type(fn) == "function" then return fn end
+    fn = _G[name]
+    if type(fn) == "function" then return fn end
+    return nil
+end
+local REPLACE_ANSWER = {
+    REPLACE_TRADESKILL_ENCHANT = "ReplaceTradeskillEnchant",
+    TRADE_REPLACE_ENCHANT = "ReplaceTradeEnchant",
+    REPLACE_ENCHANT = "ReplaceEnchant",
+}
+-- The game's own Yes button on that popup, when it can be found.
+local function ClickPopupYes(which)
+    if not StaticPopup_FindVisible then return false end
+    local ok, dialog = pcall(StaticPopup_FindVisible, which)
+    local yes = ok and type(dialog) == "table" and (dialog.button1
+        or (dialog.GetName and dialog:GetName() and _G[dialog:GetName() .. "Button1"]))
+    if not (yes and yes.Click and yes.IsShown and yes:IsShown()) then return false end
+    return (pcall(yes.Click, yes))
+end
+function api.ConfirmReplaceEnchant(which)
+    local order = which and { which } or REPLACE_POPUPS
+    -- The popup is up: press its own Yes, which runs the game's own answer
+    -- and closes it. If that's blocked, the popup stays for a manual Yes.
+    for _, name in ipairs(order) do
+        if ClickPopupYes(name) then return true end
+    end
+    -- Only the question's event was seen (no popup found by name): answer
+    -- it directly.
+    for _, name in ipairs(order) do
+        local fn = REPLACE_ANSWER[name] and ItemFn(REPLACE_ANSWER[name])
+        if fn and pcall(fn) then
+            if StaticPopup_Hide then pcall(StaticPopup_Hide, name) end
+            return true
+        end
+    end
+    return false
+end
+
+-- Accepts the trade on your side, like the Trade button. Call ONLY from a
+-- click. Returns true if the call went through.
+function api.AcceptTrade()
+    if not AcceptTrade then return false end
+    return (pcall(AcceptTrade))
+end
+
+-- Opens a trade with a unit ("target", "party2", "raid7"...), like the
+-- Trade option on a player's menu. Call ONLY from a click. Returns true if
+-- the call went through (the game still says if they're busy or too far).
+function api.InitiateTrade(unit)
+    if not InitiateTrade or type(unit) ~= "string" then return false end
+    return (pcall(InitiateTrade, unit))
+end
+
+-- True if the unit is close enough to trade, false if not, nil if this
+-- client can't say. (CheckInteractDistance's distance 2 is trade range.)
+function api.InTradeRange(unit)
+    -- Some engines block it in combat (and you can't trade in combat anyway).
+    if not CheckInteractDistance or api.InCombat() then return nil end
+    local ok, v = pcall(CheckInteractDistance, unit, 2)
+    if not ok or api.IsSecret(v) then return nil end
+    return v and true or false
+end
+
+-- A unit token for a player you can trade by name ("Name", or "Name-Realm"
+-- for other realms, as the trade lists store them): your target, or
+-- someone in your party or raid. Nil if they're neither. An exact match
+-- wins; a match without the realm counts only if it's the only one.
+function api.UnitForName(name)
+    if type(name) ~= "string" or name == "" or not UnitName then return nil end
+    local want = name:match("^[^%-]+") or name
+    local units = { "target" }
+    for i = 1, 40 do units[#units + 1] = "raid" .. i end
+    for i = 1, 4 do units[#units + 1] = "party" .. i end
+    local loose, looseCount = nil, 0
+    for _, unit in ipairs(units) do
+        local ok, n, realm = pcall(UnitName, unit)
+        if ok and not api.IsSecret(n) and not api.IsSecret(realm) and type(n) == "string" and n ~= "" then
+            local full = n
+            if type(realm) == "string" and realm ~= "" and not n:find("-", 1, true) then
+                full = n .. "-" .. realm:gsub("[%s%-]", "")   -- chat drops spaces from realm names
+            end
+            local player = true
+            if unit == "target" and UnitIsPlayer then
+                local okP, isP = pcall(UnitIsPlayer, "target")
+                player = okP and not api.IsSecret(isP) and isP and true or false
+            end
+            if player and full == name then return unit end
+            if player and (n:match("^[^%-]+") or n) == want and loose ~= unit then
+                -- The same player can show as both target and a raid unit.
+                local same = false
+                if loose and UnitGUID then
+                    local okSame, v = pcall(function()
+                        local g1, g2 = UnitGUID(unit), UnitGUID(loose)
+                        return g1 ~= nil and g1 == g2
+                    end)
+                    same = okSame and v == true
+                end
+                if not same then
+                    loose, looseCount = loose or unit, looseCount + 1
+                end
+            end
+        end
+    end
+    if looseCount == 1 then return loose end
+    return nil
+end
+
+-- Gold on the trade window, in copper: what they put in, what you put in.
+-- Each is nil when it can't be read. Reads 0 once the window has closed.
+-- (There's no C_ namespace version of these; looked up by name so a client
+-- without them just returns nil.)
+local function TradeMoneyOf(fnName)
+    local fn = _G[fnName]
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn)
+    if not ok or api.IsSecret(v) then return nil end
+    return tonumber(v)
+end
+function api.TradeMoney()
+    return TradeMoneyOf("GetTargetTradeMoney"), TradeMoneyOf("GetPlayerTradeMoney")
+end
+
 ---------------------------------------------------------------------------
 -- Chat
 ---------------------------------------------------------------------------
@@ -261,6 +569,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Groups. IsInGroup is the modern call; older clients only count members.
+-- (Raid markers: addon code can't set them here; see the star button in Trade.lua.)
 function api.InGroup()
     if IsInGroup then
         local ok, v = pcall(IsInGroup)
@@ -276,19 +585,88 @@ function api.InGroup()
         or Count(GetNumRaidMembers) > 0
 end
 
--- Puts the star raid marker (icon 1) on you, unless it's already there
--- (setting the same icon again would take it off). Not a protected call,
--- but in a raid it needs leader or assistant, so failures are ignored.
--- Returns true when it set the star.
-function api.StarSelf()
-    if not SetRaidTarget then return false end
-    if GetRaidTargetIndex then
-        local ok, idx = pcall(GetRaidTargetIndex, "player")
-        if ok and not api.IsSecret(idx) and idx == 1 then return false end
+-- True if an invite from you can work now: solo, or the leader (or a raid
+-- assistant) of a group with a free spot. Unknown (no API) counts as allowed.
+function api.CanInvite()
+    local function Call(fn, ...)
+        if not fn then return nil end
+        local ok, v = pcall(fn, ...)
+        if not ok or api.IsSecret(v) then return nil end
+        return v
     end
-    local ok = pcall(SetRaidTarget, "player", 1)
-    return ok
+    if not api.InGroup() then return true end
+    local inRaid = Call(IsInRaid)
+    if inRaid == nil then inRaid = (tonumber(Call(GetNumRaidMembers)) or 0) > 0 end
+    local members = tonumber(Call(GetNumGroupMembers))
+    if inRaid then
+        members = members or tonumber(Call(GetNumRaidMembers)) or 0
+        if members >= 40 then return false end
+    else
+        -- GetNumPartyMembers doesn't count you; GetNumGroupMembers does.
+        members = members or ((tonumber(Call(GetNumPartyMembers)) or 0) + 1)
+        if members >= 5 then return false end
+    end
+    if Call(UnitIsGroupLeader, "player") or Call(IsPartyLeader) or Call(IsRaidLeader) then
+        return true
+    end
+    if inRaid and (Call(UnitIsGroupAssistant, "player") or Call(IsRaidOfficer)) then
+        return true
+    end
+    -- No way to ask this client: try anyway.
+    return not (UnitIsGroupLeader or IsPartyLeader or IsRaidLeader)
 end
+
+-- True if this player (name, or Name-Realm) is in your party or raid.
+function api.InGroupWith(name)
+    for _, fn in ipairs({ UnitInParty or false, UnitInRaid or false }) do
+        if fn then
+            local ok, v = pcall(fn, name)
+            if ok and v and not api.IsSecret(v) then return true end
+        end
+    end
+    return false
+end
+
+-- Invites a player. Returns true if the call went through. If the game
+-- blocks it, pcall can't stop its "addon blocked" popup; Trade.lua watches
+-- ADDON_ACTION_FORBIDDEN and stops auto-inviting after the first one.
+function api.Invite(name)
+    local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+    if not fn then return false end
+    return (pcall(fn, name))
+end
+
+-- The next "X requests to join your group" (or a party member's
+-- suggestion) the game is waiting on you for: kind (1 = they asked,
+-- 2 = suggested by a party member, 3 = queue warning), name, guid.
+-- Nil if there's none or this client has no such API.
+function api.PendingJoinRequest()
+    local nextFn = (C_PartyInfo and C_PartyInfo.GetNextPendingInviteConfirmation)
+        or GetNextPendingInviteConfirmation
+    local infoFn = (C_PartyInfo and C_PartyInfo.GetInviteConfirmationInfo) or GetInviteConfirmationInfo
+    if not nextFn or not infoFn then return nil end
+    local ok, guid = pcall(nextFn)
+    if not ok or api.IsSecret(guid) or guid == nil then return nil end
+    local ok2, kind, name, pguid = pcall(infoFn, guid)
+    if not ok2 or api.IsSecret(kind) or api.IsSecret(name) or api.IsSecret(pguid) then return nil end
+    if type(name) ~= "string" or name == "" then return nil end
+    return tonumber(kind), name, type(pguid) == "string" and pguid or nil
+end
+
+-- Turns down a pending group invite and closes its popup. The popup can be
+-- shown just after our event handler runs, so it's closed again a frame later.
+function api.DeclineInvite()
+    if DeclineGroup then pcall(DeclineGroup) end
+    local function Hide()
+        if not StaticPopup_Hide then return end
+        pcall(StaticPopup_Hide, "PARTY_INVITE")
+        pcall(StaticPopup_Hide, "PARTY_INVITE_XREALM")
+    end
+    Hide()
+    if C_Timer and C_Timer.After then C_Timer.After(0, Hide) end
+end
+
+
 
 -- The Trade channel's number and name, and how it was found; nil if you
 -- aren't in it (it only exists in cities). Prefers the game's own channel
@@ -421,6 +799,97 @@ if getItemCD then
 end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 
+-- An item's equip location ("INVTYPE_FEET"...; "" for an item you can't
+-- equip), or nil when it can't be told. Tries the "instant" lookups first:
+-- they work for items the game hasn't loaded yet.
+function api.ItemEquipLoc(item)
+    if api.IsSecret(item) or item == nil then return nil end
+    local function Try(fn, pos)
+        if not fn then return nil end
+        local res = { pcall(fn, item) }
+        local v = res[1] and res[pos + 1]
+        if type(v) == "string" and not api.IsSecret(v) then return v end
+    end
+    return Try(C_Item and C_Item.GetItemInfoInstant, 4) or Try(GetItemInfoInstant, 4)
+        or Try(GetItemInfo, 9)
+end
+
+---------------------------------------------------------------------------
+-- Key bindings (Keybinds.lua). Thin, existence-checked wrappers; none of
+-- these have a C_ version on this client. Each returns safely if missing.
+---------------------------------------------------------------------------
+function api.HasBindings()
+    return GetBindingAction and SetBinding and SaveBindings and true or false
+end
+
+-- What a key (e.g. "SHIFT-1") is bound to: "JUMP", "SPELL Fireball",
+-- "MACRO name", "CLICK Button:LeftButton"... or nil when unbound.
+function api.BindingAction(key)
+    if not GetBindingAction then return nil end
+    local ok, action = pcall(GetBindingAction, key)
+    if ok and type(action) == "string" and action ~= "" then return action end
+    return nil
+end
+
+-- Every key bound to a command, as a list.
+function api.BindingKeys(command)
+    if not GetBindingKey then return {} end
+    local ok, a, b, c, d = pcall(GetBindingKey, command)
+    if not ok then return {} end
+    local keys = {}
+    for _, k in ipairs({ a, b, c, d }) do
+        if type(k) == "string" and k ~= "" then keys[#keys + 1] = k end
+    end
+    return keys
+end
+
+-- The names of all commands the Key Bindings screen lists (game + addons).
+function api.BindingCommands()
+    local list = {}
+    if not (GetNumBindings and GetBinding) then return list end
+    local okN, n = pcall(GetNumBindings)
+    for i = 1, (okN and tonumber(n) or 0) do
+        local ok, command = pcall(GetBinding, i)
+        if ok and type(command) == "string" and command ~= "" and not command:find("^HEADER_") then
+            list[#list + 1] = command
+        end
+    end
+    return list
+end
+
+-- Binds key to action, or unbinds it when action is nil. Returns true if
+-- the client accepted it.
+function api.SetBinding(key, action)
+    if not SetBinding then return false end
+    local ok, result
+    if action then
+        ok, result = pcall(SetBinding, key, action)
+    else
+        ok, result = pcall(SetBinding, key)
+    end
+    return ok and result ~= false
+end
+
+-- 1 = account-wide set, 2 = this character's own set.
+function api.BindingSet()
+    local set = GetCurrentBindingSet and GetCurrentBindingSet()
+    if set == 1 or set == 2 then return set end
+    return 1
+end
+
+function api.SaveBindings(set)
+    if SaveBindings then SaveBindings(set) end
+end
+
+-- Throws away unsaved binding changes by reloading the saved set.
+function api.LoadBindings(set)
+    if LoadBindings then pcall(LoadBindings, set) end
+end
+
+function api.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
 ---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
@@ -444,6 +913,10 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     line("UnitName", tostring(name) .. " / " .. tostring(realmFromName))
     line("GetRealmName", "'" .. tostring(GetRealmName and GetRealmName()) .. "'")
     line("realm used", "'" .. ns.RealmName() .. "'  key: " .. ns.CharKey())
+    local fullRealm = UnitFullName and select(2, UnitFullName("player"))
+    line("names", "GetNormalizedRealmName='" .. tostring(GetNormalizedRealmName and GetNormalizedRealmName())
+        .. "'  UnitFullName realm='" .. tostring(fullRealm) .. "'  "
+        .. (ns.RealmIsSurname() and "realm is treated as the surname" or "realm is a real realm"))
 
     line("rep API", "C_Reputation.GetFactionDataByIndex=" .. Has("C_Reputation.GetFactionDataByIndex")
         .. "  GetFactionInfo=" .. Has("GetFactionInfo"))
@@ -455,6 +928,14 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "  C_TradeSkillUI.GetAllRecipeIDs=" .. Has("C_TradeSkillUI.GetAllRecipeIDs")
         .. "  C_TradeSkillUI.GetRecipeCooldown=" .. Has("C_TradeSkillUI.GetRecipeCooldown"))
     line("last profession scan", ns.cdScanInfo and ns.cdScanInfo.result or "?")
+    line("reagent API", "GetCraftNumReagents=" .. Has("GetCraftNumReagents")
+        .. "  GetTradeSkillNumReagents=" .. Has("GetTradeSkillNumReagents")
+        .. "  C_TradeSkillUI.GetRecipeNumReagents=" .. Has("C_TradeSkillUI.GetRecipeNumReagents")
+        .. "  C_TradeSkillUI.GetRecipeSchematic=" .. Has("C_TradeSkillUI.GetRecipeSchematic"))
+    local saved = ns.CurrentChar().enchantLink
+    line("profession link API", "C_TradeSkillUI.GetTradeSkillListLink=" .. Has("C_TradeSkillUI.GetTradeSkillListLink")
+        .. "  GetTradeSkillListLink=" .. Has("GetTradeSkillListLink")
+        .. "  Enchanting link saved: " .. ((type(saved) == "string" and saved ~= "") and "yes" or "no"))
     line("spell API", "C_Spell.GetSpellCooldown=" .. Has("C_Spell.GetSpellCooldown")
         .. "  GetSpellCooldown=" .. Has("GetSpellCooldown"))
     local okS, start, duration = pcall(api.SpellCooldown, 18560)

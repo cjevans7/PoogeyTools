@@ -229,6 +229,7 @@ function ns.GphStop()
     ns.Print(string.format("stopped working after %s: net %s%s",
         FormatDuration(Elapsed(s)), SignedMoney(s.earned - s.spent),
         perHour and (" (" .. SignedMoney(perHour) .. " / hour)") or ""))
+    if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
     ns.CurrentChar().gph = nil
     if win then win:Hide() end
     Changed()
@@ -248,7 +249,9 @@ function ns.GphPause()
 end
 
 function ns.GphReset()
-    if not Session() then return end
+    local s = Session()
+    if not s then return end
+    if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
     ns.CurrentChar().gph = NewSession()
     Changed()
 end

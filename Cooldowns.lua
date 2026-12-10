@@ -131,7 +131,9 @@ ns.On("SPELL_UPDATE_COOLDOWN", ScanSpells)
 local function ScanItems()
     if not GetItemCD or not GetCount then return end
     for _, item in ipairs(TRACKED_ITEMS) do
-        if GetCount(item.id) > 0 then
+        local okCount, count = pcall(GetCount, item.id)
+        if okCount and type(count) == "number" and not api.IsSecret(count)
+            and pcall(function() return count > 0 end) and count > 0 then
             local start, duration = GetItemCD(item.id)
             -- nil means the game won't say right now (e.g. in combat):
             -- keep what we already have rather than marking it ready.

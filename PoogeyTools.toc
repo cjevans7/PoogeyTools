@@ -20,5 +20,9 @@ Trade.lua
 TradeAds.lua
 TradeMats.lua
 TradeDemand.lua
+Sales.lua
+Regulars.lua
 Sync.lua
+Keybinds.lua
 Options.lua
+Guide.lua

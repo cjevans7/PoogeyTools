@@ -23,8 +23,9 @@ globals = {
 -- WoW API, frames and constants the addon reads.
 read_globals = {
     -- Lua extensions in the WoW client
-    "date", "time", "wipe", "strtrim", "geterrorhandler",
+    "date", "time", "wipe", "strtrim", "geterrorhandler", "hooksecurefunc",
     "issecretvalue",   -- newer engines only; always existence-checked
+    "GetTradeSkillListLink",   -- may not exist here; only called via api.TradeSkillListLink, existence-checked
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",
@@ -35,24 +36,37 @@ read_globals = {
     "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
     "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
     "GetBindingKey", "GetBindingText",
+    -- Key bindings (Keybinds.lua, existence-checked in Compat.lua)
+    "GetBindingAction", "GetNumBindings", "GetBinding", "SetBinding", "SaveBindings",
+    "LoadBindings", "GetCurrentBindingSet", "InCombatLockdown", "SettingsPanel", "KeyBindingFrame",
     "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
     "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
     -- Groups and raid markers (all existence-checked in Compat.lua)
-    "IsControlKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
-    "GetNumRaidMembers", "GetRaidTargetIndex", "SetRaidTarget",
+    "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
+    "GetNumRaidMembers", "GetRaidTargetIndex",
+    "IsInRaid", "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
+    "IsPartyLeader", "UnitInParty", "UnitInRaid", "DeclineGroup", "StaticPopup_Hide",
+    "GetNextPendingInviteConfirmation", "GetInviteConfirmationInfo",
     -- Recipe reagents and the trade window (existence-checked)
     "GetCraftNumReagents", "GetCraftReagentInfo", "GetCraftReagentItemLink",
     "GetTradeSkillNumReagents", "GetTradeSkillReagentInfo", "GetTradeSkillReagentItemLink",
-    "GetTradeTargetItemInfo", "GetTradeTargetItemLink", "GetItemInfo",
+    "GetTradeTargetItemInfo", "GetTradeTargetItemLink", "GetTradePlayerItemInfo", "GetTradePlayerItemLink",
+    "GetItemInfo",
     "TradeFrame", "TRADE_ENCHANT_SLOT",
+    -- Opening a trade from a row click (existence-checked in Compat.lua)
+    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer",
+    -- Enchant popup: secure click-to-cast buttons (existence-checked)
+    "InCombatLockdown", "GetItemInfoInstant", "GetCVarBool",
+    "DoCraft", "DoTradeSkill", "ClickTargetTradeButton", "SpellIsTargeting", "AcceptTrade", "UnitCastingInfo", "StaticPopup_Visible",
+    "ReplaceTradeEnchant", "ReplaceEnchant", "ReplaceTradeskillEnchant", "StaticPopup_FindVisible",
     "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
     "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",
     "GetTradeSkillInfo", "InterfaceOptions_AddCategory",
-    "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound",
+    "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "SetItemRef",
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
-    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName",
+    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit",
 
     -- Frames, mixins and tables
     "BackdropTemplateMixin", "ChatFontNormal", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",

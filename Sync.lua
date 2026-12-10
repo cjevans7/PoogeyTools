@@ -27,6 +27,7 @@ local online = {}       -- character name -> account ID, for linked characters o
 local pinged = {}       -- character name -> time() of our last whisper to it
 local pendingLink = {}  -- lowercased name -> true while a link request is out
 local demandPeers = {}  -- character name -> true if its install shares demand (sent dHave)
+local salesPeers = {}   -- character name -> true if its install shares the Sales log (sent sHave)
 ns.SyncOnline = online
 
 local function Links()
@@ -277,6 +278,12 @@ end
 --   DEMAND    one page of a week of the Demand tab's history (TradeDemand.lua).
 --             HELLO's dHave lists the weeks we already hold; versions
 --             without it get no DEMAND messages (and would ignore them).
+--   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave
+--             lists the days we already hold, same as dHave.
+--   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" }.
+--             HELLO's rHave is the newest "last seen" we hold from that
+--             account; it answers with newer records only. Also sent live
+--             after a counted trade. Versions without it ignore both.
 ---------------------------------------------------------------------------
 local function MarkOnline(name, account)
     if not online[name] then
@@ -292,7 +299,10 @@ local function SendHello(target, isReply, account)
         if c.account ~= ns.db.accountId then have[key] = c.lastSeen or 0 end
     end
     local dHave = ns.DemandHave and ns.DemandHave(online[target] or account) or nil
-    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave })
+    local sHave = ns.SalesHave and ns.SalesHave(online[target] or account) or nil
+    local rHave = ns.RegularsHave and ns.RegularsHave(online[target] or account) or nil
+    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave,
+        sHave = sHave, rHave = rHave })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -330,6 +340,27 @@ handlers.HELLO = function(from, p)
             Send(from, page)
         end
     end
+    if type(p.sHave) == "table" and ns.SalesFull then
+        salesPeers[from] = true
+        for _, page in ipairs(ns.SalesFull(p.sHave)) do
+            page.type, page.account = "SALES", ns.db.accountId
+            Send(from, page)
+        end
+    end
+    -- Repeat customers newer than what they hold (Regulars.lua).
+    if type(p.rHave) == "number" and ns.RegularsFull then
+        for _, page in ipairs(ns.RegularsFull(p.rHave)) do
+            page.type, page.account = "REGS", ns.db.accountId
+            Send(from, page)
+        end
+    end
+end
+
+handlers.SALES = function(from, p)
+    if not IsLinked(p.account) then return end
+    MarkOnline(from, p.account)
+    if ns.SalesMerge then ns.SalesMerge(p.account, p) end
+    if ns.RefreshUI then ns.RefreshUI() end
 end
 
 handlers.DEMAND = function(from, p)
@@ -348,12 +379,42 @@ handlers.DATA = function(from, p)
 end
 
 handlers.BYE = function(from, p)
-    if IsLinked(p.account) then online[from], demandPeers[from] = nil, nil end
+    if IsLinked(p.account) then online[from], demandPeers[from], salesPeers[from] = nil, nil, nil end
+end
+
+-- For other modules (Keybinds.lua) to add their own message types. The link
+-- check and MarkOnline run here, so a module can't forget them: fn only
+-- ever sees messages from a linked account. Old versions ignore types they
+-- don't know, so new types don't break them.
+function ns.SyncRegister(msgType, fn)
+    handlers[msgType] = function(from, p)
+        if not IsLinked(p.account) then return end
+        MarkOnline(from, p.account)
+        fn(from, p)
+    end
+end
+
+-- Sends payload (a table with a type) to one linked character, or to every
+-- linked character online now. Returns how many it was sent to.
+function ns.SyncSend(payload, target)
+    payload.account = ns.db.accountId
+    if target then
+        if not online[target] then return 0 end
+        Send(target, payload)
+        return 1
+    end
+    local n = 0
+    for name in pairs(online) do
+        Send(name, payload)
+        n = n + 1
+    end
+    return n
 end
 
 local function GoneOffline(name)
     online[name] = nil
     demandPeers[name] = nil
+    salesPeers[name] = nil
     for i = #queue, 2, -1 do
         if queue[i].target == name then table.remove(queue, i) end
     end
@@ -362,7 +423,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation and cooldowns, and the Demand history.",
+        .. "share every character's gold, reputation and cooldowns, the Demand and Sales history, and your regular customers.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)
@@ -478,6 +539,18 @@ local function LiveUpdate()
             end
         end
     end
+    -- Sales days that changed (every few minutes; only to installs that share them).
+    local sPages = ns.SalesLive and ns.SalesLive()
+    if sPages then
+        for name in pairs(online) do
+            if salesPeers[name] then
+                for _, page in ipairs(sPages) do
+                    page.type, page.account = "SALES", ns.db.accountId
+                    Send(name, page)
+                end
+            end
+        end
+    end
     local c, key = ns.CurrentChar()
     local rec = Pack(c)
     local out = {}
@@ -536,6 +609,7 @@ ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data
     ns.db.links = {}
     wipe(online)
     wipe(demandPeers)
+    wipe(salesPeers)
     ns.Print("unlinked. Characters already synced stay listed; delete them in /poogey config if you like.")
 end)
 
