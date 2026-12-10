@@ -4,7 +4,7 @@
 --     as db.enchantMats = { [recipe name] = { {id, name, count}, ... } }).
 --   * ns.EnchantMatsStatus tells Trade.lua's rows whether you can do an
 --     enchant from your bags right now (green tags).
---   * A small panel next to the trade window, while you're working, lists
+--   * A small panel under the trade window, while you're working, lists
 --     what the customer asked for against your bags plus the mats they've
 --     put in the trade, and what their mats could make.
 --   * A popup under the trade window (any trade, working or not) lists
@@ -39,6 +39,7 @@ end
 ---------------------------------------------------------------------------
 local UpdatePanel                   -- defined with the panel below
 local UpdatePopup                   -- defined with the enchant popup below
+local PlacePanel                    -- defined with the enchant popup below
 -- What went on their item in this trade (see "Enchant given" below).
 -- Reset when a trade opens, not when it closes: the "trade complete"
 -- message can come after the window has closed.
@@ -205,8 +206,9 @@ local function CreatePanel()
     -- Parented to the trade window, so it hides with it whatever happens.
     local f = CreateFrame("Frame", "PoogeyToolsMatsPanel", TradeFrame,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
+    -- Placed under the trade window by PlacePanel (not beside it, where
+    -- the Enchanting window opens).
     f:SetWidth(250)
-    f:SetPoint("TOPLEFT", TradeFrame, "TOPRIGHT", 0, -14)
     if f.SetBackdrop then
         f:SetBackdrop({
             bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -359,6 +361,7 @@ UpdatePanel = function()
         panel:Hide()
         return
     end
+    PlacePanel()                        -- sets the width the text wraps to
     panel.title:SetText("Mats - " .. target)
     panel.text:SetText(table.concat(lines, "\n"))
     panel:SetHeight(panel.text:GetStringHeight() + panel.title:GetStringHeight() + 28)
@@ -759,6 +762,9 @@ local function CreatePopup()
     ns.Skin.Button(accept)
     f.accept = accept
     f:Hide()
+    -- The mats panel moves under the popup while it's up, back up after.
+    f:SetScript("OnShow", ns.Safe(function() PlacePanel() end))
+    f:SetScript("OnHide", ns.Safe(function() PlacePanel() end))
     -- Only the popup and its fonts are skinned: rows keep their own scripts.
     ns.Skin.Panel(f)
     ns.Skin.Fonts(f, 1)
@@ -778,9 +784,21 @@ local function HidePopup()
     popup:Hide()
 end
 
+local POPUP_W = 250
+
+-- The mats panel goes under the trade window, as wide as it, or under the
+-- enchant popup when that's showing. Not clamped: if a tall stack runs off
+-- the bottom of the screen, being pushed up would hide it behind the popup.
+PlacePanel = function()
+    if not panel or not TradeFrame then return end
+    local anchor = (popup and popup:IsShown()) and popup or TradeFrame
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+    panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
+end
+
 -- Under the trade window, as wide as it (the Enchanting window opens to
 -- the side). Positions are converted to UIParent's scale.
-local POPUP_W = 250
 local function PlacePopup()
     local x, y = TradeFrame:GetLeft(), TradeFrame:GetBottom()
     if not x or not y then return false end
