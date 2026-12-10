@@ -77,6 +77,10 @@ local function S()
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
+    if t.partyReady == nil then
+        t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
+            .. "the enchant train is leaving the station :)"
+    end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
     if t.ad == nil then t.ad = DEFAULT_AD end
@@ -640,7 +644,7 @@ local function OnPublic(label, text, sender, guid)
         boardSeen[name] = nil
         Trim(board, MAX_BOARD)
         Alert()
-        if ns.RegularWelcome then ns.RegularWelcome(name) end   -- a past customer: chat line only
+        if ns.RegularWelcome then ns.RegularWelcome(name) end   -- a past customer: "Back!" on their row
         -- Learn which enchants buyers ask for (orders the ad's {enchants}).
         if ns.AdNoteDemand then ns.AdNoteDemand(plain) end
     end
@@ -668,7 +672,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     local reqs = Requests()
     local req = reqs[name]
     -- A new conversation (no request, or the last one was finished): a past
-    -- customer gets a welcome-back line in your chat (Regulars.lua).
+    -- customer gets "Back!" on their row (Regulars.lua).
     if (not req or req.status == "done") and ns.RegularWelcome then ns.RegularWelcome(name) end
     if not req then
         req = { name = name, msgs = {}, status = "new", time = time() }
@@ -1095,6 +1099,69 @@ ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
 ns.On("UNIT_CONNECTION", RosterChanged)   -- Party panel: offline / back online
 
+-- Party heads-up: once your group reaches READY_AT (you included), the
+-- Party panel offers a Heads-up button that posts your message (Setup) to
+-- party chat: thanks for waiting, get your mats ready. Only ever sent from
+-- that click or /poogey ready. The button stays while the group is that
+-- big, so you can send it again when it's busy; clicks within READY_GAP
+-- seconds of the last send are ignored (no double posts). While working, a
+-- chat line (only you see it) points it out once per fill-up.
+local READY_AT = 4
+local READY_GAP = 15
+local readyAt = 0            -- GetTime() of the last send
+local readyNudged = false
+
+local function GroupSize()
+    if not ns.API.InGroup() then return 1 end
+    return #ns.API.GroupMembers() + 1
+end
+
+local function ReadyMessage() return strtrim(S().partyReady or "") end
+
+local function ReadyOffered()
+    return ReadyMessage() ~= "" and GroupSize() >= READY_AT
+end
+
+local function SendReady()
+    local msg = ReadyMessage()
+    if msg == "" then
+        ns.Print("no party heads-up set: add one under Trade > Setup.")
+        return false
+    end
+    if not ns.API.InGroup() then
+        ns.Print("you're not in a group.")
+        return false
+    end
+    if readyAt > 0 and GetTime() - readyAt < READY_GAP then   -- double-click
+        ns.Print("heads-up already sent " .. math.floor(GetTime() - readyAt) .. "s ago.")
+        return false
+    end
+    local inRaid = IsInRaid and IsInRaid()
+    local ok, err = pcall(ns.API.SendChat, msg, inRaid and "RAID" or "PARTY")
+    if not ok then
+        ns.ReportError("party heads-up: " .. tostring(err))
+        return false
+    end
+    readyAt = GetTime()
+    return true
+end
+
+local function ReadyRoster()
+    if not ns.db then return end
+    local n = GroupSize()
+    if n < READY_AT then
+        readyNudged = false
+        return
+    end
+    if readyNudged or not Working() or ReadyMessage() == "" then return end
+    readyNudged = true
+    ns.Print("your group has " .. n .. " now: press |cff40ff40Heads-up|r in the Trade tab's Party panel "
+        .. "(or /poogey ready) to tell them to get their mats ready.")
+end
+ns.On("GROUP_ROSTER_UPDATE", ReadyRoster)
+ns.On("PARTY_MEMBERS_CHANGED", ReadyRoster)
+ns.On("RAID_ROSTER_UPDATE", ReadyRoster)
+
 ---------------------------------------------------------------------------
 -- Summary bits used by the tab button and the floating window
 ---------------------------------------------------------------------------
@@ -1408,6 +1475,7 @@ local function HidePartyStrip(pc)
     if not pc then return end
     pc.head:Hide(); pc.headHit:Hide(); pc.bg:Hide(); pc.smf:Hide(); pc.area:Hide()
     if pc.leave then pc.leave:Hide() end
+    if pc.ready then pc.ready:Hide() end
 end
 
 -- A labelled row button with its own tooltip. `tip` is a string, or a
@@ -1743,6 +1811,7 @@ local ACTIONS = {
                 e.thanked = true
                 Requests()[e.name] = nil
                 if ns.SalesNotePoor then ns.SalesNotePoor(e.name) end   -- counted on the Sales tab
+                if ns.RegularsNotePoor then ns.RegularsNotePoor(e.name) end   -- "no tip" on their row
             end
         end,
         tip = function(e)
@@ -2023,6 +2092,16 @@ local function CreateRow(parent, i)
     end)
     row.main:SetPoint("RIGHT", row.x, "LEFT", -10, 0)
 
+    -- Got you stays a button of its own (used a lot): left of the main
+    -- button, on Board rows and open requests.
+    row.gotyou = SmallButton(row, "Got you", 66, ns.Safe(function()
+        if row.entry then RunAction("gotyou", row.entry.name, row.kind) end
+    end), function()
+        if not row.entry then return nil end
+        return ACTIONS.gotyou.tip(row.entry, row.kind)
+    end)
+    row.gotyou:Hide()
+
     -- Message text fills whatever room the buttons leave.
     row.text = FS(246)
     row.text:SetPoint("RIGHT", row.main, "LEFT", -6, 0)
@@ -2230,15 +2309,16 @@ local function DrawRows(sec, list, kind)
         local age = Age(e.time)
         row.age:SetText((not dim and time() - e.time < 60) and ("|cff00ff00" .. age .. "|r") or age)
         row.name:SetText(dim and ("|cff888888" .. e.name .. "|r") or ns.ClassColored(e.name, e.class))
-        -- Returning customers (Regulars.lua): a star and their visit count.
-        local badge = ns.RegularBadge and ns.RegularBadge(e.name)
+        -- Past customers (Regulars.lua): "Back!", a star and gold per visit,
+        -- "no tip xN", at the start of the message text.
+        local badge = ns.RegularTag and ns.RegularTag(e.name)
+        badge = badge and (badge .. "  |cff888888-|r ") or ""
         if kind == "board" then
-            if badge then row.name:SetText(badge .. row.name:GetText()) end
             row.pill:Hide()
             row.info:SetJustifyH("LEFT")
             row.info:SetText("|cffaaaaaa" .. e.channel .. "|r")
             local tags = TagText(Wants(e), 2)
-            row.text:SetText(tags and (tags .. "  " .. e.text) or e.text)
+            row.text:SetText(badge .. (tags and (tags .. "  " .. e.text) or e.text))
         else
             local traded = Traded(e)
             -- The status pill: a coloured label on a tinted background.
@@ -2259,7 +2339,6 @@ local function DrawRows(sec, list, kind)
             if traded then
                 row.name:SetText(TRADED_ICON .. "|cff40ff40" .. e.name .. "|r")
             end
-            if badge then row.name:SetText(badge .. row.name:GetText()) end
             local last = e.msgs[#e.msgs]
             local text = last and ((last[3] and "|cff99ccffyou:|r " or "") .. last[2]) or ""
             local tags = TagText(Wants(e), 2, DoneWants(e))
@@ -2267,20 +2346,29 @@ local function DrawRows(sec, list, kind)
             if dim then text = "|cff888888" .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
             local gave = traded and GivenText(e, 2)
             if gave then text = "|cff40ff40Gave: " .. gave .. "|r  |cff888888-|r " .. text end
-            row.text:SetText(text)
+            row.text:SetText(badge .. text)
         end
         -- One main button (or none) plus the X; the text takes the rest.
         row.primary = PrimaryFor(e, kind)
         row.text:ClearAllPoints()
         row.text:SetPoint("LEFT", 246, 0)
+        local left = row.x
         if row.primary then
             row.main:SetText(ACTIONS[row.primary].label(e))
             row.main:Show()
-            row.text:SetPoint("RIGHT", row.main, "LEFT", -6, 0)
+            left = row.main
         else
             row.main:Hide()
-            row.text:SetPoint("RIGHT", row.x, "LEFT", -6, 0)
         end
+        row.gotyou:ClearAllPoints()
+        if ACTIONS.gotyou.ok(e, kind) then
+            row.gotyou:SetPoint("RIGHT", left, "LEFT", left == row.x and -10 or -3, 0)
+            row.gotyou:Show()
+            left = row.gotyou
+        else
+            row.gotyou:Hide()
+        end
+        row.text:SetPoint("RIGHT", left, "LEFT", -6, 0)
         row:Show()
     end
     for i = #list + 1, #rows do rows[i]:Hide() end
@@ -2352,7 +2440,8 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         boardH = math.min(HINT_H, boardRoom)
     end
     local key = table.concat({ shown, math.floor(h), boardH, nBoard > 0 and 1 or 0,
-        chatOn and (quiet and "q" or partyLines) or "off", perRow, memberRows, nParty > 0 and 1 or 0 }, ":")
+        chatOn and (quiet and "q" or partyLines) or "off", perRow, memberRows, nParty > 0 and 1 or 0,
+        panel.readyShown and 1 or 0 }, ":")
     if panel.layoutKey == key then return end
     panel.layoutKey = key
 
@@ -2391,6 +2480,8 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         area:ClearAllPoints()
         pc.head:ClearAllPoints()
         local headRight = nParty > 0 and -70 or -8   -- room for Leave
+        local ready = nParty > 0 and panel.readyShown
+        if ready then headRight = headRight - 84 end   -- and Heads-up
         if chatOn and not quiet then
             -- Chat going: the whole panel sits at the bottom, built upwards.
             local y = 8
@@ -2434,6 +2525,15 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
             pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
             pc.leave:SetShown(nParty > 0)
         end
+        if pc.ready then
+            pc.ready:ClearAllPoints()
+            pc.ready:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
+            pc.ready:SetShown(ready and true or false)
+            if ready and pc.leave then
+                pc.leave:ClearAllPoints()
+                pc.leave:SetPoint("LEFT", pc.ready, "RIGHT", 6, 0)
+            end
+        end
     end
 
     -- Rows stretch to their list's width (the scroll frame may have been
@@ -2474,7 +2574,24 @@ local function DrawLists()
         end)
         pc.leave:SetHeight(18)
         pc.leave:Hide()
+        pc.ready = SmallButton(panel, "|cff40ff40Heads-up|r", 78, ns.Safe(function()
+            if not Settled() or not ReadyOffered() then return end
+            SendReady()
+            boardShiftAt = GetTime()
+            GameTooltip:Hide()
+            Changed()
+        end), function()
+            local last = ""
+            if readyAt > 0 then
+                local ago = Age(time() - math.floor(GetTime() - readyAt))
+                last = ago == "now" and "\nSent just now." or ("\nLast sent " .. ago .. " ago.")
+            end
+            return "Post to party chat right now:\n\"" .. ReadyMessage() .. "\"" .. last .. "\n(Change it under Setup.)"
+        end)
+        pc.ready:SetHeight(18)
+        pc.ready:Hide()
     end
+    panel.readyShown = #party > 0 and ReadyOffered()
     LayoutLists(#reqs, #posts, hint, #party)
 
     -- Requests
@@ -2673,16 +2790,18 @@ local function CreateSetup(parent)
     Gap()
     Label("Quick reply, sent straight away when you click Got you")
     Box("reply", BOX_W)
-    Label("Thank-you whisper sent when you click Done on a request (blank = none)")
+    Label("Thank-you whisper sent when you click Done or Ty on a request (blank = none)")
     Box("thanks", BOX_W)
     Label("Thank-you for regulars, sent instead from a customer's 2nd visit ({n} = visit number; blank = use the one above)")
     Box("regThanks", BOX_W)
     Label("No-tip whisper sent when you click Poor on a request (blank = none, and hides the button)")
     Box("noTip", BOX_W)
-    Label("Ask message, sent straight away when you click Ask on a Board post")
+    Label("Ask message, sent straight away when you click Ask on a Board post or request")
     Box("ask", BOX_W)
     Label("Crusader price, sent by Cru or /poogey cru (blank = none, hides the button)")
     Box("crusader", BOX_W)
+    Label("Party heads-up, sent to party chat by the Heads-up button once your group has 4+ (blank = none)")
+    Box("partyReady", BOX_W)
 
     -- Misc
     Gap()
@@ -2713,7 +2832,7 @@ local function CreateSetup(parent)
             if panel then panel.layoutKey = nil end
             Changed()
         end)
-    Check("Celebrate regulars: a chat line when a past customer shows up, and cheers at visit 3, 5, 10...",
+    Check("Celebrate regulars: \"Back!\" on a past customer's row when they show up, and chat cheers at visit 3, 5, 10...",
         function() return S().regAlert ~= false end, function(v) S().regAlert = v end)
     Check("Sound for party chat from others while working",
         function() return S().partySound ~= false end, function(v) S().partySound = v end)
@@ -2829,12 +2948,11 @@ local function BuildPanel()
     -- View switcher. Buttons are chained, so one that grows for its count
     -- (Board) pushes the others along.
     panel.views = {}
-    local names = { { "board", "Board", 64 }, { "ad", "Ad", 44 }, { "regulars", "Regulars", 70 }, { "setup", "Setup", 54 } }
+    local names = { { "board", "Board", 64 }, { "ad", "Ad", 44 }, { "setup", "Setup", 54 } }
     local viewTips = {
         board = "Whispers (Requests) on top, matching chat posts (Board) below.",
         ad = "Edit your trade ad and pick which enchants it lists.",
         setup = "Watch words, filters, replies and other Trade settings.",
-        regulars = "Your repeat customers on both accounts: visits, gold paid, last seen.",
     }
     local prev
     for _, v in ipairs(names) do
@@ -2937,14 +3055,6 @@ local function BuildPanel()
         ns.Skin.Scroll(panel.adScroll)
     end
 
-    -- Regulars view: your repeat customers (Regulars.lua).
-    if ns.CreateRegularsList then
-        panel.regs = ns.CreateRegularsList(panel)
-        panel.regs:SetPoint("TOPLEFT", 4, CONTENT_TOP)
-        panel.regs:SetPoint("BOTTOMRIGHT", -4, 4)
-        panel.regs:Hide()
-    end
-
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     for _, b in ipairs({ panel.work, panel.pause, panel.pop }) do ns.Skin.Button(b) end
     for _, b in pairs(panel.views) do ns.Skin.Button(b) end
@@ -3043,7 +3153,7 @@ function ns.ShowTrade()
     if Popped() then PopOut() else ns.ShowTab("trade") end
 end
 
--- Opens Trade on one view (e.g. "regulars" for /poogey regulars).
+-- Opens Trade on one view ("board", "ad" or "setup").
 function ns.ShowTradeView(v)
     ns.ShowTrade()
     view = v
@@ -3157,7 +3267,7 @@ function ns.RefreshTradePanel()
     -- View buttons; Board shows what's new there while you're elsewhere.
     Expire()
     if view == "ad" and not panel.adScroll then view = "board" end
-    if view == "regulars" and not panel.regs then view = "board" end
+    if view ~= "ad" and view ~= "setup" then view = "board" end
     for key, b in pairs(panel.views) do
         local n = (key == "board" and view ~= "board") and ns.TradeBadge() or 0
         local p = (key == "board" and view ~= "board" and PartyOn()) and partyNew or 0
@@ -3183,11 +3293,7 @@ function ns.RefreshTradePanel()
         panel.layoutKey = nil       -- re-place (and re-show) the sections on return
     end
     if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
-    if panel.regs then panel.regs:SetShown(view == "regulars") end
-    if view == "regulars" then
-        if not popped then panel.setupScroll:Hide() end
-        panel.regs.Refresh()
-    elseif view == "ad" then
+    if view == "ad" then
         if not popped then panel.setupScroll:Hide() end
         panel.adEdit.Refresh()
     elseif view == "setup" then
@@ -3207,6 +3313,9 @@ ns.AddCommand("work", "start or stop working trade (gold per hour + chat watchin
 end)
 ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
     ns.ShowTrade()
+end)
+ns.AddCommand("ready", "post your party heads-up (get your mats ready) to party chat", function()
+    if SendReady() then ns.Print("heads-up sent to your group.") end
 end)
 ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your target)", function(arg)
     local msg = strtrim(S().crusader or "")
