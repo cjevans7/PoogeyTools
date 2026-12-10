@@ -168,8 +168,10 @@ local function WindowWanted()
     return ns.db.settings.gphShowWindow ~= false
 end
 
+-- It also steps aside while the Trade panel is on screen, which shows the
+-- same things (Trade.lua calls ns.GphRefreshWindow as it shows and hides).
 local function ShowWindow()
-    if not WindowWanted() then
+    if not WindowWanted() or (ns.TradeShown and ns.TradeShown()) then
         if win then win:Hide() end
         return
     end
@@ -182,6 +184,11 @@ local function Changed()
     Refresh()
     if ns.RefreshUI then ns.RefreshUI() end
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- Trade pop-out
+end
+
+function ns.GphRefreshWindow()
+    if not ns.db then return end
+    if Session() then ShowWindow() elseif win then win:Hide() end
 end
 
 function ns.GphSetWindowShown(show)

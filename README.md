@@ -57,14 +57,19 @@ characters in, or straight away from your other account once linked.
 - **Trade tab (working trade / enchanting):** press **Start working** (or
   `/poogey work`) when you sit down to sell enchants. Until you stop:
   - **Gold per hour** runs for the character you're playing: time, net and
-    gold per hour at the top, plus a small floating window. Every money
+    gold per hour in the window's title bar, plus a small floating window
+    (which steps aside while Trade is on screen). Every money
     change counts (tips, mats bought, repairs), so **Pause** for errands. It
     survives `/reload` and relogs without counting offline time.
+  - **One toolbar** along the top: the **Board**, **Ad**, **Regulars** and
+    **Setup** views on the left; **Start working**, **Pause**, **Post ad**
+    and **Pop out** on the right. The whole panel sits on a solid dark
+    background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
-    **Requests** on top and the chat **Board** below. Requests takes up to
-    half the space (shrinking to one line when nobody has whispered), and
-    each list has its own count and **Clear** button. Anything under a
-    minute old shows its age in green.
+    **Requests** on top and the chat **Board** below. Each list is only as
+    tall as what's in it (Requests takes at most half the space; an empty
+    list is just its header line), and each has its own count and
+    **Clear** button. Anything under a minute old shows its age in green.
   - **Board** (bottom) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
@@ -113,33 +118,42 @@ characters in, or straight away from your other account once linked.
     they're marked traded as usual. Asking for alternatives for the same
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
-  - **Poor** (red, next to Done or Reopen) is for buyers who didn't tip: it whispers your
+  - **One button per row, plus a red X.** Each row shows a single button
+    for what fits right now, and the X takes them off the list. On the
+    Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
+    go: **Ask** until you've answered them, **Invite**, **Trade** once
+    they're in your group, **Done** once they're enchanted, then **Ty** on
+    the finished row. **Right-click** a row for everything else: Trade or
+    Invite, Ask, Cru, Got you, Enchanting link, Done or Reopen, Ty, Poor,
+    Block (Board rows) and Remove. Only what applies to that person is
+    listed; hover an item to see exactly what it whispers. Escape or a
+    click anywhere else closes the menu.
+  - **Poor** (right-click menu) is for buyers who didn't tip: it whispers your
     no-tip message ("All good, broke days happen to the best of us. GL!" by
-    default; change it under Setup, or blank it to hide the button) instead
+    default; change it under Setup, or blank it to hide it) instead
     of the thank-you, then takes them off Requests. It still shows after a
     finished trade has marked them done, so you can click it once you've
     seen the trade. If they whisper you again later they come back as a new
-    request. It only shows once you've
-    whispered them (not on brand-new requests or while Ask is showing).
-  - **Ty** (green, the leftmost button) shows on finished rows (done or traded) that haven't had a
+    request. It's only offered once you've
+    whispered them (not on brand-new requests).
+  - **Ty** (green) is the button on finished (done) rows that haven't had a
     closing whisper yet: it whispers your thank-you without reopening the
     request, since a finished trade marks them done before you get the
     chance to click Done, then takes them off Requests like Poor does.
-    Ty and Poor don't show for someone who already got a thank-you from
-    Done. Finished rows don't show **Got you** or **Invite** (Ctrl-click the row still invites).
-  - Open rows have **Got you**, which whispers your quick reply right away
-    (set it under Setup; with none set it just opens a whisper), **Invite**
-    and **Remove**. Board rows also
-    have **Ask**, which whispers your ask message right away ("Hey! What
+    Ty and Poor aren't offered for someone who already got a thank-you from
+    Done.
+  - **Got you** (right-click menu) whispers your quick reply right away
+    (set it under Setup; with none set it just opens a whisper). **Ask**
+    whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
     vague posts like "LF enchanter", and moves them onto Requests. Requests
-    rows have Ask too until you whisper that player (and again after they
+    rows offer Ask too until you whisper that player (and again after they
     invite you, if you haven't whispered them since).
-  - **Cru** (gold) replaces Ask on rows asking for Crusader (Board rows and
+  - **Cru** (gold) is the main button on rows asking for Crusader (Board rows and
     open Requests): it whispers your Crusader price right away ("Crusader is
     just your mats + a tip! Customary is 3-5g, but I'll happily take
     whatever you feel like :)" by default; change it under Setup, or blank
-    it to hide the button). It goes away once that player has had the
+    it to hide it). It goes away once that player has had the
     message. For posts that don't name Crusader, target the player and type
     `/poogey cru`, or type `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
@@ -147,11 +161,10 @@ characters in, or straight away from your other account once linked.
     to invite them; **Shift-click** the row to whisper them your Enchanting
     link, the one they click to browse your recipes (from the Board, this
     moves them onto Requests like any whisper); **Alt-click** the row to
-    take them off the list, same as Remove; **right-click** the row to open
-    a trade with them (on finished rows too). Trading needs them in your
-    group or targeted, and close by; if not, chat says why. Once a buyer is
-    in your group, their **Invite** button turns into **Trade**, which does
-    the same. Open your Enchanting window
+    take them off the list, same as the X; **right-click** the row for the
+    menu. Trading (the Trade button or menu item, on finished rows too)
+    needs them in your group or targeted, and close by; if not, chat says
+    why. Open your Enchanting window
     once on each character first so the addon can grab the link; it
     refreshes every time you open it.
   - **Enchant tags:** rows show what the player asked for, e.g.
@@ -226,24 +239,26 @@ characters in, or straight away from your other account once linked.
     for you and the inviter goes onto Requests with "(invited you to a
     group: declined)", so you can whisper or invite them yourself. Invites
     from your own characters (this account or the linked one) still come
-    through. Their row gets an **Ask** button again. Turn it off under
+    through. Their row's button goes back to **Ask**. Turn it off under
     Setup.
   - **Join requests:** while you're working, someone who asks to join your
     group (or whom a party member suggests) goes onto Requests with "(asked
-    to join your group)", a sound and an **Ask** button. You still accept
+    to join your group)", a sound and an **Ask** button on their row. You still accept
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party chat:** a strip at the bottom of the Board view repeats your
+  - **Party chat:** a strip under the Board repeats your
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
     whisper; Shift-click it to whisper your Enchanting link. While you're
     working, a short ping plays when someone else says something. On
-    another view, the Board button shows a blue "+N" for unread party lines. In a short
-    window it shrinks to one line showing the latest message. Turn the strip
+    another view, the Board button shows a blue "+N" for unread party lines. While
+    nobody's talking it's one dim "quiet" line; once there's chat it opens
+    at the bottom of the window. In a short window it shrinks to one line
+    showing the latest message. Turn the strip
     or the ping off under Setup.
-  - **Pop out** (top right of the tab) moves Trade into its own resizable
+  - **Pop out** (right end of the toolbar) moves Trade into its own resizable
     "Working trade" window with the Board and Ad views; Setup moves to the
     main window's Trade tab meanwhile. Press **Dock** or close the window (X)
     to put it back in the main window.
@@ -265,7 +280,7 @@ characters in, or straight away from your other account once linked.
       hidden for the session (the same post in several channels at once
       counts once). Setup shows who and has an Unhide button; turn it off or
       change the number there.
-  - **Post ad** (right end of the Board / Ad / Setup row, and on the floating window) posts your ad to
+  - **Post ad** (in the toolbar, and on the floating window) posts your ad to
     the Trade channel: **one click, one message**. Nothing is ever posted for
     you; the game only allows Trade posts from a click or key press, and
     automating it breaks Blizzard's rules. After posting, the button counts

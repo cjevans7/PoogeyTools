@@ -239,6 +239,11 @@ function ns.RefreshUI()
     end
     if activeTab == "rep" then frame.showAll:Show() else frame.showAll:Hide() end
     frame.showAll:SetChecked(ns.db.settings.repShowAll == true)
+    -- On the Trade tab (docked) the title carries the working timer.
+    if frame.TitleText then
+        local t = activeTab == "trade" and not ns.db.settings.tradePopped and ns.TradeTitle and ns.TradeTitle()
+        frame.TitleText:SetText(t and (ns.TITLE .. "   " .. t) or ns.TITLE)
+    end
 
     local pt = panelTabs[activeTab]
     for key, p in pairs(panels) do

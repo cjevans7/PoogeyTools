@@ -61,7 +61,7 @@ read_globals = {
     "ReplaceTradeEnchant", "ReplaceEnchant", "ReplaceTradeskillEnchant", "StaticPopup_FindVisible",
     "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
-    "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",
+    "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetCursorPosition", "GetTradeSkillCooldown",
     "GetTradeSkillInfo", "InterfaceOptions_AddCategory",
     "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "SetItemRef",
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
