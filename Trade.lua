@@ -1093,6 +1093,7 @@ end
 ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
 ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
+ns.On("UNIT_CONNECTION", RosterChanged)   -- Party panel: offline / back online
 
 ---------------------------------------------------------------------------
 -- Summary bits used by the tab button and the floating window
@@ -1210,6 +1211,10 @@ local lastPartySound = 0
 
 local function PartyOn() return S().partyChat ~= false end
 
+-- Party members as the Party panel last drew them: name -> { name, class,
+-- level, online }. Right-click menu lookups use it (see Lookup).
+local partyByName = {}
+
 local function Hex(r, g, b)
     return string.format("%02x%02x%02x", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
 end
@@ -1313,13 +1318,31 @@ local function CreatePartyStrip(parent)
     pc.headHit:EnableMouse(true)
     pc.headHit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Party chat", 1, 0.82, 0)
-        GameTooltip:AddLine("Your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
+        GameTooltip:AddLine("Party", 1, 0.82, 0)
+        GameTooltip:AddLine("Who's in your group, with their class, and a Trade button each. "
+            .. "Tinted by their Requests status. Right-click someone for more.", 1, 1, 1, true)
+        GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
             .. "Click a name to whisper them; Shift-click a name to whisper your Enchanting link. "
-            .. "Not saved: a /reload clears it. Turn it off under Setup.", 1, 1, 1, true)
+            .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pc.headHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Where the member chips go (placed by LayoutLists, filled by DrawParty).
+    pc.area = CreateFrame("Frame", nil, parent)
+    pc.area:SetHeight(1)
+    pc.more = pc.area:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pc.moreHit = CreateFrame("Frame", nil, pc.area)
+    pc.moreHit:SetAllPoints(pc.more)
+    pc.moreHit:EnableMouse(true)
+    pc.moreHit:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Also in your group", 1, 0.82, 0)
+        GameTooltip:AddLine(pc.moreList or "", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pc.moreHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Font(pc.more)
 
     pc.bg = parent:CreateTexture(nil, "BACKGROUND")
     pc.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -1383,7 +1406,8 @@ end
 
 local function HidePartyStrip(pc)
     if not pc then return end
-    pc.head:Hide(); pc.headHit:Hide(); pc.bg:Hide(); pc.smf:Hide()
+    pc.head:Hide(); pc.headHit:Hide(); pc.bg:Hide(); pc.smf:Hide(); pc.area:Hide()
+    if pc.leave then pc.leave:Hide() end
 end
 
 -- A labelled row button with its own tooltip. `tip` is a string, or a
@@ -1606,7 +1630,7 @@ local ACTIONS = {
     -- time, so a label that hasn't caught up can't do the wrong thing.
     inv = {
         label = function(e) return ns.API.InGroupWith(e.name) and "|cff4dccffTrade|r" or "Invite" end,
-        ok = function() return true end,
+        ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e)
             if ns.API.InGroupWith(e.name) then TradeWith(e.name) else Invite(e.name) end
         end,
@@ -1622,7 +1646,7 @@ local ACTIONS = {
     ask = {
         label = function() return "Ask" end,
         ok = function(e, kind)
-            return strtrim(S().ask or "") ~= "" and (kind == "board" or e.status ~= "done")
+            return kind ~= "party" and strtrim(S().ask or "") ~= "" and (kind == "board" or e.status ~= "done")
         end,
         run = function(e) Ask(e.name) end,
         tip = function(e) return "Whisper " .. e.name .. " right now:\n\"" .. strtrim(S().ask or "") .. "\"" end,
@@ -1630,7 +1654,9 @@ local ACTIONS = {
     -- Cru: your Crusader price message, for people asking for Crusader.
     cru = {
         label = function() return "|cffffd100Cru|r" end,   -- gold
-        ok = function(e, kind) return (kind == "board" or e.status ~= "done") and WantsCrusader(e) end,
+        ok = function(e, kind)
+            return (kind == "board" or (kind == "requests" and e.status ~= "done")) and WantsCrusader(e)
+        end,
         run = function(e) SendCrusader(e.name) end,
         tip = function(e)
             return "Whisper " .. e.name .. " your Crusader price right now:\n\""
@@ -1639,7 +1665,10 @@ local ACTIONS = {
     },
     gotyou = {
         label = function() return "Got you" end,
-        ok = function(e, kind) return kind == "board" or e.status ~= "done" end,
+        ok = function(e, kind)
+            if kind == "party" then return e.online end
+            return kind == "board" or e.status ~= "done"
+        end,
         run = function(e) GotYou(e.name) end,
         tip = function(e)
             local reply = strtrim(S().reply or "")
@@ -1651,7 +1680,7 @@ local ACTIONS = {
     },
     link = {
         label = function() return "Enchanting link" end,
-        ok = function() return true end,
+        ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e) SendBook(e.name) end,
         tip = function(e)
             return "Whisper " .. e.name .. " your Enchanting link right now. (Shift-click the row does the same.)"
@@ -1733,7 +1762,7 @@ local ACTIONS = {
     },
     remove = {
         label = function() return "Remove" end,
-        ok = function() return true end,
+        ok = function(_, kind) return kind ~= "party" end,
         run = RemoveEntry,
         tip = function(e, kind)
             if kind == "board" then
@@ -1743,14 +1772,47 @@ local ACTIONS = {
         end,
     },
 }
+-- Party panel: remove someone from your group (you lead it). Asks first,
+-- in the game's own Yes/No box; the kick happens on your Yes click.
+if StaticPopupDialogs then
+    StaticPopupDialogs.POOGEYTOOLS_KICK = {
+        text = "Remove %s from your group?",
+        button1 = "Remove", button2 = "Cancel",
+        OnAccept = function(_, data)
+            if type(data) ~= "string" then return end
+            if ns.API.InCombat() then ns.Print("can't remove anyone from the group in combat.") return end
+            ns.API.Uninvite(data)
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    StaticPopupDialogs.POOGEYTOOLS_LEAVE = {
+        text = "Leave your group?",
+        button1 = "Leave", button2 = "Cancel",
+        OnAccept = function()
+            if ns.API.InCombat() then ns.Print("can't leave the group in combat.") return end
+            ns.API.LeaveGroup()
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+ACTIONS.kick = {
+    label = function() return "|cffff5050Remove from group|r" end,
+    ok = function(_, kind)
+        return kind == "party" and StaticPopup_Show ~= nil and ns.API.IsGroupLeader() and not ns.API.InCombat()
+    end,
+    run = function(e) StaticPopup_Show("POOGEYTOOLS_KICK", e.name, nil, e.name) end,
+    tip = function(e) return "Kick " .. e.name .. " out of your group (asks you to confirm first)." end,
+}
+
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "gotyou", "link", "done", "ty", "poor", "block", "remove" }
+local MENU_ORDER = { "inv", "ask", "cru", "gotyou", "link", "done", "ty", "poor", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
 local function Lookup(name, kind)
     if type(name) ~= "string" then return nil end
     if kind == "board" then return board[name] end
+    if kind == "party" then return ns.API.InGroupWith(name) and partyByName[name] or nil end
     return Requests()[name]
 end
 
@@ -1998,6 +2060,164 @@ local function CreateRow(parent, i)
     return row
 end
 
+-- Party panel members: one "chip" per player in your group, with their
+-- class icon and colour, a tint for their Requests status, and a Trade
+-- button. Built once into a pool and re-filled on each refresh.
+local CHIP_W, CHIP_H = 150, 24
+local CHIP_MAX = 16          -- more than this (raids) shows as "+N more"
+local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+
+local function ChipTooltip(chip)
+    local m = chip.entry
+    if not m then return end
+    GameTooltip:SetOwner(chip, "ANCHOR_TOP")
+    GameTooltip:AddLine(ns.ClassColored(m.name, m.class))
+    local cls = m.class and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]) or m.class)
+    local bits = {}
+    if m.level then bits[#bits + 1] = "Level " .. m.level end
+    if cls then bits[#bits + 1] = cls:sub(1, 1) .. cls:sub(2):lower() end
+    if #bits > 0 then GameTooltip:AddLine(table.concat(bits, " "), 0.8, 0.8, 0.8) end
+    if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
+    local req = FindRequest(m.name)
+    if req then
+        local key, n = Stage(req)
+        local st = STAGES[key]
+        if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
+    end
+    local regular = ns.RegularLine and ns.RegularLine(m.name)
+    if regular then GameTooltip:AddLine(regular, 1, 0.82, 0, true) end
+    GameTooltip:AddLine("Click to whisper, Shift-click to whisper your Enchanting link.", 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Right-click for more (Trade, Got you"
+        .. (ns.API.IsGroupLeader() and ", Remove from group" or "") .. ").", 0.5, 0.8, 1, true)
+    GameTooltip:Show()
+end
+
+local function CreateChip(parent)
+    local chip = CreateFrame("Button", nil, parent)
+    chip:SetSize(CHIP_W, CHIP_H)
+    chip.kind = "party"
+    chip.bg = chip:CreateTexture(nil, "BACKGROUND")
+    chip.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    chip.bg:SetAllPoints()
+    chip:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    chip.icon = chip:CreateTexture(nil, "ARTWORK")
+    chip.icon:SetSize(16, 16)
+    chip.icon:SetPoint("LEFT", 4, 0)
+    chip.trade = SmallButton(chip, "|cff4dccffTrade|r", 46, ns.Safe(function()
+        if chip.entry and Settled() then TradeWith(chip.entry.name) end
+    end), function()
+        if not chip.entry then return nil end
+        return "Open a trade with " .. chip.entry.name .. " (they must be close by)."
+    end)
+    chip.trade:SetHeight(20)
+    chip.trade:SetPoint("RIGHT", -2, 0)
+    chip.name = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chip.name:SetPoint("LEFT", chip.icon, "RIGHT", 4, 0)
+    chip.name:SetPoint("RIGHT", chip.trade, "LEFT", -4, 0)
+    chip.name:SetJustifyH("LEFT")
+    if chip.name.SetWordWrap then chip.name:SetWordWrap(false) end
+    if chip.RegisterForClicks then chip:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    chip:SetScript("OnClick", ns.Safe(function(self, button)
+        local m = self.entry
+        if not m then return end
+        if button == "RightButton" then
+            OpenMenu(self)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then
+            if Settled() then SendBook(m.name) end
+        elseif ChatFrame_SendTell then
+            ChatFrame_SendTell(m.name)
+        end
+    end))
+    chip:SetScript("OnEnter", ChipTooltip)
+    chip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Font(chip.name)
+    return chip
+end
+
+-- Who's in your group, sorted: people on Requests first (what needs you
+-- first, as on Requests), then your own subgroup, then the rest.
+local function SortedParty()
+    local list = ns.API.GroupMembers()
+    wipe(partyByName)
+    local rank = {}
+    for _, m in ipairs(list) do
+        partyByName[m.name] = m
+        local req = FindRequest(m.name)
+        local st = req and STAGES[(Stage(req))]
+        m.req = req
+        rank[m] = (st and st[5] or 9) * 10 + (m.mine and 0 or 1) + (m.online and 0 or 5)
+    end
+    table.sort(list, function(a, b)
+        if rank[a] ~= rank[b] then return rank[a] < rank[b] end
+        return a.name < b.name
+    end)
+    return list
+end
+
+local function ChipsPerRow(width)
+    return math.max(1, math.floor(((width or 0) - 12) / (CHIP_W + 4)))
+end
+
+-- Fills the chips from `list` (SortedParty), at most `rows` rows. The
+-- area frame is placed by LayoutLists.
+local function DrawParty(pc, list, rows)
+    pc.chips = pc.chips or {}
+    local w = pc.area:GetWidth()
+    if not w or w < 10 then w = (panel:GetWidth() or 0) - 16 end
+    local perRow = ChipsPerRow(w)
+    local fit = math.min(#list, perRow * rows, CHIP_MAX)
+    if fit < #list and fit > 0 then fit = fit - 1 end   -- room for "+N more"
+    for i = 1, fit do
+        local m = list[i]
+        local chip = pc.chips[i]
+        if not chip then
+            chip = CreateChip(pc.area)
+            pc.chips[i] = chip
+        end
+        chip.entry = m
+        local col, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
+        chip:ClearAllPoints()
+        chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4), -r * (CHIP_H + 2))
+        local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
+        if coords then
+            chip.icon:SetTexture(CLASS_ICONS)
+            chip.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            chip.icon:Show()
+        else
+            chip.icon:Hide()
+        end
+        local label = m.online and ns.ClassColored(m.name, m.class) or ("|cff777777" .. m.name .. "|r")
+        if m.level then label = label .. " |cff888888" .. m.level .. "|r" end
+        local badge = ns.RegularBadge and ns.RegularBadge(m.name)
+        chip.name:SetText((badge or "") .. label)
+        -- Tinted with their Requests status colour, else plain.
+        local st = m.req and STAGES[(Stage(m.req))]
+        if st then
+            chip.bg:SetVertexColor(st[2], st[3], st[4], 0.22)
+        else
+            chip.bg:SetVertexColor(0.2, 0.2, 0.25, 0.5)
+        end
+        if m.online then chip.trade:Enable() else chip.trade:Disable() end
+        chip:Show()
+    end
+    for i = fit + 1, #pc.chips do pc.chips[i]:Hide() end
+    local extra = #list - fit
+    if extra > 0 then
+        local col, r = fit % perRow, math.floor(fit / perRow)
+        pc.more:ClearAllPoints()
+        pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4) + 6, -r * (CHIP_H + 2) - 6)
+        pc.more:SetText("+" .. extra .. " more")
+        local names = {}
+        for i = fit + 1, #list do names[#names + 1] = ns.ClassColored(list[i].name, list[i].class) end
+        pc.moreList = table.concat(names, ", ")
+        pc.more:Show()
+        pc.moreHit:Show()
+    else
+        pc.more:Hide()
+        pc.moreHit:Hide()
+    end
+end
+
 -- Fills one section's rows (reusing its row pool) from a sorted list.
 local function DrawRows(sec, list, kind)
     local rows = sec.rows
@@ -2090,26 +2310,35 @@ local HINT_H = 60         -- the "Press Start working" hint under an empty Board
 
 -- Stacks the Board view top-down, each part only as tall as what's in it:
 -- Requests (its rows, at most half the room), then Board (its posts, up to
--- what's left), then Party chat. Party chat is one dim line while nobody's
--- talking; once there are lines it sits at the bottom (so it doesn't move
--- as posts come and go) with 3 to 8 lines. Leftover room stays blank on
--- the dark backdrop. Only re-anchors when something changed.
-local function LayoutLists(nReq, nBoard, hint)
+-- what's left), then the Party panel: a header, who's in your group (up to
+-- 2 rows of chips) and the party chat box. While nobody's talking the
+-- Party panel sits right under the Board; once there's chat it sits at the
+-- bottom (so it doesn't move as posts come and go) with 3 to 8 lines.
+-- Leftover room stays blank on the dark backdrop. Only re-anchors when
+-- something changed.
+local MEMBER_ROWS = 2
+local function LayoutLists(nReq, nBoard, hint, nParty)
     if not panel or not panel.req then return end
-    nBoard = nBoard or 0
+    nBoard, nParty = nBoard or 0, nParty or 0
     local h = panel:GetHeight() or 0
     local top = CONTENT_TOP
     local avail = h + top - 4 - HEAD_H * 2 - SECTION_GAP
     local pc = panel.party
-    local partyOn = pc and PartyOn()
+    local chatOn = PartyOn()
     local quiet = #partyLog == 0
+    local perRow = ChipsPerRow((panel:GetWidth() or 0) - 16)
+    local memberRows = 0
+    if nParty > 0 then
+        memberRows = math.min(MEMBER_ROWS, math.ceil(math.min(nParty, CHIP_MAX) / perRow))
+    end
+    local chipsH = memberRows > 0 and (memberRows * (CHIP_H + 2) + 2) or 0
     local partyLines = 0
-    if partyOn then
-        if not quiet then
-            partyLines = math.min(8, math.floor(math.max(avail, 0) * 0.3 / PARTY_LINE_H))
+    if pc then
+        if chatOn and not quiet then
+            partyLines = math.min(8, math.floor(math.max(avail - chipsH, 0) * 0.3 / PARTY_LINE_H))
             if partyLines < 3 then partyLines = 0 end
         end
-        local stripH = 6 + HEAD_H + (partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0)
+        local stripH = 6 + HEAD_H + chipsH + (partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0)
         avail = avail - stripH - SECTION_GAP
     end
     local cap = 3
@@ -2123,7 +2352,7 @@ local function LayoutLists(nReq, nBoard, hint)
         boardH = math.min(HINT_H, boardRoom)
     end
     local key = table.concat({ shown, math.floor(h), boardH, nBoard > 0 and 1 or 0,
-        partyOn and (quiet and "q" or partyLines) or "off" }, ":")
+        chatOn and (quiet and "q" or partyLines) or "off", perRow, memberRows, nParty > 0 and 1 or 0 }, ":")
     if panel.layoutKey == key then return end
     panel.layoutKey = key
 
@@ -2157,38 +2386,53 @@ local function LayoutLists(nReq, nBoard, hint)
     bd.empty:SetPoint("TOPRIGHT", -10, bTop - HEAD_H - 4)
 
     if pc then
-        if partyOn then
-            local smf = pc.smf
-            smf:ClearAllPoints()
-            pc.head:ClearAllPoints()
+        local smf, area = pc.smf, pc.area
+        smf:ClearAllPoints()
+        area:ClearAllPoints()
+        pc.head:ClearAllPoints()
+        local headRight = nParty > 0 and -70 or -8   -- room for Leave
+        if chatOn and not quiet then
+            -- Chat going: the whole panel sits at the bottom, built upwards.
+            local y = 8
             if partyLines > 0 then
-                smf:SetPoint("BOTTOMLEFT", 10, 8)
-                smf:SetPoint("BOTTOMRIGHT", -10, 8)
+                smf:SetPoint("BOTTOMLEFT", 10, y)
+                smf:SetPoint("BOTTOMRIGHT", -10, y)
                 smf:SetHeight(partyLines * PARTY_LINE_H)
                 pc.bg:ClearAllPoints()
                 pc.bg:SetPoint("TOPLEFT", smf, "TOPLEFT", -6, 4)
                 pc.bg:SetPoint("BOTTOMRIGHT", smf, "BOTTOMRIGHT", 6, -4)
-                pc.head:SetPoint("BOTTOMLEFT", 8, 8 + partyLines * PARTY_LINE_H + 6)
-                pc.head:SetPoint("BOTTOMRIGHT", -8, 8 + partyLines * PARTY_LINE_H + 6)
                 smf:Show()
                 pc.bg:Show()
+                y = y + partyLines * PARTY_LINE_H + 6
             else
-                if quiet then
-                    -- Nobody's talking: one line, right under the Board.
-                    local y = bTop - HEAD_H - boardH - SECTION_GAP
-                    pc.head:SetPoint("TOPLEFT", 8, y)
-                    pc.head:SetPoint("TOPRIGHT", -8, y)
-                else
-                    pc.head:SetPoint("BOTTOMLEFT", 8, 6)
-                    pc.head:SetPoint("BOTTOMRIGHT", -8, 6)
-                end
                 smf:Hide()
                 pc.bg:Hide()
+                y = 6
             end
-            pc.head:Show()
-            pc.headHit:Show()
+            area:SetPoint("BOTTOMLEFT", 8, y)
+            area:SetPoint("BOTTOMRIGHT", -8, y)
+            area:SetHeight(math.max(chipsH, 1))
+            y = y + chipsH
+            pc.head:SetPoint("BOTTOMLEFT", 8, y)
+            pc.head:SetPoint("BOTTOMRIGHT", headRight, y)
         else
-            HidePartyStrip(pc)
+            -- Nobody's talking: header and members right under the Board.
+            local y = bTop - HEAD_H - boardH - SECTION_GAP
+            pc.head:SetPoint("TOPLEFT", 8, y)
+            pc.head:SetPoint("TOPRIGHT", headRight, y)
+            area:SetPoint("TOPLEFT", 8, y - HEAD_H)
+            area:SetPoint("TOPRIGHT", -8, y - HEAD_H)
+            area:SetHeight(math.max(chipsH, 1))
+            smf:Hide()
+            pc.bg:Hide()
+        end
+        pc.head:Show()
+        pc.headHit:Show()
+        area:SetShown(memberRows > 0)
+        if pc.leave then
+            pc.leave:ClearAllPoints()
+            pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
+            pc.leave:SetShown(nParty > 0)
         end
     end
 
@@ -2216,7 +2460,22 @@ local function DrawLists()
     -- The getting-started hint, only before you've started and while
     -- there's nothing else to show.
     local hint = #posts == 0 and #reqs == 0 and not Working()
-    LayoutLists(#reqs, #posts, hint)
+    local party = SortedParty()
+    local pc = panel.party
+    if pc and not pc.leave then
+        -- Leave the group, after the game's own Yes/No box.
+        pc.leave = SmallButton(panel, "Leave", 58, ns.Safe(function()
+            if not StaticPopup_Show then return end
+            if ns.API.InCombat() then ns.Print("can't leave the group in combat.") return end
+            StaticPopup_Show("POOGEYTOOLS_LEAVE")
+        end), function()
+            if ns.API.InCombat() then return "Leave group (not in combat)." end
+            return "Leave group: asks you to confirm first."
+        end)
+        pc.leave:SetHeight(18)
+        pc.leave:Hide()
+    end
+    LayoutLists(#reqs, #posts, hint, #party)
 
     -- Requests
     local newReq, anyDone, nTraded, nMats = 0, false, 0, 0
@@ -2267,13 +2526,25 @@ local function DrawLists()
         bd.empty:Hide()
     end
 
-    -- Party chat header (the lines themselves are added as they arrive).
-    local pc = panel.party
+    -- Party panel: members, then the chat header (chat lines are added as
+    -- they arrive).
+    if pc then
+        if #party > 0 then
+            DrawParty(pc, party, MEMBER_ROWS)
+            if pc.leave then
+                if ns.API.InCombat() then pc.leave:Disable() else pc.leave:Enable() end
+            end
+        end
+        local txt = #party > 0 and ("Party (" .. (#party + 1) .. ")") or "Party  |cff888888- not in a group|r"
+        if not PartyOn() then
+            pc.head:SetText(txt)
+        end
+    end
     if pc and PartyOn() then
         partyNew = 0   -- on screen now
-        local txt = "Party chat"
+        local txt = #party > 0 and ("Party (" .. (#party + 1) .. ")") or "Party"
         if #partyLog == 0 then
-            txt = txt .. "  |cff888888- quiet|r"
+            txt = txt .. (#party > 0 and "  |cff888888- chat is quiet|r" or "  |cff888888- not in a group, chat is quiet|r")
         elseif pc.smf:IsShown() and pc.smf.GetScrollOffset and pc.smf:GetScrollOffset() > 0 then
             txt = txt .. "  |cffffd100(scrolled back: mouse wheel down for the newest)|r"
         elseif not pc.smf:IsShown() then
@@ -2435,7 +2706,7 @@ local function CreateSetup(parent)
         function() return S().autoInvite ~= false end, function(v) S().autoInvite = v end)
     Check("While working, decline group invites and add the inviter to Requests",
         function() return S().autoDecline ~= false end, function(v) S().autoDecline = v end)
-    Check("Show party chat under the Board (party and raid lines, not saved)",
+    Check("Show the party chat box in the Party panel (party and raid lines, not saved)",
         function() return S().partyChat ~= false end, function(v)
             S().partyChat = v
             partyNew = 0
@@ -2446,7 +2717,7 @@ local function CreateSetup(parent)
         function() return S().regAlert ~= false end, function(v) S().regAlert = v end)
     Check("Sound for party chat from others while working",
         function() return S().partySound ~= false end, function(v) S().partySound = v end)
-    Check("Show the mats helper next to the trade window while working",
+    Check("Show the mats helper under the trade window while working",
         function() return S().matsPanel ~= false end, function(v) S().matsPanel = v end)
     Check("Show the floating window while working (hidden while Trade is open)",
         function() return ns.db.settings.gphShowWindow ~= false end,

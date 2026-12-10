@@ -130,9 +130,11 @@ local SECTIONS = {
             "Alt-click a row to take that player off the list (same as the X).",
             "To trade someone, use their *Trade* button or right-click > *Trade*. They must be in your group (or your target) and close by. Works on finished rows too.",
             "Shift-click a row to whisper that player your Enchanting link, so they can browse your recipes (from the Board this moves them to Requests).",
-            "*Party chat* (under the Board) repeats your party and raid chat, newest at the bottom, so you don't miss it when it's busy. Buyers on Requests show their status, e.g. \"(Mats in)\". Click a name to whisper them, Shift-click to send your Enchanting link. Mouse wheel scrolls back. While nobody's talking it's just one line; once there's chat it opens at the bottom.",
+            "The *Party* panel (under the Board) shows who's in your group: class icon, name in class colour and level, tinted by their Requests status (orange = mats in, and so on). Each has a *Trade* button. Click a name to whisper, Shift-click for your Enchanting link, right-click for *Trade*, *Got you*, *Enchanting link* and, if you lead, *Remove from group* (asks first).",
+            "*Leave* (right of the Party header) leaves your group, after a Yes/No box. In a raid, people on Requests and your own subgroup come first; the rest show as \"+N more\" (hover for names).",
+            "*Party chat* (in the Party panel, under the members) repeats your party and raid chat, newest at the bottom, so you don't miss it when it's busy. Buyers on Requests show their status, e.g. \"(Mats in)\". Click a name to whisper them, Shift-click to send your Enchanting link. Mouse wheel scrolls back. While nobody's talking the Party panel sits right under the Board; once there's chat it moves to the bottom.",
             "Each part only takes the room it needs, on a solid dark background.",
-            "While you're working, a short ping plays for party chat from others. On another view, the *Board* button shows a blue \"+N\" for unread party lines. Turn the strip or the ping off under *Setup*.",
+            "While you're working, a short ping plays for party chat from others. On another view, the *Board* button shows a blue \"+N\" for unread party lines. Turn the chat box or the ping off under *Setup* (the member list always shows).",
         },
         tips = {
             "Other enchanters are kept off: a post needs a buyer word (lf, wtb, need...) and is hidden by ignore words (wts, selling...). Edit both under *Setup*.",
@@ -154,7 +156,7 @@ local SECTIONS = {
             "Board and Requests rows then show what the player asked for, e.g. \"Crusader, Boots Stam +1\".",
             "Green = you know it and have the mats. Gold = you know it but are short of mats (or the addon doesn't know its mats yet). Red = this character doesn't know it.",
             "Hover a row to see each enchant's mats, e.g. \"Large Brilliant Shard 3/4\".",
-            "*Mats helper:* while working, trading with someone on your lists opens a small panel by the trade window: what's ready, what's ready after this trade, what's missing, and what their mats could make.",
+            "*Mats helper:* while working, trading with someone on your lists opens a small panel under the trade window (below the enchant popup when that's up): what's ready, what's ready after this trade, what's missing, and what their mats could make.",
         },
         tips = {
             "Mats are counted from your bags only, not the bank.",

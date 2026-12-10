@@ -66,7 +66,8 @@ read_globals = {
     "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "SetItemRef",
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
-    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit",
+    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit", "UnitIsConnected", "GetRaidRosterInfo", "UNKNOWNOBJECT",
+    "UninviteUnit", "LeaveParty", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_MALE",
 
     -- Frames, mixins and tables
     "BackdropTemplateMixin", "ChatFontNormal", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",

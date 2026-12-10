@@ -627,6 +627,86 @@ function api.InGroupWith(name)
     return false
 end
 
+-- Safe single-value call: nil if the function is missing, errors, or
+-- returns a secret value.
+local function GroupCall(fn, ...)
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or api.IsSecret(v) then return nil end
+    return v
+end
+
+-- True if you lead your party or raid (unknown counts as no).
+function api.IsGroupLeader()
+    return (GroupCall(UnitIsGroupLeader, "player") or GroupCall(IsPartyLeader) or GroupCall(IsRaidLeader))
+        and true or false
+end
+
+-- Everyone in your party or raid except you: a list of
+-- { name, class, level, online, sub }. Names are "Name", or "Name-Realm"
+-- for other realms, built the same way as UnitForName matches them.
+-- Raid units in a raid, party units otherwise (never both: in a raid the
+-- party units are your own subgroup again).
+function api.GroupMembers()
+    local list = {}
+    if not UnitName or not api.InGroup() then return list end
+    local inRaid = GroupCall(IsInRaid)
+    if inRaid == nil then inRaid = (tonumber(GroupCall(GetNumRaidMembers)) or 0) > 0 end
+    local mySub
+    local units = {}
+    if inRaid then
+        for i = 1, 40 do units[#units + 1] = "raid" .. i end
+    else
+        for i = 1, 4 do units[#units + 1] = "party" .. i end
+    end
+    for i, unit in ipairs(units) do
+        local ok, n, realm = pcall(UnitName, unit)
+        local me
+        if UnitIsUnit then me = GroupCall(UnitIsUnit, unit, "player") else me = (n == GroupCall(UnitName, "player")) end
+        if ok and type(n) == "string" and n ~= "" and not api.IsSecret(n) and not api.IsSecret(realm) then
+            local sub = 1
+            if inRaid and GetRaidRosterInfo then
+                local okR, _, _, group = pcall(GetRaidRosterInfo, i)
+                if okR and tonumber(group) then sub = tonumber(group) end
+            end
+            if me then
+                mySub = sub
+            elseif n ~= (UNKNOWNOBJECT or "Unknown") then
+                local full = n
+                if type(realm) == "string" and realm ~= "" and not n:find("-", 1, true) then
+                    full = n .. "-" .. realm:gsub("[%s%-]", "")
+                end
+                local okC, _, classFile = pcall(UnitClass, unit)
+                local online = GroupCall(UnitIsConnected, unit)
+                list[#list + 1] = {
+                    name = full,
+                    class = (okC and type(classFile) == "string" and not api.IsSecret(classFile)) and classFile or nil,
+                    level = tonumber(GroupCall(UnitLevel, unit)),
+                    online = online ~= false and online ~= nil,
+                    sub = sub,
+                }
+            end
+        end
+    end
+    for _, m in ipairs(list) do m.mine = (m.sub == (mySub or 1)) end
+    return list
+end
+
+-- Removes a player from your group (you must lead it). Only ever called
+-- straight from a click. Returns true if the call went through.
+function api.Uninvite(name)
+    local fn = (C_PartyInfo and C_PartyInfo.UninviteUnit) or UninviteUnit
+    if not fn or type(name) ~= "string" then return false end
+    return (pcall(fn, name))
+end
+
+-- Leaves your party or raid. Only ever called straight from a click.
+function api.LeaveGroup()
+    local fn = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
+    if not fn then return false end
+    return (pcall(fn))
+end
+
 -- Invites a player. Returns true if the call went through. If the game
 -- blocks it, pcall can't stop its "addon blocked" popup; Trade.lua watches
 -- ADDON_ACTION_FORBIDDEN and stops auto-inviting after the first one.

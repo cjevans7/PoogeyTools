@@ -185,8 +185,9 @@ characters in, or straight away from your other account once linked.
     3/4". When someone you've marked Done whispers again, their tags start
     over.
   - **Mats helper:** while you're working, a trade with someone on your
-    lists (or who puts mats in) opens a small panel next to the trade
-    window. It shows the item they want enchanted and each enchant they asked
+    lists (or who puts mats in) opens a small panel under the trade
+    window (below the enchant popup when that's showing), so it stays clear
+    of your Enchanting window. It shows the item they want enchanted and each enchant they asked
     for: **ready**, **ready after this trade** (their mats are needed), or
     what's still missing. It also lists up to 5 of your enchants that their
     mats could make, for their item's slot when it can tell. Mats in the
@@ -247,17 +248,27 @@ characters in, or straight away from your other account once linked.
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party chat:** a strip under the Board repeats your
+  - **Party panel:** under the Board, everyone in your group: class icon,
+    name in class colour and level, with a **Trade** button each. Their
+    box is tinted with their Requests status colour (orange for mats in,
+    green for new, and so on) and offline members are greyed out. Click a
+    name to whisper, Shift-click for your Enchanting link, right-click for
+    Trade, Got you, Enchanting link and, when you lead, **Remove from
+    group** (the game asks you to confirm). **Leave**, right of the Party
+    header, leaves your group after a Yes/No box; both are off in combat.
+    In a raid, people on Requests and your own subgroup come first, up to
+    two rows, and the rest show as "+N more" (hover for the names).
+  - **Party chat:** inside the Party panel, under the members, repeats your
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
     whisper; Shift-click it to whisper your Enchanting link. While you're
     working, a short ping plays when someone else says something. On
     another view, the Board button shows a blue "+N" for unread party lines. While
-    nobody's talking it's one dim "quiet" line; once there's chat it opens
-    at the bottom of the window. In a short window it shrinks to one line
-    showing the latest message. Turn the strip
-    or the ping off under Setup.
+    nobody's talking the Party panel sits right under the Board; once
+    there's chat it moves to the bottom of the window. In a short window
+    the chat shrinks to one line showing the latest message. Turn the chat
+    box or the ping off under Setup (the member list always shows).
   - **Pop out** (right end of the toolbar) moves Trade into its own resizable
     "Working trade" window with the Board and Ad views; Setup moves to the
     main window's Trade tab meanwhile. Press **Dock** or close the window (X)
