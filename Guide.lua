@@ -48,7 +48,7 @@ local SECTIONS = {
         },
         tips = {
             "The *7 days* tile and column appear once the addon has a week of history.",
-            "Characters from your other account update whenever the accounts sync.",
+            "Characters from your other account or PC update whenever the accounts sync, even ones you've never logged in to on this PC.",
             "Hide characters in `/poogey config`.",
         },
         commands = {
@@ -360,11 +360,12 @@ local SECTIONS = {
             "On one, type `/poogey link <character on the other account>`, then accept the popup on the other.",
             "From then on they find each other about 10 seconds after login and stay in sync. The first sync can take a minute.",
             "Characters, Demand and Sales history, and your regulars, are all shared.",
+            "*Two PCs:* each PC keeps its own copy, so link once on the new PC too (`/poogey link` from it while your other account is online). The other account then passes on every character it knows, including alts you've never logged in to on this PC.",
             "*Keybinds:* on the account whose keys you like, type `/poogey kb send`, then accept the popup on the other one.",
         },
         tips = {
-            "Update both accounts to the same Poogey Tools version: characters sync across versions, but Sales, customers and keybind copying need both updated.",
-            "Characters you play on an account are never overwritten by synced data.",
+            "Update both accounts to the same Poogey Tools version: characters sync across versions, but Sales, customers, keybind copying and passing alts between PCs need both updated.",
+            "The character you're logged in to is never overwritten. An alt you've played on both PCs takes the stats from whichever PC played it last.",
             "Keybinds only copy when you type the command. `/poogey kb undo` puts the old keys back.",
         },
         commands = {

@@ -206,14 +206,14 @@ end
 -- Columns: id, title, width, right-aligned, header tooltip. Realm and 7 days
 -- show only when they'd say something.
 local COLUMNS = {
-    { "name", "Character", 170, false, "Every character on this account and your linked account. "
+    { "name", "Character", 170, false, "Every character on this account and your other account or PC. "
         .. "Hover a row for details." },
     { "realm", "Realm", 100, false, "The realm the character is on." },
     { "lvl", "Lvl", 34, true, "Character level." },
     { "gold", "Gold", 130, true, "Gold the character had when last seen. The faint bar shows its share of the total." },
     { "day", "Today", 80, true, "Change since midnight (green = gained, red = lost)." },
     { "week", "7 days", 80, true, "Change over the last 7 days. Shows once the addon has a week of history." },
-    { "seen", "Seen", 80, false, "When you last played it. \"online\" = you're on it, or your linked account is." },
+    { "seen", "Seen", 80, false, "When you last played it (on any PC). \"online\" = you're on it, or your linked account is." },
 }
 local PAD = 12   -- gap before the Seen column, after the right-aligned numbers
 
@@ -377,10 +377,10 @@ function ns.RefreshGoldPanel()
     tiles.chars:SetPoint("TOPLEFT", 4 + (showWeek and 3 or 2) * (TILE_W + TILE_GAP), -2)
     tiles.chars.num:SetText(tostring(#list))
     local charTip = { "Characters", own .. " on this account." }
-    if linked > 0 then charTip[#charTip + 1] = linked .. " from your linked account (updated when the accounts sync)." end
+    if linked > 0 then charTip[#charTip + 1] = linked .. " from your other account or PC (updated when the accounts sync)." end
     charTip[#charTip + 1] = "Hidden characters aren't counted (/poogey config)."
     panel.tileTips = {
-        total = { "Total gold", ns.FormatMoney(total), "All characters shown below, on both accounts." },
+        total = { "Total gold", ns.FormatMoney(total), "All characters shown below, from every account and PC." },
         day = dayTotal and { "Today", "Gold gained or lost since midnight, all characters together." }
             or { "Today", "Shows once a character has gold history from before today." },
         week = { "Last 7 days", "Gold gained or lost over the last 7 days, all characters together." },
@@ -449,7 +449,7 @@ function ns.RefreshGoldPanel()
         end
         local tip = { ns.ClassColored(e.name, c.class),
             "Level " .. tostring(c.level or "?") .. ", " .. (c.account == ns.db.accountId
-                and "this account" or "your linked account"),
+                and "this account" or "another account or PC"),
             "Gold: " .. ns.FormatMoney(e.gold) .. string.format("  (%d%% of the total)", math.floor(share * 100 + 0.5)),
             "Today: " .. ns.FormatMoneyDelta(e.day) .. "    7 days: " .. ns.FormatMoneyDelta(e.week),
         }

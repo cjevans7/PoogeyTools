@@ -44,8 +44,8 @@ characters in, or straight away from your other account once linked.
   row is its share of your total; hover a row for details (which account,
   share in %, the exact time you last played it). Gains are green, losses
   red. The 7-day tile and column only appear once the addon has a week of
-  history. Characters from a linked account only update when a sync comes
-  in.
+  history. Characters from a linked account or your other PC only update
+  when a sync comes in.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the tab show how many are **ready now**, when the **next** one is
@@ -590,6 +590,23 @@ regular customers, keybind copying) are only shared once both accounts run
 the same version, so update both. AltLedger and Poogey Tools don't talk to
 each other.
 
+### Two PCs
+
+Each PC keeps its own copy of the addon's saved data, so a new PC starts
+with no characters and no link. Link once from the new PC: log in there,
+have your other account online, and type `/poogey link <character on the
+other account>`. The other account then passes on every character it
+knows about, including alts you've never logged in to on the new PC
+(and they pass yours along the other way). Each pairing of account and PC
+needs one link, so with two accounts on two PCs you may link up to four
+times; each is a one-time step.
+
+The character you're logged in to is never overwritten. An alt you've
+played on both PCs takes its gold, level, reputations and cooldowns from
+whichever PC played it last; its gold history stays per PC. Passing
+characters along this way needs this version on the installs involved;
+older ones still sync their own characters.
+
 ### Same keybinds on both accounts
 
 To copy your keybinds from one account to the other, log in on both (linked,
@@ -661,6 +678,12 @@ Copying only happens when you type the command, never by itself.
   The window closes in combat and comes back after. Outfitter sets are read
   from its saved data on a best-effort basis; tell me if an item in a set
   still shows up.
+
+- Two PCs: characters are passed along between PCs through your linked
+  account, but Demand, Sales and Regulars history isn't (it only comes
+  from the install that recorded it). Gold history isn't sent, so a
+  character new to this PC shows blank Today / 7 days until it builds up.
+  "Played last" goes by each PC's clock, so keep both clocks right.
 
 - Regulars: customers are told apart by name only, so a new character who
   takes an old customer's name inherits their visits (Alt-click them in

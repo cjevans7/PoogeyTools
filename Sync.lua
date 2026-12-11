@@ -192,17 +192,28 @@ local function Pack(c)
     local reps = {}
     -- "standing:value:order:section" (order/section may be empty)
     for name, r in pairs(c.reps or {}) do
-        reps[name] = r.standing .. ":" .. r.value .. ":" .. (r.order or "") .. ":" .. (r.group or "")
+        if type(r) == "table" and r.standing and r.value then
+            reps[name] = r.standing .. ":" .. r.value .. ":" .. (r.order or "") .. ":" .. (r.group or "")
+        end
     end
     local cds = {}
     for k, cd in pairs(c.cooldowns or {}) do
-        cds[k] = { cd.name, cd.readyAt }
+        if type(cd) == "table" then cds[k] = { cd.name, cd.readyAt } end
     end
-    return { c.name, c.realm, c.class, c.level, c.faction, c.lastSeen, c.gold, c.guid, c.repsScanned, reps, cds }
+    -- [12] is the install the character belongs to, so a record passed on
+    -- to a third install keeps its owner (older versions ignore it).
+    return { c.name, c.realm, c.class, c.level, c.faction, c.lastSeen, c.gold, c.guid, c.repsScanned, reps, cds,
+        c.account }
 end
 
 local function Unpack(p, account)
     if type(p) ~= "table" or type(p[1]) ~= "string" or type(p[2]) ~= "string" then return end
+    -- The owning install, when the sender passes on a character it learned
+    -- from another install. Older versions don't send it: then it's the sender's.
+    local origin = p[12]
+    if type(origin) == "string" and #origin <= 32 and origin:match("^%x+$") then
+        account = origin
+    end
     local c = {
         name = p[1], realm = p[2],
         class = type(p[3]) == "string" and p[3] or nil,
@@ -241,26 +252,57 @@ local function Unpack(p, account)
     return c
 end
 
--- Stores a record received from a linked account, if it's newer than ours.
--- Characters played on this account are never overwritten.
+-- Synced fields copied onto a character this install has also played.
+local SYNCED = { "class", "level", "faction", "lastSeen", "gold", "guid", "repsScanned" }
+
+-- Stores a record received from a linked install, if it's newer than ours.
+-- The character you're logged into is never touched. A character this
+-- install has also played keeps its own record (gold history, GPH session,
+-- recipes...) and only takes the synced stats, when they're newer (it was
+-- played more recently on another PC).
 local function Accept(key, c)
     local db = ns.db
     if key == ns.CharKey() or key ~= c.realm .. "-" .. c.name then return false end
+    -- One of our own characters passed back to us: we already have the real one.
+    if c.account == db.accountId then return false end
     local existing = db.chars[key]
-    if existing and existing.account == db.accountId then return false end
+    if type(existing) ~= "table" then existing = nil end
     local deletedAt = db.deleted[key]
     if deletedAt and c.lastSeen <= deletedAt then return false end
-    if existing and (existing.lastSeen or 0) > c.lastSeen then return false end
+    if existing and existing.account == db.accountId then
+        if c.lastSeen <= (tonumber(existing.lastSeen) or 0) then return false end
+        if existing.guid and c.guid and existing.guid ~= c.guid then return false end
+        for _, f in ipairs(SYNCED) do
+            if c[f] ~= nil then existing[f] = c[f] end
+        end
+        -- Keep our reputations if the other PC hasn't scanned any.
+        if next(c.reps) then existing.reps = c.reps end
+        -- Cooldowns merge per recipe: the other PC may not track them all.
+        if type(existing.cooldowns) ~= "table" then existing.cooldowns = {} end
+        for k, cd in pairs(c.cooldowns) do existing.cooldowns[k] = cd end
+        if ns.RecordGold then ns.RecordGold(existing, c.gold, c.lastSeen) end
+        return true
+    end
+    if existing and (tonumber(existing.lastSeen) or 0) > c.lastSeen then return false end
+    -- Same character under another key (renamed, or saved before the realm
+    -- name was known): keep whichever copy is newer.
+    if c.guid then
+        for otherKey, other in pairs(db.chars) do
+            if otherKey ~= key and type(other) == "table" and other.guid == c.guid
+                and other.account ~= db.accountId and (tonumber(other.lastSeen) or 0) > c.lastSeen then
+                return false
+            end
+        end
+    end
     -- Gold history isn't sent; keep ours and add this snapshot to it.
     c.goldHistory = existing and existing.goldHistory
     if ns.RecordGold then ns.RecordGold(c, c.gold, c.lastSeen) end
     db.chars[key] = c
     db.deleted[key] = nil
-    -- Same character under an old key (renamed, or saved before the realm
-    -- name was known): drop the stale copy.
     if c.guid then
         for otherKey, other in pairs(db.chars) do
-            if otherKey ~= key and other.guid == c.guid and other.account ~= db.accountId then
+            if otherKey ~= key and type(other) == "table" and other.guid == c.guid
+                and other.account ~= db.accountId then
                 db.chars[otherKey] = nil
             end
         end
@@ -295,9 +337,11 @@ local function MarkOnline(name, account)
 end
 
 local function SendHello(target, isReply, account)
+    -- Every character we hold, our own too: the other side then sends only
+    -- what's newer (including characters we've played that it saw later).
     local have = {}
     for key, c in pairs(ns.db.chars) do
-        if c.account ~= ns.db.accountId then have[key] = c.lastSeen or 0 end
+        if type(c) == "table" then have[key] = tonumber(c.lastSeen) or 0 end
     end
     local dHave = ns.DemandHave and ns.DemandHave(online[target] or account) or nil
     local sHave = ns.SalesHave and ns.SalesHave(online[target] or account) or nil
@@ -319,17 +363,34 @@ handlers.HELLO = function(from, p)
     MarkOnline(from, p.account)
     local have = type(p.have) == "table" and p.have or {}
     local currentKey = ns.CharKey()
+    -- Our own characters first, then the ones we hold from other installs
+    -- (so a new PC gets alts it has never logged in to). Never send a
+    -- character back to the install it belongs to.
+    local relay, count = {}, 0
     for key, c in pairs(ns.db.chars) do
         local theirs = tonumber(have[key]) or -1
-        if c.account == ns.db.accountId and (c.lastSeen or 0) > theirs then
-            local rec = Pack(c)
-            Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = rec })
-            if key == currentKey then
-                local out = {}
-                Serialize(rec, out)
-                lastLive = table.concat(out)
+        if type(c) == "table" and type(c.name) == "string" and type(c.realm) == "string"
+            and c.account ~= p.account and (tonumber(c.lastSeen) or 0) > theirs then
+            if c.account == ns.db.accountId then
+                local rec = Pack(c)
+                Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = rec })
+                count = count + 1
+                if key == currentKey then
+                    local out = {}
+                    Serialize(rec, out)
+                    lastLive = table.concat(out)
+                end
+            else
+                relay[#relay + 1] = key
             end
         end
+    end
+    for _, key in ipairs(relay) do
+        Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = Pack(ns.db.chars[key]) })
+    end
+    count = count + #relay
+    if count >= 5 then
+        ns.Print("sending " .. count .. " characters to " .. from .. " (can take a minute).")
     end
     if not p.reply then SendHello(from, true) end
     -- Demand history last: the first exchange can be long, and character
