@@ -1436,7 +1436,10 @@ local function CreatePartyStrip(parent)
         GameTooltip:AddLine(pc.moreList or "", 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    pc.moreHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    pc.moreHit:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        PartyRefreshSoon()   -- close any member gap held open while you aimed
+    end)
     ns.Skin.Font(pc.more)
 
     pc.bg = parent:CreateTexture(nil, "BACKGROUND")
@@ -2045,6 +2048,7 @@ local function BuildMenu()
     end)
     menu:SetScript("OnHide", function(self)
         self.catcher:Hide()
+        if self.kind == "party" then PartyRefreshSoon() end   -- close any member gap held open
         if self.EnableKeyboard then self:EnableKeyboard(false) end
     end)
 end
