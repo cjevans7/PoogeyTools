@@ -191,7 +191,7 @@ local SECTIONS = {
         summary = "Invites handled for you while working, and a star on your head so buyers can find you.",
         steps = {
             "*Auto-invite:* while working, a short whisper like \"inv\", \"inv pls\" or \"invite me\" gets an invite right away. Their request says (auto-invited).",
-            "*Auto-decline:* while working, group invites are turned down for you and the inviter goes onto Requests with an *Ask* button. Your own characters still get through.",
+            "*Auto-decline:* while working, group invites are turned down for you and the inviter goes onto Requests with an *Ask* button, back at the top as New even if you'd finished them before. Your own characters still get through.",
             "*Star marker:* addons can't place markers, so bind a key: Esc > Key Bindings > AddOns > Poogey Tools > \"Put the star marker on yourself\". Chat reminds you when to press it.",
         },
         tips = {

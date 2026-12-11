@@ -528,6 +528,20 @@ local function IsOwnChar(name)
     return false
 end
 
+-- Someone reaching out with a group invite or a join request is a new
+-- job, even if their last one was finished: reopen it as New so it's back
+-- at the top of Requests (where you can invite them), with fresh enchant
+-- tags. A past customer gets "Back!" on their row (Regulars.lua). The
+-- one-thank-you-per-person guard (thanked) is kept.
+local function ReopenForInvite(req)
+    if req.status == "done" then
+        if ns.RegularWelcome then ns.RegularWelcome(req.name) end
+        req.wants, req.tagsRestarted, req.gotten, req.doneAt = nil, true, nil, nil
+    end
+    req.status = "new"
+    req.fromTrade = nil   -- they're reaching out now (as a whisper does)
+end
+
 -- Called from the whisper event, never in a loop. `sender` is the full
 -- name from the event (it can carry a realm); `name` is the request key.
 local function AutoInvite(name, sender, req)
@@ -721,7 +735,7 @@ ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
     req.class = req.class or (board[name] and board[name].class)
-    if req.status ~= "done" then req.status = "new" end
+    ReopenForInvite(req)
     req.invited = time()
     AddLine(req, INVITE_LINE, false)
     local now = GetTime()
@@ -759,7 +773,7 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
     req.class = ClassFromGUID(guid) or req.class or (board[name] and board[name].class)
-    if req.status ~= "done" then req.status = "new" end
+    ReopenForInvite(req)
     req.invited = time()   -- they reached out: the row offers Ask (AskAfterInvite)
     AddLine(req, line, false)
     Alert()

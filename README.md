@@ -249,8 +249,9 @@ characters in, or straight away from your other account once linked.
     for you and the inviter goes onto Requests with "(invited you to a
     group: declined)", so you can whisper or invite them yourself. Invites
     from your own characters (this account or the linked one) still come
-    through. Their row's button goes back to **Ask**. Turn it off under
-    Setup.
+    through. Their row's button goes back to **Ask**. Someone you already
+    finished (Done) comes back to the top as New, since an invite means a
+    new job. The same goes for join requests. Turn it off under Setup.
   - **Join requests:** while you're working, someone who asks to join your
     group (or whom a party member suggests) goes onto Requests with "(asked
     to join your group)", a sound and an **Ask** button on their row. You still accept
