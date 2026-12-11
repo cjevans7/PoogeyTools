@@ -1,0 +1,76 @@
+# Publishes a GitHub release by itself when a new version lands on main.
+# Bump "## Version:" in PoogeyTools.toc, write what changed in
+# RELEASE_NOTES.md, merge to main: this builds PoogeyTools-<version>.zip
+# (same files as package.ps1: the .toc, every .lua it lists, Bindings.xml,
+# README.md, migrate-from-altledger.ps1) plus release.json for WowUp, tags
+# v<version> and publishes the release. If that version is already
+# released, it does nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [PoogeyTools.toc]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Only main is ever released (a manual run started on live does nothing).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        run: |
+          version=$(tr -d '\r' < PoogeyTools.toc | sed -n 's/^## Version:[[:space:]]*//p' | head -1 | xargs)
+          interface=$(tr -d '\r' < PoogeyTools.toc | sed -n 's/^## Interface:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
+          [ -n "$version" ] && [ -n "$interface" ] || { echo "No version/interface in the .toc"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "interface=$interface" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build zip
+        if: steps.v.outputs.exists != 'true'
+        run: |
+          version='${{ steps.v.outputs.version }}'
+          mkdir -p out/PoogeyTools
+          lua=$(tr -d '\r' < PoogeyTools.toc | grep -E '^[[:space:]]*[^#[:space:]].*\.lua[[:space:]]*$' | xargs)
+          [ -n "$lua" ] || { echo "No .lua files listed in the .toc"; exit 1; }
+          files="PoogeyTools.toc Bindings.xml README.md migrate-from-altledger.ps1 $lua"
+          for f in $files; do
+            [ -f "$f" ] || { echo "Missing file to package: $f"; exit 1; }
+            cp "$f" out/PoogeyTools/
+          done
+          (cd out && zip -qrX "PoogeyTools-$version.zip" PoogeyTools)
+          printf '{"releases":[{"name":"PoogeyTools","version":"%s","filename":"PoogeyTools-%s.zip","nolib":false,"metadata":[{"flavor":"classic","interface":%s}]}]}' \
+            "$version" "$version" '${{ steps.v.outputs.interface }}' > out/release.json
+
+      - name: Publish release
+        if: steps.v.outputs.exists != 'true'
+        run: |
+          version='${{ steps.v.outputs.version }}'
+          {
+            echo "Poogey Tools $version for the WoW Forever client."
+            echo
+            echo "**Install:** download PoogeyTools-$version.zip below and unzip it into \`_forever_\\Interface\\AddOns\`. You should end up with an \`Interface\\AddOns\\PoogeyTools\` folder. Or, in WowUp, use **Get Addons > Install from URL** with ${{ github.server_url }}/${{ github.repository }}"
+            echo
+            if [ -f RELEASE_NOTES.md ] && grep -qF "$version" RELEASE_NOTES.md; then
+              cat RELEASE_NOTES.md
+            else
+              echo "::warning::RELEASE_NOTES.md doesn't mention $version; publishing without notes." >&2
+            fi
+          } > out/notes.md
+          gh release create "v$version" "out/PoogeyTools-$version.zip" out/release.json \
+            --title "Poogey Tools $version" --notes-file out/notes.md --target "${{ github.sha }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

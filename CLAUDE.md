@@ -23,8 +23,9 @@ written in plain language and must stay accurate.
 
 0. **Start from a clean commit.** The folder is a git repo. If `git status`
    shows uncommitted changes, ask the user whether to commit them first, so a
-   bad change can always be rolled back. Commit finished features only once
-   the user confirms they work in game.
+   bad change can always be rolled back. Finished, reviewed work goes to the
+   `live` branch right away (rule 9), even before it's tested in game; it
+   only reaches `main` (a release) once the user confirms it works in game.
 1. **Read before you write.** Read every file you'll touch, plus `Core.lua`
    (shared helpers) and `Compat.lua` (API wrappers). Reuse what's there.
 2. **Design check for anything bigger than a small fix** (new feature, new
@@ -48,6 +49,15 @@ written in plain language and must stay accurate.
    tips and commands (or add a section), keep lines short and in plain
    player language, and keep it in step with README. New key bindings also go
    in its `BINDINGS` list. A change isn't done until the Guide matches. Bump `## Version:` in the .toc when the user is about to share a build.
+9. **Push every finished change to the `live` branch** as soon as it's ready
+   (luacheck clean, reviewed), so the user's PCs can pull it even between
+   releases. `live` may hold work not yet tested in game; `main` stays
+   release-only.
+10. **Releasing** = bump `## Version:` in the .toc, put the notes for that
+   version in `RELEASE_NOTES.md` (it must contain the version number), and
+   merge to `main`. `.github/workflows/release.yml` then builds the zip,
+   tags `v<version>` and publishes the GitHub release by itself; it skips a
+   version that already exists.
 
 ## Rules that keep it from breaking
 
@@ -149,4 +159,6 @@ written in plain language and must stay accurate.
 | `Sync.lua` | cross-account sync over addon whispers |
 | `Options.lua` | Interface Options panel |
 | `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
-| `package.ps1` | builds the release zip from the .toc file list |
+| `package.ps1` | builds the release zip from the .toc file list (by hand) |
+| `.github/workflows/release.yml` | publishes the GitHub release when a new .toc version lands on main |
+| `RELEASE_NOTES.md` | what's new in the current version (used by the release) |

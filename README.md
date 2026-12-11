@@ -721,11 +721,16 @@ Copying only happens when you type the command, never by itself.
 - Saved data lives in `WTF\Account\<ACCOUNT>\SavedVariables\PoogeyTools.lua`.
 - Changing the saved data layout: bump `ns.DB_VERSION` in `Core.lua` and add
   a `migrations[n]` function that upgrades version n-1 data.
-- `package.ps1` builds a release zip and `release.json` (see the comments at
-  the top of it). To share a new version: test it in game, commit, bump
-  `## Version:` in the .toc, commit that, then run
-  `.\package.ps1 -Publish -Notes "what changed"`. It pushes to GitHub and
-  publishes the release; it refuses if a shipped file has uncommitted
-  changes or that version is already released. Updating an install means
+- **Between releases**, every finished change goes to the `live` branch on
+  GitHub, so any PC can get it: in the AddOns\PoogeyTools folder (a git
+  checkout) run `git pull` on `live`, or download `live` as a zip from
+  GitHub. It may hold changes that haven't been tested in game yet.
+- **Releases publish themselves.** To share a new version: bump
+  `## Version:` in the .toc, write what changed in `RELEASE_NOTES.md` (it
+  must mention the new version number), and merge to `main`. GitHub then
+  builds `PoogeyTools-<version>.zip` and `release.json`, tags `v<version>`
+  and publishes the release (`.github/workflows/release.yml`). A version
+  that's already released is skipped. `package.ps1` still builds the same
+  zip on your PC if you want one by hand. Updating an install means
   closing WoW and unzipping over the old folder (saved data isn't in the
   zip, so nothing is lost); WowUp users just click Update.
