@@ -733,6 +733,61 @@ function api.PendingJoinRequest()
     return tonumber(kind), name, type(pguid) == "string" and pguid or nil
 end
 
+-- The game's Group Finder (LFG tool) results, read-only. Newer classic
+-- clients have it (C_LFGList); older ones don't, and then this returns an
+-- empty list. Only reads whatever the last search in the game's own
+-- window found: it never searches, signs up or touches that window.
+-- Returns a list of { leader, numMembers, age, comment, activity,
+-- members = { { role, class } } }. Every field is checked: names or
+-- text the client hides from addons (secret values) are left out.
+local ROLE_FROM_LFG = { TANK = "tank", HEALER = "heal", DAMAGER = "dps" }
+function api.HasGroupFinder()
+    local L = _G.C_LFGList
+    return type(L) == "table" and type(L.GetSearchResults) == "function"
+        and type(L.GetSearchResultInfo) == "function"
+end
+
+function api.GroupFinderResults()
+    local out = {}
+    if not api.HasGroupFinder() then return out end
+    local L = _G.C_LFGList
+    local ok, a, b = pcall(L.GetSearchResults)
+    if not ok then return out end
+    local ids = type(b) == "table" and b or (type(a) == "table" and a) or nil
+    if not ids then return out end
+    local function Str(v) return type(v) == "string" and not api.IsSecret(v) and v ~= "" and v or nil end
+    for _, id in ipairs(ids) do
+        local okI, info = pcall(L.GetSearchResultInfo, id)
+        if okI and type(info) == "table" and not info.isDelisted then
+            local leader = Str(info.leaderName)
+            if leader then
+                local r = { leader = leader, numMembers = tonumber(info.numMembers) or 1,
+                    age = tonumber(info.age) or 0, comment = Str(info.comment), members = {} }
+                -- Activity name: one activity (activityID) or several (activityIDs).
+                local act = tonumber(info.activityID)
+                if not act and type(info.activityIDs) == "table" then act = tonumber(info.activityIDs[1]) end
+                if act and type(L.GetActivityInfoTable) == "function" then
+                    local okA, ai = pcall(L.GetActivityInfoTable, act)
+                    if okA and type(ai) == "table" then r.activity = Str(ai.fullName) or Str(ai.shortName) end
+                end
+                if type(L.GetSearchResultMemberInfo) == "function" then
+                    for i = 1, math.min(r.numMembers, 40) do
+                        local okM, role, class = pcall(L.GetSearchResultMemberInfo, id, i)
+                        if okM and type(role) == "table" then   -- newer clients: one table
+                            role, class = role.assignedRole or role.role, role.classFilename or role.class
+                        end
+                        if okM then
+                            r.members[#r.members + 1] = { role = ROLE_FROM_LFG[Str(role) or ""], class = Str(class) }
+                        end
+                    end
+                end
+                out[#out + 1] = r
+            end
+        end
+    end
+    return out
+end
+
 -- Turns down a pending group invite and closes its popup. The popup can be
 -- shown just after our event handler runs, so it's closed again a frame later.
 function api.DeclineInvite()
@@ -1172,6 +1227,7 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     else
         line("channels", "error: " .. tostring(chans))
     end
+    line("group finder", api.HasGroupFinder() and ("yes (C_LFGList), " .. #api.GroupFinderResults() .. " results now") or "no")
     if ns.AdDebugInfo then
         local okA, info = pcall(ns.AdDebugInfo)
         line("trade ad", okA and info or ("error: " .. tostring(info)))

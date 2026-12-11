@@ -537,6 +537,13 @@ characters in, or straight away from your other account once linked.
   and rough: tell Claude what to change.
   - Posts from LookingForGroup, General and Trade chat that say LFG, LFM or
     name a dungeon or raid show up as rows, one per player, newest first.
+    So do whispers that look like an LFG offer or ask ("can heal for brd,
+    inv?", "need a tank for strat?"), marked **[W]**. Enchant whispers
+    aren't, and while you're working they still go to Requests as before.
+  - The game's own **Group Finder**: search in its window and what it finds
+    shows here too, marked **[GF]**, with the dungeon, the group's size and
+    the roles a 5-player group is still missing. Search again to refresh.
+    The addon only reads the results; signing up stays in the game's window.
     They're collected all session (even with the tab closed) and drop off
     after 20 minutes.
   - Each row shows the player (class colour), their role (blue **T** tank,
@@ -678,7 +685,8 @@ Copying only happens when you type the command, never by itself.
 
 - Group tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
-  read on this client (no achievements). GearScore only shows when TacoTip
+  read on this client (no achievements). Group Finder listings only show
+  if your client has the game's Group Finder (`/poogey debug` says). GearScore only shows when TacoTip
   or GearScoreLite has already inspected that player; the addon doesn't
   inspect anyone itself. While you're working trade with auto-decline on,
   only the player you whispered from the Group tab gets through: an invite

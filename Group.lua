@@ -2,7 +2,8 @@
 -- The Group tab: a group finder built from chat.
 --
 --   * Feed: LFG / LFM posts from any chat channel (LookingForGroup, General,
---     Trade...), one row per player, newest first. Each row guesses the
+--     Trade...), LFG-looking whispers, and the game's Group Finder results
+--     (read only), one row per player, newest first. Each row guesses the
 --     player's role (from their words, else their class), the dungeon or
 --     raid, and any experience hints ("exp", "cleared", "first time").
 --   * Builder: pick a size (Dungeon 1/1/3 ... Raid 40) and a dungeon. The
@@ -145,8 +146,8 @@ local CLASS_ROLES = {
 ---------------------------------------------------------------------------
 -- State (this session only)
 ---------------------------------------------------------------------------
-local posts = {}        -- full sender name -> post
-local hidden = {}       -- full sender name -> true (hidden this session)
+local posts = {}        -- Key(name) -> post (name keeps the realm, for whispers)
+local hidden = {}       -- Key(name) -> true (hidden this session)
 local roleOf = {}       -- short lowercase name -> role you set for them
 local contacts = {}     -- short lowercase name -> { at = time(), offer = bool }
 local lastSent = {}     -- name .. kind -> GetTime()
@@ -310,7 +311,9 @@ end
 local function Expire()
     local cutoff = time() - EXPIRE
     for name, p in pairs(posts) do
-        if p.time < cutoff then
+        -- Group Finder listings stay while the game lists them (RebuildFinder
+        -- drops them when they're gone), however long they've been up.
+        if p.time < cutoff and p.src ~= "finder" then
             posts[name] = nil
             dirty = dirty + 1
         end
@@ -321,33 +324,147 @@ local function Trim()
     local n, oldest, oldestName = 0, nil, nil
     for name, p in pairs(posts) do
         n = n + 1
-        if not oldest or p.time < oldest then oldest, oldestName = p.time, name end
+        local t = p.src == "finder" and time() or p.time
+        if not oldest or t < oldest then oldest, oldestName = t, name end
     end
     if n > MAX_POSTS and oldestName then posts[oldestName] = nil end
+end
+
+-- Puts a post on the feed, one row per player: the newest post wins (an
+-- older one, e.g. a Group Finder listing, never replaces a newer chat
+-- post). What you did with them (Whispered, Replied...) carries over.
+-- src: "chat", "whisper" or "finder".
+local function AddPost(post, name, at, src)
+    local k = Key(name)
+    if not k then return end
+    local old = posts[k]
+    if old and old.time > at and old.src ~= src then return end
+    post.name, post.key, post.time, post.src = name, k, at, src
+    if old then
+        -- A listing over a chat post: keep the post, to put back when the
+        -- listing goes.
+        if src == "finder" and old.src ~= "finder" then post.prev = old else post.prev = old.prev end
+        post.status, post.reply, post.statusAt = old.status, old.reply, old.statusAt
+        post.class = post.class or old.class
+        post.guid = post.guid or old.guid
+    end
+    posts[k] = post
+    Trim()
+    Changed()
+end
+
+local function Mine(name)
+    if Short(name) == UnitName("player") then return true end
+    if type(ns.db) ~= "table" or type(ns.db.chars) ~= "table" then return false end
+    local s = Short(name)
+    for _, c in pairs(ns.db.chars) do
+        if type(c) == "table" and c.name == s then return true end
+    end
+    return false
 end
 
 local function OnChannel(text, sender, guid)
     if type(text) ~= "string" or type(sender) ~= "string" then return end
     if AnySecret(text, sender, guid) then return end
-    local me = UnitName("player")
-    if Short(sender) == me or hidden[sender] then return end
-    local class = ClassFromGUID(guid) or (posts[sender] and posts[sender].class)
+    if Short(sender) == UnitName("player") or hidden[Key(sender)] then return end
+    local class = ClassFromGUID(guid) or (posts[Key(sender)] and posts[Key(sender)].class)
     local post = Parse(text, class)
     if not post then return end
-    local old = posts[sender]
-    post.name, post.text, post.time, post.class = sender, text, time(), class
+    post.text, post.class = text, class
     post.guid = type(guid) == "string" and guid or nil
-    if old then
-        post.status, post.reply, post.statusAt = old.status, old.reply, old.statusAt
-    end
-    posts[sender] = post
-    Trim()
-    Changed()
+    AddPost(post, sender, time(), "chat")
 end
 
 ns.On("CHAT_MSG_CHANNEL", function(_, text, sender, _, _, _, _, _, _, _, _, _, guid)
     OnChannel(text, sender, guid)
 end)
+
+---------------------------------------------------------------------------
+-- The game's Group Finder: whatever your last search in its window found
+-- shows here too (read only; the addon never searches or signs up).
+---------------------------------------------------------------------------
+local RAIDS = { zg = true, aq20 = true, mc = true, ony = true, bwl = true, aq40 = true, naxx = true }
+local finderPending
+
+local function FinderPost(r)
+    local post = { roles = {}, dungeons = {}, src = "finder", size = r.numMembers }
+    -- "Scarlet Monastery - Graveyard": the wing, not the whole place.
+    local found = r.activity and DungeonsIn(r.activity:lower()) or {}
+    local d = found[1]
+    for _, f in ipairs(found) do
+        if f[1] ~= "sm" and f[1] ~= "diremaul" then d = f break end
+    end
+    if d then post.dungeons = { d } end
+    post.activity = r.activity
+    local lead = r.members[1]
+    post.class = lead and lead.class
+    if r.numMembers <= 1 then
+        -- One player listed on their own: looking for a group.
+        post.kind = "lfg"
+        if lead and lead.role then
+            post.roles[lead.role] = true
+        else
+            local cr = CLASS_ROLES[post.class or ""]
+            if cr then
+                local n = 0
+                for role in pairs(cr.roles) do post.roles[role] = true n = n + 1 end
+                post.guessed = n > 1
+            end
+        end
+    else
+        -- A group: for a 5-player dungeon, what's missing from 1/1/3.
+        post.kind = "lfm"
+        if d and not RAIDS[d[1]] then
+            local have = { tank = 0, heal = 0, dps = 0 }
+            for _, m in ipairs(r.members) do
+                if m.role then have[m.role] = have[m.role] + 1 end
+            end
+            if have.tank < 1 then post.roles.tank = true end
+            if have.heal < 1 then post.roles.heal = true end
+            if have.dps < 3 then post.roles.dps = true end
+        end
+    end
+    post.text = r.comment or ""
+    return post
+end
+
+local function RebuildFinder()
+    finderPending = nil
+    local seen = {}
+    for _, r in ipairs(ns.API.GroupFinderResults()) do
+        local k = Key(r.leader)
+        if k and not hidden[k] and not Mine(r.leader) and not ns.API.InGroupWith(r.leader) then
+            seen[k] = true
+            AddPost(FinderPost(r), r.leader, time() - math.max(0, r.age), "finder")
+        end
+    end
+    -- Listings that are gone from the results go from the feed too.
+    for k, p in pairs(posts) do
+        if p.src == "finder" and not seen[k] then
+            local prev = p.prev
+            if prev and time() - prev.time < EXPIRE then
+                prev.status, prev.reply, prev.statusAt = p.status, p.reply, p.statusAt
+                posts[k] = prev
+            else
+                posts[k] = nil
+            end
+            Changed()
+        end
+    end
+end
+
+-- Results arrive in bursts (one update per listing): rebuild once.
+local function FinderChanged()
+    if finderPending then return end
+    finderPending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.5, ns.Safe(RebuildFinder))
+    else
+        RebuildFinder()
+    end
+end
+ns.On("LFG_LIST_SEARCH_RESULTS_RECEIVED", FinderChanged)
+ns.On("LFG_LIST_SEARCH_RESULT_UPDATED", FinderChanged)
 
 ---------------------------------------------------------------------------
 -- Your group: who fills which slot
@@ -492,17 +609,60 @@ local function SaysYes(text)
 end
 
 local function PostFor(name)
-    if posts[name] then return posts[name] end
     local k = Key(name)
-    for full, p in pairs(posts) do
-        if Key(full) == k then return p end
-    end
-    return nil
+    return k and posts[k] or nil
 end
 
-ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
+-- Words that make a whisper about grouping up: "can heal for brd, inv?"
+local GROUP_WORDS = Compile({ "inv", "invite", "group", "grp", "spot", "room", "join", "run", "party" })
+local CORE_ROLES = Compile({ "tank", "tanks", "heal", "heals", "healer", "dps" })
+-- Dungeon words that are also everyday chat ("dm me", "1 st"): a whisper
+-- needs a clearer name, or an LFG/LFM word, to count.
+local AMBIGUOUS = { dm = true, st = true, gy = true, lib = true, arm = true, uld = true, vc = true,
+    cath = true, ruins = true, downs = true, sunken = true, tribute = true, ony = true, sm = true }
+local CLEAR_DUNGEON = {}
+for _, d in ipairs(DUNGEONS) do
+    for _, w in ipairs(d[5]) do
+        if not AMBIGUOUS[w] then CLEAR_DUNGEON[#CLEAR_DUNGEON + 1] = WordPattern(w) end
+    end
+end
+
+-- A whisper from someone you haven't contacted that looks like an LFG
+-- offer or ask ("can heal for brd", "need a tank for strat?") becomes a
+-- row, marked as a whisper. Enchant whispers don't (they're for Trade).
+local function OnWhisper(text, sender, guid)
+    if Mine(sender) or hidden[Key(sender)] or ns.API.InGroupWith(sender) then return end
+    local plain = Plain(text)
+    if ns.EnchantsIn and #(ns.EnchantsIn(plain) or {}) > 0 then return end
+    -- Someone already on Trade's Requests asking for enchants is a customer.
+    if ns.TradeWantsFor then
+        local wants = ns.TradeWantsFor(Short(sender))
+        if type(wants) == "table" and #wants > 0 then return end
+    end
+    local class = ClassFromGUID(guid) or (posts[Key(sender)] and posts[Key(sender)].class)
+    local post = Parse(text, class)
+    if not post then
+        if not AnyOf(plain, GROUP_WORDS) then return end
+        if not (AnyOf(plain, CLEAR_DUNGEON) or AnyOf(plain, CORE_ROLES)) then return end
+        -- Parse needs an LFG word; this one doesn't have one. Re-read the
+        -- line as if it said LFG (they offer themselves) or LFM (they ask).
+        local asks = plain:find("%f[%w]need%f[%W]") or plain:find("%f[%w]want a%f[%W]")
+            or plain:find("%f[%w]looking for a%f[%W]") or plain:find("%f[%w]lf%f[%W]")
+        post = Parse((asks and "lfm " or "lfg ") .. text, class)
+        if not post then return end
+    end
+    post.text, post.class = text, class
+    post.guid = type(guid) == "string" and guid or nil
+    AddPost(post, sender, time(), "whisper")
+end
+
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if type(text) ~= "string" or type(sender) ~= "string" or AnySecret(text, sender) then return end
-    if not ns.GroupContact(sender) then return end
+    if not ns.GroupContact(sender) then
+        local guid = select(10, ...)
+        if not AnySecret(guid) then OnWhisper(text, sender, guid) end
+        return
+    end
     local k = Key(sender)
     local p = PostFor(sender)
     if p then
@@ -615,7 +775,7 @@ local function Visible(comp)
     for _, p in pairs(posts) do
         local okKind = show == "both" or p.kind == show
         local okRole = roleFilter == "all" or p.roles[roleFilter]
-        if okKind and okRole and not hidden[p.name] then
+        if okKind and okRole and not hidden[p.key] then
             p.fits = Fits(p, open, mine)
             p.dmatch = d ~= nil and MatchesDungeon(p, d)
             if not d or p.dmatch or s.allDungeons then list[#list + 1] = p end
@@ -635,6 +795,12 @@ local STATUS_TEXT = {
     replied = "|cff4dccffReplied|r",
     invited = "|cff40ff40Invited|r",
     ingroup = "|cff40ff40In group|r",
+}
+
+local SOURCE_TAG = { whisper = "|cffff80ff[W]|r ", finder = "|cff66ccff[GF]|r " }
+local SOURCE_TIP = {
+    whisper = "They whispered you.",
+    finder = "From the game's Group Finder. Search there again to refresh it.",
 }
 
 local function Age(t)
@@ -719,7 +885,7 @@ local MENU = {
       run = function(p) roleOf[Key(p.name)] = "dps" end,
       tip = function(p) return "Count " .. Short(p.name) .. " as DPS once they join (this session)." end },
     { label = function() return "|cffff6060Hide|r" end,
-      run = function(p) hidden[p.name] = true end,
+      run = function(p) hidden[p.key] = true end,
       tip = function(p) return "Hide " .. Short(p.name) .. "'s posts until you /reload. (Alt-click the row does the same.)" end },
 }
 
@@ -802,7 +968,7 @@ end
 local function OpenMenu(p)
     if not p then return end
     if not menu then BuildMenu() end
-    menu.name = p.name
+    menu.name = p.key
     menu.title:SetText(ns.ClassColored(Short(p.name), p.class))
     local n = 0
     for i, item in ipairs(MENU) do
@@ -838,7 +1004,9 @@ local function RowTooltip(row)
     if not p then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
-    GameTooltip:AddLine(p.text, 1, 1, 1, true)
+    if p.src == "finder" and p.activity then GameTooltip:AddLine(p.activity, 1, 0.82, 0) end
+    if p.text and p.text ~= "" then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
+    if SOURCE_TIP[p.src or ""] then GameTooltip:AddLine(SOURCE_TIP[p.src], 0.4, 0.8, 1, true) end
     if p.kind == "lfm" then
         GameTooltip:AddLine("A group looking for more. Needs: " .. RolePills(p.roles), 0.8, 0.8, 0.8, true)
     else
@@ -846,7 +1014,7 @@ local function RowTooltip(row)
         GameTooltip:AddLine("Looking for a group as: " .. RolePills(p.roles) .. how, 0.8, 0.8, 0.8, true)
     end
     for _, d in ipairs(p.dungeons) do
-        local lv = d[3] == d[4] and tostring(d[3]) or (d[3] .. "-" .. d[4])
+        local lv = d[3] == d[4] and tostring(d[3]) or (tostring(d[3]) .. "-" .. tostring(d[4]))
         GameTooltip:AddLine(d[2] .. " |cffaaaaaa(level " .. lv .. ")|r", 1, 0.82, 0)
     end
     if p.exp == "exp" then
@@ -926,7 +1094,7 @@ local function MakeRow(parent, i)
         if not p then return end
         if mouse == "RightButton" then OpenMenu(p) return end
         if IsAltKeyDown and IsAltKeyDown() then
-            hidden[p.name] = true
+            hidden[p.key] = true
         elseif IsControlKeyDown and IsControlKeyDown() then
             Invite(p)
         end
@@ -1231,7 +1399,7 @@ local function DrawRows(list)
             panel.rows[i] = row
         end
         local p = list[i]
-        row.post = p.name
+        row.post = p.key
         if p.fits then
             row.bg:SetVertexColor(0.2, 0.8, 0.2, 0.16)
         elseif i % 2 == 0 then
@@ -1242,16 +1410,20 @@ local function DrawRows(list)
         row.name:SetText(ns.ClassColored(Short(p.name), p.class))
         row.roles:SetText(RolePills(p.roles, p.guessed, p.kind == "lfm"))
         local d = p.dungeons[1]
-        local dt = d and d[2] or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
+        local dt = d and d[2] or p.activity or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
         if #p.dungeons > 1 then dt = dt .. " |cff888888+" .. (#p.dungeons - 1) .. "|r" end
         if p.dmatch then dt = "|cffffd100" .. dt .. "|r" end
         row.dungeon:SetText(dt)
         local inGroup = ns.API.InGroupWith(p.name)
         row.status:SetText(STATUS_TEXT[inGroup and "ingroup" or (p.status or "")]
             or ("|cff888888" .. Age(p.time) .. "|r"))
-        local tag = ""
-        if p.exp == "exp" then tag = "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = "|cffffd100[new]|r " end
-        row.msg:SetText(tag .. p.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        local tag = SOURCE_TAG[p.src or ""] or ""
+        if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
+        if p.src == "finder" then
+            tag = tag .. ((p.activity and p.dungeons[1]) and (p.activity .. " ") or "")
+                .. ((p.size or 1) > 1 and ("|cffaaaaaa(" .. p.size .. " in group)|r ") or "")
+        end
+        row.msg:SetText(tag .. (p.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         row.invite:SetShown(p.kind == "lfg" and not inGroup)
         row.whisper:SetShown(not inGroup)
         row:Show()
@@ -1264,7 +1436,7 @@ local function DrawRows(list)
     if n == 0 then
         local any = next(posts) ~= nil
         panel.empty:SetText(any and "Nothing matches these filters right now."
-            or "No group posts yet. Posts from LookingForGroup, General and Trade chat that mention LFG, LFM or a dungeon show up here (the last 20 minutes). Join the LookingForGroup channel to see the most.")
+            or "No group posts yet. Posts from LookingForGroup, General and Trade chat that mention LFG, LFM or a dungeon show up here (the last 20 minutes), along with LFG whispers and what your last search in the game's Group Finder found. Join the LookingForGroup channel to see the most.")
         panel.empty:Show()
     else
         panel.empty:Hide()

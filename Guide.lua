@@ -332,6 +332,7 @@ local SECTIONS = {
         summary = "Find players for a dungeon or raid from LFG chat, see who fits, and whisper or invite them in one click.",
         steps = {
             "Open the *Group* tab. Posts from LookingForGroup, General and Trade chat that say LFG, LFM or name a dungeon show up, newest first. Join the LookingForGroup channel to see the most.",
+            "Whispers like \"can heal for brd, inv?\" show up too, marked *[W]*. So does whatever your last search in the game's Group Finder found, marked *[GF]*: search there again to refresh it.",
             "Pick a size on the top left (*Dungeon*, *Raid 10*, *Raid 20*, *Raid 40*) and type the dungeon after *For:* (brd, strat, mc...) then press Enter. Its posts go to the top.",
             "Set *Me:* to your own role. The tiles count tanks, healers and DPS in your group, you included. Green means that slot is full.",
             "Rows tinted green would fill an open slot. Letters show their role: blue *T* tank, green *H* healer, red *D* DPS. Grey letters are a guess from their class.",
