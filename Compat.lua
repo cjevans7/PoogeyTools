@@ -627,6 +627,86 @@ function api.InGroupWith(name)
     return false
 end
 
+-- Safe single-value call: nil if the function is missing, errors, or
+-- returns a secret value.
+local function GroupCall(fn, ...)
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or api.IsSecret(v) then return nil end
+    return v
+end
+
+-- True if you lead your party or raid (unknown counts as no).
+function api.IsGroupLeader()
+    return (GroupCall(UnitIsGroupLeader, "player") or GroupCall(IsPartyLeader) or GroupCall(IsRaidLeader))
+        and true or false
+end
+
+-- Everyone in your party or raid except you: a list of
+-- { name, class, level, online, sub }. Names are "Name", or "Name-Realm"
+-- for other realms, built the same way as UnitForName matches them.
+-- Raid units in a raid, party units otherwise (never both: in a raid the
+-- party units are your own subgroup again).
+function api.GroupMembers()
+    local list = {}
+    if not UnitName or not api.InGroup() then return list end
+    local inRaid = GroupCall(IsInRaid)
+    if inRaid == nil then inRaid = (tonumber(GroupCall(GetNumRaidMembers)) or 0) > 0 end
+    local mySub
+    local units = {}
+    if inRaid then
+        for i = 1, 40 do units[#units + 1] = "raid" .. i end
+    else
+        for i = 1, 4 do units[#units + 1] = "party" .. i end
+    end
+    for i, unit in ipairs(units) do
+        local ok, n, realm = pcall(UnitName, unit)
+        local me
+        if UnitIsUnit then me = GroupCall(UnitIsUnit, unit, "player") else me = (n == GroupCall(UnitName, "player")) end
+        if ok and type(n) == "string" and n ~= "" and not api.IsSecret(n) and not api.IsSecret(realm) then
+            local sub = 1
+            if inRaid and GetRaidRosterInfo then
+                local okR, _, _, group = pcall(GetRaidRosterInfo, i)
+                if okR and tonumber(group) then sub = tonumber(group) end
+            end
+            if me then
+                mySub = sub
+            elseif n ~= (UNKNOWNOBJECT or "Unknown") then
+                local full = n
+                if type(realm) == "string" and realm ~= "" and not n:find("-", 1, true) then
+                    full = n .. "-" .. realm:gsub("[%s%-]", "")
+                end
+                local okC, _, classFile = pcall(UnitClass, unit)
+                local online = GroupCall(UnitIsConnected, unit)
+                list[#list + 1] = {
+                    name = full,
+                    class = (okC and type(classFile) == "string" and not api.IsSecret(classFile)) and classFile or nil,
+                    level = tonumber(GroupCall(UnitLevel, unit)),
+                    online = online ~= false and online ~= nil,
+                    sub = sub,
+                }
+            end
+        end
+    end
+    for _, m in ipairs(list) do m.mine = (m.sub == (mySub or 1)) end
+    return list
+end
+
+-- Removes a player from your group (you must lead it). Only ever called
+-- straight from a click. Returns true if the call went through.
+function api.Uninvite(name)
+    local fn = (C_PartyInfo and C_PartyInfo.UninviteUnit) or UninviteUnit
+    if not fn or type(name) ~= "string" then return false end
+    return (pcall(fn, name))
+end
+
+-- Leaves your party or raid. Only ever called straight from a click.
+function api.LeaveGroup()
+    local fn = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
+    if not fn then return false end
+    return (pcall(fn))
+end
+
 -- Invites a player. Returns true if the call went through. If the game
 -- blocks it, pcall can't stop its "addon blocked" popup; Trade.lua watches
 -- ADDON_ACTION_FORBIDDEN and stops auto-inviting after the first one.
@@ -812,6 +892,143 @@ function api.ItemEquipLoc(item)
     end
     return Try(C_Item and C_Item.GetItemInfoInstant, 4) or Try(GetItemInfoInstant, 4)
         or Try(GetItemInfo, 9)
+end
+
+---------------------------------------------------------------------------
+-- Bags, item details, loot and equipment sets (Disenchant.lua). All
+-- existence-checked: each returns nil / 0 / false when the client can't say.
+---------------------------------------------------------------------------
+function api.BagSlots(bag)
+    local fn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if not fn then return 0 end
+    local ok, n = pcall(fn, bag)
+    n = ok and tonumber(n)
+    return n or 0
+end
+
+-- The item in a bag slot: { link, id, count, quality, locked, bound }, or
+-- nil when the slot is empty. bound is nil when the client can't tell.
+function api.BagItem(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+        if not ok then return nil end
+        if type(info) ~= "table" or type(info.hyperlink) ~= "string" or api.IsSecret(info.hyperlink) then return nil end
+        return { link = info.hyperlink, id = tonumber(info.itemID) or LinkID(info.hyperlink),
+            count = tonumber(info.stackCount) or 1, quality = tonumber(info.quality),
+            locked = info.isLocked and true or false,
+            bound = (info.isBound ~= nil) and (info.isBound and true or false) or nil }
+    end
+    if not (GetContainerItemLink and GetContainerItemInfo) then return nil end
+    local okL, link = pcall(GetContainerItemLink, bag, slot)
+    if not okL or type(link) ~= "string" then return nil end
+    local ok, _, count, locked, quality = pcall(GetContainerItemInfo, bag, slot)
+    if not ok then return nil end
+    return { link = link, id = LinkID(link), count = tonumber(count) or 1, quality = tonumber(quality),
+        locked = locked and true or false }
+end
+
+-- { name, quality, ilvl, sellPrice, classID, equipLoc, icon } for an item
+-- link or id. Any field can be nil while the game is still loading it.
+function api.ItemDetails(item)
+    if item == nil or api.IsSecret(item) then return {} end
+    local d = {}
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if instant then
+        local ok, _, _, _, equipLoc, icon, classID = pcall(instant, item)
+        if ok then
+            d.equipLoc, d.icon, d.classID = equipLoc, icon, tonumber(classID)
+        end
+    end
+    local info = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+    if info then
+        local ok, name, _, quality, ilvl, _, _, _, _, equipLoc, icon, sellPrice, classID = pcall(info, item)
+        if ok and name then
+            d.name, d.quality, d.ilvl, d.sellPrice = name, tonumber(quality), tonumber(ilvl), tonumber(sellPrice)
+            d.equipLoc = d.equipLoc or equipLoc
+            d.icon = d.icon or icon
+            d.classID = d.classID or tonumber(classID)
+        end
+    end
+    return d
+end
+
+-- Whether the game's own equipment manager puts this bag slot in a set.
+-- Classic clients may have no equipment manager at all: then false.
+function api.BagSlotInEquipmentSet(bag, slot)
+    local fn = (C_Container and C_Container.GetContainerItemEquipmentSetInfo) or GetContainerItemEquipmentSetInfo
+    if not fn then return false end
+    local ok, inSet = pcall(fn, bag, slot)
+    return ok and inSet and not api.IsSecret(inSet) and true or false
+end
+
+-- Item ids used by any of the game's own equipment sets: { [id] = setName }.
+function api.EquipmentSetItemIDs()
+    local ids = {}
+    local es = C_EquipmentSet
+    if not (es and es.GetEquipmentSetIDs and es.GetItemIDs) then return ids end
+    local ok, setIDs = pcall(es.GetEquipmentSetIDs)
+    if not ok or type(setIDs) ~= "table" then return ids end
+    for _, setID in pairs(setIDs) do
+        local name
+        if es.GetEquipmentSetInfo then
+            local okN, n = pcall(es.GetEquipmentSetInfo, setID)
+            if okN then name = n end
+        end
+        local okI, items = pcall(es.GetItemIDs, setID)
+        if okI and type(items) == "table" then
+            for _, id in pairs(items) do
+                id = tonumber(id)
+                if id and id > 0 then ids[id] = type(name) == "string" and name or "equipment set" end
+            end
+        end
+    end
+    return ids
+end
+
+function api.KnowsSpell(spellID)
+    local fn = IsPlayerSpell or IsSpellKnown
+    if not fn then return true end   -- can't tell: let the game decide
+    local ok, known = pcall(fn, spellID)
+    if not ok then return true end
+    return known and true or false
+end
+
+-- True while you're casting or channelling anything.
+function api.IsCasting()
+    local function Busy(fn)
+        if not fn then return false end
+        local ok, name = pcall(fn, "player")
+        return ok and name ~= nil
+    end
+    return Busy(UnitCastingInfo) or Busy(UnitChannelInfo)
+end
+
+-- What's in the loot window right now: { { link, id, count, fromItem }, ... }.
+-- fromItem: true when the game says the loot came out of an item (a
+-- disenchant), false when it came from something else, nil if it can't say.
+function api.LootSlots()
+    local list = {}
+    if not (GetNumLootItems and GetLootSlotLink) then return list end
+    local okN, n = pcall(GetNumLootItems)
+    for i = 1, (okN and tonumber(n) or 0) do
+        local okL, link = pcall(GetLootSlotLink, i)
+        if okL and type(link) == "string" and not api.IsSecret(link) then
+            local count = 1
+            if GetLootSlotInfo then
+                local okI, _, _, quantity = pcall(GetLootSlotInfo, i)
+                if okI and tonumber(quantity) then count = tonumber(quantity) end
+            end
+            local fromItem
+            if GetLootSourceInfo then
+                local okS, guid = pcall(GetLootSourceInfo, i)
+                if okS and type(guid) == "string" and not api.IsSecret(guid) then
+                    fromItem = guid:find("^Item%-") ~= nil
+                end
+            end
+            list[#list + 1] = { link = link, id = LinkID(link), count = math.max(count, 1), fromItem = fromItem }
+        end
+    end
+    return list
 end
 
 ---------------------------------------------------------------------------

@@ -11,4 +11,7 @@
 	<!-- Clicks the hidden secure star button (Trade.lua): addon code can't
 	     set raid markers itself. Its name is set in Trade.lua. -->
 	<Binding name="CLICK PoogeyToolsStarButton:LeftButton" category="ADDONS"/>
+	<!-- Clicks the secure Disenchant next button (Disenchant.lua): one
+	     disenchant per key press. Its name is set in Disenchant.lua. -->
+	<Binding name="CLICK PoogeyToolsDisenchantButton:LeftButton" category="ADDONS"/>
 </Bindings>

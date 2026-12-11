@@ -23,7 +23,7 @@ local KEEP_WEEKS = 26        -- weeks of history kept
 local CHART_WEEKS = 8        -- bars on the chart
 local WEEK_START = 3         -- os.date wday: 1 = Sunday, so 3 = Tuesday (local midnight)
 local TICK = 60              -- seconds between "hours worked" ticks
-local ROW_H = 16
+local ROW_H = ns.Skin.ROW_H
 local CHART_H = 48           -- bar area height
 
 local tradeTarget            -- who the open trade window is with
@@ -855,7 +855,6 @@ local function Reset(btn)
 end
 
 -- Stat tiles under the top line: big number, small label, a tooltip.
-local TILE_W, TILE_H, TILE_GAP = 100, 28, 6
 local TILES = {
     { "asks", "Asks" }, { "given", "Given" }, { "traded", "Traded" }, { "perhour", "Per hour" },
 }
@@ -888,27 +887,8 @@ local TILE_TIPS = {
 }
 
 local function MakeTile(i, id, label)
-    local t = CreateFrame("Frame", nil, panel)
-    t:SetSize(TILE_W, TILE_H)
-    t:SetPoint("TOPLEFT", 4 + (i - 1) * (TILE_W + TILE_GAP), -26)
-    t:EnableMouse(true)
-    t.bg = t:CreateTexture(nil, "BACKGROUND")
-    t.bg:SetAllPoints()
-    t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.bg:SetVertexColor(1, 1, 1, 0.06)
-    t.line = t:CreateTexture(nil, "BORDER")
-    t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.line:SetVertexColor(0.45, 0.6, 0.9, 0.7)
-    t.line:SetWidth(2)
-    t.line:SetPoint("TOPLEFT")
-    t.line:SetPoint("BOTTOMLEFT")
-    t.num = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    t.num:SetPoint("LEFT", 8, 0)
-    t.num:SetJustifyH("LEFT")
-    t.label = Text(t)
-    t.label:SetPoint("LEFT", t.num, "RIGHT", 5, -1)
-    t.label:SetTextColor(0.6, 0.6, 0.6)
-    t.label:SetText(label)
+    local t = ns.Skin.Tile(panel, label, { 0.45, 0.6, 0.9 })
+    t:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), -26)
     Tip(t, function() return TILE_TIPS[id](panel.shown) end)
     return t
 end

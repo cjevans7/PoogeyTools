@@ -1,8 +1,10 @@
 # Poogey Tools
 
 Poogey's toolbox for WoW Forever: gold across your alts, reputation, craft
-cooldowns (Mooncloth, alchemy transmutes, the Salt Shaker), a gold-per-hour
-tracker, and syncing between two accounts. Formerly called AltLedger.
+cooldowns (Mooncloth, alchemy transmutes, the Salt Shaker), a work mode for
+selling enchants in trade chat (Board, Requests, ad, enchant popup, repeat
+customers), weekly buyer demand, a sales log of when you worked and what you
+made, and syncing between two accounts. Formerly called AltLedger.
 
 An addon can only read the character you're logged in on, so each alt's data
 is saved when you play it. Log in each character once after installing.
@@ -25,16 +27,18 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold, Reputation, Cooldowns, Trade, Demand and Guide. Drag the title to move,
+  Tabs for Gold, Reputation, Cooldowns, Trade, Demand, Sales and Guide.
+  Every tab has the same solid dark background and a row of stat tiles at
+  the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
 - **Guide tab:** a short how-to for every feature, one topic at a time: pick
   a topic on the left to see what it's for, how to use it, tips and its
   commands. "Commands & keys" lists every command and shows which keys
   you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
   on a topic.
-- **Gold tab:** tiles at the top show your **Total gold**, how much it went
-  up or down **Today** (since midnight) and over the **Last 7 days**, and
-  how many **Characters** you have. Below, one row per character on both
+- **Gold tab:** tiles at the top show your **total** gold, how much it went
+  up or down **today** (since midnight) and over the last **7 days**, and
+  how many **characters** you have. Below, one row per character on both
   accounts, richest first: full name (first and last name), level, gold,
   Today, 7 days and when you last played it. The faint gold bar behind a
   row is its share of your total; hover a row for details (which account,
@@ -44,6 +48,8 @@ characters in, or straight away from your other account once linked.
   in.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
+  Tiles on the tab show how many are **ready now**, when the **next** one is
+  ready, and how many **crafters** have one.
 - **Reputation tab:** tracks the main rep grinds out of the box: Argent Dawn,
   Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
   Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
@@ -52,19 +58,26 @@ characters in, or straight away from your other account once linked.
   the name is enough) and remove any with `/poogey unwatch <faction>`.
   Tick **All factions** on the tab (or in settings) to instead list
   every faction any character has met, grouped like the reputation screen.
+  Tiles on the tab count your characters, the factions shown and how many
+  character/faction pairs are Exalted.
 - **Alerts:** a chat summary of ready cooldowns at login, plus an on-screen
   alert when one finishes while you play.
 - **Trade tab (working trade / enchanting):** press **Start working** (or
   `/poogey work`) when you sit down to sell enchants. Until you stop:
   - **Gold per hour** runs for the character you're playing: time, net and
-    gold per hour at the top, plus a small floating window. Every money
+    gold per hour in the window's title bar, plus a small floating window
+    (which steps aside while Trade is on screen). Every money
     change counts (tips, mats bought, repairs), so **Pause** for errands. It
     survives `/reload` and relogs without counting offline time.
+  - **One toolbar** along the top: the **Board**, **Ad** and
+    **Setup** views on the left; **Start working**, **Pause**, **Post ad**
+    and **Pop out** on the right. The whole panel sits on a solid dark
+    background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
-    **Requests** on top and the chat **Board** below. Requests takes up to
-    half the space (shrinking to one line when nobody has whispered), and
-    each list has its own count and **Clear** button. Anything under a
-    minute old shows its age in green.
+    **Requests** on top and the chat **Board** below. Each list is only as
+    tall as what's in it (Requests takes at most half the space; an empty
+    list is just its header line), and each has its own count and
+    **Clear** button. Anything under a minute old shows its age in green.
   - **Board** (bottom) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
@@ -113,33 +126,43 @@ characters in, or straight away from your other account once linked.
     they're marked traded as usual. Asking for alternatives for the same
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
-  - **Poor** (red, next to Done or Reopen) is for buyers who didn't tip: it whispers your
+  - **A main button, Got you, and a red X.** Each row shows one main button
+    for what fits right now, **Got you** next to it (Board rows and open
+    requests), and the X takes them off the list. On the
+    Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
+    go: **Ask** until you've answered them, **Invite**, **Trade** once
+    they're in your group, **Done** once they're enchanted, then **Ty** on
+    the finished row. **Right-click** a row for everything else: Trade or
+    Invite, Ask, Cru, Got you, Enchanting link, Done or Reopen, Ty, Poor,
+    Block (Board rows) and Remove. Only what applies to that person is
+    listed; hover an item to see exactly what it whispers. Escape or a
+    click anywhere else closes the menu.
+  - **Poor** (right-click menu) is for buyers who didn't tip: it whispers your
     no-tip message ("All good, broke days happen to the best of us. GL!" by
-    default; change it under Setup, or blank it to hide the button) instead
+    default; change it under Setup, or blank it to hide it) instead
     of the thank-you, then takes them off Requests. It still shows after a
     finished trade has marked them done, so you can click it once you've
     seen the trade. If they whisper you again later they come back as a new
-    request. It only shows once you've
-    whispered them (not on brand-new requests or while Ask is showing).
-  - **Ty** (green, the leftmost button) shows on finished rows (done or traded) that haven't had a
+    request. It's only offered once you've
+    whispered them (not on brand-new requests).
+  - **Ty** (green) is the button on finished (done) rows that haven't had a
     closing whisper yet: it whispers your thank-you without reopening the
     request, since a finished trade marks them done before you get the
     chance to click Done, then takes them off Requests like Poor does.
-    Ty and Poor don't show for someone who already got a thank-you from
-    Done. Finished rows don't show **Got you** or **Invite** (Ctrl-click the row still invites).
-  - Open rows have **Got you**, which whispers your quick reply right away
-    (set it under Setup; with none set it just opens a whisper), **Invite**
-    and **Remove**. Board rows also
-    have **Ask**, which whispers your ask message right away ("Hey! What
+    Ty and Poor aren't offered for someone who already got a thank-you from
+    Done.
+  - **Got you** (button on each open row, and in the right-click menu) whispers your quick reply right away
+    (set it under Setup; with none set it just opens a whisper). **Ask**
+    whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
     vague posts like "LF enchanter", and moves them onto Requests. Requests
-    rows have Ask too until you whisper that player (and again after they
+    rows offer Ask too until you whisper that player (and again after they
     invite you, if you haven't whispered them since).
-  - **Cru** (gold) replaces Ask on rows asking for Crusader (Board rows and
+  - **Cru** (gold) is the main button on rows asking for Crusader (Board rows and
     open Requests): it whispers your Crusader price right away ("Crusader is
     just your mats + a tip! Customary is 3-5g, but I'll happily take
     whatever you feel like :)" by default; change it under Setup, or blank
-    it to hide the button). It goes away once that player has had the
+    it to hide it). It goes away once that player has had the
     message. For posts that don't name Crusader, target the player and type
     `/poogey cru`, or type `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
@@ -147,11 +170,10 @@ characters in, or straight away from your other account once linked.
     to invite them; **Shift-click** the row to whisper them your Enchanting
     link, the one they click to browse your recipes (from the Board, this
     moves them onto Requests like any whisper); **Alt-click** the row to
-    take them off the list, same as Remove; **right-click** the row to open
-    a trade with them (on finished rows too). Trading needs them in your
-    group or targeted, and close by; if not, chat says why. Once a buyer is
-    in your group, their **Invite** button turns into **Trade**, which does
-    the same. Open your Enchanting window
+    take them off the list, same as the X; **right-click** the row for the
+    menu. Trading (the Trade button or menu item, on finished rows too)
+    needs them in your group or targeted, and close by; if not, chat says
+    why. Open your Enchanting window
     once on each character first so the addon can grab the link; it
     refreshes every time you open it.
   - **Enchant tags:** rows show what the player asked for, e.g.
@@ -172,8 +194,9 @@ characters in, or straight away from your other account once linked.
     3/4". When someone you've marked Done whispers again, their tags start
     over.
   - **Mats helper:** while you're working, a trade with someone on your
-    lists (or who puts mats in) opens a small panel next to the trade
-    window. It shows the item they want enchanted and each enchant they asked
+    lists (or who puts mats in) opens a small panel under the trade
+    window (below the enchant popup when that's showing), so it stays clear
+    of your Enchanting window. It shows the item they want enchanted and each enchant they asked
     for: **ready**, **ready after this trade** (their mats are needed), or
     what's still missing. It also lists up to 5 of your enchants that their
     mats could make, for their item's slot when it can tell. Mats in the
@@ -226,24 +249,47 @@ characters in, or straight away from your other account once linked.
     for you and the inviter goes onto Requests with "(invited you to a
     group: declined)", so you can whisper or invite them yourself. Invites
     from your own characters (this account or the linked one) still come
-    through. Their row gets an **Ask** button again. Turn it off under
+    through. Their row's button goes back to **Ask**. Turn it off under
     Setup.
   - **Join requests:** while you're working, someone who asks to join your
     group (or whom a party member suggests) goes onto Requests with "(asked
-    to join your group)", a sound and an **Ask** button. You still accept
+    to join your group)", a sound and an **Ask** button on their row. You still accept
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party chat:** a strip at the bottom of the Board view repeats your
+  - **Party panel:** under the Board, everyone in your group: class icon,
+    name in class colour and level, with a **Trade** button each. Their
+    box is tinted with their Requests status colour (orange for mats in,
+    green for new, and so on) and offline members are greyed out. Click a
+    name to whisper, Shift-click for your Enchanting link, right-click for
+    Trade, Got you, Enchanting link and, when you lead, **Remove from
+    group** (the game asks you to confirm). **Leave**, right of the Party
+    header, leaves your group after a Yes/No box; both are off in combat.
+    Once your group has 4 or more (you included), a green **Heads-up**
+    button shows by the Party header: one click posts your heads-up to
+    party chat ("Thanks for your patience, everyone! Get your mats out and
+    be ready to trade, the enchant train is leaving the station :)" by
+    default; change it under Setup, or blank it to hide the button). It
+    stays while the group is that big so you can resend it when it's busy
+    (a second click within 15 seconds is ignored). While working, a chat
+    line only you see reminds you when the group fills up. Nothing is
+    posted without your click; `/poogey ready` does the same.
+    In a raid, people on Requests and your own subgroup come first, up to
+    two rows, and the rest show as "+N more" (hover for the names).
+  - **Party chat:** inside the Party panel, under the members, repeats your
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to whisper your Enchanting link. While you're
+    whisper; Shift-click it to whisper your Enchanting link. Click empty
+    space in the chat box to open your chat already set to /p (/ra in a
+    raid). While you're
     working, a short ping plays when someone else says something. On
-    another view, the Board button shows a blue "+N" for unread party lines. In a short
-    window it shrinks to one line showing the latest message. Turn the strip
-    or the ping off under Setup.
-  - **Pop out** (top right of the tab) moves Trade into its own resizable
+    another view, the Board button shows a blue "+N" for unread party lines. While
+    nobody's talking the Party panel sits right under the Board; once
+    there's chat it moves to the bottom of the window. In a short window
+    the chat shrinks to one line showing the latest message. Turn the chat
+    box or the ping off under Setup (the member list always shows).
+  - **Pop out** (right end of the toolbar) moves Trade into its own resizable
     "Working trade" window with the Board and Ad views; Setup moves to the
     main window's Trade tab meanwhile. Press **Dock** or close the window (X)
     to put it back in the main window.
@@ -265,7 +311,7 @@ characters in, or straight away from your other account once linked.
       hidden for the session (the same post in several channels at once
       counts once). Setup shows who and has an Unhide button; turn it off or
       change the number there.
-  - **Post ad** (right end of the Board / Ad / Setup row, and on the floating window) posts your ad to
+  - **Post ad** (in the toolbar, and on the floating window) posts your ad to
     the Trade channel: **one click, one message**. Nothing is ever posted for
     you; the game only allows Trade posts from a click or key press, and
     automating it breaks Blizzard's rules. After posting, the button counts
@@ -296,21 +342,23 @@ characters in, or straight away from your other account once linked.
       key posts exactly like clicking the button. Or use `/poogey ad` in a
       macro on your action bar.
   - **Setup** holds all of the above (except the ad) plus the quick reply,
-    the thank-you and no-tip whispers, how long posts stay, and the sound and floating
-    window switches.
+    the thank-you and no-tip (**Poor**) whispers, how long posts stay, and the sound and floating
+    window switches. The enchant popup's on/off switch is the one Trade
+    setting that lives in Interface Options instead (see Settings).
 - **Regulars (repeat customers):** the addon remembers everyone who buys
   from you, so you can make a fuss of the ones who come back. Nothing to set up.
   - **Who counts:** anyone who, in a completed trade, pays you gold, gets an
     enchant on their item, or gets conjured food or water from you, working
     or not. Free mats-only trades don't count on their own. Trades with the
-    same person within 2 hours are one visit.
-  - **Stars:** on Board and Requests rows, a past customer has a gold star
-    and their visit count before their name. Hover the row for their visits,
-    gold paid in all, and when you last (and first) saw them.
-  - **Welcome back:** when a past customer posts on your Board or whispers
-    you while you're working, a line in your chat says they're back, which
-    visit this is, and what they've paid so far. Only you see it, once per
-    person per session.
+    same person within 2 hours are one visit. From their 2nd visit they're a
+    **regular**. Clicking **Poor** on someone also makes them a customer.
+  - **On their row:** on Board and Requests, a regular's message starts with
+    a gold star and what they pay per visit ("12g/visit"). Anyone you've
+    clicked **Poor** on gets a red "no tip x2". Hover the row for their
+    visits, gold paid in all, and when you last (and first) saw them.
+  - **Back!:** when a past customer posts on your Board or whispers you
+    after 2+ hours away, their row says "Back!" for the rest of the session
+    (nothing goes to chat).
   - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
   - **Thank-you for regulars:** from someone's 2nd visit on, **Done** and
     **Ty** whisper your regular thank-you instead of the normal one
@@ -319,14 +367,15 @@ characters in, or straight away from your other account once linked.
     click, once per person like the normal one. Hover the button to see
     exactly what goes out. Change it or blank it (everyone gets the normal
     one) under Setup.
-  - **Regulars list:** the **Regulars** view on the Trade tab (or
-    `/poogey regulars`) lists every customer: visits, gold paid, gold per
-    visit, last and first seen, most visits first, with your top fan on the
-    top line. Click a name to open a whisper; Alt-click it twice to take
-    them off the list.
-  - Untick **Celebrate regulars** under Setup to turn off the chat lines
+  - **Customers list:** the **Customers** view on the Sales tab (or
+    `/poogey regulars`): tiles for how many customers you have, how many
+    came back, your top fan and gold per visit, then every customer with
+    visits, gold paid, gold per visit, no tips (only shown when someone has
+    one) and last seen, most visits first. Click a name to open a whisper;
+    Alt-click it, or its red X, to take them off the list.
+  - Untick **Celebrate regulars** under Setup to turn off the "Back!" tags
     and cheers; the counting and stars carry on. Linked accounts share
-    their customers, so visits on both accounts add up.
+    their customers and no-tips, so visits on both accounts add up.
 - **Demand tab (what buyers ask for, week by week):** while you're working
   trade, the addon counts what people want, so you can see which enchants
   sell and tune your ad. Open it with the **Demand** tab or `/poogey demand`.
@@ -418,7 +467,10 @@ characters in, or straight away from your other account once linked.
     on your other account) shows its end as "?".
   - **Characters** lists every character that worked in the range, on both
     accounts: hours, trade gold from Enchants, Portals, Food and Other, the
-    total, trades and gold per hour.
+    total, trades and gold per hour. Portals and Food only show when one of
+    them sold some; Sessions' Asks and Poor columns only show when a
+    session has some.
+  - **Customers** lists your repeat customers (see Regulars above).
   - **Tips** shows what each enchant earns: jobs, total gold, **average** per
     job and **No pay** (the share of jobs where they paid nothing; red at
     25% or more), best average first, then Portals, Food & water and Other.
@@ -447,9 +499,31 @@ characters in, or straight away from your other account once linked.
     view adds up both. Updates go across every 5 minutes while you work
     and when you stop. Reset only clears the account you're on; the other
     account sends its days back at the next sync.
+- **Disenchanting** (`/poogey de`): a window for mass disenchanting.
+  - It lists every green and blue armor or weapon in your bags (epics only
+    if you tick **Include epics**). The top one is next.
+  - Tiles show how many there are, what they're **worth** (the AH price for
+    items you could sell there, else the vendor price) and **est. mats**
+    (Auctionator's guess at what the mats sell for, when your Auctionator
+    version offers it).
+  - Click **Disenchant next** to disenchant the top item. Click again for the
+    next. The game allows one disenchant per click or key press, so no addon
+    can do a whole bag from one click. Bind a key under Key Bindings >
+    AddOns > Poogey Tools > **Disenchant next item** and just tap it.
+  - The lower tiles add up the run: items done, what the **mats** you got are
+    worth (AH price, else vendor) and your **profit** or loss. Hover them for
+    the full list. **New run** prints the totals in chat and starts again.
+  - Items in an equipment set are left out automatically: the game's own
+    sets, ItemRack and Outfitter. Hover "left out" to see which.
+  - Right-click a row to never disenchant that item (Show ignored to undo).
+    Epics need Shift held. An item the game refuses (skill too low) is
+    skipped and greyed; right-click it to try again.
+  - In the **Mats est.** column a green star means the mats are worth more
+    than the item, red means sell the item instead.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
-  Toggle alerts, current-realm-only view, and hide or
-  delete characters.
+  Toggle alerts, current-realm-only view, **All factions** on the
+  Reputation tab, the **enchant popup** in trades, and hide or delete
+  characters.
 
 ## Look
 
@@ -511,9 +585,11 @@ Copying only happens when you type the command, never by itself.
 | `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
 | `/poogey demand [reset]` | Open the Demand tab (`reset`, typed twice: erase its history) |
 | `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
-| `/poogey regulars` | Open the Regulars list (your repeat customers) on the Trade tab |
+| `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
+| `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
+| `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Reputation tab factions |
@@ -532,12 +608,20 @@ Copying only happens when you type the command, never by itself.
 
 ## Known limits
 
+- Disenchanting: only your bags are scanned (not the bank). The run is kept
+  in memory, so a `/reload` starts a new one. Only disenchants made with the
+  button count toward the items side; the mats count from any disenchant.
+  The window closes in combat and comes back after. Outfitter sets are read
+  from its saved data on a best-effort basis; tell me if an item in a set
+  still shows up.
+
 - Regulars: customers are told apart by name only, so a new character who
-  takes an old customer's name inherits their visits (Alt-click twice in
-  the Regulars list to remove them). A customer served by both your
-  accounts within 2 hours counts as a visit on each. The welcome-back line
-  can show again after a `/reload`. Taking someone off the list on one
-  account doesn't remove them on the other.
+  takes an old customer's name inherits their visits (Alt-click them in
+  the Customers list to remove them). A customer served by both your
+  accounts within 2 hours counts as a visit on each. "Back!" is forgotten
+  after a `/reload`. Taking someone off the list on one account doesn't
+  remove them on the other. If your other account runs an older version,
+  it doesn't pass on no-tips.
 
 - The party chat strip isn't saved: it keeps the last 50 lines and a
   `/reload` or logout clears it. It shows only in the Board view.
@@ -581,8 +665,7 @@ Copying only happens when you type the command, never by itself.
   Tips group a buyer's trades into one job only within 15 minutes, and a
   /reload in the middle of a job splits it. Free food or water counts as a
   job that paid nothing. If your other account still runs the previous
-  version, it doesn't pass on its Food & water and Tips numbers. The main window is now a
-  little wider (680) to fit the Sales tab.
+  version, it doesn't pass on its Food & water and Tips numbers.
 - The enchant popup matches recipe names in English ("Enchant Boots -
   ..."), shows at most 8 enchants, and only works for boots, bracers,
   gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand

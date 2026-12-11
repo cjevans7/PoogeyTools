@@ -7,17 +7,21 @@
 --     trades don't count on their own.
 --   * Trades with the same person within 2 hours of their last one are one
 --     visit (the gold adds up, the visit count doesn't).
---   * Trade tab: a star and visit count before a returning customer's name,
---     a "welcome back" chat line when they post or whisper (once per person
---     per session), a cheer at visit 3, 5, 10, 25, 50 and 100, a special
---     thank-you whisper for regulars (sent only by your Done / Ty click), and
---     the Regulars list view.
+--   * Trade tab: on a regular's row (2+ visits) a star and what they pay per
+--     visit, a red "no tip xN" for anyone you clicked Poor on, and a gold
+--     "Back!" when they post or whisper after 2+ hours away (this session
+--     only). A cheer in chat at visit 3, 5, 10, 25, 50 and 100, and a
+--     special thank-you whisper for regulars (sent only by your Done / Ty
+--     click).
+--   * Sales tab: the Customers view lists everyone.
 -- Saved account-wide in ns.db.regulars:
---   own    = { [name] = { v = visits, g = copper paid, f = first, l = last } }
+--   own    = { [name] = { v = visits, g = copper paid, f = first, l = last,
+--                         p = times you clicked Poor (optional) } }
 --   remote = { [accountId] = { [name] = same } }   copies from linked accounts
 -- Names are as the Trade tab shows them (realm dropped on your own realm).
 -- Linked accounts swap records through Sync.lua (HELLO's rHave, REGS
--- messages); what's shown adds every account together. Everything received
+-- messages: r = { [name] = "v:g:f:l" }, plus optional p = { [name] = no-tips },
+-- which older versions ignore); what's shown adds every account together. Everything received
 -- is type-checked. Nothing here whispers anyone.
 
 local _, ns = ...
@@ -29,7 +33,8 @@ local MAX_FULL = 200          -- records sent per sync exchange (newest first)
 local PAGE = 25               -- records per REGS message
 local MAX_RECV = 60           -- records read from one received message
 local MAX_ROWS = 300          -- rows drawn in the list
-local ROW_H = 18
+local MAX_POOR = 999
+local ROW_H = ns.Skin.ROW_H
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12|t"
 local MILESTONES = { 3, 5, 10, 25, 50, 100 }
 local CHEERS = {
@@ -43,7 +48,7 @@ local CHEERS = {
 local DEFAULT_THANKS = "Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
 
 local rev = 0                 -- bumps on every change (the list redraws on it)
-local greeted = {}            -- names welcomed back this session (not saved)
+local greeted = {}            -- names that came back this session: [name] = visit # (not saved)
 local list                    -- the Regulars list frame, once built
 
 local function Num(v)
@@ -86,7 +91,7 @@ local function Read(r)
 end
 
 -- Everything known about a name, every account added together:
--- { v = visits, g = copper, f = first seen, l = last seen } or nil.
+-- { v = visits, g = copper, f = first seen, l = last seen, p = no-tips } or nil.
 local function Combined(name)
     if not ns.db or not CleanName(name) then return nil end
     local st = Store()
@@ -94,10 +99,11 @@ local function Combined(name)
     local function Add(r)
         local v, g, f, l = Read(r)
         if not v then return end
+        local p = math.min(Num(r.p), MAX_POOR)
         if not out then
-            out = { v = v, g = g, f = f, l = l }
+            out = { v = v, g = g, f = f, l = l, p = p }
         else
-            out.v, out.g = out.v + v, out.g + g
+            out.v, out.g, out.p = out.v + v, out.g + g, out.p + p
             out.f, out.l = math.min(out.f, f), math.max(out.l, l)
         end
     end
@@ -182,21 +188,46 @@ local function VisitNow(name)
 end
 ns.RegularVisitNow = VisitNow
 
--- A star and visit count to put before the name (nil for new faces).
-function ns.RegularBadge(name)
+-- What goes at the start of someone's row text on the Trade tab (nil when
+-- there's nothing to say): "Back!" if they came back this session, a star
+-- and their gold per visit if they're a regular, "no tip xN" if you've
+-- clicked Poor on them.
+function ns.RegularTag(name)
     local c = Combined(name)
     if not c then return nil end
-    return STAR .. "|cffffd100" .. c.v .. "|r "
+    local bits = {}
+    if greeted[name] then bits[#bits + 1] = "|cffffd100Back!|r" end
+    if c.v >= REGULAR_AT then
+        bits[#bits + 1] = STAR .. "|cffffd100" .. Gold(c.g / c.v) .. "/visit|r"
+    end
+    if c.p > 0 then bits[#bits + 1] = "|cffff4040no tip x" .. c.p .. "|r" end
+    if #bits == 0 then return nil end
+    return table.concat(bits, " ")
 end
 
--- One tooltip line (nil for new faces).
+-- Just a star, for tight spots like the Party panel's chips (nil unless
+-- they're a regular: 2+ visits).
+function ns.RegularBadge(name)
+    local c = Combined(name)
+    if not c or c.v < REGULAR_AT then return nil end
+    return STAR .. " "
+end
+
+-- One tooltip line (nil for new faces). The visit number matches "Back!"
+-- and the regular thank-you: the visit they're on now.
 function ns.RegularLine(name)
     local c = Combined(name)
     if not c then return nil end
-    local who = c.v >= REGULAR_AT and "Regular" or "Returning customer"
-    return STAR .. " " .. who .. ": " .. c.v .. (c.v == 1 and " visit" or " visits") .. ", "
-        .. Gold(c.g) .. " paid in all, last seen " .. Ago(c.l)
+    local who = c.v >= REGULAR_AT and "Regular" or "Past customer"
+    local n = VisitNow(name)
+    local line = STAR .. " " .. who .. ": " .. (n > c.v and ("visit " .. Ordinal(n) .. " now, ") or "")
+        .. c.v .. (c.v == 1 and " visit" or " visits") .. " counted, "
+        .. Gold(c.g) .. " paid in all (" .. Gold(c.g / c.v) .. " per visit), last seen " .. Ago(c.l)
         .. (c.v > 1 and (", first " .. Ago(c.f)) or "") .. "."
+    if c.p > 0 then
+        line = line .. " |cffff4040You clicked Poor on them " .. c.p .. (c.p == 1 and " time." or " times.") .. "|r"
+    end
+    return line
 end
 
 -- The thank-you for `name`: your regular thank-you (Setup) on their 2nd
@@ -211,24 +242,14 @@ function ns.RegularThanks(name, normal)
 end
 
 -- A past customer just posted on the Board or whispered you (Trade.lua):
--- one chat line, once per person per session. Nothing is sent to them.
+-- marks them so their row shows "Back!" for the rest of this session.
+-- Nothing is printed or sent to them.
 function ns.RegularWelcome(name)
     if not ns.db or not AlertsOn() or not CleanName(name) or greeted[name] then return end
     local c = Combined(name)
     if not c then return end
     if time() - c.l < VISIT_GAP then return end   -- still the same visit
-    greeted[name] = true
-    local n = c.v + 1
-    local head
-    if n >= 10 then
-        head = "Your VIP " .. name .. " is here!"
-    elseif n >= 3 then
-        head = "Your regular " .. name .. " is back!"
-    else
-        head = name .. " came back for more!"
-    end
-    ns.Print("|cffffd100" .. STAR .. " " .. head .. "|r Visit " .. Ordinal(n) .. " incoming. Last time "
-        .. Ago(c.l) .. ", " .. Gold(c.g) .. " so far.")
+    greeted[name] = c.v + 1
 end
 
 local function Milestone(name, old, new)
@@ -253,6 +274,16 @@ local function Pack(r)
     return string.format("%.0f:%.0f:%.0f:%.0f", v, g, f, l)
 end
 
+-- Live copy to a linked account that's online (old versions ignore it).
+local function SendLive(name, r)
+    local packed = Pack(r)
+    if not packed or not ns.SyncSend then return end
+    local msg = { type = "REGS", live = true, r = { [name] = packed } }
+    local p = math.min(Num(r.p), MAX_POOR)
+    if p > 0 then msg.p = { [name] = p } end
+    ns.SyncSend(msg)
+end
+
 local function NoteTrade(name, gold, enchanted, food)
     gold = Num(gold)
     if gold <= 0 and not enchanted and not food then return end
@@ -275,9 +306,33 @@ local function NoteTrade(name, gold, enchanted, food)
         local after = Combined(name)
         Milestone(name, before and before.v or 0, after and after.v or 0)
     end
-    -- Live copy to a linked account that's online (old versions ignore it).
-    local packed = Pack(r)
-    if packed and ns.SyncSend then ns.SyncSend({ type = "REGS", live = true, r = { [name] = packed } }) end
+    SendLive(name, r)
+end
+
+-- You clicked Poor on them (Trade.lua): one more no-tip on their record.
+-- Someone with no record yet (a free portal, say) becomes a customer with
+-- one visit. "Last seen" moves to now only within their current visit, so
+-- a Poor click never swallows their next real visit.
+local function NotePoor(name)
+    local own = Store().own
+    local now = time()
+    local r = own[name]
+    if type(r) ~= "table" or not Read(r) then
+        r = { v = 1, g = 0, f = now, l = now }
+        own[name] = r
+    elseif now - Num(r.l) <= VISIT_GAP then
+        r.l = now
+    end
+    r.p = math.min(Num(r.p) + 1, MAX_POOR)
+    Prune(own, MAX_OWN, name)
+    Changed()
+    SendLive(name, r)
+end
+
+function ns.RegularsNotePoor(name)
+    if not ns.db or not CleanName(name) then return end
+    local ok, err = pcall(NotePoor, name)
+    if not ok then ns.ReportError(err) end
 end
 
 function ns.RegularsNoteTrade(name, gold, enchanted, food)
@@ -317,7 +372,13 @@ function ns.RegularsFull(since)
             page, n = { r = {} }, 0
             pages[#pages + 1] = page
         end
-        page.r[picked[i].k] = Pack(Store().own[picked[i].k])
+        local r = Store().own[picked[i].k]
+        page.r[picked[i].k] = Pack(r)
+        local p = math.min(Num(r.p), MAX_POOR)
+        if p > 0 then
+            page.p = page.p or {}
+            page.p[picked[i].k] = p
+        end
         n = n + 1
     end
     return pages
@@ -331,6 +392,8 @@ local function Merge(_, p)
         acct = {}
         st.remote[p.account] = acct
     end
+    -- Optional no-tip counts (newer versions only), read for names in r.
+    local poor = type(p.p) == "table" and p.p or nil
     local n, any, newest = 0, false, Num(st.have[p.account])
     for k, packed in pairs(p.r) do
         n = n + 1
@@ -340,7 +403,12 @@ local function Merge(_, p)
             v, g, f, l = Num(v), Num(g), Num(f), Num(l)
             if v >= 1 and l > 0 then
                 if f == 0 or f > l then f = l end
-                acct[k] = { v = v, g = g, f = f, l = l }
+                -- A message without p (an older version) keeps the count we had.
+                local old = acct[k]
+                local pc = (type(old) == "table") and Num(old.p) or 0
+                if poor and poor[k] ~= nil then pc = Num(poor[k]) end
+                pc = math.min(pc, MAX_POOR)
+                acct[k] = { v = v, g = g, f = f, l = l, p = pc > 0 and pc or nil }
                 any = true
                 -- A live copy doesn't move it: older records may still be on their way.
                 if l > newest and not p.live then newest = l end
@@ -359,10 +427,18 @@ ns.On("PLAYER_LOGIN", function()
 end)
 
 ---------------------------------------------------------------------------
--- The Regulars list (a view on the Trade tab, built by Trade.lua)
+-- The Customers list (a view on the Sales tab, placed by Sales.lua)
 ---------------------------------------------------------------------------
-local COLS = { { "Customer", 160 }, { "Visits", 52 }, { "Paid", 64 }, { "Per visit", 64 },
-    { "Last seen", 96 }, { "First seen", 96 } }
+-- id, title, width, header tooltip. "nopay" shows only when someone has one.
+local COLS = {
+    { "name", "Customer", 150, "Everyone who paid you, or got an enchant or food from you, on both accounts. "
+        .. "Click to whisper, Alt-click or X to take them off." },
+    { "visits", "Visits", 52, "Visits counted (trades within 2 hours of each other are one visit)." },
+    { "paid", "Paid", 64, "All gold they've paid you." },
+    { "per", "Per visit", 64, "Gold per visit, on average." },
+    { "nopay", "No tip", 52, "Times you clicked Poor on them." },
+    { "seen", "Last seen", 96, "When they last traded you (or you clicked Poor)." },
+}
 
 local function Everyone()
     local names = {}
@@ -399,6 +475,7 @@ local function Forget(name)
     end
     greeted[name] = nil
     Changed()
+    ns.Print(name .. " taken off your customers.")
 end
 
 local function RowTooltip(row)
@@ -413,8 +490,16 @@ local function RowTooltip(row)
     if nextMsg then
         GameTooltip:AddLine("Next Done / Ty thank-you: \"" .. nextMsg .. "\"", 0.6, 0.8, 1, true)
     end
-    GameTooltip:AddLine("Click to whisper " .. c.name .. ".", 0.5, 0.8, 1)
-    GameTooltip:AddLine("Alt-click twice to take them off this list.", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Click to whisper " .. c.name .. ". Alt-click (or the X) takes them off this list.",
+        0.5, 0.8, 1, true)
+    GameTooltip:Show()
+end
+
+local function HeadTip(self)
+    if not self.tip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(self.title, 1, 0.82, 0)
+    GameTooltip:AddLine(self.tip, 1, 1, 1, true)
     GameTooltip:Show()
 end
 
@@ -425,29 +510,37 @@ local function CreateRow(box, i)
     row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     row.cells = {}
-    local x = 2
-    for c, col in ipairs(COLS) do
+    for c in ipairs(COLS) do
         local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("LEFT", x, 0)
-        fs:SetWidth(col[2] - 4)
         fs:SetJustifyH("LEFT")
         if fs.SetWordWrap then fs:SetWordWrap(false) end
         row.cells[c] = fs
-        x = x + col[2]
     end
+    -- Remove: a red X at the right end (one click, like the Trade tab's).
+    row.x = CreateFrame("Button", nil, row, "UIPanelCloseButton")
+    row.x:SetSize(20, 20)
+    row.x:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.x:SetScript("OnClick", ns.Safe(function()
+        if row.entry then
+            GameTooltip:Hide()
+            Forget(row.entry.name)
+        end
+    end))
+    row.x:SetScript("OnEnter", function(self)
+        if not row.entry then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Take " .. row.entry.name .. " off your customers (on this account). "
+            .. "They come back if they trade with you again.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    row.x:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Close(row.x)
     row:SetScript("OnClick", ns.Safe(function()
         local c = row.entry
         if not c then return end
         if IsAltKeyDown and IsAltKeyDown() then
-            if row.armed == c.name and GetTime() - (row.armedAt or 0) < 4 then
-                row.armed = nil
-                GameTooltip:Hide()
-                Forget(c.name)
-                ns.Print(c.name .. " taken off your regulars.")
-            else
-                row.armed, row.armedAt = c.name, GetTime()
-                ns.Print("Alt-click " .. c.name .. " again within 4 seconds to take them off your regulars.")
-            end
+            GameTooltip:Hide()
+            Forget(c.name)
         elseif ChatFrame_SendTell then
             ChatFrame_SendTell(c.name)
         elseif ChatFrame_OpenChat then
@@ -462,32 +555,84 @@ local function CreateRow(box, i)
     return row
 end
 
--- Built once by Trade.lua; it places the frame and calls Refresh.
+-- Places the header and every row's cells, skipping hidden columns.
+local function Layout(box, show)
+    local key = ""
+    for c in ipairs(COLS) do key = key .. (show[c] and "1" or "0") end
+    if box.layoutKey == key and box.laidRows == #box.rows then return end
+    box.layoutKey, box.laidRows = key, #box.rows
+    local x = 2
+    for c, col in ipairs(COLS) do
+        local h = box.heads[c]
+        h:ClearAllPoints()
+        h:SetShown(show[c])
+        if show[c] then
+            h:SetPoint("TOPLEFT", box, "TOPLEFT", x, -(ns.Skin.TILE_H + 8))
+            for _, row in ipairs(box.rows) do
+                local fs = row.cells[c]
+                fs:ClearAllPoints()
+                fs:SetPoint("LEFT", x, 0)
+                fs:SetWidth(col[3] - 4)
+            end
+            x = x + col[3]
+        end
+        for _, row in ipairs(box.rows) do row.cells[c]:SetShown(show[c]) end
+    end
+end
+
+-- Built once by Sales.lua; it places the frame and calls Refresh.
 function ns.CreateRegularsList(parent)
     if list then return list end
     local box = CreateFrame("Frame", nil, parent)
     box:Hide()
-    box.summary = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    box.summary:SetPoint("TOPLEFT", 4, -2)
-    box.summary:SetPoint("TOPRIGHT", -4, -2)
-    box.summary:SetJustifyH("LEFT")
-    local x = 2
-    for _, col in ipairs(COLS) do
-        local fs = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        fs:SetPoint("TOPLEFT", x, -20)
-        fs:SetText(col[1])
-        x = x + col[2]
+    -- Stat tiles.
+    box.tiles = {}
+    local tiles = { { "count", "customers" }, { "back", "came back" }, { "top", "top fan" }, { "avg", "avg / visit" } }
+    local tips = {
+        count = { "Customers", "Everyone who paid you, or got an enchant or food from you, on both accounts." },
+        back = { "Came back", "Customers with 2 or more visits: your regulars (they get the star)." },
+        top = { "Top fan", "Your customer with the most visits." },
+        avg = { "Gold per visit", "All gold paid by everyone, divided by all their visits." },
+    }
+    for i, t in ipairs(tiles) do
+        local tile = ns.Skin.Tile(box, t[2])
+        tile:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), 0)
+        local tip = tips[t[1]]
+        tile:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(tip[1], 1, 0.82, 0)
+            GameTooltip:AddLine(tip[2], 1, 1, 1, true)
+            if t[1] == "top" and box.topName then GameTooltip:AddLine(box.topName, 1, 1, 1) end
+            GameTooltip:Show()
+        end)
+        tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box.tiles[t[1]] = tile
     end
+    box.heads = {}
+    for c, col in ipairs(COLS) do
+        local h = CreateFrame("Frame", nil, box)
+        h:SetSize(col[3], 14)
+        h:EnableMouse(true)
+        h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        h.text:SetAllPoints()
+        h.text:SetJustifyH("LEFT")
+        h.text:SetText(col[2])
+        h.title, h.tip = col[2], col[4]
+        h:SetScript("OnEnter", HeadTip)
+        h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box.heads[c] = h
+    end
+    local headY = ns.Skin.TILE_H + 8
     box.scroll = CreateFrame("ScrollFrame", "PoogeyToolsRegularsScroll", box, "UIPanelScrollFrameTemplate")
-    box.scroll:SetPoint("TOPLEFT", 0, -34)
+    box.scroll:SetPoint("TOPLEFT", 0, -(headY + 16))
     box.scroll:SetPoint("BOTTOMRIGHT", -22, 0)
     box.content = CreateFrame("Frame", nil, box.scroll)
-    box.content:SetSize(x, 1)
+    box.content:SetSize(1, 1)
     box.scroll:SetScrollChild(box.content)
-    box.scroll:SetScript("OnSizeChanged", function(_, w) box.content:SetWidth(math.max(w, x)) end)
+    box.scroll:SetScript("OnSizeChanged", function(_, w) box.content:SetWidth(w) end)
     box.rows = {}
     box.empty = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    box.empty:SetPoint("TOPLEFT", 4, -40)
+    box.empty:SetPoint("TOPLEFT", 4, -(headY + 20))
     box.empty:SetPoint("RIGHT", box, "RIGHT", -4, 0)
     box.empty:SetJustifyH("LEFT")
     box.empty:SetText("No customers yet. Anyone who pays you, or gets an enchant or food from you "
@@ -500,32 +645,37 @@ function ns.CreateRegularsList(parent)
         if box.drawn == sig then return end
         box.drawn = sig
         local all = Everyone()
-        local back, top = 0, nil
+        local back, gold, visits, anyPoor = 0, 0, 0, false
         for _, c in ipairs(all) do
             if c.v >= REGULAR_AT then back = back + 1 end
-            if not top then top = c end
+            gold, visits = gold + c.g, visits + c.v
+            if c.p > 0 then anyPoor = true end
         end
-        if #all == 0 then
-            box.summary:SetText("")
-        else
-            local parts = { "|cffffd100" .. #all .. "|r customers", "|cffffd100" .. back .. "|r came back" }
-            if top and top.v >= REGULAR_AT then
-                parts[#parts + 1] = "top fan: " .. STAR .. " |cffffd100" .. top.name .. "|r (" .. top.v .. " visits)"
-            end
-            box.summary:SetText(table.concat(parts, "   "))
-        end
+        local top = all[1]
+        box.tiles.count.num:SetText(#all)
+        box.tiles.back.num:SetText(back)
+        box.tiles.top.num:SetText((top and top.v >= REGULAR_AT) and (STAR .. top.v) or "-")
+        box.topName = (top and top.v >= REGULAR_AT) and (top.name .. ": " .. top.v .. " visits") or nil
+        box.tiles.avg.num:SetText(visits > 0 and Gold(gold / visits) or "-")
         local n = math.min(#all, MAX_ROWS)
         for i = 1, n do
+            if not box.rows[i] then CreateRow(box, i) end
+        end
+        local show = {}
+        for c, col in ipairs(COLS) do show[c] = col[1] ~= "nopay" or anyPoor end
+        Layout(box, show)
+        for i = 1, n do
             local c = all[i]
-            local row = box.rows[i] or CreateRow(box, i)
+            local row = box.rows[i]
             row.entry = c
             local cells = row.cells
-            cells[1]:SetText((c.v >= REGULAR_AT and (STAR .. " ") or "   ") .. c.name)
-            cells[2]:SetText((c.v >= REGULAR_AT and "|cffffd100" or "") .. c.v .. (c.v >= REGULAR_AT and "|r" or ""))
+            local reg = c.v >= REGULAR_AT
+            cells[1]:SetText((reg and (STAR .. " ") or "     ") .. c.name)
+            cells[2]:SetText(reg and ("|cffffd100" .. c.v .. "|r") or c.v)
             cells[3]:SetText(Gold(c.g))
             cells[4]:SetText(Gold(c.g / math.max(1, c.v)))
-            cells[5]:SetText(Ago(c.l))
-            cells[6]:SetText(Ago(c.f))
+            cells[5]:SetText(c.p > 0 and ("|cffff4040" .. c.p .. "|r") or "")
+            cells[6]:SetText(Ago(c.l))
             row:Show()
         end
         for i = n + 1, #box.rows do box.rows[i]:Hide() end
@@ -534,13 +684,14 @@ function ns.CreateRegularsList(parent)
     end
     box:SetScript("OnShow", function() box.drawn = nil; box.Refresh() end)
     ns.Skin.Scroll(box.scroll)
-    ns.Skin.Fonts(box, 0)
+    ns.Skin.Fonts(box, 1)
+    for _, t in pairs(box.tiles) do ns.Skin.Font(t.num, 16) end
     list = box
     return box
 end
 
 ns.RegularsDefaultThanks = DEFAULT_THANKS
 
-ns.AddCommand("regulars", "open the Regulars list (your repeat customers) on the Trade tab", function()
-    if ns.ShowTradeView then ns.ShowTradeView("regulars") end
+ns.AddCommand("regulars", "open your repeat customers (the Customers view on the Sales tab)", function()
+    if ns.ShowSalesView then ns.ShowSalesView("customers") end
 end)

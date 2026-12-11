@@ -42,7 +42,7 @@ local MAX_FULL = 30           -- pages sent per sync exchange (newest first)
 local MAX_CHARS = 24          -- per page, received
 local MAX_SESS = 40           -- per page, received
 local PORTAL_BEFORE, PORTAL_AFTER = 300, 180
-local ROW_H = 16
+local ROW_H = ns.Skin.ROW_H
 local CELL_W, CELL_H = 20, 15
 local RANGES = { { 14, "2 wk" }, { 28, "4 wk" }, { 84, "12 wk" }, { 0, "All" } }
 local DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
@@ -981,7 +981,6 @@ local function Reset(btn)
 end
 
 local SVC_NOTE = "With a service picked, gold per hour still divides by all hours worked (time isn't split by service)."
-local TILE_W, TILE_H, TILE_GAP = 120, 28, 6
 local TILES = { { "hours", "hours" }, { "gold", "trade gold" }, { "rate", "/ hour" }, { "trades", "trades" } }
 local TILE_TIPS = {
     hours = { "Hours worked", "Time spent working trade (not paused) in the range, by the characters picked, on both accounts." },
@@ -992,27 +991,8 @@ local TILE_TIPS = {
 }
 
 local function MakeTile(i, id, label)
-    local t = CreateFrame("Frame", nil, panel)
-    t:SetSize(TILE_W, TILE_H)
-    t:SetPoint("TOPLEFT", 4 + (i - 1) * (TILE_W + TILE_GAP), -26)
-    t:EnableMouse(true)
-    t.bg = t:CreateTexture(nil, "BACKGROUND")
-    t.bg:SetAllPoints()
-    t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.bg:SetVertexColor(1, 1, 1, 0.06)
-    t.line = t:CreateTexture(nil, "BORDER")
-    t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.line:SetVertexColor(0.9, 0.75, 0.3, 0.7)
-    t.line:SetWidth(2)
-    t.line:SetPoint("TOPLEFT")
-    t.line:SetPoint("BOTTOMLEFT")
-    t.num = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    t.num:SetPoint("LEFT", 8, 0)
-    t.num:SetJustifyH("LEFT")
-    t.label = Text(t)
-    t.label:SetPoint("LEFT", t.num, "RIGHT", 5, -1)
-    t.label:SetTextColor(0.6, 0.6, 0.6)
-    t.label:SetText(label)
+    local t = ns.Skin.Tile(panel, label)
+    t:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), -26)
     Tip(t, TILE_TIPS[id])
     return t
 end
@@ -1094,9 +1074,11 @@ local function BuildList(cols, emptyText, scrollName, top)
     box:SetPoint("TOPLEFT", 4, top or -80)
     box:SetPoint("BOTTOMRIGHT", -4, 0)
     box.cols = cols
+    box.heads = {}
     local x = 0
-    for _, col in ipairs(cols) do
+    for c, col in ipairs(cols) do
         local h = CreateFrame("Frame", nil, box)
+        box.heads[c] = h
         h:SetSize(col[2], 14)
         h:SetPoint("TOPLEFT", x, 0)
         local fs = Text(h, "GameFontNormalSmall")
@@ -1142,7 +1124,37 @@ local function ListRow(box, i)
     return row
 end
 
-local function FinishList(box, n)
+-- Places the header and the cells of every row, leaving out the columns in
+-- `hide` ({ [column number] = true }), so a column that's all zeros takes
+-- no room. Only re-anchors when the hidden set or the row count changed.
+local function LayoutCols(box, hide)
+    local key = #box.rows .. ":"
+    for c in ipairs(box.cols) do key = key .. (hide[c] and "0" or "1") end
+    if box.layoutKey == key then return end
+    box.layoutKey = key
+    local x = 0
+    for c, col in ipairs(box.cols) do
+        local show = not hide[c]
+        local h = box.heads[c]
+        h:SetShown(show)
+        if show then
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", x, 0)
+        end
+        for _, row in ipairs(box.rows) do
+            local fs = row.cells[c]
+            fs:SetShown(show)
+            if show then
+                fs:ClearAllPoints()
+                fs:SetPoint("LEFT", x, 0)
+            end
+        end
+        if show then x = x + col[2] end
+    end
+end
+
+local function FinishList(box, n, hide)
+    LayoutCols(box, hide or {})
     for i = n + 1, #box.rows do box.rows[i]:Hide() end
     box.content:SetHeight(math.max(1, n * ROW_H))
     box.empty:SetShown(n == 0)
@@ -1175,7 +1187,7 @@ local TIP_COLS = { { "Enchant / service", 200 },
     { "Average", 70, "Average gold per job." },
     { "No pay", 60, "Share of jobs where they paid nothing." } }
 
-local VIEWS = { grid = true, sessions = true, chars = true, tips = true }
+local VIEWS = { grid = true, sessions = true, chars = true, tips = true, customers = true }
 local function View()
     local v = ns.db.settings.salesView
     return VIEWS[v] and v or "grid"
@@ -1214,11 +1226,15 @@ local function Build(parent)
     end, "Show what each enchant (and portals, food and other trades) earns per job: average, total "
         .. "and how often they paid nothing.")
     panel.viewTips:SetPoint("LEFT", panel.viewChars, "RIGHT", 2, 0)
+    panel.viewCust = Button(panel, "Customers", 74, function()
+        ns.db.settings.salesView = "customers"
+    end, "Show your repeat customers on both accounts: visits, gold paid, gold per visit, no-tips and last seen.")
+    panel.viewCust:SetPoint("LEFT", panel.viewTips, "RIGHT", 2, 0)
 
     panel.ranges = {}
-    local prev = panel.viewTips
+    local prev = panel.viewCust
     for i, r in ipairs(RANGES) do
-        local b = Button(panel, r[2], 44, function()
+        local b = Button(panel, r[2], 38, function()
             ns.db.settings.salesRange = r[1]
         end, r[1] == 0 and "Count everything kept (up to a year)."
             or ("Count only the last " .. r[1] .. " days."))
@@ -1243,7 +1259,7 @@ local function Build(parent)
     ns.Skin.Check(rec)
     panel.rec = rec
 
-    panel.reset = Button(panel, "Reset", 56, Reset,
+    panel.reset = Button(panel, "Reset", 50, Reset,
         "Erase all sales history on this account (your own and the copy from your linked account). "
         .. "Click twice to confirm. The linked account keeps its own history and sends it back at the next sync: "
         .. "reset there too to start over.")
@@ -1299,8 +1315,18 @@ local function Build(parent)
     panel.tipLine:SetPoint("TOPLEFT", 4, -82)
     panel.tipLine:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
 
+    -- Customers view: your repeat customers (Regulars.lua).
+    if ns.CreateRegularsList then
+        panel.regs = ns.CreateRegularsList(panel)
+        panel.regs:SetPoint("TOPLEFT", 4, -26)
+        panel.regs:SetPoint("BOTTOMRIGHT", -4, 0)
+    end
+
     ns.Skin.Fonts(panel, 2)
     for _, t in pairs(panel.tiles) do ns.Skin.Font(t.num, 16) end
+    if panel.regs then
+        for _, t in pairs(panel.regs.tiles) do ns.Skin.Font(t.num, 16) end
+    end
 end
 
 local function DrawGrid(grid, rows)
@@ -1393,7 +1419,7 @@ local function DrawSessions()
         end
     end)
     table.sort(list, function(a, b) return Num(a.s.st) > Num(b.s.st) end)
-    local n = 0
+    local n, anyAsk, anyPoor = 0, false, false
     for _, e in ipairs(list) do
         if n >= 200 then break end
         n = n + 1
@@ -1413,9 +1439,11 @@ local function DrawSessions()
         c[3]:SetText(CharName(s.c))
         c[4]:SetText(Duration(secs))
         c[5]:SetText(tostring(math.floor(Num(s.a))))
+        if Num(s.a) >= 1 then anyAsk = true end
         c[6]:SetText(Short(s.g))
         c[7]:SetText(tostring(math.floor(Num(s.t))))
         local poorN = math.floor(Num(s.p))
+        if poorN > 0 then anyPoor = true end
         c[8]:SetText(poorN > 0 and ("|cffff6060" .. poorN .. "|r") or "0")
         local net = Num(s.n)
         c[9]:SetText(net < 0 and ("|cffff6060-|r" .. Short(-net)) or Short(net))
@@ -1428,7 +1456,8 @@ local function DrawSessions()
         end
         row:Show()
     end
-    FinishList(box, n)
+    -- Asks and Poor only show when some session in the list has one.
+    FinishList(box, n, { [5] = not anyAsk, [8] = not anyPoor })
 end
 
 local function DrawChars(chars)
@@ -1440,8 +1469,11 @@ local function DrawChars(chars)
         if ga ~= gb then return ga > gb end
         return a < b
     end)
+    local anyPort, anyFood = false, false
     for n, key in ipairs(list) do
         local ch = chars[key]
+        if ch.gold.port > 0 then anyPort = true end
+        if ch.gold.food > 0 then anyFood = true end
         local row = ListRow(box, n)
         local c = row.cells
         local total = ch.gold.ench + ch.gold.port + ch.gold.other + ch.gold.food
@@ -1457,7 +1489,8 @@ local function DrawChars(chars)
         c[10]:SetText(ch.s >= MIN_RATE_SECS and Short(total / (ch.s / 3600)) or "-")
         row:Show()
     end
-    FinishList(box, #list)
+    -- Portals and Food only show when some character in the list sold one.
+    FinishList(box, #list, { [5] = not anyPort, [6] = not anyFood })
 end
 
 -- Tip stats for the filters: { [key] = { n, g, z } } and the overall sums.
@@ -1540,9 +1573,34 @@ function ns.CreateSalesPanel(parent)
     return panel
 end
 
+-- Customers view: only the view buttons and the customer list show.
+local SALES_ONLY = { "rec", "reset", "off", "best", "metric", "grid", "list", "chars", "tips", "tipLine",
+    "charBtn", "svcBtn" }
+local function ShowCustomers(on)
+    for _, k in ipairs(SALES_ONLY) do
+        if panel[k] and on then panel[k]:Hide() end
+    end
+    if on then panel.rec.text:Hide() else panel.rec.text:Show(); panel.rec:Show(); panel.reset:Show() end
+    for _, b in ipairs(panel.ranges) do b:SetShown(not on) end
+    for _, t in pairs(panel.tiles) do t:SetShown(not on) end
+    if panel.regs then panel.regs:SetShown(on) end
+end
+
 function ns.RefreshSalesPanel()
     if not panel or not panel:IsVisible() then return end
     local view = View()
+    if view == "customers" and not panel.regs then view = "grid" end
+    ShowCustomers(view == "customers")
+    ns.Skin.SetSelected(panel.viewCust, view == "customers")
+    if view == "customers" then
+        ns.Skin.SetSelected(panel.viewGrid, false)
+        ns.Skin.SetSelected(panel.viewList, false)
+        ns.Skin.SetSelected(panel.viewChars, false)
+        ns.Skin.SetSelected(panel.viewTips, false)
+        drawnSig = nil
+        panel.regs.Refresh()
+        return
+    end
     local armed = panel.reset.armed and GetTime() - panel.reset.armed < 4
     -- Redrawn only when something changed (the window refreshes every second).
     local sig = table.concat({ dirty, view, Range(), tostring(MetricTrades()), tostring(Recording()),
@@ -1613,3 +1671,12 @@ ns.AddCommand("sales", "open the Sales tab (when you worked and what you made); 
     end
     if ns.ShowTab then ns.ShowTab("sales") end
 end)
+
+-- Opens the Sales tab on one view (e.g. "customers" for /poogey regulars).
+function ns.ShowSalesView(v)
+    if not ns.db then return end
+    ns.db.settings.salesView = (v ~= "grid" and VIEWS[v]) and v or nil
+    drawnSig = nil
+    if ns.ShowTab then ns.ShowTab("sales") end
+    ns.RefreshSalesPanel()
+end

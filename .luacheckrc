@@ -61,12 +61,17 @@ read_globals = {
     "ReplaceTradeEnchant", "ReplaceEnchant", "ReplaceTradeskillEnchant", "StaticPopup_FindVisible",
     "GetItemCooldown", "GetItemCount", "GetMoney", "GetNormalizedRealmName",
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
-    "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetTradeSkillCooldown",
+    "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetCursorPosition", "GetTradeSkillCooldown",
     "GetTradeSkillInfo", "InterfaceOptions_AddCategory",
     "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "SetItemRef",
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
-    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit",
+    "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit", "UnitIsConnected", "GetRaidRosterInfo", "UNKNOWNOBJECT",
+    -- Bags, loot, equipment sets (Disenchant.lua, existence-checked in Compat.lua)
+    "C_EquipmentSet", "GetContainerNumSlots", "GetContainerItemLink", "GetContainerItemInfo",
+    "GetContainerItemEquipmentSetInfo", "IsPlayerSpell", "IsSpellKnown", "UnitChannelInfo",
+    "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetLootSourceInfo",
+    "UninviteUnit", "LeaveParty", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_MALE",
 
     -- Frames, mixins and tables
     "BackdropTemplateMixin", "ChatFontNormal", "ChatTypeInfo", "DEFAULT_CHAT_FRAME",

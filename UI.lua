@@ -4,8 +4,9 @@
 
 local _, ns = ...
 
-local ROW_H = 16
+local ROW_H = ns.Skin.ROW_H
 local frame, scroll, content
+local area                     -- dark backdrop + stat tiles behind the table tabs
 local headerCells, rowCells = {}, {}
 local activeTab = "gold"
 local tabButtons = {}
@@ -35,7 +36,8 @@ local function Render(columns, rows, emptyText)
     for c, col in ipairs(columns) do
         local fs = headerCells[c]
         if not fs then
-            fs = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            -- On the backdrop frame, so the dark background doesn't cover them.
+            fs = area:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             ns.Skin.Font(fs)
             fs:SetJustifyH("LEFT")
             headerCells[c] = fs
@@ -78,6 +80,20 @@ local function Render(columns, rows, emptyText)
     end
 
     content:SetHeight(math.max(#rows * ROW_H, 1))
+end
+
+-- The table tabs' stat tiles: { { number, label, tooltip lines }, ... }.
+-- Tiles past the list are hidden.
+local function SetTiles(list)
+    for i, t in ipairs(area.tiles) do
+        local v = list[i]
+        t:SetShown(v ~= nil)
+        if v then
+            t.num:SetText(v[1])
+            t.label:SetText(v[2])
+            t.tip = v[3]
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -123,7 +139,7 @@ local function BuildRepAll()
         return a < b
     end)
 
-    local rows = {}
+    local rows, exalted, nFactions = {}, 0, 0
     for _, g in ipairs(groupNames) do
         table.insert(rows, { "|cff66bbff" .. g .. "|r", span = true })
         local list = groups[g]
@@ -132,15 +148,22 @@ local function BuildRepAll()
             return a < b
         end)
         for _, faction in ipairs(list) do
+            nFactions = nFactions + 1
             table.insert(rows, { "   |cffffd100" .. faction .. "|r", span = true })
             for _, e in ipairs(chars) do
                 local rep = e.c.reps and e.c.reps[faction]
                 if rep then
+                    if rep.standing == 8 then exalted = exalted + 1 end
                     table.insert(rows, { "      " .. CharLabel(e), ns.StandingText(rep) })
                 end
             end
         end
     end
+    SetTiles({
+        { #chars, "characters", { "Characters", "Every character on this account and your linked account." } },
+        { nFactions, "factions", { "Factions", "Every faction any of your characters has met." } },
+        { exalted, "exalted", { "Exalted", "Character and faction pairs at Exalted." } },
+    })
     Render({ { "Character", 180 }, { "Standing", 280 } }, rows,
         "No reputation data yet. Log in each character once (or type /poogey rescan).")
 end
@@ -154,13 +177,15 @@ local function BuildRep()
     end
     table.sort(factions)
 
-    local rows = {}
+    local rows, exalted = {}, 0
+    local chars = ns.SortedChars()
     for _, faction in ipairs(factions) do
         table.insert(rows, { "|cffffd100" .. faction .. "|r", span = true })
-        for _, e in ipairs(ns.SortedChars()) do
+        for _, e in ipairs(chars) do
             local rep = e.c.reps and e.c.reps[faction]
             local text
             if rep then
+                if rep.standing == 8 then exalted = exalted + 1 end
                 text = ns.StandingText(rep)
             elseif not e.c.repsScanned then
                 text = "|cff888888no data yet|r"
@@ -170,6 +195,11 @@ local function BuildRep()
             table.insert(rows, { "   " .. CharLabel(e), text })
         end
     end
+    SetTiles({
+        { #chars, "characters", { "Characters", "Every character on this account and your linked account." } },
+        { #factions, "watched", { "Watched factions", "Add more with /poogey watch <faction>, or tick All factions." } },
+        { exalted, "exalted", { "Exalted", "Character and faction pairs at Exalted, among the watched factions." } },
+    })
     Render({ { "Character", 180 }, { "Standing", 280 } }, rows,
         "None of your characters have met a watched faction yet. Add more with /poogey watch <faction>.")
 end
@@ -177,9 +207,20 @@ end
 local function BuildCooldowns()
     local now = time()
     local rows = {}
+    local ready, nextAt, crafters = 0, nil, 0
     for _, e in ipairs(ns.SortedChars()) do
         local list = {}
-        for _, cd in pairs(e.c.cooldowns or {}) do table.insert(list, cd) end
+        for _, cd in pairs(e.c.cooldowns or {}) do
+            if type(cd) == "table" and type(cd.readyAt) == "number" and type(cd.name) == "string" then
+                table.insert(list, cd)
+                if cd.readyAt <= now then
+                    ready = ready + 1
+                elseif not nextAt or cd.readyAt < nextAt then
+                    nextAt = cd.readyAt
+                end
+            end
+        end
+        if #list > 0 then crafters = crafters + 1 end
         table.sort(list, function(a, b)
             if a.readyAt ~= b.readyAt then return a.readyAt < b.readyAt end
             return a.name < b.name
@@ -194,6 +235,12 @@ local function BuildCooldowns()
             first = false
         end
     end
+    SetTiles({
+        { ready, "ready now", { "Ready now", "Cooldowns you can use right now, on every character." } },
+        { nextAt and ns.FormatRemaining(nextAt - now) or "-", "next ready",
+            { "Next ready", "Time until the next cooldown that's still running comes up." } },
+        { crafters, "crafters", { "Crafters", "Characters with a tracked cooldown." } },
+    })
     Render({ { "Character", 150 }, { "Cooldown", 200 }, { "Ready in", 110 } }, rows,
         "No cooldowns yet. Open a profession window on each crafter once.")
 end
@@ -239,11 +286,17 @@ function ns.RefreshUI()
     end
     if activeTab == "rep" then frame.showAll:Show() else frame.showAll:Hide() end
     frame.showAll:SetChecked(ns.db.settings.repShowAll == true)
+    -- On the Trade tab (docked) the title carries the working timer.
+    if frame.TitleText then
+        local t = activeTab == "trade" and not ns.db.settings.tradePopped and ns.TradeTitle and ns.TradeTitle()
+        frame.TitleText:SetText(t and (ns.TITLE .. "   " .. t) or ns.TITLE)
+    end
 
     local pt = panelTabs[activeTab]
     for key, p in pairs(panels) do
         if key ~= activeTab then p:Hide() end
     end
+    area:SetShown(not pt)
     if pt then
         scroll:Hide()
         for _, fs in ipairs(headerCells) do fs:Hide() end
@@ -331,9 +384,32 @@ local function CreateWindow()
     end)
     frame.showAll = showAll
 
+    -- Table tabs (Reputation, Cooldowns): the same dark backdrop and stat
+    -- tiles as the other tabs, with the table below.
+    area = CreateFrame("Frame", nil, frame)
+    area:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -56)
+    area:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 18)
+    ns.Skin.DarkBg(area)
+    area.tiles = {}
+    for i = 1, 3 do
+        local t = ns.Skin.Tile(area, "")
+        t:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), -2)
+        t:SetScript("OnEnter", function(self)
+            local l = self.tip
+            if type(l) ~= "table" then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(l[1], 1, 0.82, 0)
+            for n = 2, #l do GameTooltip:AddLine(l[n], 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        area.tiles[i] = t
+    end
+
     -- Scrollable body for the table tabs
     scroll = CreateFrame("ScrollFrame", "PoogeyToolsScroll", frame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -80)
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -110)
+    scroll:SetFrameLevel(area:GetFrameLevel() + 2)   -- above the dark backdrop
     scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -34, 22)
     content = CreateFrame("Frame", nil, scroll)
     content:SetSize(470, 1)

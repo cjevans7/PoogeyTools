@@ -163,8 +163,8 @@ ns.AddCommand("gold", "print gold on every character to chat", GoldReport)
 ---------------------------------------------------------------------------
 -- Gold tab (main window): stat tiles on top, one row per character below.
 ---------------------------------------------------------------------------
-local ROW_H = 18
-local TILE_W, TILE_H, TILE_GAP = 150, 38, 6
+local ROW_H = ns.Skin.ROW_H
+local TILE_W, TILE_GAP = ns.Skin.TILE_W, ns.Skin.TILE_GAP
 local panel
 local drawnSig
 
@@ -194,6 +194,9 @@ end
 -- "473g 25s" for a tile: no copper once there's a gold or more.
 local function ShortMoney(copper)
     copper = copper or 0
+    if copper >= 1000000 then   -- 100g and up: whole gold, so it fits the tile
+        return (ns.FormatMoney(copper - copper % 10000):gsub(" .*$", ""))
+    end
     if copper >= 10000 then
         return (ns.FormatMoney(copper - copper % 100):gsub(" [^ ]*$", ""))
     end
@@ -215,34 +218,15 @@ local COLUMNS = {
 local PAD = 12   -- gap before the Seen column, after the right-aligned numbers
 
 local TILES = {
-    { "total", "Total gold" },
-    { "day", "Today" },
-    { "week", "Last 7 days" },
-    { "chars", "Characters" },
+    { "total", "total" },
+    { "day", "today" },
+    { "week", "7 days" },
+    { "chars", "characters" },
 }
 
 local function MakeTile(i, id, label)
-    local t = CreateFrame("Frame", nil, panel)
-    t:SetSize(TILE_W, TILE_H)
+    local t = ns.Skin.Tile(panel, label)
     t:SetPoint("TOPLEFT", 4 + (i - 1) * (TILE_W + TILE_GAP), -2)
-    t:EnableMouse(true)
-    t.bg = t:CreateTexture(nil, "BACKGROUND")
-    t.bg:SetAllPoints()
-    t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.bg:SetVertexColor(1, 1, 1, 0.06)
-    t.line = t:CreateTexture(nil, "BORDER")
-    t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.line:SetVertexColor(0.9, 0.75, 0.3, 0.7)
-    t.line:SetWidth(2)
-    t.line:SetPoint("TOPLEFT")
-    t.line:SetPoint("BOTTOMLEFT")
-    t.label = Text(t)
-    t.label:SetPoint("TOPLEFT", 8, -4)
-    t.label:SetTextColor(0.6, 0.6, 0.6)
-    t.label:SetText(label)
-    t.num = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    t.num:SetPoint("BOTTOMLEFT", 8, 4)
-    t.num:SetJustifyH("LEFT")
     t.id = id
     Tip(t, function(self) return panel.tileTips and panel.tileTips[self.id] end)
     return t
@@ -304,7 +288,7 @@ local function Build(parent)
     end
 
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsGoldScroll", panel, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -64)
+    scroll:SetPoint("TOPLEFT", 4, -54)
     scroll:SetPoint("BOTTOMRIGHT", -26, 4)
     local list = CreateFrame("Frame", nil, scroll)
     list:SetSize(1, 1)
@@ -417,7 +401,7 @@ function ns.RefreshGoldPanel()
             if id == "seen" then x = x + PAD end
             active[c] = x
             h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", x, -48)
+            h:SetPoint("TOPLEFT", x, -38)
             h:SetWidth(widths[c])
             h:Show()
             x = x + widths[c]

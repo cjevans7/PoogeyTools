@@ -280,7 +280,8 @@ end
 --             without it get no DEMAND messages (and would ignore them).
 --   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave
 --             lists the days we already hold, same as dHave.
---   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" }.
+--   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" },
+--             plus optional p = { [name] = no-tips } (older versions ignore it).
 --             HELLO's rHave is the newest "last seen" we hold from that
 --             account; it answers with newer records only. Also sent live
 --             after a counted trade. Versions without it ignore both.
