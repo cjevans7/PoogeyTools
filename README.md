@@ -550,8 +550,10 @@ first time, sending all of it can take a few minutes in the background
 (Sales sends the newest 30 days at a time; older days follow at the next
 sync).
 
-Both accounts need the same Poogey Tools version to sync: AltLedger and
-Poogey Tools don't talk to each other.
+Mixed versions still sync characters, but newer features (Sales history,
+regular customers, keybind copying) are only shared once both accounts run
+the same version, so update both. AltLedger and Poogey Tools don't talk to
+each other.
 
 ### Same keybinds on both accounts
 
@@ -611,6 +613,8 @@ Copying only happens when you type the command, never by itself.
 - Disenchanting: only your bags are scanned (not the bank). The run is kept
   in memory, so a `/reload` starts a new one. Only disenchants made with the
   button count toward the items side; the mats count from any disenchant.
+  If the game can't say where loot came from, looting a mob within a few
+  seconds of a disenchant may be counted as mats.
   The window closes in combat and comes back after. Outfitter sets are read
   from its saved data on a best-effort basis; tell me if an item in a set
   still shows up.
@@ -620,8 +624,9 @@ Copying only happens when you type the command, never by itself.
   the Customers list to remove them). A customer served by both your
   accounts within 2 hours counts as a visit on each. "Back!" is forgotten
   after a `/reload`. Taking someone off the list on one account doesn't
-  remove them on the other. If your other account runs an older version,
-  it doesn't pass on no-tips.
+  remove them on the other. If your other account still runs 2.7.0 or
+  older, Sales history, regular customers and keybind copying aren't shared
+  until both are updated (characters still sync).
 
 - The party chat strip isn't saved: it keeps the last 50 lines and a
   `/reload` or logout clears it. It shows only in the Board view.
@@ -664,8 +669,9 @@ Copying only happens when you type the command, never by itself.
   conjured foods and waters (or anything named "Conjured ..." in English).
   Tips group a buyer's trades into one job only within 15 minutes, and a
   /reload in the middle of a job splits it. Free food or water counts as a
-  job that paid nothing. If your other account still runs the previous
-  version, it doesn't pass on its Food & water and Tips numbers.
+  job that paid nothing.
+- The mats panel hangs below the trade window (or below the enchant popup),
+  so on a small screen with a tall popup its bottom can run off the screen.
 - The enchant popup matches recipe names in English ("Enchant Boots -
   ..."), shows at most 8 enchants, and only works for boots, bracers,
   gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand

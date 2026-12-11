@@ -809,6 +809,9 @@ end)
 
 local function CastStopped(_, unit, ...)
     if unit ~= "player" or not pending or not IsDE(...) then return end
+    -- A cast the game refused before it started is left to the red-error
+    -- check below (which skips the item) or to PreClick's STALL timeout.
+    if not pending.started then return end
     pending = nil
     RefreshSoon()
 end
@@ -837,6 +840,7 @@ end)
 -- Loot right after a disenchant is its mats. Where the game says where the
 -- loot came from, loot from a mob or chest never counts.
 ns.On("LOOT_OPENED", function()
+    if pending and pending.looted then return end   -- loot window reopened: already counted
     local recent = GetTime() - lastDE < LOOT_WINDOW or (pending and pending.started)
     if not recent then return end
     local slots = api.LootSlots()

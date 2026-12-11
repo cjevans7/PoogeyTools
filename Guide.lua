@@ -337,7 +337,7 @@ local SECTIONS = {
             "*Keybinds:* on the account whose keys you like, type `/poogey kb send`, then accept the popup on the other one.",
         },
         tips = {
-            "Both accounts need the same Poogey Tools version.",
+            "Update both accounts to the same Poogey Tools version: characters sync across versions, but Sales, customers and keybind copying need both updated.",
             "Characters you play on an account are never overwritten by synced data.",
             "Keybinds only copy when you type the command. `/poogey kb undo` puts the old keys back.",
         },
