@@ -27,7 +27,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold, Reputation, Cooldowns, Trade, Demand, Sales, Group and Guide.
+  Tabs for Gold & Rep, Cooldowns, Trade, Demand, Sales, Group and Guide.
   Every tab has the same solid dark background and a row of stat tiles at
   the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
@@ -36,27 +36,32 @@ characters in, or straight away from your other account once linked.
   commands. "Commands & keys" lists every command and shows which keys
   you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
   on a topic.
-- **Gold tab:** tiles at the top show your **total** gold, how much it went
+- **Gold & Rep tab:** one tab for both; the **Gold** / **Rep** buttons at
+  the top right switch between the two views, and the window remembers
+  which you used last.
+- **Gold view:** tiles at the top show your **total gold**, how much it went
   up or down **today** (since midnight) and over the last **7 days**, and
   how many **characters** you have. Below, one row per character on both
   accounts, richest first: full name (first and last name), level, gold,
   Today, 7 days and when you last played it. The faint gold bar behind a
   row is its share of your total; hover a row for details (which account,
   share in %, the exact time you last played it). Gains are green, losses
-  red. The 7-day tile and column only appear once the addon has a week of
+  red. A **Total** row pinned under the list adds up every character on
+  both accounts (the same total as the tile, but to the copper), plus
+  Today and 7 days. The 7-day tile and column only appear once the addon has a week of
   history. Characters from a linked account or your other PC only update
   when a sync comes in.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the tab show how many are **ready now**, when the **next** one is
   ready, and how many **crafters** have one.
-- **Reputation tab:** tracks the main rep grinds out of the box: Argent Dawn,
+- **Rep view** (Gold & Rep tab, **Rep** button): tracks the main rep grinds out of the box: Argent Dawn,
   Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
   Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
   and the battleground factions. A faction only shows once at least one of
   your characters has met it. Add others with `/poogey watch <faction>` (part of
   the name is enough) and remove any with `/poogey unwatch <faction>`.
-  Tick **All factions** on the tab (or in settings) to instead list
+  Tick **All factions** at the top right (or in settings) to instead list
   every faction any character has met, grouped like the reputation screen.
   Tiles on the tab count your characters, the factions shown and how many
   character/faction pairs are Exalted.
@@ -558,7 +563,7 @@ characters in, or straight away from your other account once linked.
     (auto-decline lets them through).
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, **All factions** on the
-  Reputation tab, the **enchant popup** in trades, and hide or delete
+  Rep view, the **enchant popup** in trades, and hide or delete
   characters.
 
 ## Look
@@ -648,7 +653,7 @@ Copying only happens when you type the command, never by itself.
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
-| `/poogey watch <faction>` / `unwatch <faction>` | Choose Reputation tab factions |
+| `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |
 | `/poogey cdclear <recipe>` | Stop tracking a cooldown on this character |
 | `/poogey rescan` | Re-read this character's reputation now |

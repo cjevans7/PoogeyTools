@@ -162,7 +162,7 @@ local function CreatePanel()
             if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
         end)
     end
-    AddCheck("Reputation tab: show every faction your characters have met",
+    AddCheck("Rep view: show every faction your characters have met",
         function() return ns.db.settings.repShowAll == true end,
         function(v) ns.db.settings.repShowAll = v end)
     realmCheck = AddCheck("Only show characters on the current realm",
@@ -171,7 +171,7 @@ local function CreatePanel()
 
     local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     note:SetPoint("TOPLEFT", 20, y - 4)
-    note:SetText("Reputation tab factions: |cffffd100/poogey watch <faction>|r and |cffffd100/poogey unwatch <faction>|r")
+    note:SetText("Rep view factions: |cffffd100/poogey watch <faction>|r and |cffffd100/poogey unwatch <faction>|r")
     y = y - 32
 
     local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")

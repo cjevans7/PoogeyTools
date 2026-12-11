@@ -218,7 +218,7 @@ local COLUMNS = {
 local PAD = 12   -- gap before the Seen column, after the right-aligned numbers
 
 local TILES = {
-    { "total", "total" },
+    { "total", "total gold" },
     { "day", "today" },
     { "week", "7 days" },
     { "chars", "characters" },
@@ -289,12 +289,34 @@ local function Build(parent)
 
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsGoldScroll", panel, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 4, -54)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 4)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 28)   -- room for the Total row
     local list = CreateFrame("Frame", nil, scroll)
     list:SetSize(1, 1)
     scroll:SetScrollChild(list)
     ns.Skin.Scroll(scroll)
     panel.scroll, panel.list, panel.rows = scroll, list, {}
+
+    -- Total row, pinned under the list: a thin gold line, then the sum of
+    -- the Gold, Today and 7 days columns. Placed in RefreshGoldPanel.
+    local foot = CreateFrame("Frame", nil, panel)
+    foot:SetPoint("BOTTOMLEFT", 4, 4)
+    foot:SetPoint("BOTTOMRIGHT", -26, 4)
+    foot:SetHeight(22)
+    foot:EnableMouse(true)
+    foot.line = foot:CreateTexture(nil, "BORDER")
+    foot.line:SetTexture("Interface\\Buttons\\WHITE8x8")
+    foot.line:SetVertexColor(1, 0.82, 0, 0.35)
+    foot.line:SetHeight(1)
+    foot.line:SetPoint("TOPLEFT")
+    foot.line:SetPoint("TOPRIGHT")
+    foot.cells = {}
+    for c = 1, #COLUMNS do
+        local fs = Text(foot, "GameFontNormal")
+        if COLUMNS[c][4] then fs:SetJustifyH("RIGHT") end
+        foot.cells[c] = fs
+    end
+    Tip(foot, function() return panel.tileTips and panel.tileTips.total end)
+    panel.foot = foot
 
     panel.empty = Text(list)
     panel.empty:SetPoint("TOPLEFT", 4, -4)
@@ -409,6 +431,30 @@ function ns.RefreshGoldPanel()
             h:Hide()
         end
     end
+
+    -- Total row: same columns as the rows (which sit 4px further in,
+    -- inside the scroll frame, so the footer, at 4px, uses cx - 4 too).
+    local foot = panel.foot
+    local footTexts = {
+        name = string.format("Total  |cff999999(%d character%s)|r", #list, #list == 1 and "" or "s"),
+        gold = ns.FormatMoney(total),
+        day = ns.FormatMoneyDelta(dayTotal),
+        week = ns.FormatMoneyDelta(weekTotal),
+    }
+    for ci, fs in ipairs(foot.cells) do
+        local col = COLUMNS[ci]
+        local cx, txt = active[ci], footTexts[col[1]]
+        if cx and txt then
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", foot, "LEFT", cx - 4, -1)
+            fs:SetWidth(widths[ci] - (col[4] and 0 or 4) + (col[1] == "name" and 40 or 0))
+            fs:SetText(txt)
+            fs:Show()
+        else
+            fs:Hide()
+        end
+    end
+    foot:SetShown(#list > 0)
 
     -- Rows.
     local rows = panel.rows

@@ -41,8 +41,9 @@ local SECTIONS = {
         id = "gold", title = "Gold", tab = "gold",
         summary = "Every character's gold on both accounts, and how much it went up or down today and this week.",
         steps = {
-            "Open the *Gold* tab. The tiles at the top show your *total* gold, *today*'s change, the last *7 days* and how many *characters* you have. Hover a tile for the full numbers.",
+            "Open the *Gold & Rep* tab (the *Gold* button at the top right picks this view). The tiles at the top show your *total gold*, *today*'s change, the last *7 days* and how many *characters* you have. Hover a tile for the full numbers.",
             "Below, one row per character, richest first: full name, level, gold, *Today*, *7 days* (green = gained, red = lost) and when you last played it.",
+            "The *Total* row at the bottom adds up every character on both accounts: gold to the copper, plus *Today* and *7 days*.",
             "The faint gold bar behind a row is that character's share of your total. Hover a row for details: which account, share in %, when you last played it.",
             "\"online\" means you're on that character, or your linked account is.",
         },
@@ -59,7 +60,7 @@ local SECTIONS = {
         id = "rep", title = "Reputation", tab = "rep",
         summary = "The big reputation grinds, for all your characters side by side.",
         steps = {
-            "Open the *Reputation* tab. Tracked from the start: Argent Dawn, Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe, Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers and the battleground factions.",
+            "Open the *Gold & Rep* tab and click *Rep* at the top right. Tracked from the start: Argent Dawn, Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe, Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers and the battleground factions.",
             "A faction only shows once one of your characters has met it.",
             "Tick *All factions* (top right) to list every faction anyone has met, grouped like the reputation screen.",
             "The tiles at the top count your characters, the factions shown and how many character/faction pairs are Exalted.",
@@ -393,7 +394,7 @@ local BINDINGS = {
     { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }
 
-local TAB_NAMES = { gold = "Gold", rep = "Reputation", cd = "Cooldowns", trade = "Trade", demand = "Demand",
+local TAB_NAMES = { gold = "Gold & Rep", rep = "Gold & Rep", cd = "Cooldowns", trade = "Trade", demand = "Demand",
     sales = "Sales" }
 
 ---------------------------------------------------------------------------
