@@ -136,7 +136,7 @@ local SECTIONS = {
             "The *Party* panel (under the Board) shows who's in your group: class icon, name in class colour and level, tinted by their Requests status (orange = mats in, and so on). Each has a *Trade* button. Click a name to whisper, Shift-click for your Enchanting link, right-click for *Trade*, *Got you*, *Enchanting link* and, if you lead, *Remove from group* (asks first).",
             "Once your group has 4 or more, a green *Heads-up* button shows next to the Party header: one click posts your heads-up to party chat (thanks for waiting, get your mats ready). It stays while the group is that big, so you can send it again when it's busy. While working, a chat line reminds you when the group fills up. Change or blank the message under *Setup*, or type `/poogey ready`.",
             "*Leave* (right of the Party header) leaves your group, after a Yes/No box. In a raid, people on Requests and your own subgroup come first; the rest show as \"+N more\" (hover for names).",
-            "*Party chat* (in the Party panel, under the members) repeats your party and raid chat, newest at the bottom, so you don't miss it when it's busy. Buyers on Requests show their status, e.g. \"(Mats in)\". Click a name to whisper them, Shift-click to send your Enchanting link. Mouse wheel scrolls back. While nobody's talking the Party panel sits right under the Board; once there's chat it moves to the bottom.",
+            "*Party chat* (in the Party panel, under the members) repeats your party and raid chat, newest at the bottom, so you don't miss it when it's busy. Buyers on Requests show their status, e.g. \"(Mats in)\". Click a name to whisper them, Shift-click to send your Enchanting link. Click empty space in the chat box to start typing in /p (/ra in a raid). Mouse wheel scrolls back. While nobody's talking the Party panel sits right under the Board; once there's chat it moves to the bottom.",
             "Each part only takes the room it needs, on a solid dark background.",
             "While you're working, a short ping plays for party chat from others. On another view, the *Board* button shows a blue \"+N\" for unread party lines. Turn the chat box or the ping off under *Setup* (the member list always shows).",
         },
@@ -303,6 +303,30 @@ local SECTIONS = {
         },
     },
     {
+        id = "de", title = "Disenchanting",
+        summary = "Mass-disenchant your bags with one click per item, and see what the items and the mats were worth.",
+        steps = {
+            "Type `/poogey de` to open the *Disenchant* window. It lists every green and blue armor or weapon in your bags. The top one goes next.",
+            "The top tiles show how many items there are, what they're worth (AH price if you could sell them there, else vendor) and Auctionator's guess at the mats.",
+            "Click *Disenchant next* (or press its key) to disenchant the top item. Click again for the next one.",
+            "The bottom tiles add up the run: items done, what the *mats* you got are worth, and your *profit* or loss.",
+            "Click *New run* to print the totals in chat and start again from zero.",
+        },
+        tips = {
+            "The game allows one disenchant per click or key press. No addon may disenchant a whole bag from one click.",
+            "Bind a key (Key Bindings > AddOns > Poogey Tools > Disenchant next item) and just tap it.",
+            "Items in an equipment set (the game's, ItemRack or Outfitter) are left out. Hover \"left out\" to see which.",
+            "Right-click a row to never disenchant that item. Tick *Show ignored* to see them and right-click again to undo.",
+            "Prices come from your last Auctionator scan. Without Auctionator you get vendor prices. In the *Mats est.* column a green star means the mats beat selling the item, red means sell it instead.",
+            "Epics are left out unless you tick *Include epics*, and then you hold Shift to disenchant one.",
+            "An item the game won't let you disenchant (skill too low) is skipped and greyed. Right-click it to try again.",
+            "Turn on Auto Loot, or loot each time: the button waits while the loot window is open.",
+        },
+        commands = {
+            { "/poogey de", "open or close the Disenchant window (also /poogey disenchant)" },
+        },
+    },
+    {
         id = "accounts", title = "Two accounts",
         summary = "Link your two WoW accounts so each sees all your characters, and copy keybinds across.",
         steps = {
@@ -339,6 +363,7 @@ local BINDINGS = {
     { "POOGEYTOOLS_POSTAD", "Post trade ad" },
     { "POOGEYTOOLS_POSTAD_NOW", "Post trade ad now (skips the timer)" },
     { "CLICK PoogeyToolsStarButton:LeftButton", "Put the star marker on yourself" },
+    { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }
 
 local TAB_NAMES = { gold = "Gold", rep = "Reputation", cd = "Cooldowns", trade = "Trade", demand = "Demand",

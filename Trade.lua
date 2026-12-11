@@ -1390,10 +1390,16 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
             .. "Click a name to whisper them; Shift-click a name to whisper your Enchanting link. "
+            .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pc.headHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Clicking the Party header also opens /p (when you're in a group).
+    pc.headHit:SetScript("OnMouseUp", ns.Safe(function(_, button)
+        if button ~= "LeftButton" or not ChatFrame_OpenChat or not ns.API.InGroup() then return end
+        ChatFrame_OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
+    end))
 
     -- Where the member chips go (placed by LayoutLists, filled by DrawParty).
     pc.area = CreateFrame("Frame", nil, parent)
@@ -1428,7 +1434,22 @@ local function CreatePartyStrip(parent)
         if delta > 0 then self:ScrollUp() else self:ScrollDown() end
         PartyRefreshSoon()   -- the header says when you're scrolled back
     end))
+    -- A click on empty space in the chat box opens your chat box on /p
+    -- (/ra in a raid), ready to type. A click on a name or link does what
+    -- that link does instead (OnHyperlinkClick notes it, so this skips it).
+    -- (Works whether the link click comes on the press or the release.)
+    smf:SetScript("OnMouseDown", function(self) self.downAt = GetTime() end)
+    smf:SetScript("OnMouseUp", ns.Safe(function(self, button)
+        if button ~= "LeftButton" then return end
+        local downAt = self.downAt or GetTime()
+        C_Timer.After(0, ns.Safe(function()
+            if self.linkClickAt and self.linkClickAt >= downAt - 0.05 then return end
+            if not ChatFrame_OpenChat or not ns.API.InGroup() then return end
+            ChatFrame_OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
+        end))
+    end))
     smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
+        self.linkClickAt = GetTime()
         local who = type(link) == "string" and link:match("^player:([^:]+)")
         if who then
             if IsShiftKeyDown and IsShiftKeyDown() then

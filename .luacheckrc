@@ -67,6 +67,10 @@ read_globals = {
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
     "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit", "UnitIsConnected", "GetRaidRosterInfo", "UNKNOWNOBJECT",
+    -- Bags, loot, equipment sets (Disenchant.lua, existence-checked in Compat.lua)
+    "C_EquipmentSet", "GetContainerNumSlots", "GetContainerItemLink", "GetContainerItemInfo",
+    "GetContainerItemEquipmentSetInfo", "IsPlayerSpell", "IsSpellKnown", "UnitChannelInfo",
+    "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetLootSourceInfo",
     "UninviteUnit", "LeaveParty", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_MALE",
 
     -- Frames, mixins and tables

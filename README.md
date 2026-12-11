@@ -280,7 +280,9 @@ characters in, or straight away from your other account once linked.
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to whisper your Enchanting link. While you're
+    whisper; Shift-click it to whisper your Enchanting link. Click empty
+    space in the chat box to open your chat already set to /p (/ra in a
+    raid). While you're
     working, a short ping plays when someone else says something. On
     another view, the Board button shows a blue "+N" for unread party lines. While
     nobody's talking the Party panel sits right under the Board; once
@@ -497,6 +499,27 @@ characters in, or straight away from your other account once linked.
     view adds up both. Updates go across every 5 minutes while you work
     and when you stop. Reset only clears the account you're on; the other
     account sends its days back at the next sync.
+- **Disenchanting** (`/poogey de`): a window for mass disenchanting.
+  - It lists every green and blue armor or weapon in your bags (epics only
+    if you tick **Include epics**). The top one is next.
+  - Tiles show how many there are, what they're **worth** (the AH price for
+    items you could sell there, else the vendor price) and **est. mats**
+    (Auctionator's guess at what the mats sell for, when your Auctionator
+    version offers it).
+  - Click **Disenchant next** to disenchant the top item. Click again for the
+    next. The game allows one disenchant per click or key press, so no addon
+    can do a whole bag from one click. Bind a key under Key Bindings >
+    AddOns > Poogey Tools > **Disenchant next item** and just tap it.
+  - The lower tiles add up the run: items done, what the **mats** you got are
+    worth (AH price, else vendor) and your **profit** or loss. Hover them for
+    the full list. **New run** prints the totals in chat and starts again.
+  - Items in an equipment set are left out automatically: the game's own
+    sets, ItemRack and Outfitter. Hover "left out" to see which.
+  - Right-click a row to never disenchant that item (Show ignored to undo).
+    Epics need Shift held. An item the game refuses (skill too low) is
+    skipped and greyed; right-click it to try again.
+  - In the **Mats est.** column a green star means the mats are worth more
+    than the item, red means sell the item instead.
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, **All factions** on the
   Reputation tab, the **enchant popup** in trades, and hide or delete
@@ -566,6 +589,7 @@ Copying only happens when you type the command, never by itself.
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
+| `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Reputation tab factions |
@@ -583,6 +607,13 @@ Copying only happens when you type the command, never by itself.
 | `/poogey help` | List commands |
 
 ## Known limits
+
+- Disenchanting: only your bags are scanned (not the bank). The run is kept
+  in memory, so a `/reload` starts a new one. Only disenchants made with the
+  button count toward the items side; the mats count from any disenchant.
+  The window closes in combat and comes back after. Outfitter sets are read
+  from its saved data on a best-effort basis; tell me if an item in a set
+  still shows up.
 
 - Regulars: customers are told apart by name only, so a new character who
   takes an old customer's name inherits their visits (Alt-click them in
