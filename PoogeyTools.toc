@@ -22,6 +22,7 @@ TradeMats.lua
 TradeDemand.lua
 Sales.lua
 Regulars.lua
+Group.lua
 Sync.lua
 Keybinds.lua
 Disenchant.lua

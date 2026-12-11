@@ -669,6 +669,9 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if not Working() or AnySecret(text, sender, (select(10, ...))) then return end
     local name = ShortName(sender)
     if not name then return end
+    -- Someone you whispered from the Group tab: their reply is about the
+    -- group, not an enchant (Group.lua handles it, invite included).
+    if ns.GroupContact and ns.GroupContact(sender) then return end
     local reqs = Requests()
     local req = reqs[name]
     -- A new conversation (no request, or the last one was finished): a past
@@ -707,6 +710,8 @@ ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
     if type(inviter) ~= "string" or AnySecret(inviter) then return end
     local name = ShortName(inviter)
     if not name or IsOwnChar(name) then return end
+    -- A group you asked to join from the Group tab: let the invite through.
+    if ns.GroupContact and ns.GroupContact(inviter) then return end
     ns.API.DeclineInvite()
     local reqs = Requests()
     local req = reqs[name]

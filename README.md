@@ -27,7 +27,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold, Reputation, Cooldowns, Trade, Demand, Sales and Guide.
+  Tabs for Gold, Reputation, Cooldowns, Trade, Demand, Sales, Group and Guide.
   Every tab has the same solid dark background and a row of stat tiles at
   the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
@@ -520,6 +520,41 @@ characters in, or straight away from your other account once linked.
     skipped and greyed; right-click it to try again.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead.
+- **Group tab** (`/poogey group`): a group finder built from chat. New
+  and rough: tell Claude what to change.
+  - Posts from LookingForGroup, General and Trade chat that say LFG, LFM or
+    name a dungeon or raid show up as rows, one per player, newest first.
+    They're collected all session (even with the tab closed) and drop off
+    after 20 minutes.
+  - Each row shows the player (class colour), their role (blue **T** tank,
+    green **H** healer, red **D** DPS; grey means guessed from their class),
+    the dungeon, a status or age, and their message. **[exp]** or **[new]**
+    in front of the message means they said they're experienced or new.
+    Hover a row for the whole post, the dungeon's level range, and their
+    GearScore when TacoTip or GearScoreLite already knows it.
+  - Top line: the group size (**Dungeon** 1 tank / 1 healer / 3 DPS, **Raid
+    10**, **Raid 20**, **Raid 40**; click to change), **For:** the dungeon
+    you're building for (type brd, strat, mc... and press Enter; its posts
+    go to the top, tick **Only these** to hide the rest), and **Me:** your
+    own role.
+  - The tiles count tanks, healers and DPS in your group (you included):
+    green when full. Your group members are next to them; click one to
+    change the role they're counted as. Rows that would fill an open slot
+    are tinted green and sorted first.
+  - **Players** shows people looking for a group, **Groups** shows groups
+    looking for more, **Both** shows both. The role buttons filter by role.
+  - **Whisper** sends your offer ("Hey! Need a healer for Blackrock Depths,
+    want an invite?") on a player's row, or your ask-to-join line on a
+    group's row. Shift-click opens a blank whisper instead. **Invite**
+    invites them (Ctrl-click the row does the same). Right-click a row to
+    ask about their experience, set their role, or hide them (Alt-click).
+  - When someone you sent your offer to answers with a short yes ("inv",
+    "yes pls", "sure"), they're invited once. Switch it off under **Setup**,
+    where you can also change all three whispers. Fill-ins: {role},
+    {dungeon}, {myrole}, {class}, {level}.
+  - While you're working trade, people you whispered from the Group tab
+    don't land on Requests, and a group you asked to join can invite you
+    (auto-decline lets them through).
 - **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
   Toggle alerts, current-realm-only view, **All factions** on the
   Reputation tab, the **enchant popup** in trades, and hide or delete
@@ -591,6 +626,7 @@ Copying only happens when you type the command, never by itself.
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
+| `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
@@ -610,6 +646,11 @@ Copying only happens when you type the command, never by itself.
 
 ## Known limits
 
+- Group tab: it reads English chat only, and its roles and dungeons are
+  guesses from words like "tank", "heals", "brd". Kill history can't be
+  read on this client (no achievements). GearScore only shows when TacoTip
+  or GearScoreLite has already inspected that player; the addon doesn't
+  inspect anyone itself.
 - Disenchanting: only your bags are scanned (not the bank). The run is kept
   in memory, so a `/reload` starts a new one. Only disenchants made with the
   button count toward the items side; the mats count from any disenchant.

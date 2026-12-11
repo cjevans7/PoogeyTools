@@ -327,6 +327,32 @@ local SECTIONS = {
         },
     },
     {
+        id = "group", title = "Group finder", tab = "group",
+        summary = "Find players for a dungeon or raid from LFG chat, see who fits, and whisper or invite them in one click.",
+        steps = {
+            "Open the *Group* tab. Posts from LookingForGroup, General and Trade chat that say LFG, LFM or name a dungeon show up, newest first. Join the LookingForGroup channel to see the most.",
+            "Pick a size on the top left (*Dungeon*, *Raid 10*, *Raid 20*, *Raid 40*) and type the dungeon after *For:* (brd, strat, mc...) then press Enter. Its posts go to the top.",
+            "Set *Me:* to your own role. The tiles count tanks, healers and DPS in your group, you included. Green means that slot is full.",
+            "Rows tinted green would fill an open slot. Letters show their role: blue *T* tank, green *H* healer, red *D* DPS. Grey letters are a guess from their class.",
+            "Click *Whisper* to send your offer (\"Need a healer for Blackrock Depths, want an invite?\"), or *Invite* to invite them straight away.",
+            "If they answer \"inv\", \"yes\" or \"sure\", they're invited for you, once.",
+        },
+        tips = {
+            "*Players* shows people looking for a group, *Groups* shows groups looking for more (Whisper there asks to join), *Both* shows both.",
+            "*[exp]* or *[new]* before a message: they said they're experienced, or that it's their first time.",
+            "Hover a row for the whole post, the dungeon's level range, what they whispered back, and their GearScore if TacoTip or GearScoreLite already knows it.",
+            "Right-click a row to ask about their experience, set the role they'll count as, or hide them. Alt-click hides, Ctrl-click invites, Shift-click Whisper opens a blank whisper.",
+            "Click a group member next to the tiles to change the role they're counted as.",
+            "Change all three whispers, and turn the auto-invite off, under *Setup*. Fill-ins: {role} {dungeon} {myrole} {class} {level}.",
+            "Posts drop off after 20 minutes. The list is kept all session, even with the tab closed.",
+            "While you work trade, people you whispered from here stay off Requests, and a group you asked to join can still invite you.",
+        },
+        commands = {
+            { "/poogey group", "open the Group tab" },
+            { "/poogey group clear", "empty its list" },
+        },
+    },
+    {
         id = "accounts", title = "Two accounts",
         summary = "Link your two WoW accounts so each sees all your characters, and copy keybinds across.",
         steps = {

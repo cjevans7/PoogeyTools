@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Gold / Reputation / Cooldowns / Trade / Demand / Sales / Guide tabs.
+-- Main window with Gold / Reputation / Cooldowns / Trade / Demand / Sales / Group / Guide tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -257,6 +257,8 @@ local panelTabs = {
                refresh = function() ns.RefreshDemandPanel() end },
     sales = { create = function(parent) return ns.CreateSalesPanel(parent) end,
               refresh = function() ns.RefreshSalesPanel() end },
+    group = { create = function(parent) return ns.CreateGroupPanel(parent) end,
+              refresh = function() ns.RefreshGroupPanel() end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
               refresh = function() ns.RefreshGuidePanel() end },
 }
@@ -271,10 +273,12 @@ local function TabLabel(key, label)
 end
 
 -- Optional third field: button width (default 84). Short labels get
--- narrower buttons so seven tabs still clear the Reputation tab's
--- "All factions" box at minimum width. Trade stays wide for its "(12)" badge.
-local TAB_LIST = { { "gold", "Gold", 60 }, { "rep", "Reputation" }, { "cd", "Cooldowns", 80 }, { "trade", "Trade" },
-    { "demand", "Demand", 66 }, { "sales", "Sales", 60 }, { "guide", "Guide", 54 } }
+-- narrower buttons so eight tabs still clear the Reputation tab's
+-- "All factions" box at minimum width (they end at x=550; the box starts
+-- at ~574). Trade stays wide enough for its "(12)" badge.
+local TAB_LIST = { { "gold", "Gold", 54 }, { "rep", "Reputation", 80 }, { "cd", "Cooldowns", 76 },
+    { "trade", "Trade", 80 }, { "demand", "Demand", 62 }, { "sales", "Sales", 54 }, { "group", "Group", 54 },
+    { "guide", "Guide", 50 } }
 local TAB_GAP = 4
 
 function ns.RefreshUI()
