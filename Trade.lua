@@ -775,6 +775,8 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
+    -- Your whisper from the Group tab isn't about enchanting.
+    if ns.GroupContact and ns.GroupContact(target) then return end
     local post = board[name]
     if post then
         board[name], boardSeen[name] = nil, nil

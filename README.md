@@ -650,7 +650,9 @@ Copying only happens when you type the command, never by itself.
   guesses from words like "tank", "heals", "brd". Kill history can't be
   read on this client (no achievements). GearScore only shows when TacoTip
   or GearScoreLite has already inspected that player; the addon doesn't
-  inspect anyone itself.
+  inspect anyone itself. While you're working trade with auto-decline on,
+  only the player you whispered from the Group tab gets through: an invite
+  from someone else in their group is still declined.
 - Disenchanting: only your bags are scanned (not the bank). The run is kept
   in memory, so a `/reload` starts a new one. Only disenchants made with the
   button count toward the items side; the mats count from any disenchant.

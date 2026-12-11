@@ -15,8 +15,8 @@
 --     invited once (Setup switch, on by default). Nobody else is.
 --
 -- Everything on the feed lasts for this session only (posts expire after
--- 20 minutes). Saved: ns.db.settings.group (choices and canned lines) and
--- ns.db.settings.groupAutoInvite (nil = on).
+-- 20 minutes). Saved: ns.db.settings.group (choices, canned lines, and
+-- autoInvite: nil = on, false = off).
 
 local addonName, ns = ...
 
@@ -63,10 +63,10 @@ local DUNGEONS = {
     { "bfd", "Blackfathom", 20, 30, { "bfd", "blackfathom" } },
     { "gnomer", "Gnomeregan", 24, 34, { "gnomeregan", "gnomer" } },
     { "rfk", "Razorfen Kraul", 24, 34, { "rfk", "razorfen kraul", "kraul" } },
-    { "smgy", "SM Graveyard", 26, 36, { "sm gy", "smgy", "graveyard", "gy" } },
-    { "smlib", "SM Library", 29, 39, { "sm lib", "smlib", "library", "lib" } },
-    { "smarm", "SM Armory", 32, 42, { "sm arm", "smarm", "armory", "armoury", "arm" } },
-    { "smcath", "SM Cathedral", 35, 45, { "sm cath", "smcath", "cathedral", "cath" } },
+    { "smgy", "SM Graveyard", 26, 36, { "sm graveyard", "sm gy", "smgy", "graveyard", "gy" } },
+    { "smlib", "SM Library", 29, 39, { "sm library", "sm lib", "smlib", "library", "lib" } },
+    { "smarm", "SM Armory", 32, 42, { "sm armory", "sm arm", "smarm", "armory", "armoury", "arm" } },
+    { "smcath", "SM Cathedral", 35, 45, { "sm cathedral", "sm cath", "smcath", "cathedral", "cath" } },
     { "sm", "Scarlet Monastery", 26, 45, { "scarlet monastery", "scarlet", "sm" } },
     { "rfd", "Razorfen Downs", 33, 43, { "rfd", "razorfen downs", "downs" } },
     { "ulda", "Uldaman", 35, 45, { "uldaman", "ulda", "uld" } },
@@ -83,7 +83,7 @@ local DUNGEONS = {
     { "mc", "Molten Core", 60, 60, { "mc", "molten core" } },
     { "ony", "Onyxia", 60, 60, { "onyxia", "ony", "onyxias lair" } },
     { "bwl", "Blackwing Lair", 60, 60, { "bwl", "blackwing" } },
-    { "aq40", "Temple of AQ", 60, 60, { "aq40", "aq 40" } },
+    { "aq40", "Temple of AQ", 60, 60, { "aq40", "aq 40", "temple of aq", "temple of ahnqiraj" } },
     { "naxx", "Naxxramas", 60, 60, { "naxxramas", "naxx" } },
 }
 local DUNGEON_BY_KEY = {}
@@ -228,9 +228,13 @@ local function DungeonsIn(plain)
     for _, d in ipairs(DUNGEONS) do
         for _, p in ipairs(d.pats) do
             local s, e = plain:find(p)
-            -- A word already claimed by a more specific dungeon ("dm" in
-            -- "dm east") doesn't count again.
-            if s and not taken[s] then
+            -- Words already claimed by a more specific dungeon ("dm" in
+            -- "dm east", "sm" in "sm gy") don't count again.
+            local free = s ~= nil
+            if s then
+                for i = s, e do if taken[i] then free = false break end end
+            end
+            if free then
                 for i = s, e do taken[i] = true end
                 found[#found + 1] = { d = d, at = s }
                 break
@@ -306,7 +310,10 @@ end
 local function Expire()
     local cutoff = time() - EXPIRE
     for name, p in pairs(posts) do
-        if p.time < cutoff then posts[name] = nil end
+        if p.time < cutoff then
+            posts[name] = nil
+            dirty = dirty + 1
+        end
     end
 end
 
@@ -423,7 +430,8 @@ local function Fill(template, p)
         level = tostring(UnitLevel("player") or ""),
     }
     local out = template:gsub("{(%a+)}", function(k) return values[k] end)
-    return (out:gsub("%s%s+", " "))
+    out = out:gsub("%s%s+", " ")
+    return out:sub(1, 255)   -- the game won't send a longer whisper
 end
 
 local function Text(which)
@@ -499,7 +507,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
     local p = PostFor(sender)
     if p then
         p.reply = text
-        if p.status ~= "invited" and p.status ~= "ingroup" then SetStatus(p, "replied") end
+        if p.status ~= "invited" then SetStatus(p, "replied") end
     end
     Changed()
     local c = contacts[k]
@@ -656,11 +664,13 @@ local function Tip(frame, lines)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function Button(parent, text, width, onClick, tip)
+-- rightClick: the button also takes right-clicks (onClick gets the mouse
+-- button). Others ignore them, so a right-click can't invite or clear.
+local function Button(parent, text, width, onClick, tip, rightClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 20)
     b:SetText(text)
-    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    if rightClick and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Changed() end))
     Tip(b, tip)
     ns.Skin.Button(b)
@@ -901,8 +911,10 @@ local function MakeRow(parent, i)
         if not p then return nil end
         local which = p.kind == "lfm" and "join" or "offer"
         return { "Whisper " .. Short(p.name), "Sends right now:\n\"" .. Fill(Text(which), p) .. "\"",
-            "Shift-click to open a blank whisper instead. Change the words under Setup." }
-    end)
+            "Shift-click to open a blank whisper instead, right-click for more. Change the words under Setup." }
+    end, true)
+
+    row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
 
     row.msg = Label(row)
     row.msg:SetPoint("LEFT", row.status, "RIGHT", 4, 0)
@@ -1020,7 +1032,7 @@ local function Build(parent)
         local p = Preset()
         return { "Group size: " .. p.name, "Slots: " .. p.tank .. " tank, " .. p.heal .. " healer, " .. p.dps .. " DPS.",
             "Click for the next size, right-click for the one before (Dungeon, Raid 10, Raid 20, Raid 40)." }
-    end)
+    end, true)
     panel.preset:SetPoint("TOPLEFT", 4, 0)
 
     local dl = Label(panel)
@@ -1033,6 +1045,10 @@ local function Build(parent)
     box:SetMaxLetters(30)
     local function SetDungeon(self)
         local v = strtrim(self:GetText() or "")
+        if v == DungeonBoxText() then
+            self:ClearFocus()
+            return
+        end
         if v == "" then
             S().dungeon = nil
         else
@@ -1077,7 +1093,7 @@ local function Build(parent)
         local r, guessed = MyRole()
         return { "Your role: " .. ROLE_NAME[r] .. (guessed and " (guessed from your class)" or ""),
             "Counts you in the slots, decides which groups fit you, and fills {myrole} when you ask to join. Click to change." }
-    end)
+    end, true)
     panel.me:SetPoint("LEFT", panel.only.text, "RIGHT", 10, 0)
 
     panel.clear = Button(panel, "Clear", 54, function()
@@ -1114,8 +1130,13 @@ local function Build(parent)
             local r, guessed = RoleFor(self.member, self.class)
             return { Short(self.member) .. ": " .. ROLE_NAME[r] .. (guessed and " (guessed)" or ""),
                 "Click to change the role they're counted as (tank, healer, DPS). Right-click goes back." }
-        end)
+        end, true)
         c:SetHeight(ns.Skin.TILE_H or 28)
+        local fs = c.GetFontString and c:GetFontString()
+        if fs then
+            fs:SetWidth(58)
+            if fs.SetWordWrap then fs:SetWordWrap(false) end
+        end
         c:SetPoint("TOPLEFT", x, -28)
         x = x + 64 + 4
         c:Hide()
@@ -1225,13 +1246,14 @@ local function DrawRows(list)
         if #p.dungeons > 1 then dt = dt .. " |cff888888+" .. (#p.dungeons - 1) .. "|r" end
         if p.dmatch then dt = "|cffffd100" .. dt .. "|r" end
         row.dungeon:SetText(dt)
-        if ns.API.InGroupWith(p.name) then p.status = "ingroup" end
-        row.status:SetText(STATUS_TEXT[p.status or ""] or ("|cff888888" .. Age(p.time) .. "|r"))
+        local inGroup = ns.API.InGroupWith(p.name)
+        row.status:SetText(STATUS_TEXT[inGroup and "ingroup" or (p.status or "")]
+            or ("|cff888888" .. Age(p.time) .. "|r"))
         local tag = ""
         if p.exp == "exp" then tag = "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = "|cffffd100[new]|r " end
         row.msg:SetText(tag .. p.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-        row.invite:SetShown(p.kind == "lfg" and p.status ~= "ingroup")
-        row.whisper:SetShown(p.status ~= "ingroup")
+        row.invite:SetShown(p.kind == "lfg" and not inGroup)
+        row.whisper:SetShown(not inGroup)
         row:Show()
     end
     for i = n + 1, #panel.rows do
