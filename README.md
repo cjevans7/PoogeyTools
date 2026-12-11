@@ -280,8 +280,13 @@ characters in, or straight away from your other account once linked.
     (a second click within 15 seconds is ignored). While working, a chat
     line only you see reminds you when the group fills up. Nothing is
     posted without your click; `/poogey ready` does the same.
-    In a raid, people on Requests and your own subgroup come first, up to
-    two rows, and the rest show as "+N more" (hover for the names).
+    Members stay put: everyone keeps their spot in the order they joined,
+    so finishing a trade or going offline only changes their tint, never
+    where they are. A newcomer goes after everyone else. When someone
+    leaves, the gap closes only once your mouse is off the members (and
+    their right-click menu is closed), so nobody slides under your cursor.
+    In a raid the members get two rows, in join order, and the rest show
+    as "+N more" (hover for the names).
   - **Party chat:** inside the Party panel, under the members, repeats your
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
@@ -291,8 +296,10 @@ characters in, or straight away from your other account once linked.
     raid). While you're
     working, a short ping plays when someone else says something. On
     another view, the Board button shows a blue "+N" for unread party lines. While
-    nobody's talking the Party panel sits right under the Board; once
-    there's chat it moves to the bottom of the window. In a short window
+    you're in a group the Party panel sits at the bottom of the window,
+    with an empty chat box until someone talks, so it doesn't move as
+    Requests and Board posts come and go. Solo, it sits right under the
+    Board until there's chat. In a short window
     the chat shrinks to one line showing the latest message. Turn the chat
     box or the ping off under Setup (the member list always shows).
   - **Pop out** (right end of the toolbar) moves Trade into its own resizable

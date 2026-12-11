@@ -1408,7 +1408,8 @@ local function CreatePartyStrip(parent)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Party", 1, 0.82, 0)
         GameTooltip:AddLine("Who's in your group, with their class, and a Trade button each. "
-            .. "Tinted by their Requests status. Right-click someone for more.", 1, 1, 1, true)
+            .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
+            .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
             .. "Click a name to whisper them; Shift-click a name to whisper your Enchanting link. "
             .. "Click this header or empty space in the chat box to type in /p. "
@@ -2250,28 +2251,66 @@ local function CreateChip(parent)
         end
     end))
     chip:SetScript("OnEnter", ChipTooltip)
-    chip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    chip:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        PartyRefreshSoon()   -- close any gap once you're done aiming
+    end)
     ns.Skin.Font(chip.name)
     return chip
 end
 
--- Who's in your group, sorted: people on Requests first (what needs you
--- first, as on Requests), then your own subgroup, then the rest.
+-- Party members keep a fixed spot so they don't move under your mouse:
+-- name -> chip position (1 = first), in the order they joined. A status
+-- change (a trade, an enchant, going offline) only changes the chip's tint
+-- and label, never its spot. Someone joining goes after everyone else.
+-- Someone leaving leaves a gap, closed only when the mouse isn't over the
+-- members (or their right-click menu), so nothing slides while you aim.
+local partySlot = {}
+
+-- True while the mouse is over the member chips or a member's menu is open.
+local function PartyHeld()
+    if menu and menu:IsShown() and menu.kind == "party" then return true end
+    local a = panel and panel.party and panel.party.area
+    if not a or not a:IsVisible() or not a.IsMouseOver then return false end
+    local ok, over = pcall(a.IsMouseOver, a)
+    return ok and over and true or false
+end
+
+-- Who's in your group, in their fixed spots (each entry gets .slot).
 local function SortedParty()
     local list = ns.API.GroupMembers()
     wipe(partyByName)
-    local rank = {}
+    local here = {}
     for _, m in ipairs(list) do
         partyByName[m.name] = m
-        local req = FindRequest(m.name)
-        local st = req and STAGES[(Stage(req))]
-        m.req = req
-        rank[m] = (st and st[5] or 9) * 10 + (m.mine and 0 or 1) + (m.online and 0 or 5)
+        m.req = FindRequest(m.name)
+        here[m.name] = true
     end
-    table.sort(list, function(a, b)
-        if rank[a] ~= rank[b] then return rank[a] < rank[b] end
-        return a.name < b.name
-    end)
+    -- Forget whoever left (everyone, once you're out of the group).
+    for name in pairs(partySlot) do
+        if not here[name] then partySlot[name] = nil end
+    end
+    -- Close the gaps they left, unless you're aiming at someone.
+    if not PartyHeld() then
+        local order = {}
+        for name, s in pairs(partySlot) do order[#order + 1] = { name = name, slot = s } end
+        table.sort(order, function(a, b) return a.slot < b.slot end)
+        for i, o in ipairs(order) do partySlot[o.name] = i end
+    end
+    -- Newcomers go after everyone (alphabetical if several joined at once).
+    local maxSlot = 0
+    for _, s in pairs(partySlot) do if s > maxSlot then maxSlot = s end end
+    local new = {}
+    for _, m in ipairs(list) do
+        if not partySlot[m.name] then new[#new + 1] = m.name end
+    end
+    table.sort(new)
+    for _, name in ipairs(new) do
+        maxSlot = maxSlot + 1
+        partySlot[name] = maxSlot
+    end
+    for _, m in ipairs(list) do m.slot = partySlot[m.name] end
+    table.sort(list, function(a, b) return a.slot < b.slot end)
     return list
 end
 
@@ -2279,57 +2318,68 @@ local function ChipsPerRow(width)
     return math.max(1, math.floor(((width or 0) - 12) / (CHIP_W + 4)))
 end
 
--- Fills the chips from `list` (SortedParty), at most `rows` rows. The
--- area frame is placed by LayoutLists.
+-- Fills the chips from `list` (SortedParty), each at its fixed spot, in
+-- at most `rows` rows. The area frame is placed by LayoutLists. Chips are
+-- pooled by spot; spots nobody holds (someone just left) stay empty.
 local function DrawParty(pc, list, rows)
     pc.chips = pc.chips or {}
     local w = pc.area:GetWidth()
     if not w or w < 10 then w = (panel:GetWidth() or 0) - 16 end
     local perRow = ChipsPerRow(w)
-    local fit = math.min(#list, perRow * rows, CHIP_MAX)
-    if fit < #list and fit > 0 then fit = fit - 1 end   -- room for "+N more"
-    for i = 1, fit do
-        local m = list[i]
-        local chip = pc.chips[i]
-        if not chip then
-            chip = CreateChip(pc.area)
-            pc.chips[i] = chip
-        end
-        chip.entry = m
-        local col, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
-        chip:ClearAllPoints()
-        chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4), -r * (CHIP_H + 2))
-        local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
-        if coords then
-            chip.icon:SetTexture(CLASS_ICONS)
-            chip.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-            chip.icon:Show()
+    local room = math.min(perRow * rows, CHIP_MAX)
+    local last = 0
+    for _, m in ipairs(list) do if m.slot > last then last = m.slot end end
+    if last > room and room > 0 then room = room - 1 end   -- room for "+N more"
+    local shown, names = {}, {}
+    for _, m in ipairs(list) do
+        local i = m.slot
+        if i <= room then
+            shown[i] = true
+            local chip = pc.chips[i]
+            if not chip then
+                chip = CreateChip(pc.area)
+                pc.chips[i] = chip
+            end
+            chip.entry = m
+            local col, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
+            chip:ClearAllPoints()
+            chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4), -r * (CHIP_H + 2))
+            local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
+            if coords then
+                chip.icon:SetTexture(CLASS_ICONS)
+                chip.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+                chip.icon:Show()
+            else
+                chip.icon:Hide()
+            end
+            local label = m.online and ns.ClassColored(m.name, m.class) or ("|cff777777" .. m.name .. "|r")
+            if m.level then label = label .. " |cff888888" .. m.level .. "|r" end
+            local badge = ns.RegularBadge and ns.RegularBadge(m.name)
+            chip.name:SetText((badge or "") .. label)
+            -- Tinted with their Requests status colour, else plain.
+            local st = m.req and STAGES[(Stage(m.req))]
+            if st then
+                chip.bg:SetVertexColor(st[2], st[3], st[4], 0.22)
+            else
+                chip.bg:SetVertexColor(0.2, 0.2, 0.25, 0.5)
+            end
+            if m.online then chip.trade:Enable() else chip.trade:Disable() end
+            chip:Show()
         else
-            chip.icon:Hide()
+            names[#names + 1] = ns.ClassColored(m.name, m.class)
         end
-        local label = m.online and ns.ClassColored(m.name, m.class) or ("|cff777777" .. m.name .. "|r")
-        if m.level then label = label .. " |cff888888" .. m.level .. "|r" end
-        local badge = ns.RegularBadge and ns.RegularBadge(m.name)
-        chip.name:SetText((badge or "") .. label)
-        -- Tinted with their Requests status colour, else plain.
-        local st = m.req and STAGES[(Stage(m.req))]
-        if st then
-            chip.bg:SetVertexColor(st[2], st[3], st[4], 0.22)
-        else
-            chip.bg:SetVertexColor(0.2, 0.2, 0.25, 0.5)
-        end
-        if m.online then chip.trade:Enable() else chip.trade:Disable() end
-        chip:Show()
     end
-    for i = fit + 1, #pc.chips do pc.chips[i]:Hide() end
-    local extra = #list - fit
-    if extra > 0 then
-        local col, r = fit % perRow, math.floor(fit / perRow)
+    for i, chip in pairs(pc.chips) do
+        if not shown[i] then
+            chip.entry = nil
+            chip:Hide()
+        end
+    end
+    if #names > 0 then
+        local col, r = room % perRow, math.floor(room / perRow)
         pc.more:ClearAllPoints()
         pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4) + 6, -r * (CHIP_H + 2) - 6)
-        pc.more:SetText("+" .. extra .. " more")
-        local names = {}
-        for i = fit + 1, #list do names[#names + 1] = ns.ClassColored(list[i].name, list[i].class) end
+        pc.more:SetText("+" .. #names .. " more")
         pc.moreList = table.concat(names, ", ")
         pc.more:Show()
         pc.moreHit:Show()
@@ -2441,9 +2491,10 @@ local HINT_H = 60         -- the "Press Start working" hint under an empty Board
 -- Stacks the Board view top-down, each part only as tall as what's in it:
 -- Requests (its rows, at most half the room), then Board (its posts, up to
 -- what's left), then the Party panel: a header, who's in your group (up to
--- 2 rows of chips) and the party chat box. While nobody's talking the
--- Party panel sits right under the Board; once there's chat it sits at the
--- bottom (so it doesn't move as posts come and go) with 3 to 8 lines.
+-- 2 rows of chips) and the party chat box. Solo with no chat yet, the
+-- Party panel sits right under the Board; in a group, or once there's chat,
+-- it sits at the bottom (so it doesn't move as posts come and go) with 3 to
+-- 8 lines of chat.
 -- Leftover room stays blank on the dark backdrop. Only re-anchors when
 -- something changed.
 local MEMBER_ROWS = 2
@@ -2455,12 +2506,21 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     local avail = h + top - 4 - HEAD_H * 2 - SECTION_GAP
     local pc = panel.party
     local chatOn = PartyOn()
-    local quiet = #partyLog == 0
+    -- In a group the panel always sits at the bottom with its chat box
+    -- (empty until someone talks), so the members don't move as Requests
+    -- and Board rows come and go.
+    local quiet = #partyLog == 0 and nParty == 0
+    local bottom = nParty > 0 or (chatOn and not quiet)
     local perRow = ChipsPerRow((panel:GetWidth() or 0) - 16)
+    -- Member rows are kept for a full party (4 others) or, in a raid, for
+    -- MEMBER_ROWS rows, so the panel doesn't change height as people
+    -- join, leave or finish trading.
     local memberRows = 0
     if nParty > 0 then
-        memberRows = math.min(MEMBER_ROWS, math.ceil(math.min(nParty, CHIP_MAX) / perRow))
+        local cap = nParty > 4 and CHIP_MAX or 4
+        memberRows = math.min(MEMBER_ROWS, math.ceil(cap / perRow))
     end
+    if pc then pc.memberRows = memberRows end
     local chipsH = memberRows > 0 and (memberRows * (CHIP_H + 2) + 2) or 0
     local partyLines = 0
     if pc then
@@ -2482,7 +2542,7 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         boardH = math.min(HINT_H, boardRoom)
     end
     local key = table.concat({ shown, math.floor(h), boardH, nBoard > 0 and 1 or 0,
-        chatOn and (quiet and "q" or partyLines) or "off", perRow, memberRows, nParty > 0 and 1 or 0,
+        chatOn and (quiet and "q" or partyLines) or "off", bottom and "b" or "t", perRow, memberRows, nParty > 0 and 1 or 0,
         panel.readyShown and 1 or 0 }, ":")
     if panel.layoutKey == key then return end
     panel.layoutKey = key
@@ -2524,8 +2584,9 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         local headRight = nParty > 0 and -70 or -8   -- room for Leave
         local ready = nParty > 0 and panel.readyShown
         if ready then headRight = headRight - 84 end   -- and Heads-up
-        if chatOn and not quiet then
-            -- Chat going: the whole panel sits at the bottom, built upwards.
+        if bottom then
+            -- In a group or chat going: the whole panel sits at the bottom,
+            -- built upwards.
             local y = 8
             if partyLines > 0 then
                 smf:SetPoint("BOTTOMLEFT", 10, y)
@@ -2689,7 +2750,7 @@ local function DrawLists()
     -- they arrive).
     if pc then
         if #party > 0 then
-            DrawParty(pc, party, MEMBER_ROWS)
+            DrawParty(pc, party, pc.memberRows or MEMBER_ROWS)
             if pc.leave then
                 if ns.API.InCombat() then pc.leave:Disable() else pc.leave:Enable() end
             end
