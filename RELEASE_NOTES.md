@@ -1,6 +1,7 @@
 New in 2.9.0 (2.8.0 was never published, so this covers everything since 2.7.0):
 
 **New since the 2.8.0 build**
+- **Update notice:** a note and a chat line tell you when your linked account runs a newer build, or a guild or group member has a newer version (`/poogey update`; switch it off in `/poogey config`).
 - **Group tab** (`/poogey group`): a group finder built from LFG, General and Trade chat, LFG whispers and the game's Group Finder results. Roles, a group builder that shows which slots are still open, Whisper and Invite on each row, and an optional auto-invite when someone answers your offer with "inv".
 - **Gold & Rep in one tab** with a Gold / Rep switch, and a Total row under the gold list.
 - **Two PCs:** alts pass between PCs through your linked accounts, so a new PC sees every character; the PC that played an alt last wins.
