@@ -708,12 +708,13 @@ zip update the usual way.
 
 ## Known limits
 
-- Opening your chat box: on this client an addon that opens the chat box
-  (to start a whisper, or /p) breaks it later in dungeons, with "Secret
-  values" errors. So clicking a name to whisper prints a name in chat
-  instead: click that to start the whisper. Clicking the Party chat box
-  doesn't open /p (press Enter and type it). Buttons that send a message
-  straight away (Got you, Ask, Whisper on the Group tab...) work as before.
+- Opening your chat box: on this client an addon that opens the game's chat
+  box (to start a whisper, or /p) breaks it later in dungeons, with "Secret
+  values" errors. So clicking a name to whisper (or the Party chat box for
+  /p) opens a small chat bar of the addon's own under your chat window
+  instead: type, press Enter to send, Escape to close. It sends plain
+  messages only (no /commands, no shift-clicked item links) and has no
+  name autocomplete or chat history.
 - Group tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
   read on this client (no achievements). Group Finder listings only show

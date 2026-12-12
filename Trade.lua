@@ -7,7 +7,8 @@
 --     from the board, with the conversation, until you mark them done
 --   * Board (below): posts in any chat channel you're in, /say or /yell
 --     that contain one of your watch words, newest first, one per player
--- Clicking a row opens a blank whisper; you press Enter yourself. Got you
+-- Clicking a row opens a blank whisper (on this client the addon's own
+-- quick chat box, QuickChat.lua); you press Enter yourself. Got you
 -- (quick reply), Ask, Done's thank-you and Post ad (TradeAds.lua) send
 -- straight from a click.
 
@@ -1501,7 +1502,7 @@ local function CreatePartyStrip(parent)
                 local st = STAGES[key]
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
-            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (on this client: click their name in chat).", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (type it in the box that opens).", 0.8, 0.8, 0.8, true)
             GameTooltip:AddLine("Shift-click: whisper " .. who .. " your Enchanting link.", 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()

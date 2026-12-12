@@ -854,10 +854,11 @@ end
 -- (issecretvalue exists, like this one) that taints the chat box: later,
 -- when the game puts a hidden name or text into it (e.g. in a dungeon),
 -- its own code fails every frame ("Secret values are only allowed during
--- untainted execution", seen 2026-12-12). So on those clients the addon
--- never touches the chat box: it prints a name you can click in chat
--- instead (a click there is the game's own, untainted). Elsewhere it opens
--- the whisper as before. Returns true if it did either.
+-- untainted execution", seen 2026-12-12; ChatFrameEditBox OnUpdate reads
+-- fields our code wrote). No secure path opens it either. So on those
+-- clients the addon never touches the chat box: it opens its own small
+-- box instead (QuickChat.lua). Elsewhere it opens the whisper as before.
+-- Returns true if it did either.
 function api.ChatBoxSafe()
     return issecret == nil
 end
@@ -865,6 +866,7 @@ end
 function api.OpenWhisper(name)
     if type(name) ~= "string" or api.IsSecret(name) or name == "" then return false end
     if not api.ChatBoxSafe() then
+        if ns.QuickChat and ns.QuickChat("WHISPER", name) then return true end
         local short = name:match("^[^%-]+") or name
         ns.Print("click to whisper: |Hplayer:" .. name .. "|h|cffffd100[" .. short .. "]|r|h")
         return true
@@ -880,10 +882,14 @@ function api.OpenWhisper(name)
 end
 
 -- Opens the chat box on "/p " etc. Where that would taint it (see above),
--- does nothing and returns false.
+-- "/p " and "/ra " open the addon's own box instead; anything else does
+-- nothing and returns false.
+local QUICK_KIND = { ["/p "] = "PARTY", ["/ra "] = "RAID" }
 local openChatNoted
 function api.OpenChat(text)
     if not api.ChatBoxSafe() then
+        local kind = QUICK_KIND[text]
+        if kind and ns.QuickChat and ns.QuickChat(kind) then return true end
         if not openChatNoted then
             openChatNoted = true
             ns.Print("on this client addons can't open your chat box without breaking it. Press Enter and type "

@@ -154,6 +154,7 @@ written in plain language and must stay accurate.
 | `Core.lua` | event dispatch, saved data + migrations, character records, slash commands, shared helpers |
 | `Compat.lua` | API wrappers for different clients, `/poogey debug` |
 | `Skin.lua` | optional atrocityEssentials skinning, resize grip |
+| `QuickChat.lua` | the addon's own small whisper/party chat bar, used where opening the game's chat box would taint it |
 | `Gold.lua`, `Reputation.lua`, `Cooldowns.lua` | per-character tracking |
 | `UI.lua` | main window and tabs |
 | `Notify.lua` | cooldown alerts |
