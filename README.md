@@ -770,7 +770,8 @@ zip update the usual way.
   weapon?"). They can't be edited; they go when the request is removed.
   On non-English clients nothing is ever shown red.
   The **Cru** button follows the same tags, so it only shows when the
-  post or whisper says "crusader"; for anyone else use `/poogey cru`.
+  post or whisper says "crusader"; for anyone else right-click the row
+  and pick **Crusader price**, or use `/poogey cru`.
 - A buyer who wants the same enchant twice (Crusader on two weapons) is
   marked done after the first trade, because their tags can't say "two".
   Click **Reopen** to keep them open; the Demand tab still counts both.
