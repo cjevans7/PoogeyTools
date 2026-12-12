@@ -636,6 +636,27 @@ local function GroupCall(fn, ...)
     return v
 end
 
+-- True if you're in a guild (unknown counts as no).
+function api.InGuild()
+    return GroupCall(IsInGuild) and true or false
+end
+
+-- True if your group is a raid (unknown: guessed from the raid size).
+function api.InRaid()
+    local inRaid = GroupCall(IsInRaid)
+    if inRaid == nil then inRaid = (tonumber(GroupCall(GetNumRaidMembers)) or 0) > 0 end
+    return inRaid and true or false
+end
+
+-- How many people are in your party or raid, you included (0 when solo).
+function api.GroupSize()
+    if not api.InGroup() then return 0 end
+    local n = tonumber(GroupCall(GetNumGroupMembers))
+    if n then return n end
+    if api.InRaid() then return tonumber(GroupCall(GetNumRaidMembers)) or 0 end
+    return (tonumber(GroupCall(GetNumPartyMembers)) or 0) + 1
+end
+
 -- True if you lead your party or raid (unknown counts as no).
 function api.IsGroupLeader()
     return (GroupCall(UnitIsGroupLeader, "player") or GroupCall(IsPartyLeader) or GroupCall(IsRaidLeader))

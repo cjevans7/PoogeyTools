@@ -24,6 +24,7 @@ Sales.lua
 Regulars.lua
 Group.lua
 Sync.lua
+Update.lua
 Keybinds.lua
 Disenchant.lua
 Options.lua

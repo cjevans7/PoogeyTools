@@ -347,7 +347,7 @@ local function SendHello(target, isReply, account)
     local sHave = ns.SalesHave and ns.SalesHave(online[target] or account) or nil
     local rHave = ns.RegularsHave and ns.RegularsHave(online[target] or account) or nil
     Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave,
-        sHave = sHave, rHave = rHave })
+        sHave = sHave, rHave = rHave, build = ns.BUILD, ver = ns.AddonVersion and ns.AddonVersion() or nil })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -361,6 +361,8 @@ end
 handlers.HELLO = function(from, p)
     if not IsLinked(p.account) then return end
     MarkOnline(from, p.account)
+    -- Its build stamp (newer installs only): tells us if an update is out.
+    if ns.NoteVersion then ns.NoteVersion(from, p.build, p.ver, true) end
     local have = type(p.have) == "table" and p.have or {}
     local currentKey = ns.CharKey()
     -- Our own characters first, then the ones we hold from other installs

@@ -381,6 +381,27 @@ local SECTIONS = {
         },
     },
     {
+        id = "update", title = "Updating",
+        summary = "Poogey Tools tells you when a newer version is out, and one double-click updates it.",
+        steps = {
+            "When your other account (or another Poogey Tools user in your guild or group) runs a newer version, you get one line in chat and a gold *Update!* note in the top-left corner of this window.",
+            "To update (the game can stay open), open the PoogeyTools addon folder (`_forever_\\Interface\\AddOns\\PoogeyTools`) and double-click *Update-PoogeyTools.bat*. It downloads the newest code and says what changed.",
+            "Then type `/reload` in game. If the updater says *restart WoW*, quit the game fully and start it again instead (new files are only read at start-up).",
+            "`/poogey update` shows your version and the newest one seen, and checks again.",
+        },
+        tips = {
+            "The updater needs the folder to be a git checkout (your PCs are) and Git for Windows installed. If either is missing it opens the download page instead.",
+            "It never overwrites changes you made by hand: if it can't update cleanly it stops and says so.",
+            "From your other account any newer build counts, even unreleased test code. From other players only a higher version number counts.",
+            "Your other account has to be on a version with this feature before it can tell you about the next one, so update it by hand once.",
+            "Turn the notice off in `/poogey config` (\"Tell me when a newer Poogey Tools is out\").",
+        },
+        commands = {
+            { "/poogey update", "show your version, the newest seen, and how to update" },
+            { "/poogey version", "show your version and build" },
+        },
+    },
+    {
         id = "commands", title = "Commands & keys",
         summary = "Every command and key binding in one place. Commands also work with /pt.",
         keys = true,       -- adds the key bindings, with the keys you've set

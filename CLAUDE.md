@@ -52,7 +52,10 @@ written in plain language and must stay accurate.
 9. **Push every finished change to the `live` branch** as soon as it's ready
    (luacheck clean, reviewed), so the user's PCs can pull it even between
    releases. `live` may hold work not yet tested in game; `main` stays
-   release-only.
+   release-only. In every such commit that changes a `.lua` or `.toc` file,
+   set `ns.BUILD` in `Core.lua` to the current UTC time (`YYYYMMDDHHMM`):
+   it's how the user's other PC learns an update is waiting (`Update.lua`).
+   On a merge conflict there, keep the later stamp.
 10. **Releasing** = bump `## Version:` in the .toc, put the notes for that
    version in `RELEASE_NOTES.md` (it must contain the version number), and
    merge to `main`. `.github/workflows/release.yml` then builds the zip,
@@ -158,6 +161,8 @@ written in plain language and must stay accurate.
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
+| `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
+| `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `Options.lua` | Interface Options panel |
 | `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |

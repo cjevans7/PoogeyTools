@@ -4,6 +4,12 @@
 local ADDON_NAME, ns = ...
 
 ns.DB_VERSION = 4
+-- Build stamp: UTC time (YYYYMMDDHHMM) of the newest code change. Bump it in
+-- every commit pushed to `live` that changes a .lua/.toc file: installs
+-- compare it with your linked account's to tell you an update is waiting
+-- (Update.lua). Kept here, not in the .toc, because the game only re-reads
+-- the .toc on a full restart, not on /reload.
+ns.BUILD = 202612120236
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -410,10 +416,17 @@ ns.AddCommand("delete", "<Realm-Name> remove a character's saved data", function
     ns.Print("no saved character named '" .. arg .. "'. Use /poogey to see the keys.")
 end)
 
-ns.AddCommand("version", "show the addon version", function()
+-- The .toc's "## Version:" as the game loaded it (only re-read on a full
+-- client restart).
+function ns.AddonVersion()
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local v = getMeta and getMeta(ADDON_NAME, "Version") or "?"
-    ns.Print("version " .. v .. " (data format " .. ns.db.version .. ")")
+    if not getMeta then return "?" end
+    local ok, v = pcall(getMeta, ADDON_NAME, "Version")
+    return ok and type(v) == "string" and v or "?"
+end
+
+ns.AddCommand("version", "show the addon version", function()
+    ns.Print("version " .. ns.AddonVersion() .. ", build " .. ns.BUILD .. " (data format " .. ns.db.version .. ")")
 end)
 
 SLASH_POOGEYTOOLS1 = "/poogey"
