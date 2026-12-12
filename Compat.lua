@@ -1390,6 +1390,8 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "  C_TradeSkillUI.GetAllRecipeIDs=" .. Has("C_TradeSkillUI.GetAllRecipeIDs")
         .. "  C_TradeSkillUI.GetRecipeCooldown=" .. Has("C_TradeSkillUI.GetRecipeCooldown"))
     line("last profession scan", ns.cdScanInfo and ns.cdScanInfo.result or "?")
+    line("cooldown fixes", string.format("%d saved repaired at login, %d bad readings skipped",
+        ns.cdRepaired or 0, ns.cdBadReads or 0))
     line("reagent API", "GetCraftNumReagents=" .. Has("GetCraftNumReagents")
         .. "  GetTradeSkillNumReagents=" .. Has("GetTradeSkillNumReagents")
         .. "  C_TradeSkillUI.GetRecipeNumReagents=" .. Has("C_TradeSkillUI.GetRecipeNumReagents")

@@ -39,10 +39,53 @@ local function IsAlwaysTracked(name)
     return false
 end
 
+-- Some classic clients report a cooldown that began before this game
+-- session with its start time wrapped around 2^32 milliseconds, which reads
+-- as about 49.7 days too far in the future. No craft cooldown is anywhere
+-- near this long (Mooncloth, the longest, is 4 days).
+local WRAP = 4294967.296          -- 2^32 ms, in seconds
+local MAX_CD = 7 * 86400          -- anything longer is a bad reading
+
 -- Converts a cooldown that the game reports in GetTime() terms (seconds
 -- since the client started) into an absolute time() value.
+-- Returns nil for a reading that can't be right, so the caller keeps the
+-- last good value instead of storing garbage.
 local function ReadyAtFromStart(start, duration)
-    return time() + math.max(0, (start + duration) - GetTime())
+    local now = GetTime()
+    if start > now + 60 then start = start - WRAP end
+    local remaining = (start + duration) - now
+    if remaining <= 0 then return nil end      -- just ended: nothing to store
+    if remaining > MAX_CD then
+        ns.cdBadReads = (ns.cdBadReads or 0) + 1
+        return nil
+    end
+    return time() + remaining
+end
+
+-- Seconds left as the profession window reports them, corrected for the
+-- same wrap. nil means the reading is unusable.
+local function SaneRemaining(remaining)
+    if remaining > MAX_CD then remaining = remaining - WRAP end
+    if remaining < 0 or remaining > MAX_CD then
+        ns.cdBadReads = (ns.cdBadReads or 0) + 1
+        return nil
+    end
+    return remaining
+end
+
+-- Repairs a saved readyAt that was stored with the wrap error (by an older
+-- build, or by the other PC). Returns the value unchanged if it looks fine
+-- or isn't clearly a wrap error.
+function ns.FixCooldownReadyAt(readyAt)
+    if type(readyAt) ~= "number" then return readyAt end
+    local ahead = readyAt - time()
+    -- A wrapped value is the real time plus ~49.7 days. Once corrected it
+    -- may lie far in the past (an alt not played for weeks): that's Ready.
+    -- Kept above 0, since 0 means "first seen already ready".
+    if ahead > MAX_CD and ahead < WRAP + MAX_CD then
+        return math.max(math.floor(readyAt - WRAP), 1)
+    end
+    return readyAt
 end
 
 local function Store(key, label, readyAt)
@@ -64,11 +107,12 @@ local function ScanTradeSkill()
     local now, stored = time(), 0
     local c = ns.CurrentChar()
     for _, r in ipairs(recipes) do
-        local name, remaining = r.name, r.remaining or 0
-        if remaining > 0 then
+        local name, remaining = r.name, SaneRemaining(r.remaining or 0)
+        -- remaining is nil for an unusable reading: keep what we had.
+        if remaining and remaining > 0 then
             Store(name, name, now + remaining)
             stored = stored + 1
-        elseif IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name]) then
+        elseif remaining and (IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name])) then
             -- Ready (or a recipe we tracked earlier that's now off cooldown).
             Store(name, name, 0)
             stored = stored + 1
@@ -106,7 +150,8 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
         local start, duration = api.SpellCooldown(spellID)
         -- Ignore the 1.5s global cooldown; only real craft cooldowns count.
         if start and duration and duration > 2 then
-            Store(name, name, ReadyAtFromStart(start, duration))
+            local readyAt = ReadyAtFromStart(start, duration)
+            if readyAt then Store(name, name, readyAt) end
         end
     end))
 end)
@@ -116,8 +161,11 @@ local function ScanSpells()
     for _, spellID in ipairs(TRACKED_SPELLS) do
         local start, duration = api.SpellCooldown(spellID)
         if start and duration and duration > 2 and start > 0 then
-            local name = api.SpellName(spellID) or ("Spell " .. spellID)
-            Store(name, name, ReadyAtFromStart(start, duration))
+            local readyAt = ReadyAtFromStart(start, duration)
+            if readyAt then
+                local name = api.SpellName(spellID) or ("Spell " .. spellID)
+                Store(name, name, readyAt)
+            end
         end
     end
 end
@@ -139,7 +187,9 @@ local function ScanItems()
             -- keep what we already have rather than marking it ready.
             if start and duration then
                 if duration > 2 then
-                    Store("item:" .. item.id, item.label, ReadyAtFromStart(start, duration))
+                    -- A bad reading (nil) keeps the last good value.
+                    local readyAt = ReadyAtFromStart(start, duration)
+                    if readyAt then Store("item:" .. item.id, item.label, readyAt) end
                 else
                     Store("item:" .. item.id, item.label, 0)
                 end
@@ -150,6 +200,29 @@ end
 
 ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, ns.Safe(ScanItems)) end)
 ns.On("BAG_UPDATE_COOLDOWN", ScanItems)
+
+---------------------------------------------------------------------------
+-- 4. Once per login: repair cooldowns saved with the wrap error (about 50
+--    days too long) on every character, before the login summary reads them.
+---------------------------------------------------------------------------
+ns.On("PLAYER_LOGIN", function()
+    if not (ns.db and type(ns.db.chars) == "table") then return end
+    local fixed = 0
+    for _, c in pairs(ns.db.chars) do
+        if type(c) == "table" and type(c.cooldowns) == "table" then
+            for _, cd in pairs(c.cooldowns) do
+                if type(cd) == "table" and type(cd.readyAt) == "number" then
+                    local v = ns.FixCooldownReadyAt(cd.readyAt)
+                    if v ~= cd.readyAt then
+                        cd.readyAt = v
+                        fixed = fixed + 1
+                    end
+                end
+            end
+        end
+    end
+    ns.cdRepaired = fixed
+end)
 
 ---------------------------------------------------------------------------
 -- Report

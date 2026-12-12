@@ -245,7 +245,10 @@ local function Unpack(p, account)
     if type(p[11]) == "table" then
         for k, cd in pairs(p[11]) do
             if type(cd) == "table" and type(cd[1]) == "string" and type(cd[2]) == "number" then
-                c.cooldowns[k] = { name = cd[1], readyAt = cd[2] }
+                local readyAt = cd[2]
+                -- An older build may send a cooldown ~50 days too long.
+                if ns.FixCooldownReadyAt then readyAt = ns.FixCooldownReadyAt(readyAt) end
+                c.cooldowns[k] = { name = cd[1], readyAt = readyAt }
             end
         end
     end
