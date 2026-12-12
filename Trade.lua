@@ -1919,8 +1919,22 @@ ACTIONS.kick = {
     tip = function(e) return "Kick " .. e.name .. " out of your group (asks you to confirm first)." end,
 }
 
+-- "Crusader price" in the right-click menu: the Cru whisper for anyone,
+-- whenever the gold Cru button isn't showing (their post didn't name
+-- Crusader, they already had it, a finished request, a party member).
+ACTIONS.cruAny = {
+    label = function() return "|cffffd100Crusader price|r" end,   -- gold, like Cru
+    ok = function(e, kind)
+        if strtrim(S().crusader or "") == "" then return false end
+        if kind == "party" and not e.online then return false end
+        return not ACTIONS.cru.ok(e, kind)
+    end,
+    run = function(e) SendCrusader(e.name) end,
+    tip = ACTIONS.cru.tip,
+}
+
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "gotyou", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "link", "done", "ty", "poor", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.

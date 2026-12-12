@@ -138,7 +138,7 @@ characters in, or straight away from your other account once linked.
     go: **Ask** until you've answered them, **Invite**, **Trade** once
     they're in your group, **Done** once they're enchanted, then **Ty** on
     the finished row. **Right-click** a row for everything else: Trade or
-    Invite, Ask, Cru, Got you, Enchanting link, Done or Reopen, Ty, Poor,
+    Invite, Ask, Cru (or Crusader price), Got you, Enchanting link, Done or Reopen, Ty, Poor,
     Block (Board rows) and Remove. Only what applies to that person is
     listed; hover an item to see exactly what it whispers. Escape or a
     click anywhere else closes the menu.
@@ -168,8 +168,10 @@ characters in, or straight away from your other account once linked.
     just your mats + a tip! Customary is 3-5g, but I'll happily take
     whatever you feel like :)" by default; change it under Setup, or blank
     it to hide it). It goes away once that player has had the
-    message. For posts that don't name Crusader, target the player and type
-    `/poogey cru`, or type `/poogey cru Name`. Hover any
+    message. For anyone else (a post that doesn't name Crusader, a party
+    member, or to send it again), right-click their row and pick **Crusader
+    price**, or target the player and type `/poogey cru`, or type
+    `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
     to invite them; **Shift-click** the row to whisper them your Enchanting
