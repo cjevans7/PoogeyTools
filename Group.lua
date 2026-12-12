@@ -1160,7 +1160,7 @@ local function MakeSetup(parent)
     auto.text:SetPoint("LEFT", auto, "RIGHT", 2, 0)
     auto.text:SetText("Invite people I offered a spot when they say yes")
     auto:SetScript("OnClick", function(self)
-        S().autoInvite = (not self:GetChecked()) and false or nil
+        if self:GetChecked() then S().autoInvite = nil else S().autoInvite = false end
         Changed()
     end)
     Tip(auto, { "Auto-invite", "When someone you whispered your offer to (in the last 10 minutes) answers with a short yes, like \"inv\", \"yes pls\" or \"sure\", invite them once. Nobody else is ever auto-invited." })

@@ -662,7 +662,12 @@ function api.GroupMembers()
     for i, unit in ipairs(units) do
         local ok, n, realm = pcall(UnitName, unit)
         local me
-        if UnitIsUnit then me = GroupCall(UnitIsUnit, unit, "player") else me = (n == GroupCall(UnitName, "player")) end
+        if UnitIsUnit then
+            me = GroupCall(UnitIsUnit, unit, "player")
+        elseif ok and type(n) == "string" and not api.IsSecret(n) then
+            local mine = GroupCall(UnitName, "player")
+            me = type(mine) == "string" and not api.IsSecret(mine) and n == mine
+        end
         if ok and type(n) == "string" and n ~= "" and not api.IsSecret(n) and not api.IsSecret(realm) then
             local sub = 1
             if inRaid and GetRaidRosterInfo then
