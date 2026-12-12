@@ -747,44 +747,80 @@ function api.HasGroupFinder()
         and type(L.GetSearchResultInfo) == "function"
 end
 
+-- On this client the Group Finder can hand addons "secret" values (seen:
+-- isDelisted, 2026-12-11), which can't even be tested with `if`. Every
+-- field goes through Clean() first, and each listing is read inside pcall,
+-- so a listing we can't read is skipped instead of raising an error.
+-- api.groupFinderHidden counts listings skipped that way (/poogey debug).
+local function Clean(v)
+    if api.IsSecret(v) then return nil end   -- before any compare (see IsSecret)
+    return v
+end
+
+local function ReadListing(L, id)
+    id = Clean(id)
+    if id == nil then return nil end
+    local info = Clean(L.GetSearchResultInfo(id))
+    if type(info) ~= "table" then return nil end
+    local function Str(v)
+        v = Clean(v)
+        return type(v) == "string" and v ~= "" and v or nil
+    end
+    local function Num(v)
+        v = Clean(v)
+        return type(v) == "number" and v or nil
+    end
+    local delisted = Clean(info.isDelisted)
+    if delisted == true then return nil end
+    local leader = Str(info.leaderName)
+    if not leader then return nil end
+    local r = { leader = leader, numMembers = Num(info.numMembers) or 1,
+        age = Num(info.age) or 0, comment = Str(info.comment), members = {} }
+    -- Activity name: one activity (activityID) or several (activityIDs).
+    local act = Num(info.activityID)
+    local ids = Clean(info.activityIDs)
+    if not act and type(ids) == "table" then act = Num(ids[1]) end
+    if act and type(L.GetActivityInfoTable) == "function" then
+        local okA, ai = pcall(L.GetActivityInfoTable, act)
+        ai = okA and Clean(ai)
+        if type(ai) == "table" then r.activity = Str(ai.fullName) or Str(ai.shortName) end
+    end
+    if type(L.GetSearchResultMemberInfo) == "function" then
+        for i = 1, math.min(r.numMembers, 40) do
+            local okM, role, class = pcall(L.GetSearchResultMemberInfo, id, i)
+            if okM then
+                role, class = Clean(role), Clean(class)
+                if type(role) == "table" then   -- newer clients: one table
+                    role, class = role.assignedRole or role.role, role.classFilename or role.class
+                end
+                r.members[#r.members + 1] = { role = ROLE_FROM_LFG[Str(role) or ""], class = Str(class) }
+            end
+        end
+    end
+    return r
+end
+
+api.groupFinderHidden = 0
 function api.GroupFinderResults()
     local out = {}
     if not api.HasGroupFinder() then return out end
     local L = _G.C_LFGList
-    local ok, a, b = pcall(L.GetSearchResults)
-    if not ok then return out end
-    local ids = type(b) == "table" and b or (type(a) == "table" and a) or nil
-    if not ids then return out end
-    local function Str(v) return type(v) == "string" and not api.IsSecret(v) and v ~= "" and v or nil end
+    local ok, ids = pcall(function()
+        local a, b = L.GetSearchResults()
+        a, b = Clean(a), Clean(b)
+        return type(b) == "table" and b or (type(a) == "table" and a) or nil
+    end)
+    if not ok or not ids then return out end
+    local hidden = 0
     for _, id in ipairs(ids) do
-        local okI, info = pcall(L.GetSearchResultInfo, id)
-        if okI and type(info) == "table" and not info.isDelisted then
-            local leader = Str(info.leaderName)
-            if leader then
-                local r = { leader = leader, numMembers = tonumber(info.numMembers) or 1,
-                    age = tonumber(info.age) or 0, comment = Str(info.comment), members = {} }
-                -- Activity name: one activity (activityID) or several (activityIDs).
-                local act = tonumber(info.activityID)
-                if not act and type(info.activityIDs) == "table" then act = tonumber(info.activityIDs[1]) end
-                if act and type(L.GetActivityInfoTable) == "function" then
-                    local okA, ai = pcall(L.GetActivityInfoTable, act)
-                    if okA and type(ai) == "table" then r.activity = Str(ai.fullName) or Str(ai.shortName) end
-                end
-                if type(L.GetSearchResultMemberInfo) == "function" then
-                    for i = 1, math.min(r.numMembers, 40) do
-                        local okM, role, class = pcall(L.GetSearchResultMemberInfo, id, i)
-                        if okM and type(role) == "table" then   -- newer clients: one table
-                            role, class = role.assignedRole or role.role, role.classFilename or role.class
-                        end
-                        if okM then
-                            r.members[#r.members + 1] = { role = ROLE_FROM_LFG[Str(role) or ""], class = Str(class) }
-                        end
-                    end
-                end
-                out[#out + 1] = r
-            end
+        local okR, r = pcall(ReadListing, L, id)
+        if okR and r then
+            out[#out + 1] = r
+        elseif not okR then
+            hidden = hidden + 1
         end
     end
+    api.groupFinderHidden = hidden
     return out
 end
 
@@ -1227,7 +1263,8 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     else
         line("channels", "error: " .. tostring(chans))
     end
-    line("group finder", api.HasGroupFinder() and ("yes (C_LFGList), " .. #api.GroupFinderResults() .. " results now") or "no")
+    line("group finder", api.HasGroupFinder() and ("yes (C_LFGList), " .. #api.GroupFinderResults() .. " results readable, "
+        .. api.groupFinderHidden .. " hidden from addons") or "no")
     if ns.AdDebugInfo then
         local okA, info = pcall(ns.AdDebugInfo)
         line("trade ad", okA and info or ("error: " .. tostring(info)))
