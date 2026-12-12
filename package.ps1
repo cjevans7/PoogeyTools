@@ -95,10 +95,12 @@ try {
 }
 finally { $stream.Dispose() }
 
-# WowUp reads this from a GitHub release to pick the right zip. "classic" is
-# the closest flavor it knows to the WoW Forever client.
+# WowUp reads this from a GitHub release to pick the right zip. WowUp calls
+# the WoW Forever client "forever" (older WowUp builds saw it as retail,
+# "mainline"); "classic" is for anyone who added the folder as Classic Era.
+$meta = (@('forever', 'mainline', 'classic') | ForEach-Object { '{"flavor":"' + $_ + '","interface":' + $interface + '}' }) -join ','
 $releaseJson = '{"releases":[{"name":"PoogeyTools","version":"' + $version + '","filename":"PoogeyTools-' + $version +
-    '.zip","nolib":false,"metadata":[{"flavor":"classic","interface":' + $interface + '}]}]}'
+    '.zip","nolib":false,"metadata":[' + $meta + ']}]}'
 [IO.File]::WriteAllText($json, $releaseJson)
 
 Write-Output "Built $zip ($($files.Count) files) and release.json"
