@@ -4,7 +4,7 @@
 -- Survives /reload and relogging (offline time isn't counted).
 --
 --   /poogey gph          turn on / off
---   /poogey gph pause    pause or resume
+--   /poogey gph pause    pause or resume (resume: only resumes)
 --   /poogey gph reset    start the count again
 -- This is the "working" session behind the Trade tab (Trade.lua): Start
 -- working there starts it, and chat watching runs only while it's on.
@@ -138,12 +138,27 @@ local function CreateWindow()
     win.pause:SetSize(80, 20)
     win.pause:SetPoint("BOTTOMLEFT", 8, 7)
     win.pause:SetScript("OnClick", function() ns.GphPause() end)
+    win.pause:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(ns.GphPaused() and "Resume: the gold count, auto-decline and auto-invite start again."
+            or "Pause: stops the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling.",
+            1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    win.pause:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local reset = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
     reset:SetSize(80, 20)
     reset:SetPoint("BOTTOMRIGHT", -8, 7)
     reset:SetText("Reset")
     reset:SetScript("OnClick", function() ns.GphReset() end)
+    reset:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Reset: start the gold count over from zero (a paused count stays paused).",
+            1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     ns.Skin.Panel(win)
@@ -242,6 +257,14 @@ function ns.GphStop()
     Changed()
 end
 
+-- Pause also pauses Trade's auto-decline and auto-invite (Trade.lua asks
+-- ns.GphPaused), so the chat line says which of those are on.
+local function SayPaused(paused)
+    local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
+    ns.Print((paused and "paused the gold count" or "resumed the gold count")
+        .. (extra and ("; " .. extra) or "") .. ".")
+end
+
 function ns.GphPause()
     local s = Session()
     if not s then return end
@@ -252,14 +275,27 @@ function ns.GphPause()
         s.segStart = time()
         s.lastMoney = GetMoney()   -- money moved while paused doesn't count
     end
+    SayPaused(s.segStart == nil)
     Changed()
 end
 
+-- True while working but paused. A running session is briefly segStart-less
+-- across a /reload (PLAYER_LOGOUT to PLAYER_LOGIN, flagged by resume); that
+-- doesn't count as paused.
+function ns.GphPaused()
+    local s = Session()
+    return s ~= nil and s.segStart == nil and not s.resume
+end
+
+-- Starting the count over keeps a paused session paused.
 function ns.GphReset()
     local s = Session()
     if not s then return end
+    local paused = s.segStart == nil and not s.resume
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
-    ns.CurrentChar().gph = NewSession()
+    local new = NewSession()
+    if paused then new.segStart = nil end
+    ns.CurrentChar().gph = new
     Changed()
 end
 
@@ -306,10 +342,18 @@ ns.On("PLAYER_LOGIN", function()
     ShowWindow()
 end)
 
-ns.AddCommand("gph", "[pause|reset] gold per hour tracker: turn on/off, pause, reset", function(arg)
+ns.AddCommand("gph", "[pause|resume|reset] gold per hour tracker: turn on/off, pause, reset", function(arg)
     arg = (arg or ""):lower()
     if arg == "pause" or arg == "resume" then
-        if Session() then ns.GphPause() else ns.Print("tracker is off. Type /poogey gph to start.") end
+        -- "pause" toggles (key bindings and old habits use it); "resume"
+        -- only resumes.
+        if not Session() then
+            ns.Print("tracker is off. Type /poogey gph to start.")
+        elseif arg == "resume" and not ns.GphPaused() then
+            ns.Print("the gold count is already running.")
+        else
+            ns.GphPause()
+        end
     elseif arg == "reset" then
         if Session() then ns.GphReset() else ns.Print("tracker is off. Type /poogey gph to start.") end
     else

@@ -108,6 +108,12 @@ local function Working()
 end
 ns.TradeWorking = Working
 
+-- Working but paused (the Pause button): auto-decline and auto-invite
+-- stand down; everything else keeps going.
+local function Paused()
+    return ns.GphPaused and ns.GphPaused() or false
+end
+
 local function Split(str)
     local list = {}
     for part in (str or ""):gmatch("[^,]+") do
@@ -497,7 +503,8 @@ local function AddPostLine(req, text)
 end
 
 ---------------------------------------------------------------------------
--- Auto-invite and auto-decline (while working; each has a Setup switch)
+-- Auto-invite and auto-decline (while working and not paused; each has a
+-- Setup switch)
 ---------------------------------------------------------------------------
 -- You asked for these to happen without a click. Each is limited to once
 -- per player per minute, and auto-invite stops for the session if the game
@@ -546,7 +553,7 @@ end
 -- Called from the whisper event, never in a loop. `sender` is the full
 -- name from the event (it can carry a realm); `name` is the request key.
 local function AutoInvite(name, sender, req)
-    if S().autoInvite == false or inviteBlocked then return end
+    if S().autoInvite == false or inviteBlocked or Paused() then return end
     if name == UnitName("player") or ns.API.InGroupWith(name)
         or ns.API.InGroupWith(sender) then return end
     local now = GetTime()
@@ -719,9 +726,10 @@ end)
 
 -- Someone invites you while you're working: turn it down and put them on
 -- Requests, so you can whisper or invite them yourself. Your own
--- characters (either account) are let through.
+-- characters (either account) are let through. While paused, invites get
+-- the game's normal popup and aren't added to Requests.
 ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
-    if not Working() or S().autoDecline == false then return end
+    if not Working() or Paused() or S().autoDecline == false then return end
     if type(inviter) ~= "string" or AnySecret(inviter) then return end
     local name = ShortName(inviter)
     if not name or IsOwnChar(name) then return end
@@ -2941,9 +2949,9 @@ local function CreateSetup(parent)
         function() return S().sound end, function(v) S().sound = v end)
     Check("Remind me to put on the star marker when I invite someone, or a group forms while working",
         function() return S().starSelf ~= false end, function(v) S().starSelf = v end)
-    Check("While working, auto-invite players who whisper just \"inv\" or \"invite\"",
+    Check("While working (not paused), auto-invite players who whisper just \"inv\" or \"invite\"",
         function() return S().autoInvite ~= false end, function(v) S().autoInvite = v end)
-    Check("While working, decline group invites and add the inviter to Requests",
+    Check("While working (not paused), decline group invites and add the inviter to Requests",
         function() return S().autoDecline ~= false end, function(v) S().autoDecline = v end)
     Check("Show the party chat box in the Party panel (party and raid lines, not saved)",
         function() return S().partyChat ~= false end, function(v)
@@ -2970,11 +2978,11 @@ local function CreateSetup(parent)
     note:SetText("Watches every chat channel you've joined (Trade, LFG, World...) plus /say "
         .. "and /yell, only while you're working. Whispers always reach Requests, even "
         .. "from blocked players. A finished trade marks that request done. "
-        .. "Auto-invite and auto-decline only act while you're working. "
+        .. "Auto-invite and auto-decline only act while you're working and not paused. "
         .. "Your trade ad is edited in the Ad view. "
         .. "Post ad sends one message per click; the timer only stops double posts, and "
         .. "posting the same ad too often can still get you reported for spam.")
-    y = y - 66
+    y = y - 78
     f:SetHeight(-y + 10)
 
     -- Live bits (checkboxes, auto-hidden list); safe to call every second.
@@ -3052,8 +3060,8 @@ local function BuildPanel()
     TipOn(panel.pause, function()
         local st = ns.GphState()
         if not st then return "Pause the gold-per-hour clock (start working first)." end
-        return st.running and "Pause the gold-per-hour clock (chat watching keeps going)."
-            or "Start the gold-per-hour clock again."
+        return st.running and "Pause: stops the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
+            or "Resume: the gold count, auto-decline and auto-invite start again."
     end)
 
     panel.work = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -3316,6 +3324,23 @@ ns.On("PLAYER_LOGIN", function()
         if not ok then ns.ReportError(err) end
     end)
 end)
+
+-- For the chat line when you pause or resume (GoldPerHour.lua): what else
+-- that switches, counting only the auto switches that are on. nil if none.
+function ns.TradePauseNote(paused)
+    if not ns.db then return nil end
+    local s = S()
+    local decline, invite = s.autoDecline ~= false, s.autoInvite ~= false
+    if not decline and not invite then return nil end
+    local what = (decline and invite) and "auto-decline and auto-invite"
+        or (decline and "auto-decline") or "auto-invite"
+    local verb = (decline and invite) and " are" or " is"
+    if paused then
+        return what .. verb .. " off until you resume"
+            .. (decline and " (group invites get the normal popup)" or "")
+    end
+    return what .. verb .. " back on"
+end
 
 -- The working timer for a window title: "working 8:38 - net 1g - 3g / hour"
 -- (or "paused ..."). nil when you're not working.

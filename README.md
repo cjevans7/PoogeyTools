@@ -74,6 +74,11 @@ characters in, or straight away from your other account once linked.
     (which steps aside while Trade is on screen). Every money
     change counts (tips, mats bought, repairs), so **Pause** for errands. It
     survives `/reload` and relogs without counting offline time.
+  - **Pause** also pauses auto-decline and auto-invite (below): while paused,
+    group invites get the game's normal popup and "inv" whispers aren't
+    auto-invited, so you can join a friend's group or run a dungeon. The
+    Board and Requests keep filling. **Resume** turns them back on, and
+    chat says which ones paused or came back.
   - **One toolbar** along the top: the **Board**, **Ad** and
     **Setup** views on the left; **Start working**, **Pause**, **Post ad**
     and **Pop out** on the right. The whole panel sits on a solid dark
@@ -247,12 +252,12 @@ characters in, or straight away from your other account once linked.
     accept within 2 minutes (or you're already in a group), and, while
     you're working, when any group forms (unless auto-decline turned their
     invite down). Once per group. Turn the reminder off under Setup.
-  - **Auto-invite:** while you're working, anyone who whispers you a short
+  - **Auto-invite:** while you're working (not paused), anyone who whispers you a short
     "inv", "inv pls" or "invite me" is invited straight away (at most once a
     minute per player), and their request shows "(auto-invited)". If your
     group is full or you aren't the leader, the request says so instead.
     Turn it off under Setup.
-  - **Auto-decline:** while you're working, a group invite is turned down
+  - **Auto-decline:** while you're working (not paused), a group invite is turned down
     for you and the inviter goes onto Requests with "(invited you to a
     group: declined)", so you can whisper or invite them yourself. Invites
     from your own characters (this account or the linked one) still come
@@ -691,7 +696,7 @@ zip update the usual way.
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
-| `/poogey gph pause` / `reset` | Pause/resume or restart the gold count |
+| `/poogey gph pause` / `resume` / `reset` | Pause/resume (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |
