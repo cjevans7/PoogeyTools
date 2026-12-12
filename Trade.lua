@@ -224,7 +224,7 @@ local lastGotYou = {}
 local function GotYou(name)
     local reply = strtrim(S().reply or "")
     if reply == "" then
-        if ChatFrame_SendTell then ChatFrame_SendTell(name) end
+        ns.API.OpenWhisper(name)
         return
     end
     local now = GetTime()
@@ -1419,8 +1419,8 @@ local function CreatePartyStrip(parent)
     pc.headHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Clicking the Party header also opens /p (when you're in a group).
     pc.headHit:SetScript("OnMouseUp", ns.Safe(function(_, button)
-        if button ~= "LeftButton" or not ChatFrame_OpenChat or not ns.API.InGroup() then return end
-        ChatFrame_OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
+        if button ~= "LeftButton" or not ns.API.InGroup() then return end
+        ns.API.OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
     end))
 
     -- Where the member chips go (placed by LayoutLists, filled by DrawParty).
@@ -1469,8 +1469,8 @@ local function CreatePartyStrip(parent)
         local downAt = self.downAt or GetTime()
         C_Timer.After(0, ns.Safe(function()
             if self.linkClickAt and self.linkClickAt >= downAt - 0.05 then return end
-            if not ChatFrame_OpenChat or not ns.API.InGroup() then return end
-            ChatFrame_OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
+            if not ns.API.InGroup() then return end
+            ns.API.OpenChat((IsInRaid and IsInRaid()) and "/ra " or "/p ")
         end))
     end))
     smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
@@ -1479,12 +1479,12 @@ local function CreatePartyStrip(parent)
         if who then
             if IsShiftKeyDown and IsShiftKeyDown() then
                 SendBook(who)
-            elseif ChatFrame_SendTell then
-                ChatFrame_SendTell(who)
-            elseif ChatFrame_OpenChat then
-                ChatFrame_OpenChat("/w " .. who .. " ")
+            else
+                ns.API.OpenWhisper(who)
             end
-        elseif SetItemRef then
+        elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
+            -- (Shift-click would paste the link into the chat box, which
+            -- taints it on clients with secret values: see api.OpenWhisper.)
             -- Item, spell and other links: what the chat window does.
             pcall(SetItemRef, link, text, button, self)
         end
@@ -1501,7 +1501,7 @@ local function CreatePartyStrip(parent)
                 local st = STAGES[key]
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
-            GameTooltip:AddLine("Click: open a whisper to " .. who .. ".", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (on this client: click their name in chat).", 0.8, 0.8, 0.8, true)
             GameTooltip:AddLine("Shift-click: whisper " .. who .. " your Enchanting link.", 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
@@ -1787,7 +1787,7 @@ local ACTIONS = {
         tip = function(e)
             local reply = strtrim(S().reply or "")
             if reply == "" then
-                return "No quick reply set (Setup), so this just opens a whisper to " .. e.name .. "."
+                return "No quick reply set (Setup), so this just starts a whisper to " .. e.name .. " (their name shows in chat to click)."
             end
             return "Whisper " .. e.name .. " right now:\n\"" .. reply .. "\""
         end,
@@ -2173,10 +2173,8 @@ local function CreateRow(parent, i)
             Invite(e.name)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             SendBook(e.name)
-        elseif ChatFrame_SendTell then
-            ChatFrame_SendTell(e.name)
-        elseif ChatFrame_OpenChat then
-            ChatFrame_OpenChat("/w " .. e.name .. " ")
+        else
+            ns.API.OpenWhisper(e.name)
         end
     end))
     row:SetScript("OnEnter", RowTooltip)
@@ -2250,8 +2248,8 @@ local function CreateChip(parent)
             OpenMenu(self)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             if Settled() then SendBook(m.name) end
-        elseif ChatFrame_SendTell then
-            ChatFrame_SendTell(m.name)
+        else
+            ns.API.OpenWhisper(m.name)
         end
     end))
     chip:SetScript("OnEnter", ChipTooltip)

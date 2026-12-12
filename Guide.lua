@@ -30,6 +30,7 @@ local SECTIONS = {
         tips = {
             "Pick a topic on the left. Every button in the addon has a tooltip: hover it to see exactly what it does.",
             "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
+            "On this client the addon can't open your chat box without breaking it in dungeons. So wherever you click a name to start a whisper, the name shows up in chat: click it there to whisper. Buttons that send a message right away work as normal.",
         },
         commands = {
             { "/poogey", "open or close this window" },

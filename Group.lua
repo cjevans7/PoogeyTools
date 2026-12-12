@@ -868,9 +868,8 @@ local MENU = {
       run = function(p) Send(p, "exp") end,
       tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" end },
     { label = function() return "Open a whisper" end,
-      ok = function() return ChatFrame_SendTell ~= nil end,
-      run = function(p) ChatFrame_SendTell(p.name) end,
-      tip = function(p) return "Open the chat box to whisper " .. Short(p.name) .. " yourself (sends nothing yet)." end },
+      run = function(p) ns.API.OpenWhisper(p.name) end,
+      tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). On this client their name shows in chat: click it there." end },
     { label = function() return "Invite" end,
       ok = function(p) return not ns.API.InGroupWith(p.name) end,
       run = Invite,
@@ -1069,8 +1068,8 @@ local function MakeRow(parent, i)
         local p = posts[self:GetParent().post or ""]
         if not p then return end
         if mouse == "RightButton" then OpenMenu(p) return end
-        if IsShiftKeyDown and IsShiftKeyDown() and ChatFrame_SendTell then
-            ChatFrame_SendTell(p.name)
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            ns.API.OpenWhisper(p.name)
             return
         end
         Send(p, p.kind == "lfm" and "join" or "offer")

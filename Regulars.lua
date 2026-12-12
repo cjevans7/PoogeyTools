@@ -541,10 +541,8 @@ local function CreateRow(box, i)
         if IsAltKeyDown and IsAltKeyDown() then
             GameTooltip:Hide()
             Forget(c.name)
-        elseif ChatFrame_SendTell then
-            ChatFrame_SendTell(c.name)
-        elseif ChatFrame_OpenChat then
-            ChatFrame_OpenChat("/w " .. c.name .. " ")
+        else
+            ns.API.OpenWhisper(c.name)
         end
     end))
     row:SetScript("OnEnter", RowTooltip)

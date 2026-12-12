@@ -824,6 +824,52 @@ function api.GroupFinderResults()
     return out
 end
 
+-- Opening the chat box from addon code. On clients with secret values
+-- (issecretvalue exists, like this one) that taints the chat box: later,
+-- when the game puts a hidden name or text into it (e.g. in a dungeon),
+-- its own code fails every frame ("Secret values are only allowed during
+-- untainted execution", seen 2026-12-12). So on those clients the addon
+-- never touches the chat box: it prints a name you can click in chat
+-- instead (a click there is the game's own, untainted). Elsewhere it opens
+-- the whisper as before. Returns true if it did either.
+function api.ChatBoxSafe()
+    return issecret == nil
+end
+
+function api.OpenWhisper(name)
+    if type(name) ~= "string" or api.IsSecret(name) or name == "" then return false end
+    if not api.ChatBoxSafe() then
+        local short = name:match("^[^%-]+") or name
+        ns.Print("click to whisper: |Hplayer:" .. name .. "|h|cffffd100[" .. short .. "]|r|h")
+        return true
+    end
+    if ChatFrame_SendTell then
+        ChatFrame_SendTell(name)
+        return true
+    elseif ChatFrame_OpenChat then
+        ChatFrame_OpenChat("/w " .. name .. " ")
+        return true
+    end
+    return false
+end
+
+-- Opens the chat box on "/p " etc. Where that would taint it (see above),
+-- does nothing and returns false.
+local openChatNoted
+function api.OpenChat(text)
+    if not api.ChatBoxSafe() then
+        if not openChatNoted then
+            openChatNoted = true
+            ns.Print("on this client addons can't open your chat box without breaking it. Press Enter and type "
+                .. tostring(text) .. "yourself.")
+        end
+        return false
+    end
+    if not ChatFrame_OpenChat or type(text) ~= "string" then return false end
+    ChatFrame_OpenChat(text)
+    return true
+end
+
 -- Turns down a pending group invite and closes its popup. The popup can be
 -- shown just after our event handler runs, so it's closed again a frame later.
 function api.DeclineInvite()
