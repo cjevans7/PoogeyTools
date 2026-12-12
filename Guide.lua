@@ -397,7 +397,7 @@ local BINDINGS = {
 }
 
 local TAB_NAMES = { gold = "Gold & Rep", rep = "Gold & Rep", cd = "Cooldowns", trade = "Trade", demand = "Demand",
-    sales = "Sales" }
+    sales = "Sales", group = "Group" }
 
 ---------------------------------------------------------------------------
 -- Text helpers

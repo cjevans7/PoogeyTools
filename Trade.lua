@@ -566,8 +566,8 @@ local function OnBlocked(_, addon, func)
     if addon ~= addonName or type(func) ~= "string" then return end
     if func:find("InviteUnit", 1, true) and not inviteBlocked then
         inviteBlocked = true
-        ns.Print("the game blocked auto-invite, so it's off until you /reload. "
-            .. "Use the Invite button on Requests instead.")
+        ns.Print("the game blocked an automatic invite, so auto-invite is off until you /reload. "
+            .. "Use the Invite buttons instead.")
     end
 end
 ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)

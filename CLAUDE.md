@@ -105,7 +105,8 @@ written in plain language and must stay accurate.
   Never delete user data in a migration unless it's clearly corrupt.
 - Settings live in `ns.db.settings`. "Default on" settings treat nil as on
   (see `Options.lua`); keep that convention so existing users aren't flipped.
-- Characters played on this account are never overwritten by sync data.
+- The character you're logged in to is never overwritten by sync data. An
+  alt played on two PCs takes the newer stats (Sync.lua), by design.
 
 ### Sync (`Sync.lua`) — two installs talking to each other
 - The two accounts may run **different versions** for a while. Any change to
