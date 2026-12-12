@@ -143,7 +143,7 @@ characters in, or straight away from your other account once linked.
     go: **Ask** until you've answered them, **Invite**, **Trade** once
     they're in your group, **Done** once they're enchanted, then **Ty** on
     the finished row. **Right-click** a row for everything else: Trade or
-    Invite, Ask, Cru (or Crusader price), Got you, Enchanting link, Done or Reopen, Ty, Poor,
+    Invite, Ask, Cru (or Crusader price), Got you, Send recipes, Find a recipe..., Enchanting link, Done or Reopen, Ty, Poor,
     Block (Board rows) and Remove. Only what applies to that person is
     listed; hover an item to see exactly what it whispers. Escape or a
     click anywhere else closes the menu.
@@ -179,15 +179,25 @@ characters in, or straight away from your other account once linked.
     `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
-    to invite them; **Shift-click** the row to whisper them your Enchanting
-    link, the one they click to browse your recipes (from the Board, this
-    moves them onto Requests like any whisper); **Alt-click** the row to
+    to invite them; **Shift-click** the row to whisper them the recipes
+    they asked for (the enchants tagged on their row, e.g. Crusader and
+    15 Agi) in one whisper; clicking a recipe link shows its mats. If they
+    didn't name an enchant, Shift-click sends your Enchanting link instead,
+    the one they click to browse all your recipes. Hover the row to see
+    which it will send. (From the Board, this moves them onto Requests like
+    any whisper.) Right-click > **Send recipes** does the same, and
+    right-click > **Find a recipe...** (or `/poogey recipe`) opens a search
+    box under the window: type part of any recipe's name ("crus", "boots
+    agi"), press Enter to whisper the top match or click any match. It
+    stays open for the next one; Escape closes it; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
     menu. Trading (the Trade button or menu item, on finished rows too)
     needs them in your group or targeted, and close by; if not, chat says
     why. Open your Enchanting window
-    once on each character first so the addon can grab the link; it
-    refreshes every time you open it.
+    once on each character first so the addon can grab your Enchanting
+    link and the recipe links (recipe links are shared across the
+    account); they refresh every time you open it. A recipe with no link
+    saved yet is sent as its mats in plain text.
   - **Enchant tags:** rows show what the player asked for, e.g.
     `Crusader, Boots Stam +1` (hover for the full list). Tags come from
     their Board post and from every whisper they send you (never from yours),
@@ -274,8 +284,9 @@ characters in, or straight away from your other account once linked.
     name in class colour and level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
-    name to whisper, Shift-click for your Enchanting link, right-click for
-    Trade, Got you, Enchanting link and, when you lead, **Remove from
+    name to whisper, Shift-click for the recipes they asked for (or your
+    Enchanting link), right-click for Trade, Got you, Send recipes, Find a
+    recipe..., Enchanting link and, when you lead, **Remove from
     group** (the game asks you to confirm). **Leave**, right of the Party
     header, leaves your group after a Yes/No box; both are off in combat.
     Once your group has 4 or more (you included), a green **Heads-up**
@@ -298,7 +309,8 @@ characters in, or straight away from your other account once linked.
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to whisper your Enchanting link. Click empty
+    whisper; Shift-click it to whisper the recipes they asked for (or your
+    Enchanting link). Click empty
     space in the chat box to open your chat already set to /p (/ra in a
     raid). While you're
     working, a short ping plays when someone else says something. On
@@ -693,6 +705,7 @@ zip update the usual way.
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
+| `/poogey recipe [name]` | Open the recipe search box for that player (no name: your target); Enter whispers the top match |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
@@ -771,6 +784,12 @@ zip update the usual way.
   `{enchants}` list assume an English client (elsewhere the ad says
   "all enchants").
 - Recipes inside a collapsed section of the profession window aren't read.
+- Recipe links are saved when you open Enchanting and are shared by every
+  character on the account, so an alt can send a link for a recipe it
+  doesn't know. If this client can't make recipe links, the recipe goes
+  as its mats in plain text (`/poogey debug` > mats line shows which
+  link calls exist). One Shift-click sends one whisper; recipes that don't
+  fit in it are named in chat so you can send them from Find a recipe.
 - Enchant tags are guessed from English words, so they can be wrong ("no
   fiery, just crusader" tags both) or missing (a vague "can u do my
   weapon?"). They can't be edited; they go when the request is removed.

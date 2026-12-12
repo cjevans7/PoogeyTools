@@ -95,11 +95,128 @@ local function SaveReagents(scanned)
     if changed then Refresh() end
 end
 
-local function ScanCraft() SaveReagents(api.CraftReagents()) end
+---------------------------------------------------------------------------
+-- Saved recipe links (account-wide, db.enchantLinks = { [recipe] = link }):
+-- learned from the Enchanting window like the mats, so a row's Shift-click
+-- can whisper the recipes a buyer asked for with the window closed. A
+-- link is only ever replaced by a newer good one, never cleared.
+---------------------------------------------------------------------------
+local function Links()
+    if type(ns.db.enchantLinks) ~= "table" then ns.db.enchantLinks = {} end
+    return ns.db.enchantLinks
+end
+
+local function SaveLinks()
+    if not api.EnchantRecipeLinks then return end
+    local ok, scanned = pcall(api.EnchantRecipeLinks)
+    if not ok or type(scanned) ~= "table" then return end
+    local links = Links()
+    for name, link in pairs(scanned) do
+        if type(name) == "string" and type(link) == "string" then links[name] = link end
+    end
+end
+
+local function LinkFor(name)
+    local link = type(name) == "string" and ns.db and type(ns.db.enchantLinks) == "table"
+        and ns.db.enchantLinks[name]
+    if type(link) == "string" and not api.IsSecret(link) and link:find("|H", 1, true) then return link end
+end
+
+-- "Crusader: 4 Large Brilliant Shard, 2 Righteous Orb" from saved mats,
+-- for a recipe with no saved link. nil when its mats aren't known either.
+local function MatsLine(name)
+    local list = MatsFor(name)
+    if not list then return nil end
+    local parts = {}
+    for _, r in ipairs(list) do
+        if type(r) == "table" and type(r.name) == "string" then
+            parts[#parts + 1] = (tonumber(r.count) or 1) .. " " .. r.name
+        end
+    end
+    if #parts == 0 then return nil end
+    local label = ns.EnchantLabel and ns.EnchantLabel(name) or name
+    return label .. ": " .. table.concat(parts, ", ")
+end
+
+-- One whisper (at most 255 bytes) for the given recipe names: each one's
+-- saved link, or its mats as text when there's no link. Returns
+--   msg      the text to send, or nil when nothing could be put in it
+--   sent     recipe names that went in
+--   left     recipe names that didn't fit, or have neither link nor mats
+local MAX_MSG = 255
+function ns.EnchantRecipeMessage(names)
+    local pieces, sent, left = {}, {}, {}
+    local len = 0
+    for _, name in ipairs(type(names) == "table" and names or {}) do
+        local piece = LinkFor(name) or MatsLine(name)
+        if type(name) == "string" then
+            local add = piece and (#pieces > 0 and #piece + 3 or #piece)
+            if piece and len + add <= MAX_MSG then
+                pieces[#pieces + 1] = piece
+                sent[#sent + 1] = name
+                len = len + add
+            else
+                left[#left + 1] = name
+            end
+        end
+    end
+    if #pieces == 0 then return nil, sent, left end
+    return table.concat(pieces, " / "), sent, left
+end
+
+-- Recipes for the search box (Send a recipe): every enchant with a saved
+-- link or saved mats whose name or short label holds all the typed words
+-- (any order, any case). Short labels starting with the first word come
+-- first, then A-Z by label. At most `max`.
+function ns.EnchantRecipeSearch(query, max)
+    local words = {}
+    for w in tostring(query or ""):lower():gmatch("%S+") do words[#words + 1] = w end
+    local seen, found = {}, {}
+    local function Consider(name)
+        if type(name) ~= "string" or seen[name] or not name:find("^Enchant ") then return end
+        seen[name] = true
+        local label = ns.EnchantLabel and ns.EnchantLabel(name) or name
+        local hay = (name .. " " .. label):lower()
+        for _, w in ipairs(words) do
+            if not hay:find(w, 1, true) then return end
+        end
+        local starts = words[1] and label:lower():sub(1, #words[1]) == words[1]
+        found[#found + 1] = { name = name, label = label:lower(), starts = starts and 0 or 1 }
+    end
+    if ns.db then
+        for name in pairs(type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do Consider(name) end
+        for name in pairs(Mats()) do Consider(name) end
+    end
+    table.sort(found, function(a, b)
+        if a.starts ~= b.starts then return a.starts < b.starts end
+        if a.label ~= b.label then return a.label < b.label end
+        return a.name < b.name
+    end)
+    local out = {}
+    for i = 1, math.min(#found, max or 8) do out[i] = found[i].name end
+    return out
+end
+
+-- True when a recipe's link is saved (the search box marks the others
+-- "mats as text").
+function ns.EnchantHasLink(name) return LinkFor(name) ~= nil end
+
+-- How many recipe links are saved (for /poogey debug).
+function ns.EnchantLinkCount()
+    local n = 0
+    for _ in pairs(ns.db and type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do n = n + 1 end
+    return n
+end
+
+local function ScanCraft()
+    SaveReagents(api.CraftReagents())
+    SaveLinks()
+end
 local function ScanTradeSkill()
     local linked = (C_TradeSkillUI and C_TradeSkillUI.IsTradeSkillLinked) or IsTradeSkillLinked
     if linked and linked() then return end
     SaveReagents(api.TradeSkillReagents())
+    SaveLinks()
 end
 -- Reagent info can arrive a moment after the window opens.
 ns.On("CRAFT_SHOW", function()
@@ -1019,7 +1136,9 @@ function ns.MatsDebugInfo()
     end
     local T = C_TradeSkillUI
     local function Has(k) return (T and T[k]) and "yes" or "no" end
-    return n .. " enchants with known mats; open window now: craft " .. Scan(api.CraftReagents)
+    return n .. " enchants with known mats, " .. ns.EnchantLinkCount() .. " recipe links saved ("
+        .. (api.RecipeLinkCalls and api.RecipeLinkCalls() or "?") .. ")"
+        .. "; open window now: craft " .. Scan(api.CraftReagents)
         .. ", tradeskill " .. Scan(api.TradeSkillReagents)
         .. "; C_TradeSkillUI GetRecipeSchematic=" .. Has("GetRecipeSchematic")
         .. " GetRecipeNumReagents=" .. Has("GetRecipeNumReagents")

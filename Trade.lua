@@ -432,6 +432,70 @@ local function StillWanted(req)
     return left, #wants
 end
 
+-- The recipes a buyer asked for (their enchant tags): the ones still to do,
+-- or all of them when none are left (a finished request). Party members
+-- and names clicked in party chat use their request, if they have one.
+local function RecipeWants(name, e, kind)
+    local src = e
+    if kind == "party" or type(src) ~= "table" then src = FindRequest(name) end
+    if type(src) ~= "table" then return {} end
+    local left = StillWanted(src)
+    if #left == 0 then
+        left = {}
+        for _, w in ipairs(Wants(src) or {}) do
+            if type(w) == "string" then left[#left + 1] = w end
+        end
+    end
+    return left
+end
+
+local function RecipeLabels(names)
+    local out = {}
+    for _, r in ipairs(names) do out[#out + 1] = ns.EnchantLabel and ns.EnchantLabel(r) or r end
+    return table.concat(out, ", ")
+end
+
+-- Shift-click on a row (and "Send recipes" in its menu): ONE whisper with
+-- the links of the recipes they asked for (clicking a link shows its
+-- mats), saved when you open your Enchanting window. A recipe with no
+-- saved link goes as its mats in plain text. With no enchant asked for,
+-- or nothing saved yet, it sends your Enchanting link instead. Same
+-- double-click guard as the others. Only ever called from a click.
+local lastRecipes = {}
+local function SendRecipes(name, e, kind)
+    if type(name) ~= "string" or name == "" then return end
+    local wants = RecipeWants(name, e, kind)
+    if #wants == 0 then SendBook(name) return end
+    local msg, _, left
+    if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+    if not msg then
+        ns.Print("no recipe links saved yet for " .. RecipeLabels(wants)
+            .. ": open your Enchanting window once. Sending your Enchanting link instead.")
+        SendBook(name)
+        return
+    end
+    local now = GetTime()
+    if lastRecipes[name] and now - lastRecipes[name] < 3 then return end
+    lastRecipes[name] = now
+    if Whisper(msg, name) and type(left) == "table" and #left > 0 then
+        ns.Print("didn't send " .. RecipeLabels(left) .. " to " .. name
+            .. " (too long for one whisper, or not saved yet): use Send recipes again, or link it by hand.")
+    end
+end
+
+-- The Shift-click line for a row's tooltip: says exactly what it sends.
+local function ShiftClickLine(name, e, kind)
+    local wants = RecipeWants(name, e, kind)
+    if #wants > 0 then
+        if ns.EnchantRecipeMessage and ns.EnchantRecipeMessage(wants) then
+            return "Shift-click to whisper the recipes they asked for: " .. RecipeLabels(wants) .. "."
+        end
+        return "Shift-click to whisper them your Enchanting link (no recipe saved yet for "
+            .. RecipeLabels(wants) .. ": open Enchanting once)."
+    end
+    return "Shift-click to whisper them your Enchanting link."
+end
+
 -- { [recipe] = true } for every want that's done: given, or another
 -- choice for a slot that already got one. nil when nothing given yet.
 local function DoneWants(req)
@@ -1420,7 +1484,7 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to whisper your Enchanting link. "
+            .. "Click a name to whisper them; Shift-click a name to whisper the recipes they asked for (or your Enchanting link). "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1487,7 +1551,7 @@ local function CreatePartyStrip(parent)
         local who = type(link) == "string" and link:match("^player:([^:]+)")
         if who then
             if IsShiftKeyDown and IsShiftKeyDown() then
-                SendBook(who)
+                SendRecipes(who, nil, "party")
             else
                 ns.API.OpenWhisper(who)
             end
@@ -1511,7 +1575,7 @@ local function CreatePartyStrip(parent)
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
             GameTooltip:AddLine("Click: start a whisper to " .. who .. " (type it in the box that opens).", 0.8, 0.8, 0.8, true)
-            GameTooltip:AddLine("Shift-click: whisper " .. who .. " your Enchanting link.", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine(ShiftClickLine(who, nil, "party"), 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
             return
@@ -1675,8 +1739,9 @@ local function RowTooltip(row)
         end
     end
     GameTooltip:AddLine("Click to whisper " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
-    GameTooltip:AddLine("Shift-click to whisper them your Enchanting link"
-        .. (row.kind == "board" and " (moves them to Requests)." or "."), 0.5, 0.8, 1)
+    local shiftLine = ShiftClickLine(e.name, e, row.kind)
+    if row.kind == "board" then shiftLine = shiftLine:gsub("%.$", " (moves them to Requests).") end
+    GameTooltip:AddLine(shiftLine, 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Alt-click to remove them from the list (same as the X).", 0.5, 0.8, 1)
     GameTooltip:AddLine("Right-click for everything else: Trade, Got you, Done, Poor, Block...",
         0.5, 0.8, 1, true)
@@ -1748,6 +1813,182 @@ local function MarkDone(e)
     e.status, e.tagsRestarted, e.doneAt = "done", nil, time()
 end
 
+-- "Find a recipe": a small search box (from a row's right-click menu or
+-- /poogey recipe) that whispers one recipe's link to one player. Type part
+-- of the name ("crus", "boots agi"), press Enter to send the top match, or
+-- click any match. It stays open for the next one; Escape closes it. It
+-- sits under the window you opened it from, so it never covers your
+-- Enchanting book. Recipes come from your saved links and mats (learned
+-- when you open Enchanting). Sends only on your Enter or click.
+local PICK_W, PICK_ROWS, PICK_ROW_H = 260, 8, 18
+local menu     -- the row right-click menu (built further down)
+local picker
+local lastPick = {}
+
+local function TopWindow(frame)
+    local f = frame
+    while f and f.GetParent and f:GetParent() and f:GetParent() ~= UIParent do f = f:GetParent() end
+    return f
+end
+
+local function PickerSend(recipe)
+    if not picker or type(picker.target) ~= "string" or type(recipe) ~= "string" then return end
+    local who = picker.target
+    local msg = ns.EnchantRecipeMessage and ns.EnchantRecipeMessage({ recipe })
+    local label = ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe
+    if not msg then
+        picker.status:SetText("|cffff7070Nothing saved for " .. label .. ": open Enchanting once.|r")
+        return
+    end
+    local key, now = who .. "\1" .. recipe, GetTime()
+    if lastPick[key] and now - lastPick[key] < 3 then return end
+    lastPick[key] = now
+    if Whisper(msg, who) then
+        picker.status:SetText("|cff40ff40Sent " .. label .. " to " .. who .. ".|r")
+        picker.edit:SetText("")
+        picker.edit:SetFocus()
+        Changed()
+    end
+end
+
+local function PickerFill()
+    if not picker then return end
+    local query = strtrim(picker.edit:GetText() or "")
+    local names
+    if query == "" then
+        -- Nothing typed: what they asked for, if anything.
+        names = {}
+        for _, r in ipairs(picker.wants or {}) do
+            if #names < PICK_ROWS then names[#names + 1] = r end
+        end
+        picker.hint:SetText(#names > 0 and "They asked for:" or "Type part of a recipe name, e.g. crus")
+    else
+        names = ns.EnchantRecipeSearch and ns.EnchantRecipeSearch(query, PICK_ROWS) or {}
+        picker.hint:SetText(#names > 0 and "Enter sends the first one:" or "No saved recipe matches that.")
+    end
+    picker.results = names
+    for i, b in ipairs(picker.rows) do
+        local r = names[i]
+        b.recipe = r
+        if r then
+            local label = ns.EnchantLabel and ns.EnchantLabel(r) or r
+            local noLink = ns.EnchantHasLink and not ns.EnchantHasLink(r)
+            b.text:SetText((i == 1 and query ~= "" and "|cffffd100" or "|cffffffff") .. label .. "|r  |cff999999"
+                .. r:gsub("^Enchant ", "") .. (noLink and " (mats as text)" or "") .. "|r")
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+    picker:SetHeight(62 + math.max(#names, 1) * PICK_ROW_H)
+end
+
+local function BuildPicker()
+    local f = CreateFrame("Frame", "PoogeyToolsRecipePicker", UIParent)
+    f:SetWidth(PICK_W)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    ns.Skin.DarkBg(f)
+    f:Hide()
+    table.insert(UISpecialFrames, "PoogeyToolsRecipePicker")
+
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", 8, -6)
+    f.title:SetPoint("TOPRIGHT", -24, -6)
+    f.title:SetJustifyH("LEFT")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetSize(20, 20)
+    close:SetPoint("TOPRIGHT", 0, 0)
+    close:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Close the recipe search (Escape does the same).", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Close(close)
+
+    local e = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.edit = e
+    e:SetAutoFocus(false)
+    e:SetHeight(20)
+    e:SetPoint("TOPLEFT", 12, -22)
+    e:SetPoint("TOPRIGHT", -8, -22)
+    e:SetScript("OnTextChanged", ns.Safe(function() PickerFill() end))
+    e:SetScript("OnEnterPressed", ns.Safe(function()
+        -- An empty box sends nothing (a double Enter after a send mustn't
+        -- send whatever they asked for instead).
+        if strtrim(e:GetText() or "") == "" then return end
+        if f.results and f.results[1] then PickerSend(f.results[1]) end
+    end))
+    e:SetScript("OnEscapePressed", function() f:Hide() end)
+    ns.Skin.Edit(e)
+
+    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.hint:SetPoint("TOPLEFT", 8, -46)
+    f.hint:SetTextColor(0.6, 0.6, 0.6)
+
+    f.rows = {}
+    for i = 1, PICK_ROWS do
+        local b = CreateFrame("Button", nil, f)
+        b:SetHeight(PICK_ROW_H)
+        b:SetPoint("TOPLEFT", 4, -58 - (i - 1) * PICK_ROW_H)
+        b:SetPoint("TOPRIGHT", -4, -58 - (i - 1) * PICK_ROW_H)
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.text:SetPoint("LEFT", 6, 0)
+        b.text:SetPoint("RIGHT", -6, 0)
+        b.text:SetJustifyH("LEFT")
+        if b.text.SetWordWrap then b.text:SetWordWrap(false) end
+        b:SetScript("OnClick", ns.Safe(function(self) PickerSend(self.recipe) end))
+        b:SetScript("OnEnter", function(self)
+            if not self.recipe then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Whisper " .. tostring(f.target) .. " this recipe right now:", 1, 1, 1, true)
+            GameTooltip:AddLine(self.recipe, 1, 0.82, 0, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ns.Skin.Font(b.text)
+        b:Hide()
+        f.rows[i] = b
+    end
+
+    f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.status:SetPoint("BOTTOMLEFT", 8, 6)
+    f.status:SetPoint("BOTTOMRIGHT", -8, 6)
+    f.status:SetJustifyH("LEFT")
+
+    f:SetScript("OnHide", function() e:ClearFocus() end)
+    f:SetScript("OnMouseDown", function() e:SetFocus() end)
+    ns.Skin.Font(f.title)
+    ns.Skin.Font(f.hint)
+    ns.Skin.Font(f.status)
+    picker = f
+end
+
+-- Opens the search box for `name`, under the window `from` belongs to
+-- (or the middle of the screen).
+local function OpenRecipePicker(name, from, wants)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
+    if not picker then BuildPicker() end
+    picker.target = name
+    picker.wants = type(wants) == "table" and wants or RecipeWants(name, nil, "party")
+    picker.title:SetText("Send a recipe to " .. (name:match("^[^%-]+") or name))
+    picker.status:SetText("")
+    picker.edit:SetText("")
+    picker:ClearAllPoints()
+    local top = from and TopWindow(from)
+    if top and top.IsShown and top:IsShown() then
+        picker:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -4)
+    else
+        picker:SetPoint("TOP", UIParent, "CENTER", 0, 100)
+    end
+    PickerFill()
+    picker:Show()
+    picker.edit:SetFocus()
+end
+
 local ACTIONS = {
     -- Invite, or Trade once they're in your group. Decided again at click
     -- time, so a label that hasn't caught up can't do the wrong thing.
@@ -1806,7 +2047,46 @@ local ACTIONS = {
         ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e) SendBook(e.name) end,
         tip = function(e)
-            return "Whisper " .. e.name .. " your Enchanting link right now. (Shift-click the row does the same.)"
+            return "Whisper " .. e.name .. " your Enchanting link right now (lets them browse all your recipes)."
+        end,
+    },
+    -- Send recipes: one whisper with the recipe links for what they asked
+    -- for (see SendRecipes). Shift-click on the row does the same.
+    recipes = {
+        label = function(e, kind)
+            local wants = RecipeWants(e.name, e, kind)
+            if #wants == 1 then return "Recipe: " .. RecipeLabels(wants) end
+            return "Send recipes (" .. #wants .. ")"
+        end,
+        ok = function(e, kind)
+            if kind == "party" and not e.online then return false end
+            return #RecipeWants(e.name, e, kind) > 0
+        end,
+        run = function(e, kind) SendRecipes(e.name, e, kind) end,
+        tip = function(e, kind)
+            local wants = RecipeWants(e.name, e, kind)
+            local msg, _, left
+            if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+            if not msg then
+                return "No recipe links saved yet for " .. RecipeLabels(wants)
+                    .. ": open your Enchanting window once. Until then this whispers your Enchanting link."
+            end
+            local tip = "Whisper " .. e.name .. " the recipe links for what they asked for, right now: "
+                .. RecipeLabels(wants) .. ". Clicking a link shows its mats."
+            if type(left) == "table" and #left > 0 then
+                tip = tip .. "\nWon't fit or not saved: " .. RecipeLabels(left) .. "."
+            end
+            return tip .. "\n(Shift-click the row does the same.)"
+        end,
+    },
+    -- Find a recipe: the search box above, for this player.
+    findRecipe = {
+        label = function() return "Find a recipe..." end,
+        ok = function(e, kind) return kind ~= "party" or e.online end,
+        run = function(e, kind) OpenRecipePicker(e.name, menu and menu.row, RecipeWants(e.name, e, kind)) end,
+        tip = function(e)
+            return "Open a search box: type part of any recipe's name and press Enter to whisper "
+                .. e.name .. " its link (clicking it shows the mats)."
         end,
     },
     -- Done marks a request finished and sends your thank-you (Setup; blank
@@ -1943,7 +2223,7 @@ ACTIONS.cruAny = {
 }
 
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -1991,7 +2271,6 @@ end
 -- Trade panel hides. Not a Blizzard dropdown (those differ between
 -- clients and can taint).
 local MENU_W, MENU_ITEM_H = 170, 20
-local menu
 local function HideMenu() if menu then menu:Hide() end end
 
 local function BuildMenu()
@@ -2080,7 +2359,7 @@ local function OpenMenu(row)
     local e = row.entry
     if not e then return end
     if not menu then BuildMenu() end
-    menu.name, menu.kind = e.name, row.kind
+    menu.name, menu.kind, menu.row = e.name, row.kind, row
     menu.title:SetText(ns.ClassColored(e.name, e.class))
     local n = 0
     for _, key in ipairs(MENU_ORDER) do
@@ -2088,7 +2367,7 @@ local function OpenMenu(row)
             n = n + 1
             local b = menu.items[n]
             b.key = key
-            b.text:SetText(ACTIONS[key].label(e))
+            b.text:SetText(ACTIONS[key].label(e, row.kind))
             b:Show()
         end
     end
@@ -2178,7 +2457,8 @@ local function CreateRow(parent, i)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
     -- nothing is sent until you type and press Enter. Ctrl-click invites;
-    -- Shift-click whispers your Enchanting link. Alt-click removes
+    -- Shift-click whispers the recipes they asked for (else your Enchanting
+    -- link, see SendRecipes). Alt-click removes
     -- them, like the X. Right-click opens the menu of everything else.
     -- (Middle click stays free.)
     if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
@@ -2195,7 +2475,7 @@ local function CreateRow(parent, i)
         elseif IsControlKeyDown and IsControlKeyDown() then
             Invite(e.name)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            SendBook(e.name)
+            SendRecipes(e.name, e, row.kind)
         else
             ns.API.OpenWhisper(e.name)
         end
@@ -2233,7 +2513,7 @@ local function ChipTooltip(chip)
     end
     local regular = ns.RegularLine and ns.RegularLine(m.name)
     if regular then GameTooltip:AddLine(regular, 1, 0.82, 0, true) end
-    GameTooltip:AddLine("Click to whisper, Shift-click to whisper your Enchanting link.", 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to whisper. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Right-click for more (Trade, Got you"
         .. (ns.API.IsGroupLeader() and ", Remove from group" or "") .. ").", 0.5, 0.8, 1, true)
     GameTooltip:Show()
@@ -2270,7 +2550,7 @@ local function CreateChip(parent)
         if button == "RightButton" then
             OpenMenu(self)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            if Settled() then SendBook(m.name) end
+            if Settled() then SendRecipes(m.name, m, "party") end
         else
             ns.API.OpenWhisper(m.name)
         end
@@ -3483,6 +3763,19 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
         return
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
+end)
+ns.AddCommand("recipe", "[name] search your recipes and whisper one to a player (no name: your target)", function(arg)
+    local name = strtrim(arg or "")
+    if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
+        and not UnitIsUnit("target", "player") then
+        local n, realm = UnitName("target")
+        if n then name = (realm and realm ~= "") and (n .. "-" .. realm) or n end
+    end
+    if name == "" then
+        ns.Print("usage: /poogey recipe Name, or target a player and type /poogey recipe")
+        return
+    end
+    OpenRecipePicker(name, panel)
 end)
 ns.AddCommand("block", "<name> hide a player from the Trade board (no name: list)", function(arg)
     arg = strtrim(arg or "")

@@ -312,6 +312,82 @@ function api.TradeSkillReagents()
     return nil
 end
 
+-- Clickable links of the "Enchant ..." recipes in the open profession
+-- window: { [recipe name] = link } (clicking one shows the recipe and its
+-- mats). Tries the Craft window (classic Enchanting), then the TradeSkill
+-- window, then C_TradeSkillUI by recipe id. Every call is existence-checked
+-- and pcall'd; a link that is secret or not a real "|H" link is skipped.
+-- Empty table when nothing could be read; never errors.
+local function GoodRecipeLink(link)
+    return type(link) == "string" and not api.IsSecret(link) and link:find("|H", 1, true) ~= nil
+end
+
+local function FirstLink(fns, arg)
+    for _, fn in ipairs(fns) do
+        local ok, link = pcall(fn, arg)
+        if ok and GoodRecipeLink(link) then return link end
+    end
+end
+
+function api.EnchantRecipeLinks()
+    local out = {}
+    local function Want(name)
+        return type(name) == "string" and not api.IsSecret(name) and name:find("^Enchant ") ~= nil
+    end
+    -- Classic Craft window.
+    if GetNumCrafts and GetCraftInfo then
+        local fns = {}
+        if GetCraftRecipeLink then fns[#fns + 1] = GetCraftRecipeLink end
+        if GetCraftItemLink then fns[#fns + 1] = GetCraftItemLink end
+        local okN, n = pcall(GetNumCrafts)
+        if #fns > 0 and okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, _, craftType = pcall(GetCraftInfo, i)
+                if okI and craftType ~= "header" and Want(name) then
+                    out[name] = out[name] or FirstLink(fns, i)
+                end
+            end
+        end
+    end
+    -- Old TradeSkill window.
+    if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillRecipeLink then
+        local okN, n = pcall(GetNumTradeSkills)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, skillType = pcall(GetTradeSkillInfo, i)
+                if okI and skillType ~= "header" and skillType ~= "subheader" and Want(name) then
+                    out[name] = out[name] or FirstLink({ GetTradeSkillRecipeLink }, i)
+                end
+            end
+        end
+    end
+    -- Newer clients: by recipe id (the recipe id is the enchant's spell id).
+    if T and T.GetAllRecipeIDs and T.GetRecipeInfo then
+        local fns = {}
+        if T.GetRecipeLink then fns[#fns + 1] = T.GetRecipeLink end
+        if C_Spell and C_Spell.GetSpellLink then fns[#fns + 1] = C_Spell.GetSpellLink end
+        if GetSpellLink then fns[#fns + 1] = GetSpellLink end
+        local okIDs, ids = pcall(T.GetAllRecipeIDs)
+        if #fns > 0 and okIDs and type(ids) == "table" then
+            for _, recipeID in ipairs(ids) do
+                local okI, info = pcall(T.GetRecipeInfo, recipeID)
+                if okI and type(info) == "table" and Want(info.name) and info.learned ~= false then
+                    out[info.name] = out[info.name] or FirstLink(fns, recipeID)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Which recipe-link calls this client has (for /poogey debug).
+function api.RecipeLinkCalls()
+    local function Has(v) return v and "yes" or "no" end
+    return "GetCraftRecipeLink=" .. Has(GetCraftRecipeLink) .. " GetCraftItemLink=" .. Has(GetCraftItemLink)
+        .. " GetTradeSkillRecipeLink=" .. Has(GetTradeSkillRecipeLink)
+        .. " C_TradeSkillUI.GetRecipeLink=" .. Has(T and T.GetRecipeLink)
+end
+
 -- Starts casting an enchant recipe by name through the open profession
 -- window (/cast can't reach profession recipes on this client). Call ONLY
 -- from a click. Returns true when the cast was started; false when no open
