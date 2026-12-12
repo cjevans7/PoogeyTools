@@ -27,6 +27,7 @@ local online = {}       -- character name -> account ID, for linked characters o
 local pinged = {}       -- character name -> time() of our last whisper to it
 local pendingLink = {}  -- lowercased name -> true while a link request is out
 local demandPeers = {}  -- character name -> true if its install shares demand (sent dHave)
+local salesPeers = {}   -- character name -> true if its install shares the Sales log (sent sHave)
 ns.SyncOnline = online
 
 local function Links()
@@ -191,17 +192,28 @@ local function Pack(c)
     local reps = {}
     -- "standing:value:order:section" (order/section may be empty)
     for name, r in pairs(c.reps or {}) do
-        reps[name] = r.standing .. ":" .. r.value .. ":" .. (r.order or "") .. ":" .. (r.group or "")
+        if type(r) == "table" and r.standing and r.value then
+            reps[name] = r.standing .. ":" .. r.value .. ":" .. (r.order or "") .. ":" .. (r.group or "")
+        end
     end
     local cds = {}
     for k, cd in pairs(c.cooldowns or {}) do
-        cds[k] = { cd.name, cd.readyAt }
+        if type(cd) == "table" then cds[k] = { cd.name, cd.readyAt } end
     end
-    return { c.name, c.realm, c.class, c.level, c.faction, c.lastSeen, c.gold, c.guid, c.repsScanned, reps, cds }
+    -- [12] is the install the character belongs to, so a record passed on
+    -- to a third install keeps its owner (older versions ignore it).
+    return { c.name, c.realm, c.class, c.level, c.faction, c.lastSeen, c.gold, c.guid, c.repsScanned, reps, cds,
+        c.account }
 end
 
 local function Unpack(p, account)
     if type(p) ~= "table" or type(p[1]) ~= "string" or type(p[2]) ~= "string" then return end
+    -- The owning install, when the sender passes on a character it learned
+    -- from another install. Older versions don't send it: then it's the sender's.
+    local origin = p[12]
+    if type(origin) == "string" and #origin <= 32 and origin:match("^%x+$") then
+        account = origin
+    end
     local c = {
         name = p[1], realm = p[2],
         class = type(p[3]) == "string" and p[3] or nil,
@@ -240,26 +252,57 @@ local function Unpack(p, account)
     return c
 end
 
--- Stores a record received from a linked account, if it's newer than ours.
--- Characters played on this account are never overwritten.
+-- Synced fields copied onto a character this install has also played.
+local SYNCED = { "class", "level", "faction", "lastSeen", "gold", "guid", "repsScanned" }
+
+-- Stores a record received from a linked install, if it's newer than ours.
+-- The character you're logged into is never touched. A character this
+-- install has also played keeps its own record (gold history, GPH session,
+-- recipes...) and only takes the synced stats, when they're newer (it was
+-- played more recently on another PC).
 local function Accept(key, c)
     local db = ns.db
     if key == ns.CharKey() or key ~= c.realm .. "-" .. c.name then return false end
+    -- One of our own characters passed back to us: we already have the real one.
+    if c.account == db.accountId then return false end
     local existing = db.chars[key]
-    if existing and existing.account == db.accountId then return false end
+    if type(existing) ~= "table" then existing = nil end
     local deletedAt = db.deleted[key]
     if deletedAt and c.lastSeen <= deletedAt then return false end
-    if existing and (existing.lastSeen or 0) > c.lastSeen then return false end
+    if existing and existing.account == db.accountId then
+        if c.lastSeen <= (tonumber(existing.lastSeen) or 0) then return false end
+        if existing.guid and c.guid and existing.guid ~= c.guid then return false end
+        for _, f in ipairs(SYNCED) do
+            if c[f] ~= nil then existing[f] = c[f] end
+        end
+        -- Keep our reputations if the other PC hasn't scanned any.
+        if next(c.reps) then existing.reps = c.reps end
+        -- Cooldowns merge per recipe: the other PC may not track them all.
+        if type(existing.cooldowns) ~= "table" then existing.cooldowns = {} end
+        for k, cd in pairs(c.cooldowns) do existing.cooldowns[k] = cd end
+        if ns.RecordGold then ns.RecordGold(existing, c.gold, c.lastSeen) end
+        return true
+    end
+    if existing and (tonumber(existing.lastSeen) or 0) > c.lastSeen then return false end
+    -- Same character under another key (renamed, or saved before the realm
+    -- name was known): keep whichever copy is newer.
+    if c.guid then
+        for otherKey, other in pairs(db.chars) do
+            if otherKey ~= key and type(other) == "table" and other.guid == c.guid
+                and other.account ~= db.accountId and (tonumber(other.lastSeen) or 0) > c.lastSeen then
+                return false
+            end
+        end
+    end
     -- Gold history isn't sent; keep ours and add this snapshot to it.
     c.goldHistory = existing and existing.goldHistory
     if ns.RecordGold then ns.RecordGold(c, c.gold, c.lastSeen) end
     db.chars[key] = c
     db.deleted[key] = nil
-    -- Same character under an old key (renamed, or saved before the realm
-    -- name was known): drop the stale copy.
     if c.guid then
         for otherKey, other in pairs(db.chars) do
-            if otherKey ~= key and other.guid == c.guid and other.account ~= db.accountId then
+            if otherKey ~= key and type(other) == "table" and other.guid == c.guid
+                and other.account ~= db.accountId then
                 db.chars[otherKey] = nil
             end
         end
@@ -277,6 +320,13 @@ end
 --   DEMAND    one page of a week of the Demand tab's history (TradeDemand.lua).
 --             HELLO's dHave lists the weeks we already hold; versions
 --             without it get no DEMAND messages (and would ignore them).
+--   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave
+--             lists the days we already hold, same as dHave.
+--   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" },
+--             plus optional p = { [name] = no-tips } (older versions ignore it).
+--             HELLO's rHave is the newest "last seen" we hold from that
+--             account; it answers with newer records only. Also sent live
+--             after a counted trade. Versions without it ignore both.
 ---------------------------------------------------------------------------
 local function MarkOnline(name, account)
     if not online[name] then
@@ -287,12 +337,17 @@ local function MarkOnline(name, account)
 end
 
 local function SendHello(target, isReply, account)
+    -- Every character we hold, our own too: the other side then sends only
+    -- what's newer (including characters we've played that it saw later).
     local have = {}
     for key, c in pairs(ns.db.chars) do
-        if c.account ~= ns.db.accountId then have[key] = c.lastSeen or 0 end
+        if type(c) == "table" then have[key] = tonumber(c.lastSeen) or 0 end
     end
     local dHave = ns.DemandHave and ns.DemandHave(online[target] or account) or nil
-    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave })
+    local sHave = ns.SalesHave and ns.SalesHave(online[target] or account) or nil
+    local rHave = ns.RegularsHave and ns.RegularsHave(online[target] or account) or nil
+    Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave,
+        sHave = sHave, rHave = rHave, build = ns.BUILD, ver = ns.AddonVersion and ns.AddonVersion() or nil })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -306,19 +361,38 @@ end
 handlers.HELLO = function(from, p)
     if not IsLinked(p.account) then return end
     MarkOnline(from, p.account)
+    -- Its build stamp (newer installs only): tells us if an update is out.
+    if ns.NoteVersion then ns.NoteVersion(from, p.build, p.ver, true) end
     local have = type(p.have) == "table" and p.have or {}
     local currentKey = ns.CharKey()
+    -- Our own characters first, then the ones we hold from other installs
+    -- (so a new PC gets alts it has never logged in to). Never send a
+    -- character back to the install it belongs to.
+    local relay, count = {}, 0
     for key, c in pairs(ns.db.chars) do
         local theirs = tonumber(have[key]) or -1
-        if c.account == ns.db.accountId and (c.lastSeen or 0) > theirs then
-            local rec = Pack(c)
-            Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = rec })
-            if key == currentKey then
-                local out = {}
-                Serialize(rec, out)
-                lastLive = table.concat(out)
+        if type(c) == "table" and type(c.name) == "string" and type(c.realm) == "string"
+            and c.account ~= p.account and (tonumber(c.lastSeen) or 0) > theirs then
+            if c.account == ns.db.accountId then
+                local rec = Pack(c)
+                Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = rec })
+                count = count + 1
+                if key == currentKey then
+                    local out = {}
+                    Serialize(rec, out)
+                    lastLive = table.concat(out)
+                end
+            else
+                relay[#relay + 1] = key
             end
         end
+    end
+    for _, key in ipairs(relay) do
+        Send(from, { type = "DATA", account = ns.db.accountId, key = key, rec = Pack(ns.db.chars[key]) })
+    end
+    count = count + #relay
+    if count >= 5 then
+        ns.Print("sending " .. count .. " characters to " .. from .. " (can take a minute).")
     end
     if not p.reply then SendHello(from, true) end
     -- Demand history last: the first exchange can be long, and character
@@ -330,6 +404,27 @@ handlers.HELLO = function(from, p)
             Send(from, page)
         end
     end
+    if type(p.sHave) == "table" and ns.SalesFull then
+        salesPeers[from] = true
+        for _, page in ipairs(ns.SalesFull(p.sHave)) do
+            page.type, page.account = "SALES", ns.db.accountId
+            Send(from, page)
+        end
+    end
+    -- Repeat customers newer than what they hold (Regulars.lua).
+    if type(p.rHave) == "number" and ns.RegularsFull then
+        for _, page in ipairs(ns.RegularsFull(p.rHave)) do
+            page.type, page.account = "REGS", ns.db.accountId
+            Send(from, page)
+        end
+    end
+end
+
+handlers.SALES = function(from, p)
+    if not IsLinked(p.account) then return end
+    MarkOnline(from, p.account)
+    if ns.SalesMerge then ns.SalesMerge(p.account, p) end
+    if ns.RefreshUI then ns.RefreshUI() end
 end
 
 handlers.DEMAND = function(from, p)
@@ -348,12 +443,42 @@ handlers.DATA = function(from, p)
 end
 
 handlers.BYE = function(from, p)
-    if IsLinked(p.account) then online[from], demandPeers[from] = nil, nil end
+    if IsLinked(p.account) then online[from], demandPeers[from], salesPeers[from] = nil, nil, nil end
+end
+
+-- For other modules (Keybinds.lua) to add their own message types. The link
+-- check and MarkOnline run here, so a module can't forget them: fn only
+-- ever sees messages from a linked account. Old versions ignore types they
+-- don't know, so new types don't break them.
+function ns.SyncRegister(msgType, fn)
+    handlers[msgType] = function(from, p)
+        if not IsLinked(p.account) then return end
+        MarkOnline(from, p.account)
+        fn(from, p)
+    end
+end
+
+-- Sends payload (a table with a type) to one linked character, or to every
+-- linked character online now. Returns how many it was sent to.
+function ns.SyncSend(payload, target)
+    payload.account = ns.db.accountId
+    if target then
+        if not online[target] then return 0 end
+        Send(target, payload)
+        return 1
+    end
+    local n = 0
+    for name in pairs(online) do
+        Send(name, payload)
+        n = n + 1
+    end
+    return n
 end
 
 local function GoneOffline(name)
     online[name] = nil
     demandPeers[name] = nil
+    salesPeers[name] = nil
     for i = #queue, 2, -1 do
         if queue[i].target == name then table.remove(queue, i) end
     end
@@ -362,7 +487,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation and cooldowns, and the Demand history.",
+        .. "share every character's gold, reputation and cooldowns, the Demand and Sales history, and your regular customers.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)
@@ -478,6 +603,18 @@ local function LiveUpdate()
             end
         end
     end
+    -- Sales days that changed (every few minutes; only to installs that share them).
+    local sPages = ns.SalesLive and ns.SalesLive()
+    if sPages then
+        for name in pairs(online) do
+            if salesPeers[name] then
+                for _, page in ipairs(sPages) do
+                    page.type, page.account = "SALES", ns.db.accountId
+                    Send(name, page)
+                end
+            end
+        end
+    end
     local c, key = ns.CurrentChar()
     local rec = Pack(c)
     local out = {}
@@ -536,6 +673,7 @@ ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data
     ns.db.links = {}
     wipe(online)
     wipe(demandPeers)
+    wipe(salesPeers)
     ns.Print("unlinked. Characters already synced stay listed; delete them in /poogey config if you like.")
 end)
 

@@ -23,8 +23,9 @@ written in plain language and must stay accurate.
 
 0. **Start from a clean commit.** The folder is a git repo. If `git status`
    shows uncommitted changes, ask the user whether to commit them first, so a
-   bad change can always be rolled back. Commit finished features only once
-   the user confirms they work in game.
+   bad change can always be rolled back. Finished, reviewed work goes to the
+   `live` branch right away (rule 9), even before it's tested in game; it
+   only reaches `main` (a release) once the user confirms it works in game.
 1. **Read before you write.** Read every file you'll touch, plus `Core.lua`
    (shared helpers) and `Compat.lua` (API wrappers). Reuse what's there.
 2. **Design check for anything bigger than a small fix** (new feature, new
@@ -41,7 +42,25 @@ written in plain language and must stay accurate.
    commands, clicks and what they should see. Say plainly that it hasn't been
    run in game yet.
 7. Update README.md (features, commands table, Known limits) when behaviour
-   changes. Bump `## Version:` in the .toc when the user is about to share a build.
+   changes.
+8. **Update the in-game Guide** (`SECTIONS` at the top of `Guide.lua`) in the
+   same change whenever a feature, command, key binding or setting is added,
+   changed or removed. It's plain data: edit the matching section's steps,
+   tips and commands (or add a section), keep lines short and in plain
+   player language, and keep it in step with README. New key bindings also go
+   in its `BINDINGS` list. A change isn't done until the Guide matches. Bump `## Version:` in the .toc when the user is about to share a build.
+9. **Push every finished change to the `live` branch** as soon as it's ready
+   (luacheck clean, reviewed), so the user's PCs can pull it even between
+   releases. `live` may hold work not yet tested in game; `main` stays
+   release-only. In every such commit that changes a `.lua` or `.toc` file,
+   set `ns.BUILD` in `Core.lua` to the current UTC time (`YYYYMMDDHHMM`):
+   it's how the user's other PC learns an update is waiting (`Update.lua`).
+   On a merge conflict there, keep the later stamp.
+10. **Releasing** = bump `## Version:` in the .toc, put the notes for that
+   version in `RELEASE_NOTES.md` (it must contain the version number), and
+   merge to `main`. `.github/workflows/release.yml` then builds the zip,
+   tags `v<version>` and publishes the GitHub release by itself; it skips a
+   version that already exists.
 
 ## Rules that keep it from breaking
 
@@ -89,7 +108,8 @@ written in plain language and must stay accurate.
   Never delete user data in a migration unless it's clearly corrupt.
 - Settings live in `ns.db.settings`. "Default on" settings treat nil as on
   (see `Options.lua`); keep that convention so existing users aren't flipped.
-- Characters played on this account are never overwritten by sync data.
+- The character you're logged in to is never overwritten by sync data. An
+  alt played on two PCs takes the newer stats (Sync.lua), by design.
 
 ### Sync (`Sync.lua`) — two installs talking to each other
 - The two accounts may run **different versions** for a while. Any change to
@@ -139,6 +159,12 @@ written in plain language and must stay accurate.
 | `Notify.lua` | cooldown alerts |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
+| `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
+| `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
+| `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `Options.lua` | Interface Options panel |
-| `package.ps1` | builds the release zip from the .toc file list |
+| `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
+| `package.ps1` | builds the release zip from the .toc file list (by hand) |
+| `.github/workflows/release.yml` | publishes the GitHub release when a new .toc version lands on main |
+| `RELEASE_NOTES.md` | what's new in the current version (used by the release) |

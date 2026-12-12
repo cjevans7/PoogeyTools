@@ -169,11 +169,14 @@ local function SortedChars()
             table.insert(list, { key = key, c = c })
         end
     end
+    local surnames = ns.RealmIsSurname()
     table.sort(list, function(a, b)
-        if (a.c.realm or "") ~= (b.c.realm or "") then
+        if not surnames and (a.c.realm or "") ~= (b.c.realm or "") then
             return (a.c.realm or "") < (b.c.realm or "")
         end
-        return (a.c.name or a.key) < (b.c.name or b.key)
+        local an, bn = ns.CharFullName(a.c, a.key), ns.CharFullName(b.c, b.key)
+        if an ~= bn then return an < bn end
+        return a.key < b.key
     end)
     return list
 end
@@ -182,7 +185,7 @@ local function PrintFaction(faction)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffff00" .. faction .. "|r")
     for _, e in ipairs(SortedChars()) do
         local c = e.c
-        local who = ns.ClassColored(c.name or e.key, c.class)
+        local who = ns.ClassColored(ns.CharFullName(c, e.key), c.class)
         local rep = c.reps and c.reps[faction]
         local text
         if rep then

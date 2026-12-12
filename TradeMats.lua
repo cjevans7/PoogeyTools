@@ -4,10 +4,13 @@
 --     as db.enchantMats = { [recipe name] = { {id, name, count}, ... } }).
 --   * ns.EnchantMatsStatus tells Trade.lua's rows whether you can do an
 --     enchant from your bags right now (green tags).
---   * A small panel next to the trade window, while you're working, lists
+--   * A small panel under the trade window, while you're working, lists
 --     what the customer asked for against your bags plus the mats they've
 --     put in the trade, and what their mats could make.
--- Read-only: it never casts, trades or sends anything.
+--   * A popup under the trade window (any trade, working or not) lists
+--     your enchants for the item in their "Will not be traded" slot. Each
+--     row is a secure macro button: only your own click casts. Addon code
+--     itself never casts, trades or sends anything.
 
 local _, ns = ...
 local api = ns.API
@@ -35,6 +38,12 @@ end
 -- into one refresh half a second later.
 ---------------------------------------------------------------------------
 local UpdatePanel                   -- defined with the panel below
+local UpdatePopup                   -- defined with the enchant popup below
+local PlacePanel                    -- defined with the enchant popup below
+-- What went on their item in this trade (see "Enchant given" below).
+-- Reset when a trade opens, not when it closes: the "trade complete"
+-- message can come after the window has closed.
+local given = {}                    -- { text, itemID, cast, items, money, closing }
 local pending
 local function Refresh()
     if pending or not ns.db then return end
@@ -44,6 +53,7 @@ local function Refresh()
         if not ns.db then return end
         if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- no-op when hidden
         UpdatePanel()
+        UpdatePopup()
     end))
 end
 
@@ -185,6 +195,9 @@ local EQUIP_SLOT = {
     INVTYPE_2HWEAPON = { ["2H Weapon"] = true, Weapon = true },
     INVTYPE_WEAPON = { Weapon = true }, INVTYPE_WEAPONMAINHAND = { Weapon = true },
     INVTYPE_WEAPONOFFHAND = { Weapon = true },
+    -- This client's extra enchants: "Enchant Necklace - ..." and
+    -- "Enchant Off-Hand - ..." (held-in-off-hand items).
+    INVTYPE_NECK = { Necklace = true }, INVTYPE_HOLDABLE = { ["Off-Hand"] = true },
 }
 
 local panel
@@ -193,8 +206,9 @@ local function CreatePanel()
     -- Parented to the trade window, so it hides with it whatever happens.
     local f = CreateFrame("Frame", "PoogeyToolsMatsPanel", TradeFrame,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
+    -- Placed under the trade window by PlacePanel (not beside it, where
+    -- the Enchanting window opens).
     f:SetWidth(250)
-    f:SetPoint("TOPLEFT", TradeFrame, "TOPRIGHT", 0, -14)
     if f.SetBackdrop then
         f:SetBackdrop({
             bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -281,8 +295,11 @@ UpdatePanel = function()
     if itemLink then lines[#lines + 1] = "Their item: " .. itemLink end
     if #wants > 0 then
         lines[#lines + 1] = "|cffffffffAsked for:|r"
+        local got = ns.TradeGotten and ns.TradeGotten(target) or nil
         for _, name in ipairs(wants) do
-            local line = StatusLine(name, offered)
+            local line = (got and got[name])
+                and ("|cff888888" .. (ns.EnchantLabel and ns.EnchantLabel(name) or name) .. " - done already|r")
+                or StatusLine(name, offered)
             if line:find("ready after this trade", 1, true) then anyAfter = true end
             lines[#lines + 1] = line
         end
@@ -294,10 +311,8 @@ UpdatePanel = function()
         -- (no item, or not loaded yet); a slot with no enchants here (a
         -- helmet, say) gets no suggestions.
         local slots
-        if itemLink and GetItemInfo then
-            local ok, _, _, _, _, _, _, _, _, equipLoc = pcall(GetItemInfo, itemLink)
-            if ok and type(equipLoc) == "string" then slots = EQUIP_SLOT[equipLoc] or {} end
-        end
+        local equipLoc = itemLink and api.ItemEquipLoc(itemLink)
+        if equipLoc then slots = EQUIP_SLOT[equipLoc] or {} end
         local asked = {}
         for _, n in ipairs(wants) do asked[n] = true end
         local known = ns.CurrentChar().enchants
@@ -346,6 +361,7 @@ UpdatePanel = function()
         panel:Hide()
         return
     end
+    PlacePanel()                        -- sets the width the text wraps to
     panel.title:SetText("Mats - " .. target)
     panel.text:SetText(table.concat(lines, "\n"))
     panel:SetHeight(panel.text:GetStringHeight() + panel.title:GetStringHeight() + 28)
@@ -359,7 +375,9 @@ ns.On("TRADE_SHOW", function()
     if not panel then return end
     local who = UnitName("NPC")
     if api.IsSecret(who) then return end
-    panel.target = type(who) == "string" and (Ambiguate and Ambiguate(who, "none") or who:gsub("%-.*$", "")) or nil
+    -- Named like Requests name them ("Name-Realm" for another realm).
+    panel.target = (ns.TradePartnerName and ns.TradePartnerName())
+        or (type(who) == "string" and (Ambiguate and Ambiguate(who, "none") or who:gsub("%-.*$", "")) or nil)
     panel.wanted = true
     UpdatePanel()
 end)
@@ -369,13 +387,640 @@ ns.On("TRADE_CLOSED", function()
         panel:Hide()
     end
 end)
-for _, ev in ipairs({ "TRADE_TARGET_ITEM_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_UPDATE", "BAG_UPDATE" }) do
+for _, ev in ipairs({ "TRADE_TARGET_ITEM_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_UPDATE", "BAG_UPDATE",
+        "TRADE_ACCEPT_UPDATE" }) do
     ns.On(ev, Refresh)
+end
+
+---------------------------------------------------------------------------
+-- Enchant popup: when the other player puts an item in "Will not be
+-- traded", list your enchants for that slot with their mats status.
+-- Clicking a row casts the recipe through your open Enchanting window
+-- (/cast can't reach profession recipes on this client) and aims it at
+-- their item, so a cast only ever comes from your own click.
+-- It's parented to UIParent, placed by numbers, and only shown, moved or
+-- hidden out of combat.
+---------------------------------------------------------------------------
+local POPUP_ROWS = 8
+local ROW_H = 18
+local ROWS_TOP = 30                 -- first row's distance from the popup's top
+local popup, popupTried, popupDirty
+
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function PopupEnabled()
+    return ns.db and type(ns.db.settings) == "table" and ns.db.settings.enchantPopup ~= false
+end
+
+-- Ready first, then mats unknown, then "after this trade", then short.
+local RANK = { ready = 1, unknown = 2, after = 3, short = 4 }
+local ARMED = { ready = true, unknown = true }
+
+
+-- Known enchants for the item's slot, asked-for ones first. nil when the
+-- slot can't be told or has no enchants.
+-- `got` (optional): { [recipe] = true } given to them already in this job:
+-- those lose the asked star and say "(done)".
+local function SlotEnchants(itemLink, offered, wants, got)
+    local slots = EQUIP_SLOT[api.ItemEquipLoc(itemLink) or ""]
+    local known = ns.CurrentChar().enchants
+    if not slots or type(known) ~= "table" then return nil end
+    local asked = {}
+    for _, n in ipairs(wants) do
+        if not (got and got[n]) then asked[n] = true end
+    end
+    local list = {}
+    for name in pairs(known) do
+        local slot = type(name) == "string" and name:match("^Enchant (.-) %- ")
+        if slot and slots[slot] then
+            local status, parts = ns.EnchantMatsStatus(name, offered)
+            list[#list + 1] = {
+                name = name, status = status, parts = parts, asked = asked[name] or false,
+                given = (got and got[name]) and true or nil,
+                label = ns.EnchantLabel and ns.EnchantLabel(name) or name,
+            }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.asked ~= b.asked then return a.asked end
+        local ra, rb = RANK[a.status] or 9, RANK[b.status] or 9
+        if ra ~= rb then return ra < rb end
+        return a.label < b.label
+    end)
+    return list
+end
+
+local function RowText(e)
+    local star = e.asked and "|cffffd100*|r " or ""
+    if e.given then star = star .. "|cff888888(done)|r " end
+    if e.status == "ready" then
+        return star .. "|cff40ff40" .. e.label .. "|r"
+    elseif e.status == "after" then
+        return star .. "|cff66bbff" .. e.label .. "|r |cff999999(after this trade)|r"
+    elseif e.status == "unknown" then
+        return star .. "|cffffd100" .. e.label .. "|r |cff999999(mats unknown)|r"
+    end
+    return star .. "|cffff7070" .. e.label .. "|r |cff999999(missing mats)|r"
+end
+
+local function RowTooltip(row)
+    local e = row.entry
+    if not e then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(e.label)
+    local item = (popup and popup.itemLink) or "their item"
+    if e.status == "ready" or e.status == "unknown" then
+        GameTooltip:AddLine("Click to enchant their item (" .. item .. ") with " .. e.name
+            .. ". If it already has an enchant, click again to replace it. Click again once it's on "
+            .. "their item to accept the trade. Uses mats from your bags.",
+            1, 1, 1, true)
+        GameTooltip:AddLine("Your Enchanting window must be open.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("If the glowing hand stays on your cursor, click their item in the "
+            .. "\"Will not be traded\" slot. The enchant goes on when you both click Trade.", 0.7, 0.7, 0.7, true)
+    elseif e.status == "after" then
+        GameTooltip:AddLine("Needs the mats they've put in the trade. Accept this trade, "
+            .. "then trade again to enchant. Clicking does nothing.", 0.4, 0.73, 1, true)
+    else
+        GameTooltip:AddLine("You're missing mats for this one. Clicking does nothing.", 1, 0.44, 0.44, true)
+    end
+    if e.asked then GameTooltip:AddLine("* They asked for this one.", 1, 0.82, 0, true) end
+    if e.given then GameTooltip:AddLine("Done already: you gave them this, or another enchant they asked for on this kind of item, in an earlier trade.", 0.6, 0.6, 0.6, true) end
+    if e.status == "unknown" then
+        GameTooltip:AddLine("Open your Enchanting window once so the mats can be checked.", 0.7, 0.7, 0.7, true)
+    elseif e.parts then
+        GameTooltip:AddLine(ns.EnchantMatsText(e.parts, true), 0.8, 0.8, 0.8, true)
+    end
+    GameTooltip:Show()
+end
+
+-- Chat from the popup stays quiet: only when something needs you or went
+-- wrong, and never the same line twice within 5 seconds.
+local said = {}
+local function Say(text)
+    local now = GetTime()
+    if said[text] and now - said[text] < 5 then return end
+    said[text] = now
+    ns.Print(text)
+end
+
+-- Aiming a just-started cast at their item. Armed only by a row click, one
+-- attempt per click, checked every 0.05s for up to AIM_WAIT seconds:
+--   * it's done (quietly) when the enchant shows on their item, when the
+--     game asks whether to replace their current enchant (its own Yes/No
+--     popup: never answered here), or when the cast is under way;
+--   * it aims once as soon as the glowing hand shows, or after AIM_FORCE
+--     seconds anyway (SpellIsTargeting may not report the hand here);
+--   * if none of that happens, one line says what to do.
+-- While it's armed, more row clicks don't re-cast.
+local AIM_WAIT, AIM_FORCE = 2, 0.3
+local aim                  -- { slot, name, label, startT, before, aimed, confirm } while armed
+local aimErrorShown
+local confirmFor           -- { name, untilT }: the enchant the replace question is about
+local replaceSeen          -- { which, untilT }: the game's replace question event was seen
+local lastCast             -- name of the enchant the popup last cast in this trade
+local popupFound           -- the replace popup has been found by name on this client
+local function ReportAimError(ok, err)
+    if ok then return end
+    if not aimErrorShown then
+        aimErrorShown = true
+        Say("couldn't aim the enchant at their item (" .. tostring(err) .. ").")
+    end
+    Say("click their item in \"Will not be traded\" to put the enchant on.")
+end
+
+local function Casting()
+    if not UnitCastingInfo then return false end
+    local ok, name = pcall(UnitCastingInfo, "player")
+    return ok and name ~= nil and true or false
+end
+
+-- Returns true when the attempt is over.
+local function TryAim()
+    if not aim then return true end
+    if not (TradeFrame and TradeFrame:IsShown()) then
+        aim = nil
+        return true
+    end
+    local now = GetTime()
+    local enchant = api.TradeTargetEnchant(aim.slot)
+    local seen = api.ReplaceEnchantAsked()
+    if seen then popupFound = true end
+    if aim.confirm or seen then
+        confirmFor = { name = aim.name, untilT = now + 30 }   -- a second click on that row answers Yes
+        aim = nil
+        return true
+    end
+    if (enchant and enchant ~= aim.before) or Casting() then
+        aim = nil
+        return true
+    end
+    if not aim.aimed and (api.SpellTargeting() or now - aim.startT >= AIM_FORCE) then
+        aim.aimed = true
+        local ok, err = api.TargetTradeItem(aim.slot, true)
+        if not ok then
+            aim = nil
+            ReportAimError(ok, err)
+            return true
+        end
+    end
+    if now - aim.startT > AIM_WAIT then
+        local label = aim.label
+        aim = nil
+        if api.SpellTargeting() then
+            Say("click their item in \"Will not be traded\" to put the enchant on.")
+        else
+            Say(label .. " didn't go on. If the glowing hand is on your cursor, click their item in "
+                .. "\"Will not be traded\"; if not, check it's in your open Enchanting window.")
+        end
+        return true
+    end
+    return false
+end
+
+local AimLoop
+AimLoop = ns.Safe(function()
+    if not TryAim() then C_Timer.After(0.05, AimLoop) end
+end)
+
+-- The game's "replace the current enchant?" question: the attempt worked
+-- and now waits for your Yes, so nothing more is said.
+-- The event is remembered too (10s), in case the popup itself can't be
+-- found by name on this client.
+local function ReplaceAsked(event)
+    replaceSeen = { which = event, untilT = GetTime() + 10 }
+    if aim then aim.confirm = true end
+end
+for _, ev in ipairs(api.REPLACE_POPUPS) do ns.On(ev, ReplaceAsked) end
+-- Their item changed (the enchant went on, or a new item): the question is over.
+ns.On("TRADE_TARGET_ITEM_CHANGED", function() replaceSeen = nil end)
+ns.On("CURRENT_SPELL_CAST_CHANGED", function() if aim then TryAim() end end)
+ns.On("TRADE_CLOSED", function() aim, confirmFor, lastCast, replaceSeen = nil, nil, nil, nil end)
+
+-- A row click: casts the enchant through the open Enchanting window, then
+-- aims it at their item.
+local function CastRow(row)
+    local e = row.entry
+    if not e then return end
+    -- Second click on the same row while the game asks "replace the current
+    -- enchant?": that's your Yes. Only ever from this click.
+    local asked, which = api.ReplaceEnchantAsked()
+    if asked then popupFound = true end
+    -- The popup has been found by name before and isn't up now: the
+    -- question was answered (Yes or No), so the remembered event is stale.
+    if not asked and popupFound then replaceSeen = nil end
+    if not asked and replaceSeen and GetTime() < replaceSeen.untilT then
+        asked, which = true, replaceSeen.which    -- only the event was seen
+    end
+    if asked then
+        local pendingName = (aim and aim.name) or (confirmFor and GetTime() < confirmFor.untilT
+            and confirmFor.name) or lastCast
+        if pendingName == e.name then
+            aim, confirmFor, replaceSeen = nil, nil, nil
+            if not api.ConfirmReplaceEnchant(which) then
+                Say("click Yes on the game's question to replace their enchant.")
+            end
+            return
+        end
+        -- Another row: the question is still open.
+        Say("the game is asking whether to replace their enchant: answer it first.")
+        return
+    end
+    local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+    -- Clicking the enchant you just cast again, once it shows on their
+    -- item, accepts the trade on your side (like the Accept trade button).
+    -- Only from this click, only for that row, never the click that cast,
+    -- and never while a replace question is open (handled above).
+    if lastCast == e.name and not (aim and aim.confirm) and api.TradeTargetEnchant(slot) then
+        aim = nil
+        api.AcceptTrade()
+        return
+    end
+    if aim then return end              -- a cast from the last click is still on its way
+    if e.status == "after" then
+        Say(e.label .. " needs the mats they put in: accept, then trade again.")
+        return
+    elseif not ARMED[e.status] then
+        Say("you're missing mats for " .. e.label .. ".")
+        return
+    end
+    if InCombat() then
+        Say("can't enchant in combat.")
+        return
+    end
+    -- The glowing hand is already waiting (a cast started earlier): this
+    -- click aims it at their item.
+    if api.SpellTargeting() then
+        ReportAimError(api.TargetTradeItem(slot))
+        return
+    end
+    local before = api.TradeTargetEnchant(slot)
+    if not api.CastEnchant(e.name) then
+        Say("open your Enchanting window, then click " .. e.label .. " again.")
+        return
+    end
+    confirmFor = nil
+    lastCast = e.name
+    given.cast = e.name
+    aim = { slot = slot, name = e.name, label = e.label, startT = GetTime(), before = before }
+    if api.SpellTargeting() then
+        -- The hand is already there: aim it during this click.
+        aim.aimed = true
+        local ok, err = api.TargetTradeItem(slot)
+        if not ok then
+            aim = nil
+            ReportAimError(ok, err)
+            return
+        end
+    end
+    -- Usually the hand appears a moment after the cast starts; the loop
+    -- aims it then, and stays quiet once the enchant (or the game's
+    -- replace question) shows up.
+    C_Timer.After(0.05, AimLoop)
+end
+
+-- Only called out of combat.
+local function CreatePopup()
+    if not (TradeFrame and InCombatLockdown) or InCombat() then return nil end
+    local f = CreateFrame("Frame", "PoogeyToolsEnchantPopup", UIParent,
+        BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetWidth(250)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    if f.SetBackdrop then
+        f:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 16,
+            insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+        f:SetBackdropColor(0, 0, 0, 0.85)
+    end
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", 10, -10)
+    f.title:SetPoint("TOPRIGHT", -26, -10)
+    f.title:SetJustifyH("LEFT")
+    if f.title.SetWordWrap then f.title:SetWordWrap(false) end   -- one line: rows sit below it
+
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetSize(22, 22)
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function()
+        if InCombat() then return end
+        f.closed = true
+        f:Hide()
+    end)
+    close:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Hide this popup until the next trade.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Close(close)
+
+    f.rows = {}
+    for i = 1, POPUP_ROWS do
+        local b = CreateFrame("Button", nil, f)
+        b:SetHeight(ROW_H)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -ROWS_TOP - (i - 1) * ROW_H)
+        b:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+        b:RegisterForClicks("AnyUp")
+        b:SetScript("OnClick", ns.Safe(CastRow))
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.text:SetPoint("LEFT", 2, 0)
+        b.text:SetPoint("RIGHT", -2, 0)
+        b.text:SetJustifyH("LEFT")
+        if b.text.SetWordWrap then b.text:SetWordWrap(false) end
+        b:SetScript("OnEnter", RowTooltip)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:Hide()
+        f.rows[i] = b
+    end
+    f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -ROWS_TOP - POPUP_ROWS * ROW_H)
+    f.more:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+    f.more:SetJustifyH("LEFT")
+
+    -- Accept trade: only from your click, never from an event or a row.
+    local accept = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    accept:SetHeight(22)
+    accept:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
+    accept:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
+    accept:SetScript("OnClick", ns.Safe(function() api.AcceptTrade() end))
+    accept:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Accepts the trade on your side (same as the Trade button). "
+            .. "They still have to accept on theirs.", 1, 1, 1, true)
+        if not self:IsEnabled() then
+            GameTooltip:AddLine("Put an enchant on their item first.", 1, 0.82, 0, true)
+        end
+        GameTooltip:Show()
+    end)
+    accept:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(accept)
+    f.accept = accept
+    f:Hide()
+    -- The mats panel moves under the popup while it's up, back up after.
+    f:SetScript("OnShow", ns.Safe(function() PlacePanel() end))
+    f:SetScript("OnHide", ns.Safe(function() PlacePanel() end))
+    -- Only the popup and its fonts are skinned: rows keep their own scripts.
+    ns.Skin.Panel(f)
+    ns.Skin.Fonts(f, 1)
+    return f
+end
+
+local function DisarmAll()
+    if not popup then return end
+    for _, row in ipairs(popup.rows) do
+        row.entry = nil
+    end
+end
+
+local function HidePopup()
+    if not popup or InCombat() then return end
+    DisarmAll()
+    popup:Hide()
+end
+
+local POPUP_W = 250
+
+-- The mats panel goes under the trade window, as wide as it, or under the
+-- enchant popup when that's showing. Not clamped: if a tall stack runs off
+-- the bottom of the screen, being pushed up would hide it behind the popup.
+PlacePanel = function()
+    if not panel or not TradeFrame then return end
+    local anchor = (popup and popup:IsShown()) and popup or TradeFrame
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+    panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
+end
+
+-- Under the trade window, as wide as it (the Enchanting window opens to
+-- the side). Positions are converted to UIParent's scale.
+local function PlacePopup()
+    local x, y = TradeFrame:GetLeft(), TradeFrame:GetBottom()
+    if not x or not y then return false end
+    local s = TradeFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local w = TradeFrame:GetWidth()
+    popup:SetWidth((w and w > 0) and w * s or POPUP_W)
+    popup:ClearAllPoints()
+    popup:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * s, (y - 4) * s)
+    return true
+end
+
+UpdatePopup = function()
+    if not popup then return end
+    if InCombat() then popupDirty = true; return end
+    popupDirty = false
+    if not PopupEnabled() or popup.closed or not (TradeFrame and TradeFrame:IsShown()) then
+        HidePopup()
+        return
+    end
+    local offered, _, itemLink = Offered()
+    local wants = (panel and panel.target and ns.TradeWantsFor and ns.TradeWantsFor(panel.target)) or {}
+    local got = panel and panel.target and ns.TradeGotten and ns.TradeGotten(panel.target) or nil
+    local list = itemLink and SlotEnchants(itemLink, offered, wants, got)
+    if not list or #list == 0 then
+        HidePopup()
+        return
+    end
+    popup.itemLink = itemLink
+    popup.title:SetText("Enchant " .. itemLink)
+    local shown = math.min(#list, POPUP_ROWS)
+    for i, row in ipairs(popup.rows) do
+        local e = list[i]
+        row.entry = e
+        if e then
+            row.text:SetText(RowText(e))
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    local extra = #list - shown
+    popup.more:SetText(extra > 0 and ("+" .. extra .. " more in your Enchanting window") or "")
+    if not PlacePopup() then
+        HidePopup()
+        return
+    end
+    -- Accept is live once an enchant is waiting on their item.
+    local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+    if api.TradeTargetEnchant(slot) then
+        popup.accept:SetText("Accept trade")
+        popup.accept:Enable()
+    else
+        popup.accept:SetText("Accept trade (enchant first)")
+        popup.accept:Disable()
+    end
+    popup:SetHeight(ROWS_TOP + shown * ROW_H + (extra > 0 and 14 or 0) + 10 + 28)
+    popup:Show()
+    -- A tooltip open on a row that just changed shows the new enchant.
+    local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+    if owner and owner.entry and owner:GetParent() == popup then RowTooltip(owner) end
+end
+
+-- The Options checkbox: show or hide it straight away.
+function ns.RefreshEnchantPopup()
+    if popup then UpdatePopup() end
+end
+
+ns.On("TRADE_SHOW", function()
+    if not popupTried and not InCombat() then
+        popupTried = true
+        popup = CreatePopup()
+    end
+    if popup then popup.closed = nil end
+    UpdatePopup()
+end)
+ns.On("TRADE_CLOSED", function()
+    if not popup then return end
+    popup.closed = nil
+    if InCombat() then popupDirty = true else HidePopup() end
+end)
+-- The last moment the popup may be hidden before combat locks it: hide it
+-- and disarm the rows. It comes back when combat ends if the trade's open.
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if not popup then return end
+    DisarmAll()
+    popup:Hide()
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if popup and (popupDirty or (TradeFrame and TradeFrame:IsShown())) then UpdatePopup() end
+end)
+
+---------------------------------------------------------------------------
+-- Enchant given: which enchant actually went on their item in a trade.
+-- The enchant waiting in "Will not be traded" is read at every trade
+-- update; the last one seen is kept until a new trade opens or they swap
+-- in a different item (the slots empty out as the trade completes, so an
+-- empty read is never trusted). Enchants you cast during the trade (from
+-- the popup or your Enchanting window) help name it. Trade.lua and
+-- TradeDemand.lua ask ns.TradeGivenEnchant() when a trade completes.
+---------------------------------------------------------------------------
+local function EnchantSlot()
+    return (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+end
+
+local function Snapshot(event, a1, a2)
+    if not (TradeFrame and TradeFrame:IsShown()) then return end
+    if event == "TRADE_ACCEPT_UPDATE" then
+        -- Someone accepted: the contents are final (any change resets the
+        -- accepts), and the slots may empty as it goes through.
+        given.closing = (a1 == 1 or a1 == true) or (a2 == 1 or a2 == true)
+    end
+    -- What they're handing over (slots 1-6 and gold), frozen once both
+    -- have accepted: the slots empty out as the trade goes through.
+    if not given.closing then
+        local items = 0
+        for i = 1, TRADE_SLOTS do
+            local id, name = api.TradeTargetItem(i)
+            if name or id == "loading" then items = items + 1 end
+        end
+        given.items = items
+        local money = api.TradeMoney and api.TradeMoney()
+        if money then given.money = money end
+    end
+    local slot = EnchantSlot()
+    local id = api.TradeTargetItem(slot)
+    -- They took their item out (before anyone accepted): nothing was given.
+    if event == "TRADE_TARGET_ITEM_CHANGED" and a1 == slot and id == nil and not given.closing then
+        given.text, given.cast, given.itemID = nil, nil, nil
+        return
+    end
+    if type(id) == "number" and given.itemID and id ~= given.itemID then
+        given.text, given.cast = nil, nil       -- a different item: start over
+    end
+    if type(id) == "number" then given.itemID = id end
+    local text = api.TradeTargetEnchant(slot)
+    if text then given.text = text end
+end
+
+ns.On("TRADE_SHOW", function() given = {} end)
+for _, ev in ipairs({ "TRADE_TARGET_ITEM_CHANGED", "TRADE_UPDATE", "TRADE_ACCEPT_UPDATE",
+        "TRADE_MONEY_CHANGED" }) do
+    ns.On(ev, Snapshot)
+end
+-- Enchants cast by hand from your Enchanting window while trading.
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+    if unit ~= "player" or not (TradeFrame and TradeFrame:IsShown()) then return end
+    if not spellID or api.IsSecret(spellID) then return end
+    local name = api.SpellName(spellID)
+    if type(name) == "string" and not api.IsSecret(name) and name:find("^Enchant ") then
+        given.cast = name
+    end
+end)
+
+-- A recipe name you know (or have mats for) that matches `text`, which
+-- may be the recipe name itself or just its effect ("Crusader").
+local function KnownRecipe(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local known = ns.CurrentChar().enchants
+    known = type(known) == "table" and known or {}
+    local mats = Mats()
+    if known[text] or mats[text] then return text end
+    local suffix = " - " .. text
+    for _, src in ipairs({ known, mats }) do
+        for name in pairs(src) do
+            if type(name) == "string" then
+                if name:sub(-#suffix) == suffix then return name end
+                if ns.EnchantLabel and ns.EnchantLabel(name) == text then return name end
+            end
+        end
+    end
+    return nil
+end
+
+-- For the trade that just completed: recipe, shown text. recipe is a
+-- known recipe name, or nil when the enchant couldn't be matched to one
+-- (then only the text is shown on Requests, never counted on Demand).
+-- Both nil when no enchant was seen on their item.
+-- For the trade that just completed: how many item stacks they put in
+-- (slots that change hands) and their gold in copper (nil if unknown).
+function ns.TradeLastOffer()
+    return given.items or 0, given.money
+end
+
+function ns.TradeGivenEnchant()
+    local text = given.text
+    if not text then return nil, nil end
+    -- The enchant you cast this trade, when it fits what the window shows
+    -- (a bare effect like "Agility" could be boots or gloves).
+    local cast, recipe = given.cast, nil
+    if type(cast) == "string" and (cast == text or cast:sub(-#(" - " .. text)) == " - " .. text
+            or (ns.EnchantLabel and ns.EnchantLabel(cast) == text)) then
+        recipe = cast
+    end
+    recipe = recipe or KnownRecipe(text)
+    if not recipe and type(given.cast) == "string" and given.cast:find("^Enchant ") then
+        recipe = given.cast
+    end
+    if not recipe and text:find("^Enchant ") then recipe = text end
+    return recipe, recipe and (ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe) or text
 end
 
 -- /poogey debug line.
 function ns.MatsDebugInfo()
     local n = 0
     for _ in pairs(Mats()) do n = n + 1 end
-    return n .. " enchants with known mats"
+    -- What a reagent scan of the profession window open right now finds,
+    -- and which newer reagent calls this client has (for diagnosing).
+    local function Scan(fn)
+        local ok, t = pcall(fn)
+        if not ok then return "error" end
+        if type(t) ~= "table" then return "no API" end
+        local all, enchants = 0, 0
+        for name in pairs(t) do
+            all = all + 1
+            if type(name) == "string" and name:find("^Enchant ") then enchants = enchants + 1 end
+        end
+        return all .. " recipes (" .. enchants .. " enchants)"
+    end
+    local T = C_TradeSkillUI
+    local function Has(k) return (T and T[k]) and "yes" or "no" end
+    return n .. " enchants with known mats; open window now: craft " .. Scan(api.CraftReagents)
+        .. ", tradeskill " .. Scan(api.TradeSkillReagents)
+        .. "; C_TradeSkillUI GetRecipeSchematic=" .. Has("GetRecipeSchematic")
+        .. " GetRecipeNumReagents=" .. Has("GetRecipeNumReagents")
 end

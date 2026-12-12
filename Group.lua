@@ -1,0 +1,1491 @@
+-- PoogeyTools: Group
+-- The Group tab: a group finder built from chat.
+--
+--   * Feed: LFG / LFM posts from any chat channel (LookingForGroup, General,
+--     Trade...), LFG-looking whispers, and the game's Group Finder results
+--     (read only), one row per player, newest first. Each row guesses the
+--     player's role (from their words, else their class), the dungeon or
+--     raid, and any experience hints ("exp", "cleared", "first time").
+--   * Builder: pick a size (Dungeon 1/1/3 ... Raid 40) and a dungeon. The
+--     tiles count tank / healer / DPS in your group; rows that would fill
+--     an open slot light up green and sort first.
+--   * Rows: Whisper (your canned offer, or your "can I join" line on a
+--     group's post) and Invite. Right-click for more (ask about experience,
+--     set their role, hide them).
+--   * Someone you offered a spot who answers "inv" / "yes" / "sure" is
+--     invited once (Setup switch, on by default). Nobody else is.
+--
+-- Everything on the feed lasts for this session only (posts expire after
+-- 20 minutes). Saved: ns.db.settings.group (choices, canned lines, and
+-- autoInvite: nil = on, false = off).
+
+local addonName, ns = ...
+
+local MAX_POSTS = 80
+local EXPIRE = 20 * 60          -- seconds a post stays on the feed
+local CONTACT_TIME = 10 * 60    -- how long a whisper from this tab counts as "talking to them"
+local SEND_GUARD = 10           -- seconds: a double-click doesn't whisper twice
+local ROW_H = 22
+local MAX_ROWS = 40             -- rows drawn (the feed is capped anyway)
+local MAX_CHIPS = 4             -- group member buttons next to the tiles
+
+local DEFAULT_OFFER = "Hey! Need a {role} for {dungeon}, want an invite?"
+local DEFAULT_JOIN = "Hi! {level} {myrole} {class} here, got room for me in {dungeon}?"
+local DEFAULT_EXP = "Hey, have you done {dungeon} before?"
+
+local PRESETS = {
+    { name = "Dungeon", tank = 1, heal = 1, dps = 3 },
+    { name = "Raid 10", tank = 2, heal = 3, dps = 5 },
+    { name = "Raid 20", tank = 3, heal = 5, dps = 12 },
+    { name = "Raid 40", tank = 5, heal = 10, dps = 25 },
+}
+
+local ROLES = { "tank", "heal", "dps" }
+local ROLE_NAME = { tank = "tank", heal = "healer", dps = "DPS" }
+local ROLE_LETTER = { tank = "T", heal = "H", dps = "D" }
+local ROLE_COLOR = { tank = "4da6ff", heal = "40ff40", dps = "ff6060" }
+local ROLE_RGB = { tank = { 0.3, 0.65, 1 }, heal = { 0.25, 1, 0.25 }, dps = { 1, 0.38, 0.38 } }
+
+---------------------------------------------------------------------------
+-- Dungeons and raids. Each entry: key, display name, level range, and the
+-- words players use for it (lowercase, matched as whole words). More
+-- specific words come first: "dm east" must win over "dm".
+---------------------------------------------------------------------------
+local DUNGEONS = {
+    { "dme", "DM East", 55, 60, { "dm east", "dme", "dm e", "dm:e", "dire maul east" } },
+    { "dmw", "DM West", 55, 60, { "dm west", "dmw", "dm w", "dm:w", "dire maul west" } },
+    { "dmn", "DM North", 55, 60, { "dm north", "dmn", "dm n", "dm:n", "dmt", "tribute", "dire maul north" } },
+    { "diremaul", "Dire Maul", 55, 60, { "dire maul", "diremaul" } },
+    { "rfc", "Ragefire", 13, 18, { "rfc", "ragefire" } },
+    { "wc", "Wailing Caverns", 15, 25, { "wc", "wailing caverns", "wailing" } },
+    { "vc", "Deadmines", 15, 23, { "deadmines", "vc", "dm" } },
+    { "sfk", "Shadowfang", 18, 25, { "sfk", "shadowfang" } },
+    { "stocks", "Stockade", 22, 30, { "stockades", "stockade", "stocks" } },
+    { "bfd", "Blackfathom", 20, 30, { "bfd", "blackfathom" } },
+    { "gnomer", "Gnomeregan", 24, 34, { "gnomeregan", "gnomer" } },
+    { "rfk", "Razorfen Kraul", 24, 34, { "rfk", "razorfen kraul", "kraul" } },
+    { "smgy", "SM Graveyard", 26, 36, { "sm graveyard", "sm gy", "smgy", "graveyard", "gy" } },
+    { "smlib", "SM Library", 29, 39, { "sm library", "sm lib", "smlib", "library", "lib" } },
+    { "smarm", "SM Armory", 32, 42, { "sm armory", "sm arm", "smarm", "armory", "armoury", "arm" } },
+    { "smcath", "SM Cathedral", 35, 45, { "sm cathedral", "sm cath", "smcath", "cathedral", "cath" } },
+    { "sm", "Scarlet Monastery", 26, 45, { "scarlet monastery", "scarlet", "sm" } },
+    { "rfd", "Razorfen Downs", 33, 43, { "rfd", "razorfen downs", "downs" } },
+    { "ulda", "Uldaman", 35, 45, { "uldaman", "ulda", "uld" } },
+    { "zf", "Zul'Farrak", 42, 50, { "zf", "zul'farrak", "zul farrak", "zulfarrak", "farrak" } },
+    { "mara", "Maraudon", 40, 52, { "maraudon", "mara", "princess run" } },
+    { "st", "Sunken Temple", 45, 55, { "sunken temple", "sunken", "st" } },
+    { "brd", "Blackrock Depths", 48, 60, { "brd", "blackrock depths", "emp run", "arena run" } },
+    { "lbrs", "Lower Blackrock", 55, 60, { "lbrs", "lower blackrock" } },
+    { "ubrs", "Upper Blackrock", 58, 60, { "ubrs", "upper blackrock", "rend run" } },
+    { "strat", "Stratholme", 58, 60, { "stratholme", "strat", "baron run" } },
+    { "scholo", "Scholomance", 58, 60, { "scholomance", "scholo" } },
+    { "zg", "Zul'Gurub", 60, 60, { "zg", "zul'gurub", "zul gurub", "zulgurub" } },
+    { "aq20", "Ruins of AQ", 60, 60, { "aq20", "aq 20", "ruins" } },
+    { "mc", "Molten Core", 60, 60, { "mc", "molten core" } },
+    { "ony", "Onyxia", 60, 60, { "onyxia", "ony", "onyxias lair" } },
+    { "bwl", "Blackwing Lair", 60, 60, { "bwl", "blackwing" } },
+    { "aq40", "Temple of AQ", 60, 60, { "aq40", "aq 40", "temple of aq", "temple of ahnqiraj" } },
+    { "naxx", "Naxxramas", 60, 60, { "naxxramas", "naxx" } },
+}
+local DUNGEON_BY_KEY = {}
+
+-- "dm east" -> a pattern that only matches it as whole words.
+local function WordPattern(w)
+    return "%f[%w]" .. w:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1") .. "%f[%W]"
+end
+for _, d in ipairs(DUNGEONS) do
+    local pats = {}
+    for i, w in ipairs(d[5]) do pats[i] = WordPattern(w) end
+    d.pats = pats
+    DUNGEON_BY_KEY[d[1]] = d
+end
+
+-- Role words. A player looking for a group ("LFG BRD resto") describes
+-- themselves; a group ("LFM BRD need heals") says what it needs.
+local ROLE_WORDS = {
+    tank = { "tank", "tanks", "tanking", "prot", "protection", "bear", "mt", "ot" },
+    heal = { "heal", "heals", "healer", "healers", "healz", "heala", "resto", "holy", "disc" },
+    dps = { "dps", "dd", "damage", "fury", "arms", "ret", "shadow", "boomkin", "balance", "enh",
+        "enhance", "ele", "elemental", "cat" },
+}
+-- Class words in a group's "need ..." list.
+local NEED_CLASS = {
+    priest = "heal", priests = "heal", warrior = "tank", warr = "tank",
+    mage = "dps", mages = "dps", rogue = "dps", rogues = "dps", lock = "dps", warlock = "dps",
+    hunter = "dps", hunters = "dps",
+}
+local function Compile(list)
+    local out = {}
+    for i, w in ipairs(list) do out[i] = WordPattern(w) end
+    return out
+end
+local ROLE_PATS = {}
+for role, words in pairs(ROLE_WORDS) do ROLE_PATS[role] = Compile(words) end
+local NEED_CLASS_PATS = {}
+for w, role in pairs(NEED_CLASS) do NEED_CLASS_PATS[#NEED_CLASS_PATS + 1] = { WordPattern(w), role } end
+
+local EXP_YES = Compile({ "exp", "experienced", "cleared", "know the fights", "knows the fights",
+    "know fights", "geared", "farm", "farmed", "farming", "on farm", "many runs" })
+local EXP_NEW = Compile({ "first time", "new to", "never done", "never been", "fresh", "learning" })
+
+-- What each class can be, when they don't say. guess = the role counted
+-- for a group member whose role you haven't set.
+local CLASS_ROLES = {
+    WARRIOR = { roles = { tank = true, dps = true }, guess = "tank" },
+    PALADIN = { roles = { tank = true, heal = true, dps = true }, guess = "heal" },
+    DRUID = { roles = { tank = true, heal = true, dps = true }, guess = "heal" },
+    SHAMAN = { roles = { heal = true, dps = true }, guess = "heal" },
+    PRIEST = { roles = { heal = true, dps = true }, guess = "heal" },
+    ROGUE = { roles = { dps = true }, guess = "dps" },
+    MAGE = { roles = { dps = true }, guess = "dps" },
+    WARLOCK = { roles = { dps = true }, guess = "dps" },
+    HUNTER = { roles = { dps = true }, guess = "dps" },
+    DEATHKNIGHT = { roles = { tank = true, dps = true }, guess = "tank" },
+}
+
+---------------------------------------------------------------------------
+-- State (this session only)
+---------------------------------------------------------------------------
+local posts = {}        -- Key(name) -> post (name keeps the realm, for whispers)
+local hidden = {}       -- Key(name) -> true (hidden this session)
+local roleOf = {}       -- short lowercase name -> role you set for them
+local contacts = {}     -- short lowercase name -> { at = time(), offer = bool }
+local lastSent = {}     -- name .. kind -> GetTime()
+local invitedAt = {}    -- short lowercase name -> GetTime() of an auto-invite
+local inviteBlocked     -- the game refused an auto-invite this session
+local dirty = 0
+local panel, drawnSig
+
+local function S()
+    local s = ns.db.settings
+    if type(s.group) ~= "table" then s.group = {} end
+    return s.group
+end
+
+local function Changed() dirty = dirty + 1 end
+
+local function Short(name)
+    return type(name) == "string" and (name:match("^[^%-]+") or name) or nil
+end
+local function Key(name)
+    local s = Short(name)
+    return s and s:lower() or nil
+end
+
+local IsSecret = ns.API.IsSecret
+local function AnySecret(...)
+    for i = 1, select("#", ...) do
+        if IsSecret((select(i, ...))) then return true end
+    end
+    return false
+end
+
+-- Lowercase text with links and colours reduced to their visible words.
+local function Plain(text)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", ""):lower())
+end
+
+local function AnyOf(plain, pats)
+    for _, p in ipairs(pats) do
+        if plain:find(p) then return true end
+    end
+    return false
+end
+
+local function ClassFromGUID(guid)
+    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return nil end
+    local ok, _, class = pcall(GetPlayerInfoByGUID, guid)
+    return ok and type(class) == "string" and not IsSecret(class) and class or nil
+end
+
+local function Preset()
+    local i = tonumber(S().preset) or 1
+    return PRESETS[i] or PRESETS[1], PRESETS[i] and i or 1
+end
+
+local function MyClass()
+    local ok, loc, file = pcall(UnitClass, "player")
+    if not ok then return nil, nil end
+    return file, loc
+end
+
+local function MyRole()
+    local r = S().myRole
+    if r == "tank" or r == "heal" or r == "dps" then return r, false end
+    local cr = CLASS_ROLES[MyClass() or ""]
+    return cr and cr.guess or "dps", true
+end
+
+local function TargetDungeon()
+    return DUNGEON_BY_KEY[S().dungeon or ""]
+end
+
+---------------------------------------------------------------------------
+-- Parsing a chat line
+---------------------------------------------------------------------------
+-- All the dungeons a line names, in the order they appear.
+local function DungeonsIn(plain)
+    local found, taken = {}, {}
+    for _, d in ipairs(DUNGEONS) do
+        for _, p in ipairs(d.pats) do
+            local s, e = plain:find(p)
+            -- Words already claimed by a more specific dungeon ("dm" in
+            -- "dm east", "sm" in "sm gy") don't count again.
+            local free = s ~= nil
+            if s then
+                for i = s, e do if taken[i] then free = false break end end
+            end
+            if free then
+                for i = s, e do taken[i] = true end
+                found[#found + 1] = { d = d, at = s }
+                break
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.at < b.at end)
+    local list = {}
+    for i, f in ipairs(found) do list[i] = f.d end
+    return list
+end
+
+local LFM_PATS = Compile({ "lfm", "lf1m", "lf2m", "lf3m", "lf4m", "lf 1m", "lf 2m", "lf 3m", "lf 4m",
+    "need", "needs", "looking for more", "lf tank", "lf heals", "lf heal", "lf healer", "lf dps",
+    "lf1", "lf2", "lf3", "lf4" })
+local LFG_PATS = Compile({ "lfg", "looking for group", "looking for a group", "lf group", "lf grp",
+    "lf a group", "lf party" })
+
+-- Returns a post table, or nil when the line isn't about grouping up.
+local function Parse(text, class)
+    local lower = text:lower()
+    -- Cheap test first: most chat lines say none of these.
+    if not (lower:find("lf", 1, true) or lower:find("need", 1, true) or lower:find("looking", 1, true)) then
+        return nil
+    end
+    local plain = Plain(text)
+    local dungeons = DungeonsIn(plain)
+    local roles = {}
+    for role, pats in pairs(ROLE_PATS) do
+        if AnyOf(plain, pats) then roles[role] = true end
+    end
+    local hasRole = next(roles) ~= nil
+
+    local kind
+    if AnyOf(plain, LFM_PATS) then
+        kind = "lfm"
+    elseif AnyOf(plain, LFG_PATS) then
+        kind = "lfg"
+    elseif plain:find("%f[%w]lf%f[%W]") and #dungeons > 0 then
+        kind = "lfg"   -- "mage lf brd"
+    end
+    if not kind then return nil end
+    -- Selling or buying, not grouping ("WTS ... need gold"), and "LF
+    -- enchanter"-style posts: keep only lines with a dungeon or a role.
+    if #dungeons == 0 and not hasRole then
+        if kind == "lfm" and not plain:find("lfm", 1, true) then return nil end
+        if plain:find("%f[%w]wt[sb]%f[%W]") then return nil end
+    end
+
+    local post = { kind = kind, dungeons = dungeons, roles = roles, plain = plain }
+    if kind == "lfm" then
+        for _, cp in ipairs(NEED_CLASS_PATS) do
+            if plain:find(cp[1]) then roles[cp[2]] = true end
+        end
+        if plain:find("%f[%w]need all%f[%W]") then roles.tank, roles.heal, roles.dps = true, true, true end
+    elseif not hasRole then
+        -- Nothing said: guess from the class (dimmed on the row).
+        local cr = CLASS_ROLES[class or ""]
+        if cr then
+            local n = 0
+            for r in pairs(cr.roles) do roles[r] = true n = n + 1 end
+            post.guessed = n > 1   -- a rogue is DPS for sure
+        end
+    end
+    if AnyOf(plain, EXP_NEW) then
+        post.exp = "new"
+    elseif AnyOf(plain, EXP_YES) then
+        post.exp = "exp"
+    end
+    return post
+end
+
+local function Expire()
+    local cutoff = time() - EXPIRE
+    for name, p in pairs(posts) do
+        -- Group Finder listings stay while the game lists them (RebuildFinder
+        -- drops them when they're gone), however long they've been up.
+        if p.time < cutoff and p.src ~= "finder" then
+            posts[name] = nil
+            dirty = dirty + 1
+        end
+    end
+end
+
+local function Trim()
+    local n, oldest, oldestName = 0, nil, nil
+    for name, p in pairs(posts) do
+        n = n + 1
+        local t = p.src == "finder" and time() or p.time
+        if not oldest or t < oldest then oldest, oldestName = t, name end
+    end
+    if n > MAX_POSTS and oldestName then posts[oldestName] = nil end
+end
+
+-- Puts a post on the feed, one row per player: the newest post wins (an
+-- older one, e.g. a Group Finder listing, never replaces a newer chat
+-- post). What you did with them (Whispered, Replied...) carries over.
+-- src: "chat", "whisper" or "finder".
+local function AddPost(post, name, at, src)
+    local k = Key(name)
+    if not k then return end
+    local old = posts[k]
+    if old and old.time > at and old.src ~= src then return end
+    post.name, post.key, post.time, post.src = name, k, at, src
+    if old then
+        -- A listing over a chat post: keep the post, to put back when the
+        -- listing goes.
+        if src == "finder" and old.src ~= "finder" then post.prev = old else post.prev = old.prev end
+        post.status, post.reply, post.statusAt = old.status, old.reply, old.statusAt
+        post.class = post.class or old.class
+        post.guid = post.guid or old.guid
+    end
+    posts[k] = post
+    Trim()
+    Changed()
+end
+
+local function Mine(name)
+    if Short(name) == UnitName("player") then return true end
+    if type(ns.db) ~= "table" or type(ns.db.chars) ~= "table" then return false end
+    local s = Short(name)
+    for _, c in pairs(ns.db.chars) do
+        if type(c) == "table" and c.name == s then return true end
+    end
+    return false
+end
+
+local function OnChannel(text, sender, guid)
+    if type(text) ~= "string" or type(sender) ~= "string" then return end
+    if AnySecret(text, sender, guid) then return end
+    if Short(sender) == UnitName("player") or hidden[Key(sender)] then return end
+    local class = ClassFromGUID(guid) or (posts[Key(sender)] and posts[Key(sender)].class)
+    local post = Parse(text, class)
+    if not post then return end
+    post.text, post.class = text, class
+    post.guid = type(guid) == "string" and guid or nil
+    AddPost(post, sender, time(), "chat")
+end
+
+ns.On("CHAT_MSG_CHANNEL", function(_, text, sender, _, _, _, _, _, _, _, _, _, guid)
+    OnChannel(text, sender, guid)
+end)
+
+---------------------------------------------------------------------------
+-- The game's Group Finder: whatever your last search in its window found
+-- shows here too (read only; the addon never searches or signs up).
+---------------------------------------------------------------------------
+local RAIDS = { zg = true, aq20 = true, mc = true, ony = true, bwl = true, aq40 = true, naxx = true }
+local finderPending
+
+local function FinderPost(r)
+    local post = { roles = {}, dungeons = {}, src = "finder", size = r.numMembers }
+    -- "Scarlet Monastery - Graveyard": the wing, not the whole place.
+    local found = r.activity and DungeonsIn(r.activity:lower()) or {}
+    local d = found[1]
+    for _, f in ipairs(found) do
+        if f[1] ~= "sm" and f[1] ~= "diremaul" then d = f break end
+    end
+    if d then post.dungeons = { d } end
+    post.activity = r.activity
+    local lead = r.members[1]
+    post.class = lead and lead.class
+    if r.numMembers <= 1 then
+        -- One player listed on their own: looking for a group.
+        post.kind = "lfg"
+        if lead and lead.role then
+            post.roles[lead.role] = true
+        else
+            local cr = CLASS_ROLES[post.class or ""]
+            if cr then
+                local n = 0
+                for role in pairs(cr.roles) do post.roles[role] = true n = n + 1 end
+                post.guessed = n > 1
+            end
+        end
+    else
+        -- A group: for a 5-player dungeon, what's missing from 1/1/3.
+        post.kind = "lfm"
+        if d and not RAIDS[d[1]] then
+            local have = { tank = 0, heal = 0, dps = 0 }
+            for _, m in ipairs(r.members) do
+                if m.role then have[m.role] = have[m.role] + 1 end
+            end
+            if have.tank < 1 then post.roles.tank = true end
+            if have.heal < 1 then post.roles.heal = true end
+            if have.dps < 3 then post.roles.dps = true end
+        end
+    end
+    post.text = r.comment or ""
+    return post
+end
+
+local function RebuildFinder()
+    finderPending = nil
+    local seen = {}
+    for _, r in ipairs(ns.API.GroupFinderResults()) do
+        local k = Key(r.leader)
+        if k and not hidden[k] and not Mine(r.leader) and not ns.API.InGroupWith(r.leader) then
+            seen[k] = true
+            AddPost(FinderPost(r), r.leader, time() - math.max(0, r.age), "finder")
+        end
+    end
+    -- Listings that are gone from the results go from the feed too.
+    for k, p in pairs(posts) do
+        if p.src == "finder" and not seen[k] then
+            local prev = p.prev
+            if prev and time() - prev.time < EXPIRE then
+                prev.status, prev.reply, prev.statusAt = p.status, p.reply, p.statusAt
+                posts[k] = prev
+            else
+                posts[k] = nil
+            end
+            Changed()
+        end
+    end
+end
+
+-- Results arrive in bursts (one update per listing): rebuild once.
+local function FinderChanged()
+    if finderPending then return end
+    finderPending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.5, ns.Safe(RebuildFinder))
+    else
+        RebuildFinder()
+    end
+end
+ns.On("LFG_LIST_SEARCH_RESULTS_RECEIVED", FinderChanged)
+ns.On("LFG_LIST_SEARCH_RESULT_UPDATED", FinderChanged)
+
+---------------------------------------------------------------------------
+-- Your group: who fills which slot
+---------------------------------------------------------------------------
+local function RoleFor(name, class)
+    local k = Key(name)
+    if k and roleOf[k] then return roleOf[k], false end
+    -- What they said in their LFG post, if it was one role.
+    for full, p in pairs(posts) do
+        if Key(full) == k and p.kind == "lfg" and not p.guessed then
+            local only, n = nil, 0
+            for r in pairs(p.roles) do only, n = r, n + 1 end
+            if n == 1 then return only, false end
+        end
+    end
+    local cr = CLASS_ROLES[class or ""]
+    return cr and cr.guess or "dps", true
+end
+
+-- { tank = { names }, heal = {...}, dps = {...} }, you included.
+local function Composition()
+    local comp = { tank = {}, heal = {}, dps = {} }
+    local mine = MyRole()
+    table.insert(comp[mine], "You")
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        local r = RoleFor(m.name, m.class)
+        table.insert(comp[r], m.name)
+    end
+    return comp
+end
+
+local function OpenSlots(comp)
+    local p = Preset()
+    local open = {}
+    for _, r in ipairs(ROLES) do open[r] = math.max(0, (p[r] or 0) - #comp[r]) end
+    return open
+end
+
+---------------------------------------------------------------------------
+-- Whispers and invites (only from your clicks, apart from the opt-in
+-- auto-invite of someone you offered a spot)
+---------------------------------------------------------------------------
+local function Contact(name, offer)
+    local k = Key(name)
+    if not k then return end
+    local c = contacts[k] or {}
+    c.at = time()
+    if offer then c.offer = true end
+    contacts[k] = c
+end
+
+-- True if you whispered this player from the Group tab in the last few
+-- minutes. Trade.lua uses it to keep their replies off Requests and to let
+-- their group invite through while you're working.
+function ns.GroupContact(name)
+    local c = contacts[Key(name) or ""]
+    return c ~= nil and time() - c.at < CONTACT_TIME
+end
+
+-- The canned line for this post, with {role}, {dungeon} etc. filled in.
+local function Fill(template, p)
+    local s = S()
+    local tank, open = nil, OpenSlots(Composition())
+    if p and p.roles then
+        for _, r in ipairs(ROLES) do
+            if p.roles[r] and open[r] > 0 then tank = r break end
+        end
+        if not tank then
+            for _, r in ipairs(ROLES) do if p.roles[r] then tank = r break end end
+        end
+    end
+    local d = TargetDungeon() or (p and p.dungeons and p.dungeons[1])
+    local my = MyRole()
+    local _, classLoc = MyClass()
+    local values = {
+        role = ROLE_NAME[tank or "dps"],
+        dungeon = d and d[2] or (s.preset and Preset().name ~= "Dungeon" and "the raid") or "a run",
+        myrole = ROLE_NAME[my],
+        class = (type(classLoc) == "string" and classLoc ~= "") and classLoc:lower() or "",
+        level = tostring(UnitLevel("player") or ""),
+    }
+    local out = template:gsub("{(%a+)}", function(k) return values[k] end)
+    out = out:gsub("%s%s+", " ")
+    return out:sub(1, 255)   -- the game won't send a longer whisper
+end
+
+local function Text(which)
+    local s = S()
+    local t = strtrim(tostring(s[which] or ""))
+    if t ~= "" then return t end
+    if which == "offer" then return DEFAULT_OFFER end
+    if which == "join" then return DEFAULT_JOIN end
+    return DEFAULT_EXP
+end
+
+local function SetStatus(p, status)
+    p.status, p.statusAt = status, time()
+end
+
+-- Whisper `p` one of the canned lines. A second click within a few
+-- seconds sends nothing more.
+local function Send(p, which)
+    local now = GetTime()
+    local guardKey = p.name .. "|" .. which
+    if lastSent[guardKey] and now - lastSent[guardKey] < SEND_GUARD then return end
+    lastSent[guardKey] = now
+    local msg = Fill(Text(which), p)
+    local ok, err = pcall(ns.API.SendChat, msg, "WHISPER", nil, p.name)
+    if not ok then
+        ns.ReportError("whispering " .. tostring(p.name) .. ": " .. tostring(err))
+        return
+    end
+    -- Only an offer to a player looking for a group arms the auto-invite.
+    Contact(p.name, which == "offer" and p.kind == "lfg")
+    SetStatus(p, which == "exp" and "asked" or "whispered")
+    Changed()
+end
+
+local function Invite(p)
+    if ns.API.InGroupWith(p.name) then return end
+    if not ns.API.CanInvite() then
+        ns.Print("can't invite " .. Short(p.name) .. ": your group is full or you're not the leader.")
+        return
+    end
+    if ns.API.Invite(p.name) then
+        Contact(p.name, false)
+        SetStatus(p, "invited")
+    end
+    Changed()
+end
+
+-- A short "yes": "inv", "yes pls", "sure", "ok". Not "no", "don't", "nah".
+local YES_PATS = Compile({ "inv", "invite", "invy", "yes", "yep", "yeah", "yea", "ya", "y", "sure",
+    "ok", "okay", "k", "pls", "plz", "please", "sounds good", "down", "id love to", "i'm in", "im in" })
+local NO_PATS = Compile({ "no", "nope", "nah", "don't", "dont", "not", "full", "found", "already", "sorry" })
+
+local function SaysYes(text)
+    local plain = strtrim(Plain(text))
+    if plain == "" or #plain > 30 then return false end
+    if AnyOf(plain, NO_PATS) then return false end
+    return AnyOf(plain, YES_PATS)
+end
+
+local function PostFor(name)
+    local k = Key(name)
+    return k and posts[k] or nil
+end
+
+-- Words that make a whisper about grouping up: "can heal for brd, inv?"
+local GROUP_WORDS = Compile({ "inv", "invite", "group", "grp", "spot", "room", "join", "run", "party" })
+local CORE_ROLES = Compile({ "tank", "tanks", "heal", "heals", "healer", "dps" })
+-- Dungeon words that are also everyday chat ("dm me", "1 st"): a whisper
+-- needs a clearer name, or an LFG/LFM word, to count.
+local AMBIGUOUS = { dm = true, st = true, gy = true, lib = true, arm = true, uld = true, vc = true,
+    cath = true, ruins = true, downs = true, sunken = true, tribute = true, ony = true, sm = true }
+local CLEAR_DUNGEON = {}
+for _, d in ipairs(DUNGEONS) do
+    for _, w in ipairs(d[5]) do
+        if not AMBIGUOUS[w] then CLEAR_DUNGEON[#CLEAR_DUNGEON + 1] = WordPattern(w) end
+    end
+end
+
+-- A whisper from someone you haven't contacted that looks like an LFG
+-- offer or ask ("can heal for brd", "need a tank for strat?") becomes a
+-- row, marked as a whisper. Enchant whispers don't (they're for Trade).
+local function OnWhisper(text, sender, guid)
+    if Mine(sender) or hidden[Key(sender)] or ns.API.InGroupWith(sender) then return end
+    local plain = Plain(text)
+    if ns.EnchantsIn and #(ns.EnchantsIn(plain) or {}) > 0 then return end
+    -- Someone already on Trade's Requests asking for enchants is a customer.
+    if ns.TradeWantsFor then
+        local wants = ns.TradeWantsFor(Short(sender))
+        if type(wants) == "table" and #wants > 0 then return end
+    end
+    local class = ClassFromGUID(guid) or (posts[Key(sender)] and posts[Key(sender)].class)
+    local post = Parse(text, class)
+    if not post then
+        if not AnyOf(plain, GROUP_WORDS) then return end
+        if not (AnyOf(plain, CLEAR_DUNGEON) or AnyOf(plain, CORE_ROLES)) then return end
+        -- Parse needs an LFG word; this one doesn't have one. Re-read the
+        -- line as if it said LFG (they offer themselves) or LFM (they ask).
+        local asks = plain:find("%f[%w]need%f[%W]") or plain:find("%f[%w]want a%f[%W]")
+            or plain:find("%f[%w]looking for a%f[%W]") or plain:find("%f[%w]lf%f[%W]")
+        post = Parse((asks and "lfm " or "lfg ") .. text, class)
+        if not post then return end
+    end
+    post.text, post.class = text, class
+    post.guid = type(guid) == "string" and guid or nil
+    AddPost(post, sender, time(), "whisper")
+end
+
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
+    if type(text) ~= "string" or type(sender) ~= "string" or AnySecret(text, sender) then return end
+    if not ns.GroupContact(sender) then
+        local guid = select(10, ...)
+        if not AnySecret(guid) then OnWhisper(text, sender, guid) end
+        return
+    end
+    local k = Key(sender)
+    local p = PostFor(sender)
+    if p then
+        p.reply = text
+        if p.status ~= "invited" then SetStatus(p, "replied") end
+    end
+    Changed()
+    local c = contacts[k]
+    if not c or not c.offer or S().autoInvite == false or inviteBlocked then return end
+    if not SaysYes(text) then return end
+    if ns.API.InGroupWith(sender) then return end
+    if invitedAt[k] then return end   -- once per person
+    invitedAt[k] = GetTime()
+    if not ns.API.CanInvite() then
+        ns.Print(Short(sender) .. " said yes, but your group is full or you're not the leader.")
+        return
+    end
+    if ns.API.Invite(sender) then
+        ns.Print("invited " .. Short(sender) .. " (they said \"" .. strtrim(text) .. "\").")
+        if p then SetStatus(p, "invited") end
+    end
+end)
+
+-- The game says it blocked our invite: stop auto-inviting this session.
+local function OnBlocked(_, addon, func)
+    if addon ~= addonName or type(func) ~= "string" then return end
+    if func:find("InviteUnit", 1, true) and not inviteBlocked then
+        inviteBlocked = true
+    end
+end
+ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
+ns.On("ADDON_ACTION_BLOCKED", OnBlocked)
+
+local function RosterChanged() Changed() end
+ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
+ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
+ns.On("RAID_ROSTER_UPDATE", RosterChanged)
+
+---------------------------------------------------------------------------
+-- Gear score, only when a gear addon already knows it (no inspecting)
+---------------------------------------------------------------------------
+local function GearScore(p)
+    local tt = _G.TT_GS
+    if type(tt) == "table" and type(tt.GetScore) == "function" and p.guid then
+        local ok, score, ilvl = pcall(tt.GetScore, tt, p.guid)
+        if ok and tonumber(score) and tonumber(score) > 0 then
+            return tonumber(score), tonumber(ilvl), "TacoTip"
+        end
+    end
+    local gsl = _G.GearScore_GetScore
+    if type(gsl) == "function" then
+        local unit = ns.API.UnitForName(p.name)
+        if unit then
+            local ok, score, ilvl = pcall(gsl, Short(p.name), unit)
+            if ok and tonumber(score) and tonumber(score) > 0 then
+                return tonumber(score), tonumber(ilvl), "GearScore"
+            end
+        end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- Which rows show, and in what order
+---------------------------------------------------------------------------
+local function RolePills(roles, dim, need)
+    local parts = {}
+    for _, r in ipairs(ROLES) do
+        if roles and roles[r] then
+            local c = dim and "999999" or ROLE_COLOR[r]
+            parts[#parts + 1] = "|cff" .. c .. ROLE_LETTER[r] .. "|r"
+        end
+    end
+    if #parts == 0 then return "|cff777777?|r" end
+    local s = table.concat(parts, " ")
+    if need then s = "|cffaaaaaaneeds|r " .. s end
+    return s
+end
+
+local function MatchesDungeon(p, d)
+    if not d then return true end
+    for _, pd in ipairs(p.dungeons) do
+        if pd == d then return true end
+        -- "SM" covers every wing, "Dire Maul" every side.
+        if (d[1]:find("^sm") and pd[1] == "sm") or (pd[1]:find("^sm") and d[1] == "sm") then return true end
+        if (d[1]:find("^dm") and pd[1] == "diremaul") or (pd[1]:find("^dm") and d[1] == "diremaul") then
+            return true
+        end
+    end
+    return false
+end
+
+-- True if this post fills a hole: a player whose role you still need, or
+-- a group that needs your role.
+local function Fits(p, open, mine)
+    if p.kind == "lfm" then return p.roles[mine] == true end
+    for _, r in ipairs(ROLES) do
+        if p.roles[r] and open[r] > 0 then return true end
+    end
+    return false
+end
+
+local function Visible(comp)
+    local s = S()
+    local show = s.show or "lfg"
+    local roleFilter = s.role or "all"
+    local d = TargetDungeon()
+    local open, mine = OpenSlots(comp), MyRole()
+    local list = {}
+    for _, p in pairs(posts) do
+        local okKind = show == "both" or p.kind == show
+        local okRole = roleFilter == "all" or p.roles[roleFilter]
+        if okKind and okRole and not hidden[p.key] then
+            p.fits = Fits(p, open, mine)
+            p.dmatch = d ~= nil and MatchesDungeon(p, d)
+            if not d or p.dmatch or s.allDungeons then list[#list + 1] = p end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.dmatch ~= b.dmatch then return a.dmatch end
+        if a.fits ~= b.fits then return a.fits end
+        return a.time > b.time
+    end)
+    return list
+end
+
+local STATUS_TEXT = {
+    whispered = "|cffffd100Whispered|r",
+    asked = "|cffffd100Asked exp|r",
+    replied = "|cff4dccffReplied|r",
+    invited = "|cff40ff40Invited|r",
+    ingroup = "|cff40ff40In group|r",
+}
+
+local SOURCE_TAG = { whisper = "|cffff80ff[W]|r ", finder = "|cff66ccff[GF]|r " }
+local SOURCE_TIP = {
+    whisper = "They whispered you.",
+    finder = "From the game's Group Finder. Search there again to refresh it.",
+}
+
+local function Age(t)
+    local d = time() - t
+    if d < 60 then return "now" end
+    if d < 3600 then return math.floor(d / 60) .. "m" end
+    return math.floor(d / 3600) .. "h"
+end
+
+---------------------------------------------------------------------------
+-- Panel widgets
+---------------------------------------------------------------------------
+local function Tip(frame, lines)
+    frame:SetScript("OnEnter", function(self)
+        local l = lines
+        if type(l) == "function" then l = l(self) end
+        if not l then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if type(l) == "table" then
+            GameTooltip:AddLine(l[1], 1, 0.82, 0)
+            for i = 2, #l do GameTooltip:AddLine(l[i], 1, 1, 1, true) end
+        else
+            GameTooltip:AddLine(l, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- rightClick: the button also takes right-clicks (onClick gets the mouse
+-- button). Others ignore them, so a right-click can't invite or clear.
+local function Button(parent, text, width, onClick, tip, rightClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 20)
+    b:SetText(text)
+    if rightClick and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Changed() end))
+    Tip(b, tip)
+    ns.Skin.Button(b)
+    return b
+end
+
+local function Label(parent, template)
+    local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+    fs:SetJustifyH("LEFT")
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    ns.Skin.Font(fs)
+    return fs
+end
+
+---------------------------------------------------------------------------
+-- Right-click menu (same style as the Trade tab's; not a Blizzard dropdown)
+---------------------------------------------------------------------------
+local MENU_W, MENU_ITEM_H = 190, 20
+local menu
+
+local function HideMenu() if menu then menu:Hide() end end
+
+local MENU = {
+    { label = function() return "Whisper my line" end,
+      run = function(p) Send(p, p.kind == "lfm" and "join" or "offer") end,
+      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text(p.kind == "lfm" and "join" or "offer"), p) .. "\"" end },
+    { label = function() return "Ask about experience" end,
+      ok = function(p) return p.kind == "lfg" end,
+      run = function(p) Send(p, "exp") end,
+      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" end },
+    { label = function() return "Open a whisper" end,
+      run = function(p) ns.API.OpenWhisper(p.name) end,
+      tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). On this client their name shows in chat: click it there." end },
+    { label = function() return "Invite" end,
+      ok = function(p) return not ns.API.InGroupWith(p.name) end,
+      run = Invite,
+      tip = function(p) return "Invite " .. Short(p.name) .. " to your group. (Ctrl-click the row does the same.)" end },
+    { label = function() return "Their role: |cff" .. ROLE_COLOR.tank .. "Tank|r" end,
+      run = function(p) roleOf[Key(p.name)] = "tank" end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as a tank once they join (this session)." end },
+    { label = function() return "Their role: |cff" .. ROLE_COLOR.heal .. "Healer|r" end,
+      run = function(p) roleOf[Key(p.name)] = "heal" end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as a healer once they join (this session)." end },
+    { label = function() return "Their role: |cff" .. ROLE_COLOR.dps .. "DPS|r" end,
+      run = function(p) roleOf[Key(p.name)] = "dps" end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as DPS once they join (this session)." end },
+    { label = function() return "|cffff6060Hide|r" end,
+      run = function(p) hidden[p.key] = true end,
+      tip = function(p) return "Hide " .. Short(p.name) .. "'s posts until you /reload. (Alt-click the row does the same.)" end },
+}
+
+local function BuildMenu()
+    menu = CreateFrame("Frame", nil, UIParent)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetFrameLevel(20)
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu:Hide()
+    local edge = menu:CreateTexture(nil, "BACKGROUND", nil, -1)
+    edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+    edge:SetVertexColor(0.35, 0.35, 0.45, 1)
+    edge:SetAllPoints()
+    local bg = menu:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    bg:SetVertexColor(0.07, 0.07, 0.09, 0.98)
+    bg:SetPoint("TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", -1, 1)
+    menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    menu.title:SetPoint("TOPLEFT", 8, -6)
+    menu.title:SetPoint("TOPRIGHT", -8, -6)
+    menu.title:SetJustifyH("LEFT")
+    if menu.title.SetWordWrap then menu.title:SetWordWrap(false) end
+
+    local catcher = CreateFrame("Button", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:SetFrameLevel(19)
+    catcher:EnableMouse(true)
+    if catcher.RegisterForClicks then catcher:RegisterForClicks("AnyUp") end
+    catcher:SetScript("OnClick", HideMenu)
+    catcher:Hide()
+    menu.catcher = catcher
+
+    menu.items = {}
+    for i = 1, #MENU do
+        local b = CreateFrame("Button", nil, menu)
+        b:SetHeight(MENU_ITEM_H)
+        b:SetPoint("TOPLEFT", 4, -24 - (i - 1) * MENU_ITEM_H)
+        b:SetPoint("TOPRIGHT", -4, -24 - (i - 1) * MENU_ITEM_H)
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.text:SetPoint("LEFT", 6, 0)
+        b.text:SetPoint("RIGHT", -6, 0)
+        b.text:SetJustifyH("LEFT")
+        b:SetScript("OnClick", ns.Safe(function(self)
+            local item, name = MENU[self.index], menu.name
+            HideMenu()
+            local p = posts[name]
+            if p and (not item.ok or item.ok(p)) then item.run(p) end
+            Changed()
+        end))
+        b:SetScript("OnEnter", function(self)
+            local p = posts[menu.name]
+            if not p then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(MENU[self.index].tip(p), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ns.Skin.Font(b.text)
+        menu.items[i] = b
+    end
+    ns.Skin.Font(menu.title)
+    menu:SetScript("OnKeyDown", function(self, key)
+        if InCombatLockdown and InCombatLockdown() then
+            self:Hide()
+            return
+        end
+        if key == "ESCAPE" then self:Hide() end
+        pcall(self.SetPropagateKeyboardInput, self, key ~= "ESCAPE")
+    end)
+    menu:SetScript("OnHide", function(self)
+        self.catcher:Hide()
+        if self.EnableKeyboard then self:EnableKeyboard(false) end
+    end)
+end
+
+local function OpenMenu(p)
+    if not p then return end
+    if not menu then BuildMenu() end
+    menu.name = p.key
+    menu.title:SetText(ns.ClassColored(Short(p.name), p.class))
+    local n = 0
+    for i, item in ipairs(MENU) do
+        if not item.ok or item.ok(p) then
+            n = n + 1
+            local b = menu.items[n]
+            b.index = i
+            b.text:SetText(item.label(p))
+            b:Show()
+        end
+    end
+    for i = n + 1, #menu.items do menu.items[i]:Hide() end
+    menu:SetSize(MENU_W, 30 + n * MENU_ITEM_H)
+    local scale = UIParent:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 4, y / scale + 4)
+    GameTooltip:Hide()
+    menu.catcher:Show()
+    menu:Show()
+    local canKeys = menu.SetPropagateKeyboardInput and menu.EnableKeyboard
+        and not (InCombatLockdown and InCombatLockdown())
+    if canKeys and pcall(menu.SetPropagateKeyboardInput, menu, true) then
+        menu:EnableKeyboard(true)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Rows
+---------------------------------------------------------------------------
+local function RowTooltip(row)
+    local p = row.post and posts[row.post]
+    if not p then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+    if p.src == "finder" and p.activity then GameTooltip:AddLine(p.activity, 1, 0.82, 0) end
+    if p.text and p.text ~= "" then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
+    if SOURCE_TIP[p.src or ""] then GameTooltip:AddLine(SOURCE_TIP[p.src], 0.4, 0.8, 1, true) end
+    if p.kind == "lfm" then
+        GameTooltip:AddLine("A group looking for more. Needs: " .. RolePills(p.roles), 0.8, 0.8, 0.8, true)
+    else
+        local how = p.guessed and " (guessed from their class)" or ""
+        GameTooltip:AddLine("Looking for a group as: " .. RolePills(p.roles) .. how, 0.8, 0.8, 0.8, true)
+    end
+    for _, d in ipairs(p.dungeons) do
+        local lv = d[3] == d[4] and tostring(d[3]) or (tostring(d[3]) .. "-" .. tostring(d[4]))
+        GameTooltip:AddLine(d[2] .. " |cffaaaaaa(level " .. lv .. ")|r", 1, 0.82, 0)
+    end
+    if p.exp == "exp" then
+        GameTooltip:AddLine("Says they're experienced or geared.", 0.25, 1, 0.25, true)
+    elseif p.exp == "new" then
+        GameTooltip:AddLine("Says it's their first time.", 1, 0.82, 0, true)
+    end
+    local score, ilvl, src = GearScore(p)
+    if score then
+        GameTooltip:AddLine("GearScore " .. score .. (ilvl and ilvl > 0 and ("  (item level " .. ilvl .. ")") or "")
+            .. " |cffaaaaaa- " .. src .. "|r", 1, 1, 1)
+    end
+    if p.reply then GameTooltip:AddLine("They said: \"" .. p.reply .. "\"", 0.3, 0.8, 1, true) end
+    GameTooltip:AddLine("Posted " .. Age(p.time) .. (Age(p.time) == "now" and "" or " ago")
+        .. ". Right-click for more, Ctrl-click to invite, Alt-click to hide.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
+local function MakeRow(parent, i)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(ROW_H)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
+    if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    row.bg:SetAllPoints()
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+
+    row.name = Label(row, "GameFontHighlight")
+    row.name:SetPoint("LEFT", 4, 0)
+    row.name:SetWidth(92)
+    row.roles = Label(row)
+    row.roles:SetPoint("LEFT", row.name, "RIGHT", 4, 0)
+    row.roles:SetWidth(58)
+    row.dungeon = Label(row)
+    row.dungeon:SetPoint("LEFT", row.roles, "RIGHT", 4, 0)
+    row.dungeon:SetWidth(84)
+    row.status = Label(row)
+    row.status:SetPoint("LEFT", row.dungeon, "RIGHT", 4, 0)
+    row.status:SetWidth(62)
+
+    row.invite = Button(row, "Invite", 52, function(self)
+        local p = posts[self:GetParent().post or ""]
+        if p then Invite(p) end
+    end, function(self)
+        local p = posts[self:GetParent().post or ""]
+        return p and ("Invite " .. Short(p.name) .. " to your group.") or nil
+    end)
+    row.invite:SetPoint("RIGHT", -2, 0)
+    row.whisper = Button(row, "Whisper", 62, function(self, mouse)
+        local p = posts[self:GetParent().post or ""]
+        if not p then return end
+        if mouse == "RightButton" then OpenMenu(p) return end
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            ns.API.OpenWhisper(p.name)
+            return
+        end
+        Send(p, p.kind == "lfm" and "join" or "offer")
+    end, function(self)
+        local p = posts[self:GetParent().post or ""]
+        if not p then return nil end
+        local which = p.kind == "lfm" and "join" or "offer"
+        return { "Whisper " .. Short(p.name), "Sends right now:\n\"" .. Fill(Text(which), p) .. "\"",
+            "Shift-click to open a blank whisper instead, right-click for more. Change the words under Setup." }
+    end, true)
+
+    row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
+
+    row.msg = Label(row)
+    row.msg:SetPoint("LEFT", row.status, "RIGHT", 4, 0)
+    row.msg:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
+    row.msg:SetTextColor(0.8, 0.8, 0.8)
+
+    row:SetScript("OnClick", ns.Safe(function(self, mouse)
+        local p = posts[self.post or ""]
+        if not p then return end
+        if mouse == "RightButton" then OpenMenu(p) return end
+        if IsAltKeyDown and IsAltKeyDown() then
+            hidden[p.key] = true
+        elseif IsControlKeyDown and IsControlKeyDown() then
+            Invite(p)
+        end
+        Changed()
+    end))
+    row:SetScript("OnEnter", RowTooltip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return row
+end
+
+---------------------------------------------------------------------------
+-- Setup (canned lines, auto-invite)
+---------------------------------------------------------------------------
+local function MakeSetup(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetPoint("TOPLEFT", 0, -30)
+    f:SetPoint("BOTTOMRIGHT", 0, 0)
+    f:SetFrameLevel(parent:GetFrameLevel() + 30)
+    f:EnableMouse(true)
+    ns.Skin.DarkBg(f)
+    f:Hide()
+
+    local y = -8
+    local function Line(title, key, default, help)
+        local t = Label(f, "GameFontNormal")
+        t:SetPoint("TOPLEFT", 8, y)
+        t:SetText(title)
+        local e = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        e:SetAutoFocus(false)
+        e:SetHeight(20)
+        e:SetPoint("TOPLEFT", 14, y - 16)
+        e:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+        e:SetMaxLetters(240)
+        local function Save(self)
+            local v = strtrim(self:GetText() or "")
+            S()[key] = (v ~= "" and v ~= default) and v or nil
+            self:SetText(Text(key))
+            self:ClearFocus()
+            Changed()
+        end
+        e:SetScript("OnEnterPressed", Save)
+        e:SetScript("OnEditFocusLost", Save)
+        e:SetScript("OnEscapePressed", function(self)
+            self:SetText(Text(key))
+            self:ClearFocus()
+        end)
+        Tip(e, { title, help, "Fill-ins: {role} {dungeon} {myrole} {class} {level}. Clear the box and press Enter to go back to the default." })
+        ns.Skin.Edit(e)
+        e.key = key
+        y = y - 46
+        return e
+    end
+    f.offer = Line("Offer a spot (Whisper on a player's post)", "offer", DEFAULT_OFFER,
+        "Sent when you click Whisper on someone looking for a group. If they answer \"inv\", \"yes\" or \"sure\", they're invited (switch below).")
+    f.join = Line("Ask to join (Whisper on a group's post)", "join", DEFAULT_JOIN,
+        "Sent when you click Whisper on a group that's looking for more.")
+    f.exp = Line("Ask about experience (right-click menu)", "exp", DEFAULT_EXP,
+        "Sent from a row's right-click menu. A \"yes\" to this never invites anyone.")
+
+    local auto = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    auto:SetSize(22, 22)
+    auto:SetPoint("TOPLEFT", 8, y)
+    auto.text = Label(f)
+    auto.text:SetPoint("LEFT", auto, "RIGHT", 2, 0)
+    auto.text:SetText("Invite people I offered a spot when they say yes")
+    auto:SetScript("OnClick", function(self)
+        if self:GetChecked() then S().autoInvite = nil else S().autoInvite = false end
+        Changed()
+    end)
+    Tip(auto, { "Auto-invite", "When someone you whispered your offer to (in the last 10 minutes) answers with a short yes, like \"inv\", \"yes pls\" or \"sure\", invite them once. Nobody else is ever auto-invited." })
+    ns.Skin.Check(auto)
+    f.auto = auto
+
+    f.done = Button(f, "Done", 70, function() f:Hide() end, "Close Setup.")
+    f.done:SetPoint("BOTTOMRIGHT", -8, 8)
+
+    f:SetScript("OnShow", function(self)
+        for _, e in ipairs({ self.offer, self.join, self.exp }) do e:SetText(Text(e.key)) end
+        self.auto:SetChecked(S().autoInvite ~= false)
+    end)
+    return f
+end
+
+---------------------------------------------------------------------------
+-- Panel
+---------------------------------------------------------------------------
+local function DungeonBoxText()
+    local d = TargetDungeon()
+    return d and d[2] or ""
+end
+
+local function Build(parent)
+    panel = CreateFrame("Frame", nil, parent)
+    ns.Skin.DarkBg(panel)
+
+    -- Top line: size, dungeon, your role ... Setup, Clear.
+    panel.preset = Button(panel, "Dungeon", 84, function(_, mouse)
+        local _, i = Preset()
+        i = i + (mouse == "RightButton" and -1 or 1)
+        if i < 1 then i = #PRESETS elseif i > #PRESETS then i = 1 end
+        S().preset = (i ~= 1) and i or nil
+    end, function()
+        local p = Preset()
+        return { "Group size: " .. p.name, "Slots: " .. p.tank .. " tank, " .. p.heal .. " healer, " .. p.dps .. " DPS.",
+            "Click for the next size, right-click for the one before (Dungeon, Raid 10, Raid 20, Raid 40)." }
+    end, true)
+    panel.preset:SetPoint("TOPLEFT", 4, 0)
+
+    local dl = Label(panel)
+    dl:SetPoint("LEFT", panel.preset, "RIGHT", 10, 0)
+    dl:SetText("For:")
+    local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    box:SetAutoFocus(false)
+    box:SetSize(118, 20)
+    box:SetPoint("LEFT", dl, "RIGHT", 8, 0)
+    box:SetMaxLetters(30)
+    local function SetDungeon(self)
+        local v = strtrim(self:GetText() or "")
+        if v == DungeonBoxText() then
+            self:ClearFocus()
+            return
+        end
+        if v == "" then
+            S().dungeon = nil
+        else
+            local found = DungeonsIn(v:lower())[1]
+            if found then
+                S().dungeon = found[1]
+            else
+                ns.Print("didn't recognise \"" .. v .. "\" as a dungeon. Try a short name like brd, strat, mc.")
+            end
+        end
+        self:SetText(DungeonBoxText())
+        self:ClearFocus()
+        Changed()
+    end
+    box:SetScript("OnEnterPressed", SetDungeon)
+    box:SetScript("OnEditFocusLost", SetDungeon)
+    box:SetScript("OnEscapePressed", function(self) self:SetText(DungeonBoxText()) self:ClearFocus() end)
+    Tip(box, { "Dungeon or raid", "Type the one you're building for (brd, strat, scholo, mc, zg...) and press Enter. "
+        .. "Matching posts go to the top and it fills {dungeon} in your whispers. Clear it to see everything equally." })
+    ns.Skin.Edit(box)
+    panel.box = box
+
+    panel.only = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    panel.only:SetSize(22, 22)
+    panel.only:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    panel.only.text = Label(panel)
+    panel.only.text:SetPoint("LEFT", panel.only, "RIGHT", 1, 0)
+    panel.only.text:SetText("Only these")
+    panel.only:SetScript("OnClick", function(self)
+        S().allDungeons = (not self:GetChecked()) and true or nil
+        Changed()
+    end)
+    Tip(panel.only, "Ticked: show only posts for the dungeon you picked. Unticked: show everything, with that dungeon first.")
+    ns.Skin.Check(panel.only)
+
+    panel.me = Button(panel, "Me: DPS", 76, function(_, mouse)
+        local cur = MyRole()
+        local order = { tank = "heal", heal = "dps", dps = "tank" }
+        local back = { tank = "dps", heal = "tank", dps = "heal" }
+        S().myRole = (mouse == "RightButton") and back[cur] or order[cur]
+    end, function()
+        local r, guessed = MyRole()
+        return { "Your role: " .. ROLE_NAME[r] .. (guessed and " (guessed from your class)" or ""),
+            "Counts you in the slots, decides which groups fit you, and fills {myrole} when you ask to join. Click to change." }
+    end, true)
+    panel.me:SetPoint("LEFT", panel.only.text, "RIGHT", 10, 0)
+
+    panel.clear = Button(panel, "Clear", 54, function()
+        wipe(posts)
+    end, "Empty the list (new posts still come in).")
+    panel.clear:SetPoint("TOPRIGHT", -4, 0)
+    panel.setupBtn = Button(panel, "Setup", 60, function()
+        if panel.setup:IsShown() then panel.setup:Hide() else panel.setup:Show() end
+    end, "Change the whispers and the auto-invite switch.")
+    panel.setupBtn:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
+
+    -- Slot tiles and your group's members.
+    panel.tiles = {}
+    local x = 4
+    for _, r in ipairs(ROLES) do
+        local t = ns.Skin.Tile(panel, r == "heal" and "healers" or (r == "tank" and "tanks" or "DPS"), ROLE_RGB[r])
+        t:SetSize(100, ns.Skin.TILE_H or 28)
+        t:SetPoint("TOPLEFT", x, -28)
+        x = x + 100 + (ns.Skin.TILE_GAP or 6)
+        Tip(t, function() return t.tip end)
+        panel.tiles[r] = t
+    end
+    panel.chips = {}
+    for i = 1, MAX_CHIPS do
+        local c = Button(panel, "", 64, function(self, mouse)
+            if not self.member then return end
+            local k = Key(self.member)
+            local cur = RoleFor(self.member, self.class)
+            local order = { tank = "heal", heal = "dps", dps = "tank" }
+            local back = { tank = "dps", heal = "tank", dps = "heal" }
+            roleOf[k] = (mouse == "RightButton") and back[cur] or order[cur]
+        end, function(self)
+            if not self.member then return nil end
+            local r, guessed = RoleFor(self.member, self.class)
+            return { Short(self.member) .. ": " .. ROLE_NAME[r] .. (guessed and " (guessed)" or ""),
+                "Click to change the role they're counted as (tank, healer, DPS). Right-click goes back." }
+        end, true)
+        c:SetHeight(ns.Skin.TILE_H or 28)
+        local fs = c.GetFontString and c:GetFontString()
+        if fs then
+            fs:SetWidth(58)
+            if fs.SetWordWrap then fs:SetWordWrap(false) end
+        end
+        c:SetPoint("TOPLEFT", x, -28)
+        x = x + 64 + 4
+        c:Hide()
+        panel.chips[i] = c
+    end
+    panel.more = Label(panel)
+    panel.more:SetPoint("TOPLEFT", x, -36)
+
+    -- Filters: who, and which role.
+    panel.showBtns = {}
+    local fx = 4
+    for _, s in ipairs({ { "lfg", "Players", "Show players looking for a group (people you can invite)." },
+        { "lfm", "Groups", "Show groups looking for more (groups you can join)." },
+        { "both", "Both", "Show both." } }) do
+        local b = Button(panel, s[2], 64, function() S().show = (s[1] ~= "lfg") and s[1] or nil end, s[3])
+        b:SetPoint("TOPLEFT", fx, -64)
+        fx = fx + 66
+        panel.showBtns[s[1]] = b
+    end
+    fx = fx + 12
+    panel.roleBtns = {}
+    for _, r in ipairs({ "all", "tank", "heal", "dps" }) do
+        local label = r == "all" and "All" or ("|cff" .. ROLE_COLOR[r] .. (r == "heal" and "Healer" or (r == "tank" and "Tank" or "DPS")) .. "|r")
+        local b = Button(panel, label, 56, function() S().role = (r ~= "all") and r or nil end,
+            r == "all" and "Show every role." or ("Show only posts with a " .. ROLE_NAME[r] .. "."))
+        b:SetPoint("TOPLEFT", fx, -64)
+        fx = fx + 58
+        panel.roleBtns[r] = b
+    end
+    panel.count = Label(panel)
+    panel.count:SetPoint("LEFT", panel.roleBtns.dps, "RIGHT", 10, 0)
+    panel.count:SetTextColor(0.6, 0.6, 0.6)
+
+    -- The feed.
+    local scroll = CreateFrame("ScrollFrame", "PoogeyToolsGroupScroll", panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -90)
+    scroll:SetPoint("BOTTOMRIGHT", -24, 2)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(self, w) content:SetWidth(w or self:GetWidth()) end)
+    ns.Skin.Scroll(scroll)
+    panel.scroll, panel.content = scroll, content
+    panel.rows = {}
+    panel.empty = Label(content)
+    panel.empty:SetPoint("TOPLEFT", 8, -8)
+    panel.empty:SetPoint("RIGHT", content, "RIGHT", -8, 0)
+    if panel.empty.SetWordWrap then panel.empty:SetWordWrap(true) end
+    panel.empty:SetTextColor(0.6, 0.6, 0.6)
+
+    panel.setup = MakeSetup(panel)
+    panel:SetScript("OnHide", HideMenu)
+end
+
+local function DrawTiles(comp)
+    local p = Preset()
+    for _, r in ipairs(ROLES) do
+        local t, have, want = panel.tiles[r], #comp[r], p[r]
+        local color = have >= want and "40ff40" or (have > 0 and "ffd100" or "ff6060")
+        t.num:SetText("|cff" .. color .. have .. "/" .. want .. "|r")
+        local names = {}
+        for i, n in ipairs(comp[r]) do names[i] = Short(n) end
+        t.tip = { (r == "heal" and "Healers" or (r == "tank" and "Tanks" or "DPS")) .. ": " .. have .. " of " .. want,
+            #names > 0 and ("Counted: " .. table.concat(names, ", ")) or "Nobody yet.",
+            "Roles are guessed from what people posted or their class. Click a name next to the tiles to change it." }
+    end
+    local members = ns.API.GroupMembers()
+    for i, c in ipairs(panel.chips) do
+        local m = members[i]
+        if m then
+            local r = RoleFor(m.name, m.class)
+            c.member, c.class = m.name, m.class
+            c:SetText("|cff" .. ROLE_COLOR[r] .. ROLE_LETTER[r] .. "|r " .. ns.ClassColored(Short(m.name), m.class))
+            c:Show()
+        else
+            c.member = nil
+            c:Hide()
+        end
+    end
+    panel.more:SetText(#members > MAX_CHIPS and ("+" .. (#members - MAX_CHIPS) .. " more") or "")
+end
+
+local function DrawRows(list)
+    local content = panel.content
+    content:SetWidth(math.max(panel.scroll:GetWidth(), 1))
+    local n = math.min(#list, MAX_ROWS)
+    for i = 1, n do
+        local row = panel.rows[i]
+        if not row then
+            row = MakeRow(content, i)
+            ns.Skin.Fonts(row, 2)
+            panel.rows[i] = row
+        end
+        local p = list[i]
+        row.post = p.key
+        if p.fits then
+            row.bg:SetVertexColor(0.2, 0.8, 0.2, 0.16)
+        elseif i % 2 == 0 then
+            row.bg:SetVertexColor(1, 1, 1, 0.03)
+        else
+            row.bg:SetVertexColor(0, 0, 0, 0)
+        end
+        row.name:SetText(ns.ClassColored(Short(p.name), p.class))
+        row.roles:SetText(RolePills(p.roles, p.guessed, p.kind == "lfm"))
+        local d = p.dungeons[1]
+        local dt = d and d[2] or p.activity or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
+        if #p.dungeons > 1 then dt = dt .. " |cff888888+" .. (#p.dungeons - 1) .. "|r" end
+        if p.dmatch then dt = "|cffffd100" .. dt .. "|r" end
+        row.dungeon:SetText(dt)
+        local inGroup = ns.API.InGroupWith(p.name)
+        row.status:SetText(STATUS_TEXT[inGroup and "ingroup" or (p.status or "")]
+            or ("|cff888888" .. Age(p.time) .. "|r"))
+        local tag = SOURCE_TAG[p.src or ""] or ""
+        if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
+        if p.src == "finder" then
+            tag = tag .. ((p.activity and p.dungeons[1]) and (p.activity .. " ") or "")
+                .. ((p.size or 1) > 1 and ("|cffaaaaaa(" .. p.size .. " in group)|r ") or "")
+        end
+        row.msg:SetText(tag .. (p.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        row.invite:SetShown(p.kind == "lfg" and not inGroup)
+        row.whisper:SetShown(not inGroup)
+        row:Show()
+    end
+    for i = n + 1, #panel.rows do
+        panel.rows[i]:Hide()
+        panel.rows[i].post = nil
+    end
+    content:SetHeight(math.max(n * ROW_H, 1))
+    if n == 0 then
+        local any = next(posts) ~= nil
+        panel.empty:SetText(any and "Nothing matches these filters right now."
+            or "No group posts yet. Posts from LookingForGroup, General and Trade chat that mention LFG, LFM or a dungeon show up here (the last 20 minutes), along with LFG whispers and what your last search in the game's Group Finder found. Join the LookingForGroup channel to see the most.")
+        panel.empty:Show()
+    else
+        panel.empty:Hide()
+    end
+end
+
+function ns.CreateGroupPanel(parent)
+    if not panel then Build(parent) end
+    ns.Skin.Fonts(panel, 2)
+    for _, t in pairs(panel.tiles) do ns.Skin.Font(t.num, 16) end
+    return panel
+end
+
+function ns.RefreshGroupPanel()
+    if not panel or not panel:IsShown() then return end
+    Expire()
+    local s = S()
+    -- Redraws when something changed, or every 20s so ages tick.
+    local sig = table.concat({ dirty, math.floor(time() / 20), tostring(s.preset), tostring(s.dungeon),
+        tostring(s.show), tostring(s.role), tostring(s.myRole), tostring(s.allDungeons),
+        math.floor(panel:GetWidth() + 0.5) }, "|")
+    if sig == drawnSig then return end
+    drawnSig = sig
+
+    local p = Preset()
+    panel.preset:SetText(p.name)
+    if not panel.box:HasFocus() then panel.box:SetText(DungeonBoxText()) end
+    panel.only:SetChecked(not s.allDungeons)
+    panel.only:SetShown(TargetDungeon() ~= nil)
+    panel.only.text:SetShown(TargetDungeon() ~= nil)
+    local r = MyRole()
+    panel.me:SetText("Me: |cff" .. ROLE_COLOR[r] .. (r == "heal" and "Heal" or (r == "tank" and "Tank" or "DPS")) .. "|r")
+    for key, b in pairs(panel.showBtns) do ns.Skin.SetSelected(b, (s.show or "lfg") == key) end
+    for key, b in pairs(panel.roleBtns) do ns.Skin.SetSelected(b, (s.role or "all") == key) end
+
+    local comp = Composition()
+    DrawTiles(comp)
+    local list = Visible(comp)
+    local total = 0
+    for _ in pairs(posts) do total = total + 1 end
+    panel.count:SetText(#list .. " shown" .. (total > #list and (" of " .. total) or ""))
+    DrawRows(list)
+end
+
+ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its list", function(arg)
+    if (arg or ""):lower() == "clear" then
+        wipe(posts)
+        Changed()
+        ns.Print("group list cleared.")
+        return
+    end
+    if ns.ShowTab then ns.ShowTab("group") end
+end)

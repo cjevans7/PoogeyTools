@@ -1,0 +1,916 @@
+-- PoogeyTools: Disenchant
+-- A mass-disenchant helper: a window that lists every green and blue armor
+-- or weapon in your bags, what they're worth, and a big "Disenchant next"
+-- button. Each click (or key press) disenchants ONE item: the game allows
+-- one cast per hardware click from a secure button, never a loop. While you
+-- go, it adds up what the items were worth and what the mats you got are
+-- worth, so you see the profit or loss of the run.
+--
+--   /poogey de          open / close the window (also /poogey disenchant)
+--
+-- Prices: Auctionator's last scan when it's loaded (its public API), else
+-- the vendor price. Items in an equipment set (the game's own, ItemRack or
+-- Outfitter) are left out automatically. Right-click a row to never
+-- disenchant that item (saved in ns.db.deIgnore, account-wide, not synced).
+-- The run itself lives in memory only: /reload starts a new one.
+
+local _, ns = ...
+local api = ns.API
+
+local DE_SPELL = 13262
+local BUTTON_NAME = "PoogeyToolsDisenchantButton"
+local CALLER = "PoogeyTools"            -- Auctionator API caller id
+local NUM_ROWS = 10
+local ROW_H = ns.Skin.ROW_H
+local WIN_W, WIN_H = 432, 486
+local STALL = 2                         -- seconds a click has to start its cast (or show the game's refusal)
+local LOOT_WINDOW = 4                   -- seconds after a disenchant in which loot counts as its mats
+
+local win, button
+local queue, leftOut = {}, {}           -- last scan of the bags
+local pending                           -- the item the last click aimed at
+local lastDE = 0                        -- GetTime() of the last finished disenchant
+local skipped = {}                      -- "bag:slot:link" -> reason (this session)
+local run = { items = {}, mats = {}, matOrder = {} }
+local hinted = {}                       -- chat hints shown once per session
+
+local EPIC = 4
+local GOLD, GREY, GREEN, RED, BLUE = "|cffffd100", "|cff999999", "|cff40ff40", "|cffff4040", "|cff66bbff"
+
+---------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------
+local function Hint(key, msg)
+    if hinted[key] then return end
+    hinted[key] = true
+    ns.Print(msg)
+end
+
+-- Short money text for tiles and rows: "12g 34s", "56s 7c", "-".
+local function Money(c)
+    if not c then return GREY .. "-|r" end
+    c = math.floor(c + 0.5)
+    local neg = c < 0
+    if neg then c = -c end
+    local g, s, cc = math.floor(c / 10000), math.floor((c % 10000) / 100), c % 100
+    local text
+    if g >= 100 then
+        text = g .. GOLD .. "g|r"
+    elseif g > 0 then
+        text = g .. GOLD .. "g|r " .. s .. "|cffc0c0c0s|r"
+    elseif s > 0 then
+        text = s .. "|cffc0c0c0s|r " .. cc .. "|cffb87333c|r"
+    else
+        text = cc .. "|cffb87333c|r"
+    end
+    return neg and (RED .. "-|r" .. text) or text
+end
+
+local function SignedMoney(c)
+    if not c then return GREY .. "-|r" end
+    if c > 0 then return GREEN .. "+|r" .. Money(c) end
+    return Money(c)
+end
+
+local function DEName()
+    return api.SpellName(DE_SPELL) or "Disenchant"
+end
+
+-- Does a spellcast event's argument list name Disenchant? (Old clients pass
+-- the spell name, newer ones the spell id.)
+local function IsDE(...)
+    local name = DEName()
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if v == DE_SPELL or (type(v) == "string" and v == name) then return true end
+    end
+    return false
+end
+
+local function Ignored()
+    if type(ns.db.deIgnore) ~= "table" then ns.db.deIgnore = {} end
+    return ns.db.deIgnore
+end
+
+---------------------------------------------------------------------------
+-- Prices: Auctionator (its public API, then the old global), else vendor.
+---------------------------------------------------------------------------
+local function AuctionatorAPI()
+    local a = _G["Auctionator"]
+    return type(a) == "table" and type(a.API) == "table" and type(a.API.v1) == "table" and a.API.v1 or nil
+end
+
+local function HasAuctionator()
+    return AuctionatorAPI() ~= nil or type(_G["Atr_GetAuctionBuyout"]) == "function"
+end
+
+local function Num(ok, v)
+    v = ok and tonumber(v)
+    if v and v > 0 then return v end
+    return nil
+end
+
+local function AHPrice(link, id)
+    local a = AuctionatorAPI()
+    if a then
+        local p
+        if link and type(a.GetAuctionPriceByItemLink) == "function" then
+            p = Num(pcall(a.GetAuctionPriceByItemLink, CALLER, link))
+        end
+        if not p and id and type(a.GetAuctionPriceByItemID) == "function" then
+            p = Num(pcall(a.GetAuctionPriceByItemID, CALLER, id))
+        end
+        if p then return p end
+    end
+    local old = _G["Atr_GetAuctionBuyout"]
+    if type(old) == "function" and link then return Num(pcall(old, link)) end
+    return nil
+end
+
+-- Auctionator's guess at what an item's mats sell for (newer versions only).
+local function DEPrice(link)
+    local a = AuctionatorAPI()
+    if a and link and type(a.GetDisenchantPriceByItemLink) == "function" then
+        return Num(pcall(a.GetDisenchantPriceByItemLink, CALLER, link))
+    end
+    return nil
+end
+
+-- What a mat is worth: its AH price, else what a vendor pays.
+local function MatPrice(link, id)
+    local ah = AHPrice(link, id)
+    if ah then return ah, "ah" end
+    local d = api.ItemDetails(link or id)
+    if d.sellPrice and d.sellPrice > 0 then return d.sellPrice, "vendor" end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- Equipment sets: the game's own, ItemRack and Outfitter (by item id).
+---------------------------------------------------------------------------
+local function ItemRackSets(ids)
+    local user = _G["ItemRackUser"]
+    if type(user) ~= "table" or type(user.Sets) ~= "table" then return end
+    for setName, set in pairs(user.Sets) do
+        -- "~" sets (~Unequip, ~CombatQueue) are ItemRack's own bookkeeping.
+        local real = not (type(setName) == "string" and setName:sub(1, 1) == "~")
+        if real and type(set) == "table" and type(set.equip) == "table" then
+            for _, itemString in pairs(set.equip) do
+                local id = type(itemString) == "string" and tonumber(itemString:match("^(%d+)"))
+                    or tonumber(itemString)
+                if id and id > 0 then ids[id] = ids[id] or ("ItemRack: " .. tostring(setName)) end
+            end
+        end
+    end
+end
+
+local function OutfitterSets(ids)
+    local settings = _G["gOutfitter_Settings"]
+    if type(settings) ~= "table" or type(settings.Outfits) ~= "table" then return end
+    for _, list in pairs(settings.Outfits) do
+        if type(list) == "table" then
+            for _, outfit in pairs(list) do
+                if type(outfit) == "table" and type(outfit.Items) == "table" then
+                    for _, item in pairs(outfit.Items) do
+                        local id = type(item) == "table" and tonumber(item.Code)
+                        if id and id > 0 then
+                            ids[id] = ids[id] or ("Outfitter: " .. tostring(outfit.Name or "outfit"))
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function SetItemIDs()
+    local ids = api.EquipmentSetItemIDs()
+    local ok, err = pcall(ItemRackSets, ids)
+    if not ok then ns.ReportError("ItemRack sets: " .. tostring(err)) end
+    ok, err = pcall(OutfitterSets, ids)
+    if not ok then ns.ReportError("Outfitter sets: " .. tostring(err)) end
+    return ids
+end
+
+---------------------------------------------------------------------------
+-- The queue: every eligible item in bags 0-4.
+---------------------------------------------------------------------------
+local NOT_GEAR = { [""] = true, INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_BAG = true,
+    INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true }
+
+local function Disenchantable(d, quality)
+    if not quality or quality < 2 then return false end
+    if quality > EPIC then return false end
+    if quality == EPIC and not ns.db.settings.deEpics then return false end
+    if d.classID and d.classID ~= 2 and d.classID ~= 4 then return false end
+    if not d.equipLoc or NOT_GEAR[d.equipLoc] then return false end
+    return true
+end
+
+local function SkipKey(bag, slot, link)
+    return bag .. ":" .. slot .. ":" .. tostring(link)
+end
+
+local function Scan()
+    queue, leftOut = {}, {}
+    local sets = SetItemIDs()
+    local ignore = Ignored()
+    for bag = 0, 4 do
+        for slot = 1, api.BagSlots(bag) do
+            local it = api.BagItem(bag, slot)
+            if it and it.id then
+                local d = api.ItemDetails(it.link)
+                local quality = it.quality or d.quality
+                if Disenchantable(d, quality) then
+                    if sets[it.id] or api.BagSlotInEquipmentSet(bag, slot) then
+                        leftOut[#leftOut + 1] = { link = it.link, why = sets[it.id] or "equipment set" }
+                    else
+                        local e = { bag = bag, slot = slot, link = it.link, id = it.id, name = d.name or it.link,
+                            quality = quality, icon = d.icon, bound = it.bound, locked = it.locked,
+                            vendor = d.sellPrice, ah = AHPrice(it.link, it.id), est = DEPrice(it.link) }
+                        -- What you'd get without disenchanting: the AH price if
+                        -- it can be sold there, else what a vendor pays.
+                        if e.ah and e.bound ~= true then e.worth, e.worthFrom = e.ah, "AH" else
+                            e.worth, e.worthFrom = e.vendor, "vendor" end
+                        local key = SkipKey(bag, slot, it.link)
+                        if ignore[it.id] then
+                            e.state = "ignored"
+                        elseif skipped[key] then
+                            e.state, e.reason = "skipped", skipped[key]
+                        end
+                        e.key = key
+                        queue[#queue + 1] = e
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- The first item the button will disenchant: not ignored, skipped or busy.
+-- Epics only with Shift held (so they never block the greens behind them).
+local function Head(shift)
+    for _, e in ipairs(queue) do
+        if not e.state and not e.locked and (shift or e.quality ~= EPIC) then return e end
+    end
+end
+
+---------------------------------------------------------------------------
+-- The secure button. One click = one disenchant (the game's own rule).
+-- PreClick (out of combat only) aims it at the next item; when there's
+-- nothing safe to do it clears "type" so the click does nothing.
+---------------------------------------------------------------------------
+local function Disarm()
+    if button and not api.InCombat() then button:SetAttribute("type", nil) end
+end
+
+local Refresh, RefreshSoon       -- defined below the window code
+
+local function PreClick(self)
+    if api.InCombat() then return end   -- attributes are locked in combat
+    -- A click that never started a cast (moving, mounted...): forget it.
+    -- Items the game refuses are skipped by the UI_ERROR_MESSAGE handler.
+    if pending and not pending.started and GetTime() - pending.at > STALL then
+        pending = nil
+    end
+    self:SetAttribute("type", nil)
+    if not api.KnowsSpell(DE_SPELL) then
+        Hint("noSpell", "this character can't disenchant (no Enchanting).")
+        return
+    end
+    if api.IsCasting() then return end   -- still disenchanting the last one
+    if api.SpellTargeting() then
+        Hint("targeting", "the glowing hand is waiting: click the item in your bags (or right-click to cancel).")
+        return
+    end
+    if GetNumLootItems and (tonumber(GetNumLootItems()) or 0) > 0 then
+        Hint("loot", "loot the mats first (turn on Auto Loot to skip this step).")
+        return
+    end
+    Scan()
+    local shift = IsShiftKeyDown() and true or false
+    local e = Head(shift)
+    if not e then
+        if not shift and Head(true) then
+            ns.Print("only epics left: hold Shift and click to disenchant " .. Head(true).link .. ".")
+        else
+            Hint("empty", "nothing left to disenchant.")
+        end
+        RefreshSoon()
+        return
+    end
+    self:SetAttribute("spell", DEName())
+    self:SetAttribute("target-bag", e.bag)
+    self:SetAttribute("target-slot", e.slot)
+    self:SetAttribute("type", "spell")
+    pending = { key = e.key, link = e.link, id = e.id, worth = e.worth, worthFrom = e.worthFrom,
+        vendor = e.vendor, ah = e.ah, at = GetTime() }
+end
+
+local function ButtonTooltip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Disenchant next", 1, 0.82, 0)
+    local e = Head(false)
+    if e then
+        GameTooltip:AddLine("Disenchants " .. e.link .. " (the first non-epic on the list). One item per click.", 1, 1, 1, true)
+        for _, q in ipairs(queue) do
+            if not q.state and q.quality == EPIC then
+                GameTooltip:AddLine("Epics: hold Shift and click.", 1, 0.5, 1, true)
+                break
+            end
+        end
+    else
+        GameTooltip:AddLine("Nothing to disenchant right now.", 1, 1, 1, true)
+    end
+    GameTooltip:AddLine("The game allows one disenchant per click or key press, so click again "
+        .. "for the next one. Bind a key: Key Bindings > AddOns > Poogey Tools.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+end
+
+local function KeyDown()
+    if not GetCVarBool then return false end
+    local ok, v = pcall(GetCVarBool, "ActionButtonUseKeyDown")
+    return ok and v and true or false
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+local function Tip(frame, title, text)
+    frame:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(title, 1, 0.82, 0)
+        local t = type(text) == "function" and text() or text
+        if type(t) == "table" then
+            for _, l in ipairs(t) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+        else
+            GameTooltip:AddLine(t, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function Totals()
+    local t = { n = 0, worth = 0, vendor = 0, ah = 0, ahN = 0, est = 0, estN = 0, epics = 0 }
+    for _, e in ipairs(queue) do
+        if not e.state then
+            t.n = t.n + 1
+            t.worth = t.worth + (e.worth or 0)
+            t.vendor = t.vendor + (e.vendor or 0)
+            if e.ah then t.ah, t.ahN = t.ah + e.ah, t.ahN + 1 end
+            if e.est then t.est, t.estN = t.est + e.est, t.estN + 1 end
+            if e.quality == EPIC then t.epics = t.epics + 1 end
+        end
+    end
+    return t
+end
+
+local function RunTotals()
+    local r = { items = #run.items, worth = 0, vendor = 0, mats = 0, matsN = 0 }
+    for _, it in ipairs(run.items) do
+        r.worth = r.worth + (it.worth or 0)
+        r.vendor = r.vendor + (it.vendor or 0)
+    end
+    for _, id in ipairs(run.matOrder) do
+        local m = run.mats[id]
+        local p = MatPrice(m.link, id)
+        m.price = p
+        r.mats = r.mats + (p or 0) * m.count
+        r.matsN = r.matsN + m.count
+    end
+    return r
+end
+
+local function RowTooltip(self)
+    local e = self.entry
+    if not e then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if not pcall(GameTooltip.SetHyperlink, GameTooltip, e.link) then GameTooltip:AddLine(e.link) end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Vendor: " .. Money(e.vendor) .. "   AH: " .. Money(e.ah)
+        .. (e.bound and "  (soulbound)" or ""), 1, 1, 1, true)
+    GameTooltip:AddLine("Mats estimate: " .. Money(e.est)
+        .. (e.est and "" or (HasAuctionator() and "  (needs a newer Auctionator)" or "  (needs Auctionator)")), 1, 1, 1, true)
+    if e.state == "skipped" then
+        GameTooltip:AddLine("Skipped: " .. tostring(e.reason) .. ". Right-click to try it again.", 1, 0.5, 0.5, true)
+    elseif e.state == "ignored" then
+        GameTooltip:AddLine("Ignored. Right-click to allow disenchanting it again.", 1, 0.5, 0.5, true)
+    else
+        GameTooltip:AddLine("Right-click: never disenchant this item.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+local function RowClick(self, mouse)
+    local e = self.entry
+    if not e or mouse ~= "RightButton" then return end
+    if e.state == "skipped" then
+        skipped[e.key] = nil
+    elseif Ignored()[e.id] then
+        Ignored()[e.id] = nil
+        ns.Print("will disenchant " .. e.link .. " again.")
+    else
+        Ignored()[e.id] = true
+        ns.Print("won't disenchant " .. e.link .. " (right-click it again with Show ignored on to undo).")
+    end
+    Refresh()
+end
+
+local function CreateRow(parent, i)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetHeight(ROW_H)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    r:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+    r:RegisterForClicks("RightButtonUp")
+    r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(ROW_H - 4, ROW_H - 4)
+    r.icon:SetPoint("LEFT", 2, 0)
+    local function Cell(w, justify)
+        local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetJustifyH(justify or "LEFT")
+        if fs.SetWordWrap then fs:SetWordWrap(false) end
+        if w then fs:SetWidth(w) end
+        ns.Skin.Font(fs)
+        return fs
+    end
+    r.name = Cell(nil)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+    r.est = Cell(76, "RIGHT")
+    r.est:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r.worth = Cell(76, "RIGHT")
+    r.worth:SetPoint("RIGHT", r.est, "LEFT", -4, 0)
+    r.name:SetPoint("RIGHT", r.worth, "LEFT", -4, 0)
+    r:SetScript("OnEnter", RowTooltip)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnClick", ns.Safe(RowClick))
+    return r
+end
+
+local function Check(parent, label, tip, onClick)
+    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    cb:SetSize(22, 22)
+    cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cb.text:SetPoint("LEFT", cb, "RIGHT", 1, 0)
+    cb.text:SetText(label)
+    cb:SetScript("OnClick", ns.Safe(onClick))
+    Tip(cb, label, tip)
+    ns.Skin.Check(cb)
+    return cb
+end
+
+local function MakeButton()
+    if button or api.InCombat() or not win then return end
+    local b = CreateFrame("Button", BUTTON_NAME, win, "SecureActionButtonTemplate,UIPanelButtonTemplate")
+    b:SetHeight(34)
+    b:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -100)
+    b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -100)
+    b:RegisterForClicks(KeyDown() and "AnyDown" or "AnyUp")
+    b:SetText("Disenchant next")
+    local fs = b.GetFontString and b:GetFontString()
+    if fs then pcall(fs.SetFontObject, fs, "GameFontNormalLarge") end
+    b:SetScript("PreClick", ns.Safe(PreClick))
+    b:SetScript("PostClick", ns.Safe(function() RefreshSoon() end))
+    b:SetScript("OnEnter", ButtonTooltip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(b)
+    button = b
+end
+
+local function CreateWindow()
+    if win or api.InCombat() then return end
+    win = CreateFrame("Frame", "PoogeyToolsDisenchantFrame", UIParent,
+        BackdropTemplateMixin and "BackdropTemplate" or nil)
+    win:SetSize(WIN_W, WIN_H)
+    win:SetFrameStrata("MEDIUM")
+    win:SetClampedToScreen(true)
+    win:SetMovable(true)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint()
+        ns.db.settings.deWindow = { point, relPoint, x, y }
+    end)
+    if win.SetBackdrop then
+        win:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 16,
+            insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+        win:SetBackdropColor(0.05, 0.05, 0.07, 0.92)
+    end
+    local pos = ns.db.settings.deWindow
+    if type(pos) == "table" and pos[1] then
+        win:SetPoint(pos[1], UIParent, pos[2] or pos[1], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
+    else
+        win:SetPoint("CENTER", UIParent, "CENTER", -250, 0)
+    end
+    win:Hide()
+    table.insert(UISpecialFrames, "PoogeyToolsDisenchantFrame")
+
+    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 12, -10)
+    title:SetText("Disenchant")
+    win.status = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.status:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    win.status:SetPoint("RIGHT", win, "RIGHT", -30, 0)
+    win.status:SetJustifyH("LEFT")
+
+    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+    close:SetSize(22, 22)
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() if not api.InCombat() then win:Hide() end end)
+    ns.Skin.Close(close)
+
+    -- Stat tiles: the bag queue on top, this run below.
+    local TW, TG = ns.Skin.TILE_W, ns.Skin.TILE_GAP
+    local function TileAt(col, row, label, accent)
+        local t = ns.Skin.Tile(win, label, accent)
+        t:SetPoint("TOPLEFT", win, "TOPLEFT", 12 + (col - 1) * (TW + TG), -30 - (row - 1) * (ns.Skin.TILE_H + 4))
+        return t
+    end
+    win.tQueue = TileAt(1, 1, "to disenchant", { 0.4, 0.73, 1 })
+    win.tWorth = TileAt(2, 1, "items worth", { 0.9, 0.75, 0.3 })
+    win.tEst = TileAt(3, 1, "est. mats", { 0.64, 0.21, 0.93 })
+    win.tDone = TileAt(1, 2, "done", { 0.4, 0.73, 1 })
+    win.tMats = TileAt(2, 2, "mats worth", { 0.64, 0.21, 0.93 })
+    win.tProfit = TileAt(3, 2, "profit", { 0.25, 1, 0.25 })
+    Tip(win.tQueue, "To disenchant", function()
+        local t = Totals()
+        return { t.n .. " green" .. (ns.db.settings.deEpics and ", blue or purple" or " or blue")
+            .. " armor and weapons in your bags (not ignored, not in an equipment set).",
+            t.epics > 0 and (t.epics .. " epic(s): hold Shift to disenchant those.") or nil }
+    end)
+    Tip(win.tWorth, "What these items are worth", function()
+        local t = Totals()
+        return { "If you didn't disenchant them: " .. Money(t.worth)
+            .. ". That's the AH price for items you could sell there, else the vendor price.",
+            "Vendor total: " .. Money(t.vendor) .. ".",
+            HasAuctionator() and ("AH prices found for " .. t.ahN .. " of " .. t.n .. " items (Auctionator, your last scan).")
+                or "Auctionator isn't loaded: vendor prices only." }
+    end)
+    Tip(win.tEst, "Expected mats", function()
+        local t = Totals()
+        if not HasAuctionator() then return "Needs the Auctionator addon (and a scan) to estimate." end
+        if t.estN == 0 then return "Your Auctionator version doesn't estimate disenchant value, or has no prices for these mats yet. Do a full scan at the AH." end
+        return { "Auctionator's guess at what the mats will sell for: " .. Money(t.est) .. " (" .. t.estN .. " of " .. t.n .. " items).",
+            "Compare with Items worth: if the mats are worth less, sell the items instead." }
+    end)
+    Tip(win.tDone, "Disenchanted this run", function()
+        local r = RunTotals()
+        return { r.items .. " item(s) disenchanted with the button since you opened this run.",
+            "They were worth " .. Money(r.worth) .. " (vendor " .. Money(r.vendor) .. ").",
+            "New run (bottom) starts the count again; so does /reload." }
+    end)
+    Tip(win.tMats, "Mats you received", function()
+        local r = RunTotals()
+        local lines = { r.matsN .. " mats, worth " .. Money(r.mats) .. " at AH prices (vendor price when the AH has none)." }
+        for _, id in ipairs(run.matOrder) do
+            local m = run.mats[id]
+            lines[#lines + 1] = m.count .. "x " .. m.link .. "  " .. Money(m.price and m.price * m.count)
+        end
+        return lines
+    end)
+    Tip(win.tProfit, "Profit or loss", function()
+        local r = RunTotals()
+        return { "Mats worth " .. Money(r.mats) .. " minus what the items were worth " .. Money(r.worth) .. ".",
+            "Green: disenchanting paid off. Red: selling the items would have made more." }
+    end)
+
+    MakeButton()
+
+    win.epics = Check(win, "Include epics", "Also list purple armor and weapons. To disenchant one you hold Shift and click, so it can't happen by accident.",
+        function(self)
+            ns.db.settings.deEpics = self:GetChecked() and true or nil
+            Refresh()
+        end)
+    win.epics:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -138)
+    win.showIgnored = Check(win, "Show ignored", "Show the items you right-clicked to never disenchant (greyed out). Right-click one again to allow it.",
+        function(self)
+            ns.db.settings.deShowIgnored = self:GetChecked() and true or nil
+            Refresh()
+        end)
+    win.showIgnored:SetPoint("LEFT", win.epics.text, "RIGHT", 12, 0)
+
+    win.leftOut = CreateFrame("Frame", nil, win)
+    win.leftOut:SetSize(150, 20)
+    win.leftOut:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, -139)
+    win.leftOut:EnableMouse(true)
+    win.leftOut.text = win.leftOut:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.leftOut.text:SetPoint("RIGHT")
+    win.leftOut.text:SetJustifyH("RIGHT")
+    Tip(win.leftOut, "Left out: in an equipment set", function()
+        if #leftOut == 0 then return "Nothing in your bags is in an equipment set." end
+        local lines = {}
+        for _, l in ipairs(leftOut) do lines[#lines + 1] = l.link .. "  " .. GREY .. l.why .. "|r" end
+        return lines
+    end)
+
+    -- Column heads and the list.
+    local function ColHead(text, x, w, justify)
+        local fs = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("TOPRIGHT", win, "TOPRIGHT", x, -164)
+        fs:SetWidth(w)
+        fs:SetJustifyH(justify)
+        fs:SetText(text)
+        return fs
+    end
+    local nameHead = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    nameHead:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -164)
+    nameHead:SetText("Item (top one goes next)")
+    ColHead("Mats est.", -36, 76, "RIGHT")
+    ColHead("Worth", -116, 76, "RIGHT")
+
+    win.scroll = CreateFrame("ScrollFrame", "PoogeyToolsDisenchantScroll", win, "UIPanelScrollFrameTemplate")
+    win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -178)
+    win.scroll:SetPoint("TOPRIGHT", win, "TOPRIGHT", -32, -178)
+    win.scroll:SetHeight(NUM_ROWS * ROW_H)
+    win.content = CreateFrame("Frame", nil, win.scroll)
+    win.content:SetSize(WIN_W - 42, 1)
+    win.scroll:SetScrollChild(win.content)
+    ns.Skin.Scroll(win.scroll)
+    win.rows = {}
+    win.empty = win.content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.empty:SetPoint("TOPLEFT", 4, -4)
+    win.empty:SetPoint("RIGHT", win.content, "RIGHT", -4, 0)
+    win.empty:SetJustifyH("LEFT")
+
+    -- Mats received this run.
+    local matsHead = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    matsHead:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -186 - NUM_ROWS * ROW_H)
+    matsHead:SetText("Mats received this run")
+    win.mats = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.mats:SetPoint("TOPLEFT", matsHead, "BOTTOMLEFT", 0, -4)
+    win.mats:SetPoint("RIGHT", win, "RIGHT", -14, 0)
+    win.mats:SetJustifyH("LEFT")
+    win.mats:SetJustifyV("TOP")
+    win.mats:SetHeight(44)
+    ns.Skin.Font(win.mats)
+
+    local newRun = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    newRun:SetSize(100, 22)
+    newRun:SetPoint("BOTTOMLEFT", 10, 10)
+    newRun:SetText("New run")
+    newRun:SetScript("OnClick", ns.Safe(function()
+        local r = RunTotals()
+        if r.items > 0 or r.matsN > 0 then
+            ns.Print(string.format("disenchant run: %d items (worth %s) -> mats worth %s, profit %s.",
+                r.items, Money(r.worth), Money(r.mats), SignedMoney(r.mats - r.worth)))
+        end
+        run = { items = {}, mats = {}, matOrder = {} }
+        wipe(skipped)
+        Refresh()
+    end))
+    Tip(newRun, "New run", "Prints this run's totals in chat, then starts counting from zero. Also clears items skipped because the game refused them.")
+    ns.Skin.Button(newRun)
+
+    win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.foot:SetPoint("LEFT", newRun, "RIGHT", 10, 0)
+    win.foot:SetPoint("RIGHT", win, "RIGHT", -12, 0)
+    win.foot:SetJustifyH("LEFT")
+    if win.foot.SetWordWrap then win.foot:SetWordWrap(false) end
+
+    win:SetScript("OnShow", ns.Safe(function() Refresh() end))
+
+    ns.Skin.Panel(win)
+    ns.Skin.Fonts(win, 0)
+end
+
+Refresh = function()
+    if not win or not win:IsShown() then return end
+    Scan()
+    local t = Totals()
+    local r = RunTotals()
+    local auc = HasAuctionator()
+
+    win.tQueue.num:SetText(t.n)
+    win.tWorth.num:SetText(Money(t.worth))
+    win.tEst.num:SetText(t.estN > 0 and Money(t.est) or (GREY .. "-|r"))
+    win.tDone.num:SetText(r.items)
+    win.tMats.num:SetText(Money(r.mats))
+    local profit = r.mats - r.worth
+    win.tProfit.num:SetText((r.items > 0 or r.matsN > 0) and SignedMoney(profit) or (GREY .. "-|r"))
+    win.tProfit.label:SetText((r.items > 0 and profit < 0) and "loss" or "profit")
+
+    local known = api.KnowsSpell(DE_SPELL)
+    if not known then
+        win.status:SetText(RED .. "this character can't disenchant|r")
+    elseif not auc then
+        win.status:SetText("vendor prices (Auctionator not loaded)")
+    else
+        win.status:SetText("prices from your last Auctionator scan")
+    end
+
+    if button and not api.InCombat() then
+        local head = Head(false)
+        if not known then
+            button:SetText("Can't disenchant on this character")
+        elseif head then
+            button:SetText("Disenchant next: " .. (head.name or "?"))
+        else
+            button:SetText("Nothing to disenchant")
+        end
+    end
+
+    win.epics:SetChecked(ns.db.settings.deEpics and true or false)
+    win.showIgnored:SetChecked(ns.db.settings.deShowIgnored and true or false)
+    win.leftOut.text:SetText(#leftOut > 0 and (#leftOut .. " left out (equipment set)") or "")
+
+    -- Rows: active first (in bag order, top = next), then skipped, then ignored.
+    local list = {}
+    for _, e in ipairs(queue) do if not e.state then list[#list + 1] = e end end
+    for _, e in ipairs(queue) do if e.state == "skipped" then list[#list + 1] = e end end
+    if ns.db.settings.deShowIgnored then
+        for _, e in ipairs(queue) do if e.state == "ignored" then list[#list + 1] = e end end
+    end
+    for i, e in ipairs(list) do
+        local row = win.rows[i]
+        if not row then
+            row = CreateRow(win.content, i)
+            win.rows[i] = row
+        end
+        row.entry = e
+        row.icon:SetTexture(e.icon)
+        local dim = e.state ~= nil
+        row.icon:SetDesaturated(dim)
+        local name = e.link
+        if e.state == "ignored" then name = GREY .. (e.name or "?") .. " (ignored)|r"
+        elseif e.state == "skipped" then name = GREY .. (e.name or "?") .. "|r " .. RED .. "(skipped)|r"
+        elseif e.locked then name = name .. GREY .. " (busy)|r" end
+        if e.bound == false and e.ah then name = name .. BLUE .. " BoE|r" end
+        row.name:SetText(name)
+        row.worth:SetText(Money(e.worth))
+        -- Green when the mats are worth more than the item, red when less.
+        local est = Money(e.est)
+        if e.est and e.worth then est = (e.est >= e.worth and GREEN or RED) .. "*|r " .. est end
+        row.est:SetText(est)
+        row:SetAlpha(dim and 0.6 or 1)
+        row:Show()
+    end
+    for i = #list + 1, #win.rows do
+        win.rows[i].entry = nil
+        win.rows[i]:Hide()
+    end
+    win.content:SetHeight(math.max(#list * ROW_H, 1))
+    if #list == 0 then
+        win.empty:SetText("No green or blue armor or weapons in your bags. Loot some, then come back!")
+        win.empty:Show()
+    else
+        win.empty:Hide()
+    end
+
+    if #run.matOrder == 0 then
+        win.mats:SetText(GREY .. "Nothing yet. Click Disenchant next and the mats show here with their value.|r")
+    else
+        local parts = {}
+        for _, id in ipairs(run.matOrder) do
+            local m = run.mats[id]
+            parts[#parts + 1] = m.count .. "x " .. m.link .. " " .. Money(m.price and m.price * m.count)
+        end
+        win.mats:SetText(table.concat(parts, ",  "))
+    end
+    win.foot:SetText(r.items > 0 and string.format("%d disenchanted: %s in items -> %s in mats",
+        r.items, Money(r.worth), Money(r.mats)) or "Tip: bind a key to Disenchant next and just tap it.")
+end
+
+local refreshQueued
+RefreshSoon = function()
+    if refreshQueued or not win or not win:IsShown() then return end
+    refreshQueued = true
+    C_Timer.After(0.2, ns.Safe(function()
+        refreshQueued = nil
+        Refresh()
+    end))
+end
+
+---------------------------------------------------------------------------
+-- Following the casts and the loot
+---------------------------------------------------------------------------
+ns.On("UNIT_SPELLCAST_START", function(_, unit, ...)
+    if unit ~= "player" or not pending or not IsDE(...) then return end
+    pending.started = true
+end)
+
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, ...)
+    if unit ~= "player" or not IsDE(...) then return end
+    -- If this cast's loot was already counted, don't open the loot window
+    -- check again (mob loot right after could be taken for mats).
+    lastDE = (pending and pending.looted) and 0 or GetTime()
+    if pending then
+        run.items[#run.items + 1] = { link = pending.link, worth = pending.worth, vendor = pending.vendor, ah = pending.ah }
+        pending = nil
+    end
+    RefreshSoon()
+end)
+
+local function CastStopped(_, unit, ...)
+    if unit ~= "player" or not pending or not IsDE(...) then return end
+    -- A cast the game refused before it started is left to the red-error
+    -- check below (which skips the item) or to PreClick's STALL timeout.
+    if not pending.started then return end
+    pending = nil
+    RefreshSoon()
+end
+ns.On("UNIT_SPELLCAST_FAILED", CastStopped)
+ns.On("UNIT_SPELLCAST_INTERRUPTED", CastStopped)
+
+-- The game's red error text right after a click: if it says the item can't
+-- be disenchanted or the skill is too low, skip that item so the queue moves
+-- on. Other errors (moving, mounted, busy) just let you click again.
+ns.On("UI_ERROR_MESSAGE", function(_, ...)
+    if not pending or pending.started or GetTime() - pending.at > STALL then return end
+    for i = 1, select("#", ...) do
+        local msg = select(i, ...)
+        if type(msg) == "string" and not api.IsSecret(msg) then
+            local low = msg:lower()
+            if low:find("disenchant", 1, true) or low:find("skill", 1, true) then
+                skipped[pending.key] = msg
+                pending = nil
+                RefreshSoon()
+                return
+            end
+        end
+    end
+end)
+
+-- Loot right after a disenchant is its mats. Where the game says where the
+-- loot came from, loot from a mob or chest never counts.
+ns.On("LOOT_OPENED", function()
+    if pending and pending.looted then return end   -- loot window reopened: already counted
+    local recent = GetTime() - lastDE < LOOT_WINDOW or (pending and pending.started)
+    if not recent then return end
+    local slots = api.LootSlots()
+    if #slots == 0 then return end
+    for _, s in ipairs(slots) do
+        if s.fromItem == false then return end
+    end
+    lastDE = 0   -- one loot window per disenchant
+    if pending then pending.looted = true end
+    for _, s in ipairs(slots) do
+        if s.id then
+            local m = run.mats[s.id]
+            if not m then
+                m = { link = s.link, count = 0 }
+                run.mats[s.id] = m
+                run.matOrder[#run.matOrder + 1] = s.id
+            end
+            m.count = m.count + s.count
+        end
+    end
+    RefreshSoon()
+end)
+
+ns.On("BAG_UPDATE", function() RefreshSoon() end)
+ns.On("BAG_UPDATE_DELAYED", function() RefreshSoon() end)
+ns.On("GET_ITEM_INFO_RECEIVED", function() RefreshSoon() end)
+
+-- Combat: the window holds a secure button, so it can't be hidden or changed
+-- once combat starts. Close it (and disarm the button) just before.
+local reopen
+ns.On("PLAYER_REGEN_DISABLED", function()
+    Disarm()
+    pending = nil
+    if win and win:IsShown() then
+        reopen = true
+        win:Hide()
+    end
+end)
+
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if not win then CreateWindow() end
+    MakeButton()
+    if reopen and win then
+        reopen = nil
+        win:Show()
+    end
+end)
+
+-- "Cast on key down" changed: listen for the matching half of the click.
+ns.On("CVAR_UPDATE", function()
+    if button and not api.InCombat() then button:RegisterForClicks(KeyDown() and "AnyDown" or "AnyUp") end
+end)
+
+-- Made at login (hidden), so the key binding works before the window is opened.
+ns.On("PLAYER_LOGIN", function() CreateWindow() end)
+
+_G["BINDING_NAME_CLICK " .. BUTTON_NAME .. ":LeftButton"] = "Disenchant next item"
+
+function ns.ToggleDisenchant()
+    if api.InCombat() then
+        ns.Print("can't open the disenchant window in combat.")
+        return
+    end
+    if not win then CreateWindow() end
+    if not win then return end
+    win:SetShown(not win:IsShown())
+end
+
+local function Command()
+    ns.ToggleDisenchant()
+end
+ns.AddCommand("de", "open the mass disenchant window (value of items and mats)", Command)
+ns.AddCommand("disenchant", "same as /poogey de", Command)

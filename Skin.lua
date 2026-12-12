@@ -108,3 +108,51 @@ function Skin.SetSelected(button, selected)
     tex:SetVertexColor(brand[1], brand[2], brand[3], alpha)
     tex:SetShown(selected)
 end
+
+-- Shared sizes, so every tab's tiles and list rows match.
+Skin.ROW_H = 20                       -- list rows (Trade's button rows are taller)
+Skin.TILE_W, Skin.TILE_H, Skin.TILE_GAP = 130, 28, 6
+
+-- A stat tile: a faint box with a coloured edge, a big number and a grey
+-- label after it. Set the number with tile.num:SetText(). accent = edge
+-- colour {r, g, b} (default gold). The caller places it (SetPoint) and
+-- adds a tooltip if it wants one.
+function Skin.Tile(parent, label, accent)
+    local a = accent or { 0.9, 0.75, 0.3 }
+    local t = CreateFrame("Frame", nil, parent)
+    t:SetSize(Skin.TILE_W, Skin.TILE_H)
+    t:EnableMouse(true)
+    t.bg = t:CreateTexture(nil, "BACKGROUND")
+    t.bg:SetAllPoints()
+    t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t.bg:SetVertexColor(1, 1, 1, 0.06)
+    t.line = t:CreateTexture(nil, "BORDER")
+    t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t.line:SetVertexColor(a[1], a[2], a[3], 0.7)
+    t.line:SetWidth(2)
+    t.line:SetPoint("TOPLEFT")
+    t.line:SetPoint("BOTTOMLEFT")
+    t.num = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    t.num:SetPoint("LEFT", 8, 0)
+    t.num:SetJustifyH("LEFT")
+    if t.num.SetWordWrap then t.num:SetWordWrap(false) end
+    t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t.label:SetPoint("LEFT", t.num, "RIGHT", 5, -1)
+    t.label:SetPoint("RIGHT", t, "RIGHT", -4, -1)
+    t.label:SetJustifyH("LEFT")
+    if t.label.SetWordWrap then t.label:SetWordWrap(false) end
+    t.label:SetTextColor(0.6, 0.6, 0.6)
+    t.label:SetText(label or "")
+    Skin.Font(t.label)
+    Skin.Font(t.num, 16)
+    return t
+end
+
+-- The solid dark panel background used on every tab.
+function Skin.DarkBg(frame)
+    local bg = frame:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    bg:SetAllPoints()
+    return bg
+end
