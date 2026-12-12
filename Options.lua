@@ -162,6 +162,13 @@ local function CreatePanel()
             if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
         end)
     end
+    do
+        local get, set = OnByDefault("updateNotice")
+        AddCheck("Tell me when a newer Poogey Tools is out (chat line + title bar note)", get, function(v)
+            set(v)
+            if ns.RefreshUI then ns.RefreshUI() end
+        end)
+    end
     AddCheck("Rep view: show every faction your characters have met",
         function() return ns.db.settings.repShowAll == true end,
         function(v) ns.db.settings.repShowAll = v end)

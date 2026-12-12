@@ -44,7 +44,7 @@ read_globals = {
     -- Groups and raid markers (all existence-checked in Compat.lua)
     "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
     "GetNumRaidMembers", "GetRaidTargetIndex",
-    "IsInRaid", "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
+    "IsInRaid", "IsInGuild", "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
     "IsPartyLeader", "UnitInParty", "UnitInRaid", "DeclineGroup", "StaticPopup_Hide",
     "GetNextPendingInviteConfirmation", "GetInviteConfirmationInfo",
     -- Recipe reagents and the trade window (existence-checked)

@@ -645,6 +645,30 @@ Changed your mind? `/poogey keybinds undo` puts back the keybinds from
 before the copy (type it again to swap back). It only remembers one step.
 Copying only happens when you type the command, never by itself.
 
+## Updating
+
+Poogey Tools tells you when a newer version is out: one line in chat, and
+a gold **Update!** note in the top-left corner of the main window
+(click it for the details). It finds out from your linked account, which
+sends its version every time the accounts sync, and from other Poogey
+Tools users in your guild or group (hidden addon messages, nothing shows
+in chat). From your linked account any newer build counts, even untested
+code from the `live` branch; from other players only a higher version
+number does. Your linked account needs this version or newer before it can
+tell you about the next one, so update it by hand once. Turn the notice
+off in `/poogey config`.
+
+To update a PC whose PoogeyTools folder is a git checkout (yours are),
+double-click **Update-PoogeyTools.bat** in the addon folder
+(`_forever_\Interface\AddOns\PoogeyTools`). The game can stay open. It
+pulls the newest code, lists what changed, and tells you to `/reload`, or
+to fully restart WoW when the update adds new files (the game only reads
+those at start-up). It never forces anything: if files in the folder were
+edited by hand it stops and says so, changing nothing. Without Git for
+Windows (`winget install --id Git.Git -e`), or in a folder that isn't a
+git checkout, it opens the download page instead. Installs from WowUp or a
+zip update the usual way.
+
 ## Commands
 
 | Command | What it does |
@@ -677,7 +701,8 @@ Copying only happens when you type the command, never by itself.
 | `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
 | `/poogey config` | Open the settings panel |
-| `/poogey version` | Show the addon version |
+| `/poogey version` | Show the addon version and build |
+| `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
 | `/poogey help` | List commands |
 
@@ -705,6 +730,13 @@ Copying only happens when you type the command, never by itself.
   The window closes in combat and comes back after. Outfitter sets are read
   from its saved data on a best-effort basis; tell me if an item in a set
   still shows up.
+
+- Update notice: an addon can't update its own files, so the notice only
+  tells you; the updater runs outside the game. It only knows what your
+  linked account or Poogey Tools users in your guild or group run, and a
+  sighting is forgotten after two weeks. After updating, the version number
+  shown in game only changes once WoW is fully restarted (the build stamp
+  changes on /reload).
 
 - Two PCs: characters are passed along between PCs through your linked
   account, but Demand, Sales and Regulars history isn't (it only comes

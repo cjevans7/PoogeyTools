@@ -308,6 +308,7 @@ function ns.RefreshUI()
         local t = activeTab == "trade" and not ns.db.settings.tradePopped and ns.TradeTitle and ns.TradeTitle()
         frame.TitleText:SetText(t and (ns.TITLE .. "   " .. t) or ns.TITLE)
     end
+    frame.updateBanner:SetShown(ns.UpdateAvailable and ns.UpdateAvailable() or false)
 
     local pt = panelTabs[view]
     for key, p in pairs(panels) do
@@ -371,6 +372,30 @@ local function CreateWindow()
     if frame.TitleText then
         frame.TitleText:SetText(ns.TITLE)
     end
+
+    -- "Update available" in the title bar's left corner, shown only when a
+    -- newer Poogey Tools has been seen (Update.lua). Click: how to update.
+    local upd = CreateFrame("Button", nil, frame)
+    upd:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -4)
+    upd:SetHeight(16)
+    upd.text = upd:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    upd.text:SetPoint("LEFT")
+    upd.text:SetText("|cffffd100Update!|r")
+    upd:SetScript("OnClick", function()
+        SlashCmdList.POOGEYTOOLS("update")
+    end)
+    upd:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetText("Update available")
+        GameTooltip:AddLine("A newer Poogey Tools is running on your other account or on another player's game.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click to print the version and how to update in chat (Update-PoogeyTools.bat in the addon folder, then /reload).", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    upd:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    upd:Hide()
+    ns.Skin.Font(upd.text)
+    upd:SetWidth(upd.text:GetStringWidth() + 4)
+    frame.updateBanner = upd
 
     -- Close with Escape.
     table.insert(UISpecialFrames, "PoogeyToolsFrame")
