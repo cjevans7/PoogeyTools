@@ -52,8 +52,12 @@ jobs:
             cp "$f" out/PoogeyTools/
           done
           (cd out && zip -qrX "PoogeyTools-$version.zip" PoogeyTools)
-          printf '{"releases":[{"name":"PoogeyTools","version":"%s","filename":"PoogeyTools-%s.zip","nolib":false,"metadata":[{"flavor":"classic","interface":%s}]}]}' \
-            "$version" "$version" '${{ steps.v.outputs.interface }}' > out/release.json
+          # WowUp picks the zip by flavor: "forever" is the WoW Forever client
+          # (older WowUp builds saw it as retail, "mainline"); "classic" covers
+          # a folder added as Classic Era.
+          i='${{ steps.v.outputs.interface }}'
+          printf '{"releases":[{"name":"PoogeyTools","version":"%s","filename":"PoogeyTools-%s.zip","nolib":false,"metadata":[{"flavor":"forever","interface":%s},{"flavor":"mainline","interface":%s},{"flavor":"classic","interface":%s}]}]}' \
+            "$version" "$version" "$i" "$i" "$i" > out/release.json
 
       - name: Publish release
         if: steps.v.outputs.exists != 'true'
