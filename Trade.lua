@@ -2623,7 +2623,9 @@ end
 -- Party panel members: one "chip" per player in your group, with their
 -- class icon and colour, a tint for their Requests status, and a Trade
 -- button. Built once into a pool and re-filled on each refresh.
-local CHIP_W, CHIP_H = 150, 24
+-- CHIP_W is the narrowest a chip gets: DrawParty stretches the chips to
+-- fill their row, so they're as big (and easy to click) as the room allows.
+local CHIP_W, CHIP_H = 150, 30
 local CHIP_MAX = 16          -- more than this (raids) shows as "+N more"
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 
@@ -2661,17 +2663,17 @@ local function CreateChip(parent)
     chip.bg:SetAllPoints()
     chip:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     chip.icon = chip:CreateTexture(nil, "ARTWORK")
-    chip.icon:SetSize(16, 16)
+    chip.icon:SetSize(22, 22)
     chip.icon:SetPoint("LEFT", 4, 0)
-    chip.trade = SmallButton(chip, "|cff4dccffTrade|r", 46, ns.Safe(function()
+    chip.trade = SmallButton(chip, "|cff4dccffTrade|r", 52, ns.Safe(function()
         if chip.entry and Settled() then TradeWith(chip.entry.name) end
     end), function()
         if not chip.entry then return nil end
         return "Open a trade with " .. chip.entry.name .. " (they must be close by)."
     end)
-    chip.trade:SetHeight(20)
-    chip.trade:SetPoint("RIGHT", -2, 0)
-    chip.name = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chip.trade:SetHeight(24)
+    chip.trade:SetPoint("RIGHT", -3, 0)
+    chip.name = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     chip.name:SetPoint("LEFT", chip.icon, "RIGHT", 4, 0)
     chip.name:SetPoint("RIGHT", chip.trade, "LEFT", -4, 0)
     chip.name:SetJustifyH("LEFT")
@@ -2764,6 +2766,8 @@ local function DrawParty(pc, list, rows)
     local w = pc.area:GetWidth()
     if not w or w < 10 then w = (panel:GetWidth() or 0) - 16 end
     local perRow = ChipsPerRow(w)
+    -- Stretch the chips across the row (no wider than 260 each).
+    local chipW = math.min(260, math.max(CHIP_W, math.floor((w - 12) / perRow) - 4))
     local room = math.min(perRow * rows, CHIP_MAX)
     local last = 0
     for _, m in ipairs(list) do if m.slot > last then last = m.slot end end
@@ -2781,7 +2785,8 @@ local function DrawParty(pc, list, rows)
             chip.entry = m
             local col, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
             chip:ClearAllPoints()
-            chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4), -r * (CHIP_H + 2))
+            chip:SetWidth(chipW)
+            chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (chipW + 4), -r * (CHIP_H + 2))
             local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
             if coords then
                 chip.icon:SetTexture(CLASS_ICONS)
@@ -2816,7 +2821,7 @@ local function DrawParty(pc, list, rows)
     if #names > 0 then
         local col, r = room % perRow, math.floor(room / perRow)
         pc.more:ClearAllPoints()
-        pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4) + 6, -r * (CHIP_H + 2) - 6)
+        pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (chipW + 4) + 6, -r * (CHIP_H + 2) - 9)
         pc.more:SetText("+" .. #names .. " more")
         pc.moreList = table.concat(names, ", ")
         pc.more:Show()

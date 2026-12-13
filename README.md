@@ -312,8 +312,8 @@ characters in, or straight away from your other account once linked.
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party panel:** under the Board, everyone in your group: class icon,
-    name in class colour and level, with a **Trade** button each. Their
+  - **Party panel:** under the Board, everyone in your group as big
+    buttons that fill the row: class icon, name in class colour and level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
     name to whisper, Shift-click for the recipes they asked for (or your
