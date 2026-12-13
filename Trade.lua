@@ -2073,7 +2073,7 @@ local ACTIONS = {
             return #RecipeWants(e.name, e, kind) > 0
         end,
         run = function(e, kind) SendRecipes(e.name, e, kind) end,
-        tip = function(e, kind)
+        tip = function(e, kind, noShiftHint)
             local wants = RecipeWants(e.name, e, kind)
             local msg, _, left
             if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
@@ -2086,6 +2086,7 @@ local ACTIONS = {
             if type(left) == "table" and #left > 0 then
                 tip = tip .. "\nWon't fit or not saved: " .. RecipeLabels(left) .. "."
             end
+            if noShiftHint then return tip end
             return tip .. "\n(Shift-click the row does the same.)"
         end,
     },
@@ -2439,9 +2440,50 @@ local function CreateRow(parent, i)
     row.x:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.Skin.Close(row.x)
 
+    -- Recipe: a small scroll icon in a fixed spot left of the X, on every
+    -- row (so it never moves). Click whispers the recipes they asked for
+    -- (like Shift-click); with nothing specific asked for it opens the
+    -- recipe search box instead. Right-click always opens the search box.
+    row.recipe = CreateFrame("Button", nil, row)
+    row.recipe:SetSize(20, 20)
+    row.recipe:SetPoint("RIGHT", row.x, "LEFT", -12, 0)
+    row.recipe:SetNormalTexture("Interface\\Icons\\INV_Scroll_03")
+    row.recipe:SetPushedTexture("Interface\\Icons\\INV_Scroll_03")
+    for _, t in ipairs({ row.recipe:GetNormalTexture(), row.recipe:GetPushedTexture() }) do
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    row.recipe:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    if row.recipe.RegisterForClicks then row.recipe:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    row.recipe:SetScript("OnClick", ns.Safe(function(_, button)
+        local e = row.entry
+        if not e or not Settled() then return end
+        local wants = RecipeWants(e.name, e, row.kind)
+        if button == "RightButton" or #wants == 0 then
+            GameTooltip:Hide()
+            OpenRecipePicker(e.name, row, wants)
+        else
+            RunAction("recipes", e.name, row.kind)
+        end
+    end))
+    row.recipe:SetScript("OnEnter", function(self)
+        local e = row.entry
+        if not e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Recipe", 1, 0.82, 0)
+        if #RecipeWants(e.name, e, row.kind) > 0 then
+            GameTooltip:AddLine("Click: " .. ACTIONS.recipes.tip(e, row.kind, true), 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Click: open a search box to whisper " .. e.name
+                .. " any recipe's link (they didn't name an enchant).", 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("Right-click: search for any recipe to send them.", 0.5, 0.8, 1, true)
+        GameTooltip:Show()
+    end)
+    row.recipe:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     -- The main button: one action that fits the moment (PrimaryFor), chosen
     -- when the row is drawn. A click does exactly what the label says, and
-    -- only if it still applies. A gap keeps it clear of the X.
+    -- only if it still applies. The Recipe icon sits between it and the X.
     row.main = SmallButton(row, "", 64, ns.Safe(function()
         if row.entry and row.primary then RunAction(row.primary, row.entry.name, row.kind) end
     end), function()
@@ -2449,7 +2491,7 @@ local function CreateRow(parent, i)
         if not a or not row.entry then return nil end
         return a.tip(row.entry, row.kind) .. "\n|cff80ccffRight-click the row for more.|r"
     end)
-    row.main:SetPoint("RIGHT", row.x, "LEFT", -10, 0)
+    row.main:SetPoint("RIGHT", row.recipe, "LEFT", -3, 0)
 
     -- Got you stays a button of its own (used a lot): left of the main
     -- button, on Board rows and open requests.
@@ -2759,7 +2801,7 @@ local function DrawRows(sec, list, kind)
         row.primary = PrimaryFor(e, kind)
         row.text:ClearAllPoints()
         row.text:SetPoint("LEFT", 246, 0)
-        local left = row.x
+        local left = row.recipe
         if row.primary then
             row.main:SetText(ACTIONS[row.primary].label(e))
             row.main:Show()
@@ -2769,7 +2811,7 @@ local function DrawRows(sec, list, kind)
         end
         row.gotyou:ClearAllPoints()
         if ACTIONS.gotyou.ok(e, kind) then
-            row.gotyou:SetPoint("RIGHT", left, "LEFT", left == row.x and -10 or -3, 0)
+            row.gotyou:SetPoint("RIGHT", left, "LEFT", -3, 0)
             row.gotyou:Show()
             left = row.gotyou
         else

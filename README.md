@@ -136,9 +136,13 @@ characters in, or straight away from your other account once linked.
     they're marked traded as usual. Asking for alternatives for the same
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
-  - **A main button, Got you, and a red X.** Each row shows one main button
+  - **A main button, Got you, Recipe and a red X.** Each row shows one main button
     for what fits right now, **Got you** next to it (Board rows and open
-    requests), and the X takes them off the list. On the
+    requests), a small scroll icon (**Recipe**) and the X takes them off
+    the list. **Recipe** sits in the same spot on every row: click it to
+    whisper the recipes they asked for (same as Shift-click on the row);
+    if they didn't name an enchant it opens the recipe search box for them
+    instead. Right-click it to open the search box any time. On the
     Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
     go: **Ask** until you've answered them, **Invite**, **Trade** once
     they're in your group, **Done** once they're enchanted, then **Ty** on
