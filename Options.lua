@@ -169,6 +169,7 @@ local function CreatePanel()
             if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
         end)
     end
+    AddCheck("Item tooltips: show what an item disenchants into, and its value", OnByDefault("deTooltip"))
     do
         local get, set = OnByDefault("updateNotice")
         AddCheck("Tell me when a newer Poogey Tools is out (chat line + title bar note)", get, function(v)

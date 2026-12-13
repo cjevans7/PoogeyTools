@@ -565,8 +565,13 @@ characters in, or straight away from your other account once linked.
     if you tick **Include epics**). The top one is next.
   - Tiles show how many there are, what they're **worth** (the AH price for
     items you could sell there, else the vendor price) and **est. mats**
-    (Auctionator's guess at what the mats sell for, when your Auctionator
-    version offers it).
+    (what the mats should sell for on average).
+  - **On every item tooltip** (bags, chat links, the window's rows), green,
+    blue and purple armor and weapons show what they disenchant into: each
+    mat with its amount and chance (e.g. "Illusion Dust 1-2x 75%"), its AH
+    price from your last Auctionator scan, and the average **Disenchant
+    value**. Greyed "(low guess)" means a main mat had no AH price, so the
+    value is too low. Turn it off in Interface Options > Poogey Tools.
   - Click **Disenchant next** to disenchant the top item. Click again for the
     next. The game allows one disenchant per click or key press, so no addon
     can do a whole bag from one click. Bind a key under Key Bindings >
@@ -580,7 +585,8 @@ characters in, or straight away from your other account once linked.
     Epics need Shift held. An item the game refuses (skill too low) is
     skipped and greyed; right-click it to try again.
   - In the **Mats est.** column a green star means the mats are worth more
-    than the item, red means sell the item instead.
+    than the item, red means sell the item instead. A grey ? means some mats
+    had no AH price, so there's no fair comparison yet.
 - **Group tab** (`/poogey group`): a group finder built from chat. New
   and rough: tell Claude what to change.
   - Posts from LookingForGroup, General and Trade chat that say LFG, LFM or
@@ -796,6 +802,12 @@ has new ones; it never deletes anything from BugSack.
   inspect anyone itself. While you're working trade with auto-decline on,
   only the player you whispered from the Group tab gets through: an invite
   from someone else in their group is still declined.
+- Disenchant results on tooltips come from the classic-era disenchant tables
+  (warcraft.wiki.gg, by item level), not from what this server really drops.
+  Items far above classic item levels show nothing. A few armor and weapons
+  can't be disenchanted at all and the tooltip can't tell. Mat names show in
+  English until the game has loaded that mat. Auctionator's own "Disenchant"
+  tooltip line, if you turned it on, is separate.
 - Disenchanting: only your bags are scanned (not the bank). The run is kept
   in memory, so a `/reload` starts a new one. Only disenchants made with the
   button count toward the items side; the mats count from any disenchant.
