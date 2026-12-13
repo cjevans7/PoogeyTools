@@ -19,6 +19,7 @@ Notify.lua
 GoldPerHour.lua
 Trade.lua
 TradeAds.lua
+Brb.lua
 TradeMats.lua
 TradeDemand.lua
 Sales.lua

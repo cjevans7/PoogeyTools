@@ -106,8 +106,16 @@ characters in, or straight away from your other account once linked.
     auto-invited, so you can join a friend's group or run a dungeon. The
     Board and Requests keep filling. **Back to work** turns them back on, and
     chat says which ones paused or came back.
+  - **BRB** is for a quick bio break or snack run. In a group, it posts your
+    BRB message to party (or raid) chat; it also goes /afk with that message,
+    so the game itself answers anyone who whispers you; and if you're
+    clocked in it takes a Lunch break. The button then says **Back**: press
+    it when you return to clear /afk, post your back message and go back to
+    work (only if BRB was what paused it). Both messages and the /afk switch
+    are in **Setup** (blank message = nothing posted). Nothing is ever posted
+    by itself, only from the button, `/poogey brb` or its key binding.
   - **One toolbar** along the top: the **Board**, **Ad** and
-    **Setup** views on the left; **Clock in**, **Lunch break**, **Post ad**
+    **Setup** views on the left; **BRB**, **Clock in**, **Lunch break**, **Post ad**
     and **Pop out** on the right. The whole panel sits on a solid dark
     background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
@@ -794,6 +802,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Lunch break / back to work, like the button (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
+| `/poogey brb` | Quick break (also a key binding): tell your group, go /afk and take a lunch break; again when you're back |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |

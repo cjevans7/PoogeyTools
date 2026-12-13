@@ -17,7 +17,7 @@ globals = {
     "StaticPopupDialogs",
     "UISpecialFrames",
     -- Key Bindings screen names for Bindings.xml
-    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW",
+    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW", "BINDING_NAME_POOGEYTOOLS_BRB",
 }
 
 -- WoW API, frames and constants the addon reads.
@@ -58,7 +58,7 @@ read_globals = {
     "GetItemInfo",
     "TradeFrame", "TRADE_ENCHANT_SLOT",
     -- Opening a trade from a row click (existence-checked in Compat.lua)
-    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer",
+    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer", "UnitIsAFK",
     -- Enchant popup: secure click-to-cast buttons (existence-checked)
     "InCombatLockdown", "GetItemInfoInstant", "GetCVarBool",
     "DoCraft", "DoTradeSkill", "ClickTargetTradeButton", "SpellIsTargeting", "AcceptTrade", "UnitCastingInfo", "StaticPopup_Visible",

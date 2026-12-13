@@ -109,7 +109,9 @@ local SECTIONS = {
             "Gold per hour (time, net gold, gold per hour) shows in the window's title bar. A small floating window shows it too, but it steps aside while Trade is on screen.",
             "Every money change counts (tips, mats you buy, repairs), so press *Lunch break* when you step away. *Back to work* starts it again.",
             "*Lunch break* also stops auto-decline and auto-invite: group invites get the normal popup, so you can join friends. Board and Requests keep filling. *Back to work* turns them back on.",
-            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *Clock in*, *Lunch break*, *Post ad* and *Pop out* on the right.",
+            "Stepping away for a bio break or snack? Press *BRB*: in a group it tells party (or raid) chat, it sets /afk so the game answers whispers, and it takes a *Lunch break* if you're clocked in.",
+            "Press *Back* (same button) when you return: it clears /afk, tells the group you're back and goes back to work. Edit both messages in *Setup*.",
+            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *BRB*, *Clock in*, *Lunch break*, *Post ad* and *Pop out* on the right.",
             "*Pop out* moves Trade into its own window. *Dock* or its X puts it back.",
             "*Setup* (in the Trade tab) has every switch: quick reply, thank-you and no-tip (*Poor*) whispers, sounds, floating window and more. Only the enchant popup's switch is in `/poogey config`.",
         },
@@ -125,6 +127,7 @@ local SECTIONS = {
             { "/poogey ready", "post your party heads-up (get your mats ready)" },
             { "/poogey trade", "open Trade" },
             { "/poogey gph pause", "lunch break or back to work (gold count, auto-decline, auto-invite)" },
+            { "/poogey brb", "quick break: tell your group, go /afk, pause work (again: back)" },
             { "/poogey gph resume", "resume only" },
             { "/poogey gph reset", "start the gold count over" },
         },
@@ -478,6 +481,7 @@ local SECTIONS = {
 local BINDINGS = {
     { "POOGEYTOOLS_POSTAD", "Post trade ad" },
     { "POOGEYTOOLS_POSTAD_NOW", "Post trade ad now (skips the timer)" },
+    { "POOGEYTOOLS_BRB", "BRB / back (quick break)" },
     { "CLICK PoogeyToolsStarButton:LeftButton", "Put the star marker on yourself" },
     { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }

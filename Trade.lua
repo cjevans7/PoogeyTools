@@ -82,6 +82,9 @@ local function S()
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
             .. "the enchant train is leaving the station :)"
     end
+    -- Brb.lua: the BRB / Back messages (blank = don't post).
+    if t.brbMsg == nil then t.brbMsg = "Quick bio break / snack run, back in 2 minutes! Nobody touch my mats ;)" end
+    if t.backMsg == nil then t.backMsg = "Back! Snack acquired, who's next? :)" end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
     if t.ad == nil then t.ad = DEFAULT_AD end
@@ -3502,6 +3505,12 @@ local function CreateSetup(parent)
     Box("crusader", BOX_W)
     Label("Party heads-up, sent to party chat by the Heads-up button once your group has 4+ (blank = none)")
     Box("partyReady", BOX_W)
+    Label("BRB message, posted to party/raid by the BRB button and used as your /afk reply (blank = none)")
+    Box("brbMsg", BOX_W)
+    Label("Back message, posted to party/raid when you press Back (blank = none)")
+    Box("backMsg", BOX_W)
+    Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB message",
+        function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
 
     -- Misc
     Gap()
@@ -3644,6 +3653,12 @@ local function BuildPanel()
         return ns.GphState() and "Clock out: ends the gold-per-hour session and stops watching chat."
             or "Clock in: runs gold per hour, watches trade chat and tracks whispers."
     end)
+
+    -- BRB / Back (Brb.lua): a quick break that tells people.
+    if ns.CreateBrbButton then
+        panel.brb = ns.CreateBrbButton(panel, 52, 22)
+        panel.brb:SetPoint("RIGHT", panel.work, "LEFT", -4, 0)
+    end
 
     -- View switcher. Buttons are chained, so one that grows for its count
     -- (Board) pushes the others along.
@@ -3975,6 +3990,7 @@ function ns.RefreshTradePanel()
 
     panel.work:SetText(st and "Clock out" or "Clock in")
     if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
+    if panel.brb and ns.RefreshBrbButton then ns.RefreshBrbButton(panel.brb) end
     if st then
         panel.pause:Enable()
         panel.pause:SetText(st.running and "Lunch break" or "Back to work")
