@@ -312,8 +312,10 @@ characters in, or straight away from your other account once linked.
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party panel:** under the Board, everyone in your group as big
-    buttons that fill the row: class icon, name in class colour and level, with a **Trade** button each. Their
+  - **Party panel:** at the top of the Board view while you're in a
+    group (above Requests, so it never moves), everyone in your group as
+    big buttons that fill the row: class icon, name in class colour and
+    level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
     name to whisper, Shift-click for the recipes they asked for (or your
@@ -338,9 +340,9 @@ characters in, or straight away from your other account once linked.
     where they are. A newcomer goes after everyone else. When someone
     leaves, the gap closes only once your mouse is off the members (and
     their right-click menu is closed), so nobody slides under your cursor.
-    In a raid the members get two rows, in join order, and the rest show
-    as "+N more" (hover for the names).
-  - **Party chat:** inside the Party panel, under the members, repeats your
+    In a raid the members get two rows (one in a short window), in join
+    order, and the rest show as "+N more" (hover for the names).
+  - **Party chat:** the box at the bottom of the Board view repeats your
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
@@ -350,11 +352,11 @@ characters in, or straight away from your other account once linked.
     raid). While you're
     working, a short ping plays when someone else says something. On
     another view, the Board button shows a blue "+N" for unread party lines. While
-    you're in a group the Party panel sits at the bottom of the window,
-    with an empty chat box until someone talks, so it doesn't move as
-    Requests and Board posts come and go. Solo, it sits right under the
-    Board until there's chat. In a short window
-    the chat shrinks to one line showing the latest message. Turn the chat
+    you're in a group the chat box sits at the bottom of the window, empty
+    until someone talks, so it doesn't move as Requests and Board posts
+    come and go. Solo, the Party header sits right under the Board until
+    there's chat. In a short window
+    the chat box is hidden and the Party header shows the latest message. Turn the chat
     box or the ping off under Setup (the member list always shows).
   - **Pop out** (right end of the toolbar) moves Trade into its own resizable
     "Working trade" window with the Board and Ad views; Setup moves to the

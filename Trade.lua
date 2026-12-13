@@ -1564,7 +1564,7 @@ local function CreatePartyStrip(parent)
         GameTooltip:AddLine("Who's in your group, with their class, and a Trade button each. "
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
-        GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
+        GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
             .. "Click a name to whisper them; Shift-click a name to whisper the recipes they asked for (or your Enchanting link). "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
@@ -2931,13 +2931,13 @@ local SECTION_GAP = 6
 local CONTENT_TOP = -28   -- below the toolbar; every view starts here
 local HINT_H = 60         -- the "Press Clock in" hint under an empty Board
 
--- Stacks the Board view top-down, each part only as tall as what's in it:
+-- Stacks the Board view top-down, each part only as tall as what's in it.
+-- In a group the Party header and members come first, at the very top (up
+-- to 2 rows of chips, 1 in a short window), so they never move; then
 -- Requests (its rows, at most half the room), then Board (its posts, up to
--- what's left), then the Party panel: a header, who's in your group (up to
--- 2 rows of chips) and the party chat box. Solo with no chat yet, the
--- Party panel sits right under the Board; in a group, or once there's chat,
--- it sits at the bottom (so it doesn't move as posts come and go) with 3 to
--- 8 lines of chat.
+-- what's left), and the party chat box (3 to 8 lines) at the bottom.
+-- Solo, the Party header sits under the Board with nobody talking, or at
+-- the bottom over the chat box once there's chat.
 -- Leftover room stays blank on the dark backdrop. Only re-anchors when
 -- something changed.
 local MEMBER_ROWS = 2
@@ -2949,11 +2949,12 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     local avail = h + top - 4 - HEAD_H * 2 - SECTION_GAP
     local pc = panel.party
     local chatOn = PartyOn()
-    -- In a group the panel always sits at the bottom with its chat box
-    -- (empty until someone talks), so the members don't move as Requests
-    -- and Board rows come and go.
+    -- In a group the members sit at the top and the chat box (empty until
+    -- someone talks) at the bottom, so neither moves as Requests and Board
+    -- rows come and go.
     local quiet = #partyLog == 0 and nParty == 0
     local bottom = nParty > 0 or (chatOn and not quiet)
+    local onTop = nParty > 0 and pc ~= nil   -- members at the top
     local perRow = ChipsPerRow((panel:GetWidth() or 0) - 16)
     -- Member rows are kept for a full party (4 others) or, in a raid, for
     -- MEMBER_ROWS rows, so the panel doesn't change height as people
@@ -2961,19 +2962,24 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     local memberRows = 0
     if nParty > 0 then
         local cap = nParty > 4 and CHIP_MAX or 4
-        memberRows = math.min(MEMBER_ROWS, math.ceil(cap / perRow))
+        -- A short window keeps one row of members ("+N more" for the rest).
+        local maxRows = h < 380 and 1 or MEMBER_ROWS
+        memberRows = math.min(maxRows, math.ceil(cap / perRow))
     end
     if pc then pc.memberRows = memberRows end
     local chipsH = memberRows > 0 and (memberRows * (CHIP_H + 2) + 2) or 0
     local partyLines = 0
+    local topH = onTop and (HEAD_H + chipsH + SECTION_GAP) or 0
     if pc then
         if chatOn and not quiet then
             partyLines = math.min(8, math.floor(math.max(avail - chipsH, 0) * 0.3 / PARTY_LINE_H))
             if partyLines < 3 then partyLines = 0 end
         end
-        local stripH = 6 + HEAD_H + chipsH + (partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0)
+        local chatH = partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0
+        local stripH = onTop and (topH + chatH) or (6 + HEAD_H + chipsH + chatH)
         avail = avail - stripH - SECTION_GAP
     end
+    top = top - topH   -- Requests start under the members
     local cap = 3
     if avail > 0 then cap = math.max(1, math.floor(avail * 0.5 / ROW_H)) end
     local shown = math.min(nReq, cap)
@@ -2986,11 +2992,16 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     end
     local key = table.concat({ shown, math.floor(h), boardH, nBoard > 0 and 1 or 0,
         chatOn and (quiet and "q" or partyLines) or "off", bottom and "b" or "t", perRow, memberRows, nParty > 0 and 1 or 0,
-        panel.readyShown and 1 or 0 }, ":")
+        panel.readyShown and 1 or 0, topH }, ":")
     if panel.layoutKey == key then return end
     panel.layoutKey = key
 
     local req, bd = panel.req, panel.board
+    req.clear:ClearAllPoints()
+    req.clear:SetPoint("TOPRIGHT", -4, top)
+    req.head:ClearAllPoints()
+    req.head:SetPoint("TOPLEFT", 8, top)
+    req.head:SetPoint("BOTTOMRIGHT", req.clear, "BOTTOMLEFT", -8, 0)
     req.scroll:ClearAllPoints()
     if shown > 0 then
         req.scroll:SetPoint("TOPLEFT", 4, top - HEAD_H)
@@ -3028,8 +3039,8 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         local ready = nParty > 0 and panel.readyShown
         if ready then headRight = headRight - 84 end   -- and Heads-up
         if bottom then
-            -- In a group or chat going: the whole panel sits at the bottom,
-            -- built upwards.
+            -- In a group or chat going: the chat box sits at the bottom; the
+            -- members go on top in a group, else over the chat box.
             local y = 8
             if partyLines > 0 then
                 smf:SetPoint("BOTTOMLEFT", 10, y)
@@ -3046,12 +3057,21 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
                 pc.bg:Hide()
                 y = 6
             end
-            area:SetPoint("BOTTOMLEFT", 8, y)
-            area:SetPoint("BOTTOMRIGHT", -8, y)
-            area:SetHeight(math.max(chipsH, 1))
-            y = y + chipsH
-            pc.head:SetPoint("BOTTOMLEFT", 8, y)
-            pc.head:SetPoint("BOTTOMRIGHT", headRight, y)
+            if onTop then
+                -- In a group: header and members at the very top.
+                pc.head:SetPoint("TOPLEFT", 8, CONTENT_TOP)
+                pc.head:SetPoint("TOPRIGHT", headRight, CONTENT_TOP)
+                area:SetPoint("TOPLEFT", 8, CONTENT_TOP - HEAD_H)
+                area:SetPoint("TOPRIGHT", -8, CONTENT_TOP - HEAD_H)
+                area:SetHeight(math.max(chipsH, 1))
+            else
+                area:SetPoint("BOTTOMLEFT", 8, y)
+                area:SetPoint("BOTTOMRIGHT", -8, y)
+                area:SetHeight(math.max(chipsH, 1))
+                y = y + chipsH
+                pc.head:SetPoint("BOTTOMLEFT", 8, y)
+                pc.head:SetPoint("BOTTOMRIGHT", headRight, y)
+            end
         else
             -- Nobody's talking: header and members right under the Board.
             local y = bTop - HEAD_H - boardH - SECTION_GAP
