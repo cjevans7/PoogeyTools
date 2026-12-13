@@ -269,6 +269,11 @@ local function TabLabel(key, label)
         local n = ns.TradeBadge()
         if n > 0 then return label .. " |cff00ff00(" .. n .. ")|r" end
     end
+    -- Green while any cooldown is ready (Notify.lua); no count, so the
+    -- button keeps its width.
+    if key == "cd" and ns.AnyCooldownReady and ns.AnyCooldownReady() then
+        return "|cff00ff00" .. label .. "|r"
+    end
     return label
 end
 

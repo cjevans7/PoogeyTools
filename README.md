@@ -67,6 +67,15 @@ characters in, or straight away from your other account once linked.
   character/faction pairs are Exalted.
 - **Alerts:** a chat summary of ready cooldowns at login, plus an on-screen
   alert when one finishes while you play.
+- **Cooldowns ready box:** while any cooldown on any of your characters
+  (linked account included) is ready, a small box at the top of the screen
+  lists them, one line per cooldown and character. Click it to open the
+  Cooldowns tab, drag it to move it (`/poogey cdbox reset` puts it back).
+  Its X hides it until another cooldown becomes ready or you log in again;
+  using a cooldown removes its line by itself. Right-click a line to stop
+  showing a cooldown you don't do any more (`/poogey cdbox unhide` undoes
+  that). It hides during combat. The Cooldowns tab name turns green while
+  anything is ready. Turn the box off in `/poogey config`.
 - **Trade tab (working trade / enchanting):** press **Clock in** (or
   `/poogey work`) when you sit down to sell enchants. Until you clock out:
   - **Gold per hour** runs for the character you're playing: time, net and
@@ -752,6 +761,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |
 | `/poogey cdclear <recipe>` | Stop tracking a cooldown on this character |
+| `/poogey cdbox [reset\|unhide]` | Show the Cooldowns ready box again; `reset` moves it back to the top, `unhide` brings back lines you right-clicked away |
 | `/poogey rescan` | Re-read this character's reputation now |
 | `/poogey delete <Realm-Name>` | Remove a character's saved data |
 | `/poogey link [character]` | Link with your other account (no name: show links) |

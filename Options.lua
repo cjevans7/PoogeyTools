@@ -156,6 +156,13 @@ local function CreatePanel()
     AddCheck("Alert when a cooldown becomes ready while you're online", OnByDefault("readyAlert"))
     AddCheck("Play a sound with alerts", OnByDefault("alertSound"))
     do
+        local get, set = OnByDefault("readyBox")
+        AddCheck("Keep a \"Cooldowns ready\" box on screen until you close it", get, function(v)
+            set(v)
+            if ns.RefreshReadyBox then ns.RefreshReadyBox() end
+        end)
+    end
+    do
         local get, set = OnByDefault("enchantPopup")
         AddCheck("Trade window: show clickable enchant buttons for their item", get, function(v)
             set(v)

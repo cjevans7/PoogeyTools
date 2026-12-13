@@ -82,15 +82,21 @@ local SECTIONS = {
             "Open each crafter's profession window once, so the addon learns their recipes.",
             "After that, crafting updates the timer straight away. The *Cooldowns* tab shows how long each one has left.",
             "At login, chat lists the cooldowns that are ready. An alert pops up on screen when one finishes while you play.",
+            "A *Cooldowns ready* box stays at the top of the screen while any are ready: one line per cooldown and character. Click it to open the *Cooldowns* tab.",
+            "Close the box with its X: it comes back when another cooldown becomes ready, and at your next login. Using a cooldown takes its line away by itself.",
+            "Don't do a cooldown any more? Right-click its line in the box to stop showing it there. The *Cooldowns* tab name turns green while any are ready.",
             "The tiles at the top show how many are *ready now*, when the *next* one is ready, and how many *crafters* have one.",
         },
         tips = {
             "Times use your computer's clock. If you change the clock, reopen each crafter's profession window.",
-            "Turn the alerts off in `/poogey config`.",
+            "Drag the ready box anywhere; it hides during combat. Turn it or the alerts off in `/poogey config`.",
         },
         commands = {
             { "/poogey cd", "print every character's cooldowns" },
             { "/poogey cdclear <recipe>", "stop tracking one on this character" },
+            { "/poogey cdbox", "show the ready box again after closing it" },
+            { "/poogey cdbox reset", "move the ready box back to the top" },
+            { "/poogey cdbox unhide", "show cooldowns you right-clicked away again" },
         },
     },
     {
