@@ -772,9 +772,10 @@ end
 
 -- Every page shown: this account's, then linked accounts' (an unlinked
 -- account's old copy isn't shown). fn(day, page, accountId or nil).
-local function EachPage(fn)
+-- from = a day key to start at instead of the range picked (Weekly totals).
+local function EachPage(fn, from)
     local log = Log()
-    local cutoff = Cutoff()
+    local cutoff = from or Cutoff()
     for day, p in pairs(log.own) do
         if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), nil) end
     end
@@ -1022,19 +1023,32 @@ local function CellTip(self)
     return lines
 end
 
+-- Square colour for a rate f of the best rate (0 .. 1): dim green to yellow.
+local function HeatColor(f)
+    return 0.15 + 0.75 * f, 0.55 + 0.35 * f, 0.15, 0.35 + 0.6 * f
+end
+
 local function BuildGrid()
     local grid = CreateFrame("Frame", nil, panel)
     grid:SetPoint("TOPLEFT", 4, -96)
-    grid:SetSize(36 + 24 * CELL_W + 80, 14 + 7 * (CELL_H + 1))
-    grid.cells, grid.totals = {}, {}
+    grid:SetSize(36 + 24 * CELL_W + 100, 14 + 7 * (CELL_H + 1))
+    grid.cells, grid.totals, grid.labels = {}, {}, {}
     for h = 0, 23, 3 do
         local fs = Text(grid)
         fs:SetPoint("TOPLEFT", 36 + h * CELL_W, 0)
         fs:SetText(HourName(h))
         fs:SetTextColor(0.6, 0.6, 0.6)
     end
-    local head = Text(grid)
-    head:SetPoint("TOPLEFT", 36 + 24 * CELL_W + 8, 0)
+    local headBox = CreateFrame("Frame", nil, grid)
+    headBox:SetSize(92, 14)
+    headBox:SetPoint("TOPLEFT", 36 + 24 * CELL_W + 8, 0)
+    headBox:EnableMouse(true)
+    Tip(headBox, function()
+        return { "Whole day", (MetricTrades() and "Trades" or "Trade gold") .. " per hour worked on that weekday, "
+            .. "then the time worked (in hours). Hover a day for its full numbers." }
+    end)
+    local head = Text(headBox)
+    head:SetPoint("LEFT", 0, 0)
     head:SetText("Whole day")
     head:SetTextColor(0.6, 0.6, 0.6)
     for r = 1, 7 do
@@ -1042,6 +1056,7 @@ local function BuildGrid()
         local label = Text(grid)
         label:SetPoint("TOPLEFT", 0, y - 2)
         label:SetText(DAY_NAMES[r])
+        grid.labels[r] = label
         grid.cells[r] = {}
         for h = 0, 23 do
             local c = CreateFrame("Frame", nil, grid)
@@ -1056,7 +1071,7 @@ local function BuildGrid()
             grid.cells[r][h] = c
         end
         local t = CreateFrame("Frame", nil, grid)
-        t:SetSize(80, CELL_H)
+        t:SetSize(92, CELL_H)
         t:SetPoint("TOPLEFT", 36 + 24 * CELL_W + 8, y)
         t:EnableMouse(true)
         t.text = Text(t)
@@ -1065,7 +1080,256 @@ local function BuildGrid()
         Tip(t, CellTip)
         grid.totals[r] = t
     end
+    -- A thin white outline on the square for right now.
+    local now = CreateFrame("Frame", nil, grid)
+    now:SetSize(CELL_W + 1, CELL_H + 2)
+    now:SetFrameLevel(grid:GetFrameLevel() + 5)
+    for i, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local line = now:CreateTexture(nil, "OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8x8")
+        line:SetVertexColor(1, 1, 1, 0.9)
+        line:SetPoint(e[1])
+        line:SetPoint(e[2])
+        if i <= 2 then line:SetHeight(1) else line:SetWidth(1) end
+    end
+    grid.now = now
     return grid
+end
+
+-- Colour key under the grid, and Weekly totals: the last 8 Monday-Sunday
+-- weeks for the Character and Service picked. The range buttons don't apply
+-- here: a week strip only makes sense at a fixed length.
+local BuildWeeks, DrawWeeks
+do
+    local WEEKS = 8
+    local WEEK_W, WEEK_H = 76, 32
+    local KEY_Y = -96 - (14 + 7 * (CELL_H + 1)) - 6   -- just under the grid
+
+    -- "12/07": numbers, so it reads the same on every client language.
+    local function DayLabel(t)
+        return date("%m/%d", t)
+    end
+
+    local function BuildKey()
+        local key = CreateFrame("Frame", nil, panel)
+        key:SetPoint("TOPLEFT", 40, KEY_Y)
+        key:SetSize(560, 12)
+        local prev
+        local function Add(obj, gap)
+            if prev then obj:SetPoint("LEFT", prev, "RIGHT", gap, 0) else obj:SetPoint("LEFT", 0, 0) end
+            prev = obj
+        end
+        local function Label(text)
+            local fs = Text(key)
+            fs:SetText(text)
+            fs:SetTextColor(0.6, 0.6, 0.6)
+            Add(fs, 4)
+            return fs
+        end
+        local function Swatch(r, g, b, a, gap)
+            local t = key:CreateTexture(nil, "ARTWORK")
+            t:SetTexture("Interface\\Buttons\\WHITE8x8")
+            t:SetVertexColor(r, g, b, a)
+            t:SetSize(12, 10)
+            Add(t, gap or 2)
+        end
+        Label("Less")
+        for i, f in ipairs({ 0.1, 0.4, 0.7, 1 }) do Swatch(HeatColor(f), i == 1 and 4 or 2) end
+        key.more = Label("More gold per hour")
+        Swatch(0.45, 0.45, 0.5, 0.35, 16)
+        Label("worked, no sales")
+        Swatch(1, 1, 1, 0.05, 16)
+        Label("not worked")
+        Label("   outline = now")
+        return key
+    end
+
+    local function WeekTip(self)
+        local w = self.data
+        if not w then return nil end
+        local lines = { w.title }
+        if w.s <= 0 and w.g <= 0 then
+            lines[#lines + 1] = "You didn't work this week (for the character and service picked)."
+            return lines
+        end
+        lines[#lines + 1] = string.format("Worked: %.1f hours", w.s / 3600)
+        lines[#lines + 1] = "Trade gold: " .. ns.FormatMoney(math.floor(w.g))
+        lines[#lines + 1] = "Trades: " .. math.floor(w.t)
+        if w.s >= MIN_RATE_SECS then
+            lines[#lines + 1] = "Trade gold per hour: " .. ns.FormatMoney(math.floor(w.g / (w.s / 3600)))
+            lines[#lines + 1] = string.format("Trades per hour: %.1f", w.t / (w.s / 3600))
+        end
+        local before = w.prev
+        if before and before.g > 0 then
+            local pct = math.floor((w.g - before.g) / before.g * 100 + 0.5)
+            local col = pct >= 0 and "|cff40ff40+" or "|cffff6060"
+            lines[#lines + 1] = "Trade gold vs the week before: " .. col .. pct .. "%|r"
+        elseif before and w.g > 0 then
+            lines[#lines + 1] = "No trade gold the week before."
+        end
+        if w.current then lines[#lines + 1] = "|cffaaaaaaThis week isn't over yet.|r" end
+        lines[#lines + 1] = "|cffaaaaaaThe bar shows trade gold, next to the best of these 8 weeks.|r"
+        if SvcFilter() then lines[#lines + 1] = "|cffaaaaaa" .. SVC_NOTE .. "|r" end
+        return lines
+    end
+
+    local function SumTip()
+        return { "Weekly totals", "Trade gold for each Monday to Sunday week, for the character and service picked, "
+            .. "on both accounts. Always the last 8 weeks: the range buttons don't change it.",
+            "Average week: the finished weeks since you started logging (this week isn't counted)." }
+    end
+
+    BuildWeeks = function()
+        panel.key = BuildKey()
+        local box = CreateFrame("Frame", nil, panel)
+        box:SetPoint("TOPLEFT", 4, KEY_Y - 20)
+        box:SetSize(WEEKS * WEEK_W, 16 + WEEK_H)
+        local headBox = CreateFrame("Frame", nil, box)
+        headBox:SetPoint("TOPLEFT", 0, 0)
+        headBox:SetSize(WEEKS * WEEK_W, 14)
+        headBox:EnableMouse(true)
+        Tip(headBox, SumTip)
+        box.head = Text(headBox, "GameFontNormalSmall")
+        box.head:SetPoint("LEFT", 0, 0)
+        box.head:SetText("Weekly totals")
+        box.sum = Text(headBox)
+        box.sum:SetPoint("LEFT", box.head, "RIGHT", 12, 0)
+        box.cells = {}
+        for i = 1, WEEKS do
+            local c = CreateFrame("Frame", nil, box)
+            c:SetSize(WEEK_W - 4, WEEK_H)
+            c:SetPoint("TOPLEFT", (i - 1) * WEEK_W, -16)
+            c:EnableMouse(true)
+            c.bg = c:CreateTexture(nil, "BACKGROUND")
+            c.bg:SetAllPoints()
+            c.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+            c.bg:SetVertexColor(1, 1, 1, 0.06)
+            c.fill = c:CreateTexture(nil, "BORDER")
+            c.fill:SetTexture("Interface\\Buttons\\WHITE8x8")
+            c.fill:SetVertexColor(0.9, 0.75, 0.3, 0.22)
+            c.fill:SetPoint("TOPLEFT")
+            c.fill:SetPoint("BOTTOMLEFT")
+            c.edge = c:CreateTexture(nil, "ARTWORK")
+            c.edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+            c.edge:SetVertexColor(0.9, 0.75, 0.3, 0.9)
+            c.edge:SetWidth(2)
+            c.edge:SetPoint("TOPLEFT")
+            c.edge:SetPoint("BOTTOMLEFT")
+            c.top = Text(c)
+            c.top:SetPoint("TOPLEFT", 6, -3)
+            c.bottom = Text(c)
+            c.bottom:SetPoint("BOTTOMLEFT", 6, 4)
+            Tip(c, WeekTip)
+            box.cells[i] = c
+        end
+        return box
+    end
+
+    -- Noon on the Monday of each week, newest first (noon so daylight saving
+    -- can't move it to another day). One extra week for "vs the week before".
+    local function WeekStarts()
+        local d = date("*t")
+        local noon = time({ year = d.year, month = d.month, day = d.day, hour = 12 })
+        local monday = noon - ((RowOf(DayKey(noon)) or 1) - 1) * 86400
+        local starts = {}
+        for i = 1, WEEKS + 1 do
+            local t = monday - (i - 1) * 7 * 86400
+            starts[i] = { t = t, key = DayKey(t) }
+        end
+        return starts
+    end
+
+    DrawWeeks = function()
+        local box = panel.weeks
+        local starts = WeekStarts()
+        local weeks = {}
+        for i = 1, WEEKS + 1 do weeks[i] = { s = 0, g = 0, t = 0 } end
+        local first   -- the first day with any work logged (for the average)
+        local charF, svcF = CharFilter(), SvcFilter()
+        EachPage(function(day, p)
+            local i
+            for j = 1, WEEKS + 1 do
+                if day >= starts[j].key then
+                    i = j
+                    break
+                end
+            end
+            if not i then return end
+            local w = weeks[i]
+            for key, hours in pairs(p.c) do
+                if type(key) == "string" and type(hours) == "table" and (not charF or charF == key) then
+                    for h, cell in pairs(hours) do
+                        h = tonumber(h)
+                        if h and h >= 0 and h <= 23 and type(cell) == "table" then
+                            local s = math.max(0, Num(cell[1]))
+                            local gold, t = CellSales(cell, svcF)
+                            w.s, w.g, w.t = w.s + s, w.g + gold, w.t + t
+                            if s > 0 and (not first or day < first) then first = day end
+                        end
+                    end
+                end
+            end
+        end, starts[WEEKS + 1].key)
+        -- Also look before the strip for the first logged day, so an older
+        -- history counts every finished week in the average.
+        if first then
+            EachPage(function(day, p)
+                if day >= first then return end
+                for key, hours in pairs(p.c) do
+                    if type(key) == "string" and type(hours) == "table" and (not charF or charF == key) then
+                        for _, cell in pairs(hours) do
+                            if type(cell) == "table" and Num(cell[1]) > 0 then
+                                first = day
+                                return
+                            end
+                        end
+                    end
+                end
+            end, "0000-00-00")
+        end
+        local top = 0
+        for i = 1, WEEKS do top = math.max(top, weeks[i].g) end
+        for i = 1, WEEKS do
+            local w = weeks[i]
+            local c = box.cells[WEEKS - i + 1]   -- oldest on the left
+            w.current = i == 1
+            w.prev = weeks[i + 1]
+            w.title = (i == 1 and "This week" or (i == 2 and "Last week" or "Week")) .. ": "
+                .. DayLabel(starts[i].t) .. " - " .. DayLabel(starts[i].t + 6 * 86400)
+            c.data = w
+            c.top:SetText(i == 1 and "This week" or (i == 2 and "Last week" or DayLabel(starts[i].t)))
+            if i == 1 then c.top:SetTextColor(1, 0.82, 0) else c.top:SetTextColor(0.6, 0.6, 0.6) end
+            c.edge:SetShown(i == 1)
+            if w.s > 0 or w.g > 0 then
+                c.bottom:SetText(Short(w.g) .. "  |cff999999" .. string.format("%.1fh", w.s / 3600) .. "|r")
+            else
+                c.bottom:SetText("|cff555555-|r")
+            end
+            if top > 0 and w.g > 0 then
+                c.fill:SetWidth(math.max(1, (WEEK_W - 4) * w.g / top))
+                c.fill:Show()
+            else
+                c.fill:Hide()
+            end
+        end
+        -- Summary: this week so far, last week, the average finished week.
+        local sum, n = 0, 0
+        for i = 2, WEEKS do
+            -- A week counts once logging had started by its Sunday.
+            if first and first <= DayKey(starts[i].t + 6 * 86400) then
+                sum, n = sum + weeks[i].g, n + 1
+            end
+        end
+        if not first then
+            box.sum:SetText("|cff888888Nothing worked in the last 8 weeks.|r")
+            return
+        end
+        local parts = { "|cffffd100This week:|r " .. Short(weeks[1].g) .. " so far",
+            "|cffffd100Last week:|r " .. Short(weeks[2].g) }
+        if n > 0 then parts[#parts + 1] = "|cffffd100Average week:|r " .. Short(sum / n) end
+        box.sum:SetText(table.concat(parts, "     "))
+    end
 end
 
 -- A scrolling table (Sessions, Characters). cols: { { title, width, tip }, ... }
@@ -1236,8 +1500,8 @@ local function Build(parent)
     for i, r in ipairs(RANGES) do
         local b = Button(panel, r[2], 38, function()
             ns.db.settings.salesRange = r[1]
-        end, r[1] == 0 and "Count everything kept (up to a year)."
-            or ("Count only the last " .. r[1] .. " days."))
+        end, (r[1] == 0 and "Count everything kept (up to a year)."
+            or ("Count only the last " .. r[1] .. " days.")) .. " Weekly totals always show the last 8 weeks.")
         b:SetPoint("LEFT", prev, "RIGHT", i == 1 and 10 or 2, 0)
         b.days = r[1]
         panel.ranges[i] = b
@@ -1305,6 +1569,7 @@ local function Build(parent)
     panel.best:SetPoint("TOPLEFT", 4, -82)
     panel.best:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
     panel.grid = BuildGrid()
+    panel.weeks = BuildWeeks()
 
     panel.list = BuildList(SESSION_COLS,
         "No sessions in this range yet. Click Clock in on the Trade tab to begin one.",
@@ -1346,8 +1611,7 @@ local function DrawGrid(grid, rows)
             c.data = x
             local v = Rate(x)
             if v and top > 0 and v > 0 then
-                local f = v / top
-                c.tex:SetVertexColor(0.15 + 0.75 * f, 0.55 + 0.35 * f, 0.15, 0.35 + 0.6 * f)
+                c.tex:SetVertexColor(HeatColor(v / top))
             elseif x.s > 0 then
                 c.tex:SetVertexColor(0.45, 0.45, 0.5, 0.35)   -- worked, nothing sold / too little time
             else
@@ -1356,9 +1620,30 @@ local function DrawGrid(grid, rows)
         end
         local t = panel.grid.totals[r]
         t.data = rows[r]
-        local v = Rate(rows[r])
-        t.text:SetText(rows[r].s > 0 and (RateText(v) .. " |cff888888(" .. Duration(rows[r].s) .. ")|r") or "|cff555555-|r")
+        local secs = rows[r].s
+        if secs <= 0 then
+            t.text:SetText("|cff555555-|r")
+        elseif secs < MIN_RATE_SECS then
+            t.text:SetText("|cff888888under 10 min|r")
+        else
+            t.text:SetText(RateText(Rate(rows[r])) .. "/h  |cff999999" .. string.format("%.1fh", secs / 3600) .. "|r")
+        end
+        -- Weekdays you never worked (in the range) are dimmed.
+        local shade = secs > 0 and 1 or 0.45
+        panel.grid.labels[r]:SetTextColor(shade, shade, shade)
     end
+    -- Outline the square for right now.
+    local nowRow, nowHour = RowOf(DayKey(time())), tonumber(date("%H"))
+    local nowCell = nowRow and nowHour and panel.grid.cells[nowRow][nowHour]
+    if nowCell then
+        panel.grid.now:ClearAllPoints()
+        panel.grid.now:SetPoint("CENTER", nowCell, "CENTER")
+        panel.grid.now:Show()
+    else
+        panel.grid.now:Hide()
+    end
+    if panel.key then panel.key.more:SetText(MetricTrades() and "More trades per hour" or "More gold per hour") end
+    local unit = MetricTrades() and "trades" or "gold"
     table.sort(best, function(a, b)
         if a.v ~= b.v then return a.v > b.v end
         if a.r ~= b.r then return a.r < b.r end
@@ -1368,12 +1653,13 @@ local function DrawGrid(grid, rows)
     for i = 1, math.min(3, #best) do
         local b = best[i]
         if b.v <= 0 then break end
-        parts[#parts + 1] = "|cffffffff" .. DAY_NAMES[b.r] .. " " .. HourName(b.h) .. "|r " .. RateText(b.v)
+        parts[#parts + 1] = "|cffffffff" .. DAY_NAMES[b.r] .. " " .. HourName(b.h) .. "|r " .. RateText(b.v) .. "/h"
     end
+    local label = "|cffffd100Best " .. unit .. " per hour:|r "
     if #parts > 0 then
-        panel.best:SetText("|cffffd100Best:|r " .. table.concat(parts, "   "))
+        panel.best:SetText(label .. table.concat(parts, "   "))
     else
-        panel.best:SetText("|cffffd100Best:|r |cff888888needs 30 minutes worked in an hour slot with a sale|r")
+        panel.best:SetText(label .. "|cff888888needs 30 minutes worked in an hour slot with a sale|r")
     end
 end
 
@@ -1575,7 +1861,7 @@ end
 
 -- Customers view: only the view buttons and the customer list show.
 local SALES_ONLY = { "rec", "reset", "off", "best", "metric", "grid", "list", "chars", "tips", "tipLine",
-    "charBtn", "svcBtn" }
+    "charBtn", "svcBtn", "key", "weeks" }
 local function ShowCustomers(on)
     for _, k in ipairs(SALES_ONLY) do
         if panel[k] and on then panel[k]:Hide() end
@@ -1604,7 +1890,8 @@ function ns.RefreshSalesPanel()
     local armed = panel.reset.armed and GetTime() - panel.reset.armed < 4
     -- Redrawn only when something changed (the window refreshes every second).
     local sig = table.concat({ dirty, view, Range(), tostring(MetricTrades()), tostring(Recording()),
-        tostring(armed), tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H") }, "|")
+        tostring(armed), tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H"),
+        math.floor((panel:GetHeight() or 0) / 10) }, "|")
     if sig == drawnSig then return end
     drawnSig = sig
 
@@ -1637,6 +1924,10 @@ function ns.RefreshSalesPanel()
     panel.best:SetShown(onGrid)
     panel.metric:SetShown(onGrid)
     panel.grid:SetShown(onGrid)
+    -- The key and the weeks strip only show when the window is tall enough.
+    local height = panel:GetHeight() or 0
+    panel.key:SetShown(onGrid and height >= 244)
+    panel.weeks:SetShown(onGrid and height >= 300)
     panel.list:SetShown(view == "sessions")
     panel.chars:SetShown(view == "chars")
     panel.tips:SetShown(view == "tips")
@@ -1646,6 +1937,7 @@ function ns.RefreshSalesPanel()
     panel.svcBtn:SetShown(view ~= "chars")
     if onGrid then
         DrawGrid(grid, rows)
+        DrawWeeks()
     elseif view == "sessions" then
         DrawSessions()
     elseif view == "tips" then

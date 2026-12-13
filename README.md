@@ -497,10 +497,18 @@ characters in, or straight away from your other account once linked.
   - **Best times** shows a grid, one row per weekday and one square per
     hour. Brighter squares made more per hour worked; grey means you worked
     but sold nothing (or worked under 10 minutes there); faint means you
-    never worked then. Hover a square for its hours, gold, trades and rates.
-    **Whole day** at the right sums up each weekday. The **Best:** line
-    names your top 3 hour slots (only slots with 30+ minutes worked).
+    never worked then. A colour key sits under the grid and a white outline
+    marks the current hour. Hover a square for its hours, gold, trades and
+    rates. **Whole day** at the right shows each weekday's gold per hour and
+    hours worked ("91g/h  7.1h"). The **Best gold per hour:** line names
+    your top 3 hour slots (only slots with 30+ minutes worked).
     The **Gold / hour** button switches it all to trades per hour.
+  - **Weekly totals**, under the grid, shows the last 8 weeks (Monday to
+    Sunday) with trade gold, hours and a bar comparing them, plus this week
+    so far, last week and your average finished week. Hover a week for its
+    numbers and the change from the week before. It always covers 8 weeks,
+    whatever range is picked, and follows the Character and Service
+    buttons. It hides when the window is too short.
   - **Sessions** lists each time you worked, newest first: day, start and
     end time, character, time worked, trade gold, trades, **Net** (all
     gold in minus out during the session, loot and vendor included) and
