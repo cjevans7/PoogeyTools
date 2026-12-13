@@ -7,7 +7,10 @@
 -- those whole when they come from another install):
 --   { rev = number (bumped on every change), owner = account id,
 --     bags = { [itemID] = count }, bagsAt = time,
---     bank = { [itemID] = count } or nil (never opened), bankAt = time }
+--     bank = { [itemID] = count } or nil (never opened), bankAt = time,
+--     bagsSpace, bagsBags, bankSpace, bankBags = strings from
+--     ScanContainers: free slots and which bags (optional; older
+--     snapshots and versions don't have them) }
 -- Items are grouped by item ID, so "of the Monkey" and "of the Bear"
 -- versions of an item count as one.
 
@@ -34,11 +37,27 @@ end
 -- second result is false when nothing could be read, or when some slots
 -- are full but their items aren't loaded yet (right after login): then
 -- the caller keeps the old snapshot instead of saving a partial one.
-local function ScanContainers(list)
+--
+-- Third and fourth results describe the space, as short strings (also
+-- sent over sync as they are):
+--   space = "total:free:bought:specialTotal:specialFree"  normal slots and
+--           free ones; bank bag slots bought (bank only, else 0); slots in
+--           quivers, ammo pouches, soul bags and the like, and free ones.
+--   bags  = "id:slots,id:slots,..."  the bag in each bag slot, in order
+--           (bags 1-4, or bank bags 1-6); id 0 = no bag there.
+-- The first container in the list (backpack / the bank's own slots) has
+-- no bag item of its own, so it's not in `bags`.
+local function ScanContainers(list, isBank)
     local items, any = {}, false
-    for _, bag in ipairs(list) do
+    local total, free, sTotal, sFree = 0, 0, 0, 0
+    local bagParts = {}
+    for i, bag in ipairs(list) do
         local n = api.BagSlots(bag)
         if n > 0 then any = true end
+        if i > 1 then
+            local bid = n > 0 and api.ContainerBagItemID(bag) or nil
+            bagParts[#bagParts + 1] = (bid or 0) .. ":" .. n
+        end
         local found = 0
         for slot = 1, n do
             local it = api.BagItem(bag, slot)
@@ -49,10 +68,30 @@ local function ScanContainers(list)
                 found = found + 1
             end
         end
-        local free = api.BagFreeSlots(bag)
-        if free and found < n - free then return items, false end
+        local nFree, family = api.BagFreeSlots(bag)
+        if nFree and found < n - nFree then return items, false end
+        nFree = nFree or (n - found)
+        -- Quivers (1), ammo pouches (2) and soul bags (4) count apart;
+        -- herb and enchanting bags count as normal bags.
+        if family and (family == 1 or family == 2 or family == 4) then
+            sTotal, sFree = sTotal + n, sFree + nFree
+        else
+            total, free = total + n, free + nFree
+        end
     end
-    return items, any
+    local bought = 0
+    if isBank then
+        bought = api.BankSlotsBought()
+        if not bought then
+            -- Can't ask the game: count the bank bag slots that hold a bag.
+            bought = 0
+            for part in table.concat(bagParts, ","):gmatch("%d+:(%d+)") do
+                if tonumber(part) > 0 then bought = bought + 1 end
+            end
+        end
+    end
+    local space = total .. ":" .. free .. ":" .. (bought or 0) .. ":" .. sTotal .. ":" .. sFree
+    return items, any, space, table.concat(bagParts, ",")
 end
 
 local function BagList()
@@ -79,7 +118,7 @@ local QueueLive   -- defined below (sync): QueueLive(which)
 -- Stores this character's bags or bank. A bank visit always counts as a
 -- change (its "last seen" time should reach the other PC too); bags only
 -- when what's in them changed.
-local function Save(which, items)
+local function Save(which, items, space, bags)
     local _, key = ns.CurrentChar()
     local inv = Store()
     local e = inv[key]
@@ -90,8 +129,10 @@ local function Save(which, items)
     local now = time()
     e.owner = ns.db.accountId
     e[which .. "At"] = now
-    if which == "bank" or not SameItems(e[which], items) then
+    if which == "bank" or not SameItems(e[which], items)
+        or e[which .. "Space"] ~= space or e[which .. "Bags"] ~= bags then
         e[which] = items
+        e[which .. "Space"], e[which .. "Bags"] = space, bags
         local old = tonumber(e.rev) or 0
         e.rev = (now > old) and now or (old + 1)
         dataVer = dataVer + 1
@@ -104,10 +145,10 @@ local bankOpen = false
 local Later        -- defined below
 local bagTries = 0
 local function ScanBags()
-    local items, ok = ScanContainers(BagList())
+    local items, ok, space, bags = ScanContainers(BagList())
     if ok then
         bagTries = 0
-        Save("bags", items)
+        Save("bags", items, space, bags)
     elseif bagTries < 3 then
         -- Items still loading (just after login): try again shortly.
         bagTries = bagTries + 1
@@ -123,13 +164,13 @@ local function ScanBank(closing)
     -- The bank's own slots read as 0 when it isn't really open: keep the
     -- old snapshot rather than save an empty bank.
     if api.BagSlots(BANK) <= 0 then return end
-    local items, ok = ScanContainers(BankList())
+    local items, ok, space, bags = ScanContainers(BankList(), true)
     if not ok then return end
     if closing and next(items) == nil then
         local e = Store()[ns.CharKey()]
         if type(e) == "table" and type(e.bank) == "table" and next(e.bank) ~= nil then return end
     end
-    Save("bank", items)
+    Save("bank", items, space, bags)
 end
 
 -- One timer per job, so a burst of BAG_UPDATEs scans once.
@@ -176,7 +217,9 @@ end)
 ---------------------------------------------------------------------------
 -- Sync: one INV message per character
 --   { key, o = owner account, r = rev, ga = bagsAt, ba = bankAt,
---     d = "id:bags:bank;id:bags:bank;..." }   (ba missing = bank never seen)
+--     d = "id:bags:bank;id:bags:bank;...",    (ba missing = bank never seen)
+--     gs, gb, ks, kb = bags space, bags' bags, bank space, bank bags
+--     (see ScanContainers; optional, older versions don't send them) }
 -- HELLO's iHave = { [key] = rev } (Sync.lua); the other side answers with
 -- every snapshot it holds that's newer. Old versions ignore both.
 ---------------------------------------------------------------------------
@@ -195,7 +238,9 @@ local function Payload(key, e)
     end
     return { type = "INV", key = key, o = type(e.owner) == "string" and e.owner or nil, r = e.rev,
         ga = tonumber(e.bagsAt), ba = type(e.bank) == "table" and tonumber(e.bankAt) or nil,
-        d = table.concat(parts, ";") }
+        d = table.concat(parts, ";"),
+        gs = e.bagsSpace, gb = e.bagsBags,
+        ks = type(e.bank) == "table" and e.bankSpace or nil, kb = type(e.bank) == "table" and e.bankBags or nil }
 end
 
 -- What we hold, for HELLO: { [key] = rev }.
@@ -227,6 +272,14 @@ end
 
 local MAX_ITEMS = 600   -- different items per character taken from sync
 
+-- A space or bags string from sync, if it looks right (else nil).
+local function SpaceStr(v)
+    if type(v) == "string" and #v <= 40 and v:match("^[%d:]+$") then return v end
+end
+local function BagsStr(v)
+    if type(v) == "string" and #v <= 120 and v:match("^[%d:,]*$") then return v end
+end
+
 local function Merge(_, p)
     local key, rev = p.key, tonumber(p.r)
     if type(key) ~= "string" or #key > 80 or not key:match("^.+%-[^%-]+$") then return end
@@ -255,12 +308,21 @@ local function Merge(_, p)
     -- bank we have if it's newer than the one that came in.
     local bankAt = tonumber(p.ba)
     local newBank = bankAt and bank or nil
+    local bankSpace, bankBags = SpaceStr(p.ks), BagsStr(p.kb)
     if type(e) == "table" and type(e.bank) == "table" and type(e.bankAt) == "number"
         and (not bankAt or e.bankAt > bankAt) then
         newBank, bankAt = e.bank, e.bankAt
+        bankSpace, bankBags = e.bankSpace, e.bankBags
+    end
+    -- An older version sends no sizes: keep the ones we have.
+    local bagsSpace, bagsBags = SpaceStr(p.gs), BagsStr(p.gb)
+    if type(e) == "table" then
+        if not bagsSpace then bagsSpace, bagsBags = e.bagsSpace, e.bagsBags end
+        if not bankSpace and newBank and bankAt == e.bankAt then bankSpace, bankBags = e.bankSpace, e.bankBags end
     end
     inv[key] = { rev = rev, owner = owner, bags = bags, bagsAt = tonumber(p.ga),
-        bank = newBank, bankAt = bankAt }
+        bank = newBank, bankAt = bankAt,
+        bagsSpace = bagsSpace, bagsBags = bagsBags, bankSpace = bankSpace, bankBags = bankBags }
     dataVer = dataVer + 1
     if ns.RefreshUI then ns.RefreshUI() end
 end
@@ -374,6 +436,23 @@ local COLUMNS = {
     { "where", "Who has it", 0, false, "The characters that have it, most first. Hover the row for the full list." },
 }
 local PAD = 12
+
+-- Items: the item list. Space: one row per character with free slots and
+-- the bags it has (settings.bankView, nil = items).
+local MODES = {
+    { "items", "Items", "One row per item: how many each character has, in the bank and in bags." },
+    { "space", "Space", "One row per character: free slots in bags and bank, and which bags are in the bank." },
+}
+
+local SPACE_COLUMNS = {
+    { "name", "Character", 150, false, "Every character with saved bags. Hover a row for every bag and its size." },
+    { "bags", "Bags", 58, true, "Slots used / slots in your bags (backpack and the 4 bags you carry). Quivers, ammo pouches and soul bags aren't counted here; the tooltip shows them." },
+    { "bfree", "Free", 40, true, "Free slots in your bags." },
+    { "bank", "Bank", 58, true, "Slots used / slots in the bank: its own slots plus its bags." },
+    { "kfree", "Free", 40, true, "Free slots in the bank." },
+    { "kbags", "Bank bags", 0, false, "The bags in the bank's bag slots, with their size, then empty and not-yet-bought slots." },
+    { "seen", "Bank seen", 66, false, "When you last opened this character's bank (on any PC)." },
+}
 
 local function Scope()
     local s = ns.db.settings.bankScope
@@ -498,6 +577,22 @@ local function Build(parent)
         panel.scopes[s[1]] = b
     end
 
+    -- Items / Space switch, at the right end of the search row.
+    panel.modes = {}
+    for i, m in ipairs(MODES) do
+        local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        b:SetSize(52, 20)
+        b:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4 - (#MODES - i) * 56, -36)
+        b:SetText(m[2])
+        b:SetScript("OnClick", function()
+            ns.db.settings.bankView = (m[1] ~= "items") and m[1] or nil
+            ns.RefreshBankPanel()
+        end)
+        Tip(b, { m[2], m[3] })
+        ns.Skin.Button(b)
+        panel.modes[m[1]] = b
+    end
+
     -- Search box.
     local label = Text(panel, "GameFontNormalSmall")
     label:SetPoint("TOPLEFT", 8, -40)
@@ -516,14 +611,15 @@ local function Build(parent)
         self:SetText("")
         self:ClearFocus()
     end)
-    Tip(box, { "Search", "Type part of an item's name to find it on every character.",
-        "Or type the start of a character's name (3 letters or more) to list only what that character has.",
+    Tip(box, { "Search", "Items: type part of an item's name to find it on every character, "
+        .. "or the start of a character's name (3 letters or more) to list only what that character has.",
+        "Space: type part of a character's name.",
         "Escape clears it." })
     ns.Skin.Edit(box)
     panel.box = box
     panel.hint = Text(panel)
     panel.hint:SetPoint("LEFT", box, "RIGHT", 10, 0)
-    panel.hint:SetPoint("RIGHT", panel, "TOPRIGHT", -8, -46)
+    panel.hint:SetPoint("RIGHT", panel, "TOPRIGHT", -8 - #MODES * 56, -46)
     panel.hint:SetTextColor(0.6, 0.6, 0.6)
 
     panel.heads = {}
@@ -537,6 +633,18 @@ local function Build(parent)
         Tip(h, { col[2], col[5] })
         panel.heads[c] = h
     end
+    panel.spaceHeads = {}
+    for c, col in ipairs(SPACE_COLUMNS) do
+        local h = CreateFrame("Frame", nil, panel)
+        h:SetSize(math.max(col[3], 10), 14)
+        h.text = Text(h, "GameFontNormalSmall")
+        h.text:SetAllPoints()
+        h.text:SetText(col[2])
+        if col[4] then h.text:SetJustifyH("RIGHT") end
+        Tip(h, { col[2], col[5] })
+        h:Hide()
+        panel.spaceHeads[c] = h
+    end
 
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsBankScroll", panel, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 4, -80)
@@ -545,7 +653,7 @@ local function Build(parent)
     list:SetSize(1, 1)
     scroll:SetScrollChild(list)
     ns.Skin.Scroll(scroll)
-    panel.scroll, panel.list, panel.rows = scroll, list, {}
+    panel.scroll, panel.list, panel.rows, panel.spaceRows = scroll, list, {}, {}
 
     panel.empty = Text(list)
     panel.empty:SetPoint("TOPLEFT", 4, -4)
@@ -582,19 +690,245 @@ local function Characters()
     return list
 end
 
+---------------------------------------------------------------------------
+-- Space view: one row per character
+---------------------------------------------------------------------------
+-- "total:free:bought:specialTotal:specialFree" -> numbers, or nil.
+local function ParseSpace(s)
+    if type(s) ~= "string" then return nil end
+    local t, f, b, st, sf = s:match("^(%d+):(%d+):(%d+):(%d+):(%d+)$")
+    if not t then return nil end
+    return { total = tonumber(t), free = tonumber(f), bought = tonumber(b),
+        sTotal = tonumber(st), sFree = tonumber(sf) }
+end
+
+-- "id:slots,..." -> { { id =, n = }, ... } in bag-slot order.
+local function ParseBags(s)
+    local list = {}
+    if type(s) ~= "string" then return list end
+    for id, n in s:gmatch("(%d+):(%d+)") do
+        list[#list + 1] = { id = tonumber(id), n = tonumber(n) }
+        if #list >= 12 then break end
+    end
+    return list
+end
+
+local function BagName(id)
+    local i = Info(id)
+    return i.name and (QualityHex(i.q) .. i.name .. "|r") or ("|cff888888bag #" .. id .. "|r")
+end
+
+-- The bank bags as text: names and sizes, then empty and unbought slots.
+-- long = one per line (tooltip), else one line.
+local function BankBagsText(bags, space, long)
+    local parts, empty, unbought = {}, 0, 0
+    local bought = space and space.bought
+    for pos, b in ipairs(bags) do
+        if b.id and b.id > 0 then
+            parts[#parts + 1] = BagName(b.id) .. " " .. (b.n or 0)
+        elseif bought and pos > bought then
+            unbought = unbought + 1
+        else
+            empty = empty + 1
+        end
+    end
+    if empty > 0 then parts[#parts + 1] = "|cff888888" .. empty .. " empty slot" .. (empty == 1 and "" or "s") .. "|r" end
+    if unbought > 0 then parts[#parts + 1] = "|cff888888" .. unbought .. " not bought|r" end
+    if #parts == 0 then return "|cff888888no bags|r" end
+    return table.concat(parts, long and "\n" or ", ")
+end
+
+local function FreeText(n)
+    if not n then return "|cff555555-|r" end
+    if n == 0 then return "|cffff4040" .. n .. "|r" end
+    if n < 5 then return "|cffffd100" .. n .. "|r" end
+    return "|cff40ff40" .. n .. "|r"
+end
+
+local function SpaceRowEnter(self)
+    local d = self.data
+    if not d then return end
+    local e = d.e
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(d.label)
+    local gs = ParseSpace(e.bagsSpace)
+    if gs then
+        GameTooltip:AddLine("Bags: " .. (gs.total - gs.free) .. " of " .. gs.total .. " used, " .. gs.free .. " free", 1, 0.82, 0)
+        if gs.sTotal > 0 then
+            GameTooltip:AddLine("  plus " .. gs.sTotal .. " slots in quivers, ammo or soul bags (" .. gs.sFree .. " free)", 0.8, 0.8, 0.8)
+        end
+        for _, b in ipairs(ParseBags(e.bagsBags)) do
+            if b.id and b.id > 0 then GameTooltip:AddLine("  " .. BagName(b.id) .. "  " .. (b.n or 0) .. " slots", 1, 1, 1) end
+        end
+        GameTooltip:AddLine("  (plus the backpack)", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Bags: not saved yet on this version (log in on it once).", 0.7, 0.7, 0.7, true)
+    end
+    local ks = ParseSpace(e.bankSpace)
+    if type(e.bank) ~= "table" then
+        GameTooltip:AddLine("Bank: not seen yet. Open it on this character.", 1, 0.5, 0.25, true)
+    elseif ks then
+        GameTooltip:AddLine("Bank: " .. (ks.total - ks.free) .. " of " .. ks.total .. " used, " .. ks.free .. " free", 1, 0.82, 0)
+        if ks.sTotal > 0 then
+            GameTooltip:AddLine("  plus " .. ks.sTotal .. " slots in special bags (" .. ks.sFree .. " free)", 0.8, 0.8, 0.8)
+        end
+        for line in BankBagsText(ParseBags(e.bankBags), ks, true):gmatch("[^\n]+") do
+            GameTooltip:AddLine("  " .. line, 1, 1, 1)
+        end
+        if ks.bought then GameTooltip:AddLine("  Bank bag slots bought: " .. ks.bought .. " of " .. NBANK, 0.6, 0.6, 0.6) end
+        GameTooltip:AddLine("Bank seen " .. ns.TimeAgo(tonumber(e.bankAt)), 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Bank: sizes not saved yet. Open the bank on this character once more.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+local function SetupSpaceRow(i)
+    local row = CreateFrame("Frame", nil, panel.list)
+    row:SetHeight(ROW_H)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    row:SetPoint("RIGHT", panel.list, "RIGHT", 0, 0)
+    row:EnableMouse(true)
+    row.hl = row:CreateTexture(nil, "BORDER")
+    row.hl:SetTexture("Interface\\Buttons\\WHITE8x8")
+    row.hl:SetVertexColor(1, 1, 1, 0.06)
+    row.hl:SetAllPoints()
+    row.hl:Hide()
+    row.cells = {}
+    for c = 1, #SPACE_COLUMNS do
+        local fs = Text(row)
+        if SPACE_COLUMNS[c][4] then fs:SetJustifyH("RIGHT") end
+        row.cells[c] = fs
+    end
+    row:SetScript("OnEnter", function(self) self.hl:Show(); SpaceRowEnter(self) end)
+    row:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
+    ns.Skin.Fonts(row, 1)
+    return row
+end
+
+local function RefreshSpace(width)
+    -- Characters, filtered by the search.
+    local list = {}
+    local bagFree, bankFree, banksSeen = 0, 0, 0
+    local chars = Characters()
+    for _, ch in ipairs(chars) do
+        local e = ch.e
+        local gs, ks = ParseSpace(e.bagsSpace), type(e.bank) == "table" and ParseSpace(e.bankSpace) or nil
+        if type(e.bank) == "table" and type(e.bankAt) == "number" then banksSeen = banksSeen + 1 end
+        if query == "" or ch.name:lower():find(query, 1, true) then
+            if gs then bagFree = bagFree + gs.free end
+            if ks then bankFree = bankFree + ks.free end
+            list[#list + 1] = { key = ch.key, e = e, gs = gs, ks = ks,
+                label = ns.ClassColored(ch.name, ch.c.class) }
+        end
+    end
+
+    local tiles = panel.tiles
+    tiles.items.num:SetText(tostring(bagFree))
+    tiles.items.label:SetText("free in bags")
+    tiles.value.num:SetText(tostring(bankFree))
+    tiles.value.label:SetText("free in bank")
+    tiles.value:SetShown(true)
+    tiles.banks.num:SetText(banksSeen .. "/" .. #chars)
+    panel.tileTips.items = { "Free in bags", "Free bag slots on the characters below, added up. Quivers, ammo pouches and soul bags aren't counted." }
+    panel.tileTips.value = { "Free in bank", "Free bank slots on the characters below whose bank has been seen, added up." }
+    panel.tileTips.banks = { "Banks seen", "Characters whose bank is saved. A bank is saved when you open it: "
+        .. "open it once on the others. Hover a row for its age." }
+    panel.hint:SetText(query ~= "" and (#list .. " of " .. #chars .. " characters") or "")
+
+    -- Columns.
+    local active, widths, x = {}, {}, 6
+    for c, col in ipairs(SPACE_COLUMNS) do
+        local w = col[3]
+        if col[1] == "kbags" then
+            local rest = 0
+            for k = c + 1, #SPACE_COLUMNS do rest = rest + SPACE_COLUMNS[k][3] end
+            x = x + PAD
+            w = math.max(80, width - x - rest - 4)
+        end
+        widths[c], active[c] = w, x
+        local h = panel.spaceHeads[c]
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", x, -64)
+        h:SetWidth(w)
+        h:Show()
+        x = x + w
+    end
+
+    local rows = panel.spaceRows
+    for i, d in ipairs(list) do
+        local row = rows[i] or SetupSpaceRow(i)
+        rows[i] = row
+        row.data = d
+        local gs, ks = d.gs, d.ks
+        local texts = {
+            name = d.label,
+            bags = gs and ((gs.total - gs.free) .. "/" .. gs.total) or "|cff555555?|r",
+            bfree = FreeText(gs and gs.free),
+            bank = ks and ((ks.total - ks.free) .. "/" .. ks.total) or "|cff555555-|r",
+            kfree = FreeText(ks and ks.free),
+            kbags = ks and BankBagsText(ParseBags(d.e.bankBags), ks, false)
+                or (type(d.e.bank) == "table" and "|cff888888open the bank once more|r" or "|cffff8040bank not seen yet|r"),
+            seen = type(d.e.bank) == "table" and ns.TimeAgo(tonumber(d.e.bankAt)) or "|cff555555never|r",
+        }
+        for ci, fs in ipairs(row.cells) do
+            local col = SPACE_COLUMNS[ci]
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", row, "LEFT", active[ci] - 4, 0)
+            fs:SetWidth(widths[ci] - (col[4] and 0 or 4))
+            fs:SetText(texts[col[1]])
+            fs:Show()
+        end
+        row:Show()
+    end
+    for i = #list + 1, #rows do
+        rows[i].data = nil
+        rows[i]:Hide()
+    end
+
+    local emptyText
+    if #chars == 0 then
+        emptyText = "Nothing saved yet. Bags are saved by themselves; open the bank on each character to add it."
+    elseif #list == 0 then
+        emptyText = "No character matches \"" .. query .. "\"."
+    end
+    panel.empty:SetText(emptyText and ("|cff888888" .. emptyText .. "|r") or "")
+    panel.empty:SetWidth(math.max(100, width - 8))
+    panel.empty:SetShown(emptyText ~= nil)
+    panel.list:SetWidth(math.max(1, width))
+    panel.list:SetHeight(math.max(1, #list * ROW_H))
+end
+
 function ns.RefreshBankPanel()
     if not panel or not panel:IsShown() or not ns.db then return end
     local scope = Scope()
+    local mode = ns.db.settings.bankView == "space" and "space" or "items"
     local width = math.floor(panel.scroll:GetWidth() + 0.5)
     local hidden = 0
     if type(ns.db.settings.hiddenChars) == "table" then
         for _ in pairs(ns.db.settings.hiddenChars) do hidden = hidden + 1 end
     end
-    local sig = table.concat({ dataVer, scope, query, width, namesKnown, hidden,
+    local sig = table.concat({ mode, dataVer, scope, query, width, namesKnown, hidden,
         tostring(ns.db.settings.currentRealmOnly), math.floor(time() / 60) }, "|")
-    for k, b in pairs(panel.scopes) do ns.Skin.SetSelected(b, k == scope) end
+    for k, b in pairs(panel.scopes) do
+        ns.Skin.SetSelected(b, k == scope)
+        b:SetShown(mode == "items")
+    end
+    for k, b in pairs(panel.modes) do ns.Skin.SetSelected(b, k == mode) end
     if sig == drawnSig then return end
     drawnSig = sig
+    panel.tileTips = panel.tileTips or {}
+
+    if mode == "space" then
+        for _, h in ipairs(panel.heads) do h:Hide() end
+        for _, r in ipairs(panel.rows) do r:Hide() end
+        RefreshSpace(width)
+        return
+    end
+    for _, h in ipairs(panel.spaceHeads) do h:Hide() end
+    for _, r in ipairs(panel.spaceRows) do r:Hide() end
+    panel.tiles.items.label:SetText("items")
+    panel.tiles.value.label:SetText("AH value")
 
     -- Which characters: all, or the ones whose name starts with the search.
     local chars = Characters()

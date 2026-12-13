@@ -65,6 +65,11 @@ characters in, or straight away from your other account once linked.
   counted. Tiles: how many items, their AH value, and how many banks are
   saved (hover for each one's age). Shift-click a row to link the item in
   an open chat box. `/poogey bank [search]` opens it.
+  **Space** (right of the search box) switches to one row per character:
+  bag and bank slots used, free slots, and which bags are in the bank with
+  their size (then empty and not-yet-bought bank bag slots). Hover a row
+  for every bag. Quivers, ammo pouches and soul bags are listed in the
+  tooltip but not counted as free slots. **Items** goes back to the list.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is

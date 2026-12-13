@@ -75,7 +75,7 @@ read_globals = {
     "C_EquipmentSet", "GetContainerNumSlots", "GetContainerItemLink", "GetContainerItemInfo",
     "GetContainerItemEquipmentSetInfo", "IsPlayerSpell", "IsSpellKnown", "UnitChannelInfo",
     "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetLootSourceInfo",
-    "GetContainerNumFreeSlots", "BANK_CONTAINER", "NUM_BAG_SLOTS", "NUM_BANKBAGSLOTS",
+    "GetContainerNumFreeSlots", "ContainerIDToInventoryID", "GetInventoryItemID", "GetNumBankSlots", "BANK_CONTAINER", "NUM_BAG_SLOTS", "NUM_BANKBAGSLOTS",
     "HandleModifiedItemClick", "ITEM_QUALITY_COLORS",
     "UninviteUnit", "LeaveParty", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_MALE",
 

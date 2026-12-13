@@ -392,11 +392,14 @@ local SECTIONS = {
             "Type in *Search* to find an item by name. Type the start of a character's name (3 letters or more) to list only what that character has.",
             "*All*, *Bank* and *Bags* at the top right pick what's counted.",
             "The *banks seen* tile says how many characters' banks are saved; hover it for each one's age.",
+            "Click *Space* (right of the search box) for one row per character: bag and bank slots used, *Free* slots, and which bags are in the bank with their size. Hover a row for every bag. *Items* goes back to the item list.",
         },
         tips = {
             "*AH value* needs Auctionator and a scan. Soulbound items count too, even though they can't be sold.",
             "Shift-click a row to link the item in an open chat box.",
             "Your other account or PC shares its banks too once both run this version.",
+            "*Space* fills in once you've logged in (bags) and opened the bank (bank) on each character with this version.",
+            "Quivers, ammo pouches and soul bags aren't counted in *Free*; the row's tooltip shows them.",
             "Not counted: mail, keyring and what you're wearing. Items with random bonuses (\"of the Monkey\") count as one.",
         },
         commands = {

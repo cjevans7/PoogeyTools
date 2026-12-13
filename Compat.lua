@@ -1151,11 +1151,37 @@ function api.BagSlots(bag)
     return n or 0
 end
 
--- Free slots in a bag, or nil when the client can't say.
+-- Free slots in a bag, or nil when the client can't say. Second result:
+-- the bag's family (0 = a normal bag; anything else is a quiver, ammo
+-- pouch, soul bag or the like), or nil.
 function api.BagFreeSlots(bag)
     local fn = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
     if not fn then return nil end
-    local ok, n = pcall(fn, bag)
+    local ok, n, family = pcall(fn, bag)
+    n = ok and tonumber(n)
+    if not n or api.IsSecret(n) then return nil end
+    family = tonumber(family)
+    if family and api.IsSecret(family) then family = nil end
+    return n, family
+end
+
+-- The item ID of the bag sitting in bag slot `bag` (1-4 in your bags,
+-- 5-10 in the bank), or nil (empty slot, or the client can't say).
+function api.ContainerBagItemID(bag)
+    local toInv = (C_Container and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
+    if not toInv or not GetInventoryItemID then return nil end
+    local ok, slot = pcall(toInv, bag)
+    if not ok or type(slot) ~= "number" or api.IsSecret(slot) then return nil end
+    local ok2, id = pcall(GetInventoryItemID, "player", slot)
+    id = ok2 and tonumber(id)
+    if not id or api.IsSecret(id) then return nil end
+    return id
+end
+
+-- How many bank bag slots this character has bought, or nil.
+function api.BankSlotsBought()
+    if not GetNumBankSlots then return nil end
+    local ok, n = pcall(GetNumBankSlots)
     n = ok and tonumber(n)
     if not n or api.IsSecret(n) then return nil end
     return n
