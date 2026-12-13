@@ -1,6 +1,6 @@
 -- PoogeyTools: Trade
 -- The "I'm working trade" tab, for selling enchants (or any service).
--- Press Start working and, until you stop:
+-- Press Clock in and, until you clock out:
 --   * gold per hour runs (GoldPerHour.lua does the counting)
 -- The Board view shows two lists, one above the other:
 --   * Requests (top): everyone who whispers you, and everyone you whisper
@@ -2843,7 +2843,7 @@ end
 local HEAD_H = 20      -- a section's header line (title + Clear)
 local SECTION_GAP = 6
 local CONTENT_TOP = -28   -- below the toolbar; every view starts here
-local HINT_H = 60         -- the "Press Start working" hint under an empty Board
+local HINT_H = 60         -- the "Press Clock in" hint under an empty Board
 
 -- Stacks the Board view top-down, each part only as tall as what's in it:
 -- Requests (its rows, at most half the room), then Board (its posts, up to
@@ -3095,7 +3095,7 @@ local function DrawLists()
         bd.head:SetText("Board  |cff888888- not watching chat|r")
     end
     if hint then
-        bd.empty:SetText("Press |cffffd100Start working|r to watch trade chat and track whispers.\n\n"
+        bd.empty:SetText("Press |cffffd100Clock in|r to watch trade chat and track whispers.\n\n"
             .. "While you work, gold per hour runs and posts mentioning your\n"
             .. "watch words show here. Change the words under Setup.")
         bd.empty:Show()
@@ -3391,7 +3391,7 @@ local function BuildPanel()
     panel.pause:SetScript("OnClick", function() ns.GphPause() end)
     TipOn(panel.pause, function()
         local st = ns.GphState()
-        if not st then return "Pause the gold-per-hour clock (start working first)." end
+        if not st then return "Pause the gold-per-hour clock (clock in first)." end
         return st.running and "Pause: stops the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
             or "Resume: the gold count, auto-decline and auto-invite start again."
     end)
@@ -3401,8 +3401,8 @@ local function BuildPanel()
     panel.work:SetPoint("RIGHT", panel.pause, "LEFT", -4, 0)
     panel.work:SetScript("OnClick", function() ToggleWork() end)
     TipOn(panel.work, function()
-        return ns.GphState() and "Stop working: ends the gold-per-hour session and stops watching chat."
-            or "Start working: runs gold per hour, watches trade chat and tracks whispers."
+        return ns.GphState() and "Clock out: ends the gold-per-hour session and stops watching chat."
+            or "Clock in: runs gold per hour, watches trade chat and tracks whispers."
     end)
 
     -- View switcher. Buttons are chained, so one that grows for its count
@@ -3725,7 +3725,7 @@ function ns.RefreshTradePanel()
     panel.views.setup:SetShown(not popped)
     if popped and view == "setup" then view = "board" end
 
-    panel.work:SetText(st and "Stop working" or "Start working")
+    panel.work:SetText(st and "Clock out" or "Clock in")
     if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
     if st then
         panel.pause:Enable()
@@ -3785,7 +3785,7 @@ end
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
-ns.AddCommand("work", "start or stop working trade (gold per hour + chat watching)", function()
+ns.AddCommand("work", "clock in or out of working trade (gold per hour + chat watching)", function()
     ToggleWork()
 end)
 ns.AddCommand("trade", "open Trade (its own window if popped out)", function()

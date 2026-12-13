@@ -95,11 +95,11 @@ local SECTIONS = {
         id = "work", title = "Working trade", tab = "trade",
         summary = "Sitting down to sell enchants? One button turns on gold per hour, chat watching and everything below.",
         steps = {
-            "Open the *Trade* tab and press *Start working* (or type `/poogey work`). Press it again to stop.",
+            "Open the *Trade* tab and press *Clock in* (or type `/poogey work`). Press *Clock out* when you're done.",
             "Gold per hour (time, net gold, gold per hour) shows in the window's title bar. A small floating window shows it too, but it steps aside while Trade is on screen.",
             "Every money change counts (tips, mats you buy, repairs), so press *Pause* when you go do errands.",
             "*Pause* also stops auto-decline and auto-invite: group invites get the normal popup, so you can join friends. Board and Requests keep filling. *Resume* turns them back on.",
-            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *Start working*, *Pause*, *Post ad* and *Pop out* on the right.",
+            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *Clock in*, *Pause*, *Post ad* and *Pop out* on the right.",
             "*Pop out* moves Trade into its own window. *Dock* or its X puts it back.",
             "*Setup* (in the Trade tab) has every switch: quick reply, thank-you and no-tip (*Poor*) whispers, sounds, floating window and more. Only the enchant popup's switch is in `/poogey config`.",
         },
@@ -109,7 +109,7 @@ local SECTIONS = {
             "Each time you work is logged on the *Sales* tab, so you can see which days and hours sell best.",
         },
         commands = {
-            { "/poogey work", "start or stop working trade" },
+            { "/poogey work", "clock in or out of working trade" },
             { "/poogey ready", "post your party heads-up (get your mats ready)" },
             { "/poogey trade", "open Trade" },
             { "/poogey gph pause", "pause or resume (gold count, auto-decline, auto-invite)" },
@@ -281,7 +281,7 @@ local SECTIONS = {
         id = "sales", title = "Sales & times", tab = "sales",
         summary = "When you worked and what you made, per character and service, so you can see which days and hours sell best.",
         steps = {
-            "Just work as usual: *Start working* on the Trade tab, on any character. Every minute you work (not paused) is logged in the hour it happened.",
+            "Just work as usual: *Clock in* on the Trade tab, on any character. Every minute you work (not paused) is logged in the hour it happened.",
             "Gold a buyer puts in the trade window counts as *trade gold* when the trade completes (minus any gold you put in). Loot, vendor, mail and your own alts don't count.",
             "Each trade gets a service: *Enchants* (an enchant went on their item), *Food & water* (you gave conjured food or water), *Portals* (you cast a mage portal 5 minutes before or 3 minutes after) or *Other* (tips and the rest).",
             "Open the *Sales* tab. Pick a range at the top: *2 wk*, *4 wk*, *12 wk* or *All*. The tiles show hours, trade gold, gold per hour and trades.",
@@ -301,7 +301,7 @@ local SECTIONS = {
             "Click *Gold / hour* to switch the colours and Best line to trades per hour.",
             "Time isn't split by service: Portals gold per hour divides by all the hours that character worked.",
             "A short range has few samples per square, so it swings a lot. Use *12 wk* once you have the history.",
-            "A session runs from Start to Stop working; *Reset* in the floating window starts a new one.",
+            "A session runs from Clock in to Clock out; *Reset* in the floating window starts a new one.",
             "Untick *Record* to stop logging; the history stays.",
         },
         commands = {

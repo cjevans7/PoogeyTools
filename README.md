@@ -67,8 +67,8 @@ characters in, or straight away from your other account once linked.
   character/faction pairs are Exalted.
 - **Alerts:** a chat summary of ready cooldowns at login, plus an on-screen
   alert when one finishes while you play.
-- **Trade tab (working trade / enchanting):** press **Start working** (or
-  `/poogey work`) when you sit down to sell enchants. Until you stop:
+- **Trade tab (working trade / enchanting):** press **Clock in** (or
+  `/poogey work`) when you sit down to sell enchants. Until you clock out:
   - **Gold per hour** runs for the character you're playing: time, net and
     gold per hour in the window's title bar, plus a small floating window
     (which steps aside while Trade is on screen). Every money
@@ -80,7 +80,7 @@ characters in, or straight away from your other account once linked.
     Board and Requests keep filling. **Resume** turns them back on, and
     chat says which ones paused or came back.
   - **One toolbar** along the top: the **Board**, **Ad** and
-    **Setup** views on the left; **Start working**, **Pause**, **Post ad**
+    **Setup** views on the left; **Clock in**, **Pause**, **Post ad**
     and **Pop out** on the right. The whole panel sits on a solid dark
     background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
@@ -497,8 +497,8 @@ characters in, or straight away from your other account once linked.
   - **Sessions** lists each time you worked, newest first: day, start and
     end time, character, time worked, trade gold, trades, **Net** (all
     gold in minus out during the session, loot and vendor included) and
-    trade gold per hour. A session runs from **Start working** to **Stop
-    working** (or **Reset** in the floating window, which starts a new
+    trade gold per hour. A session runs from **Clock in** to **Clock
+    out** (or **Reset** in the floating window, which starts a new
     one). A session that ended with the game closing (or is still running
     on your other account) shows its end as "?".
   - **Characters** lists every character that worked in the range, on both
@@ -699,7 +699,7 @@ zip update the usual way.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
-| `/poogey work` | Start or stop working trade (gold per hour + chat watching) |
+| `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |

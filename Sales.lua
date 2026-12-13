@@ -14,7 +14,7 @@
 --   * Tips: what each enchant (and each other service) earned per job. A
 --     buyer's trades within 15 minutes are one job: gold sent before or
 --     after the enchant counts toward it, split evenly over the enchants.
---   * Every Start working .. Stop working (or Reset) is one session.
+--   * Every Clock in .. Clock out (or Reset) is one session.
 -- Saved account-wide in ns.db.salesLog, one page per day:
 --   own    = { [day] = page }             this account
 --   remote = { [accountId] = { [day] = page } }   copies from linked accounts
@@ -160,7 +160,7 @@ local function DropOld()
 end
 
 ---------------------------------------------------------------------------
--- Sessions: one per Start working .. Stop working (or Reset)
+-- Sessions: one per Clock in .. Clock out (or Reset)
 ---------------------------------------------------------------------------
 local function Gph()
     local c = ns.db and ns.db.chars[ns.CharKey()]
@@ -1307,7 +1307,7 @@ local function Build(parent)
     panel.grid = BuildGrid()
 
     panel.list = BuildList(SESSION_COLS,
-        "No sessions in this range yet. Click Start working on the Trade tab to begin one.",
+        "No sessions in this range yet. Click Clock in on the Trade tab to begin one.",
         "PoogeyToolsSalesSessionScroll")
     panel.chars = BuildList(CHAR_COLS, "No characters have worked in this range yet.", "PoogeyToolsSalesCharScroll")
     panel.tips = BuildList(TIP_COLS, "No paid jobs in this range yet.", "PoogeyToolsSalesTipScroll", -98)

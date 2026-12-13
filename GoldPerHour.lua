@@ -240,7 +240,7 @@ end
 function ns.GphStart()
     ns.CurrentChar().gph = NewSession()
     ShowWindow()
-    ns.Print("working: counting gold per hour and watching chat. /poogey work to stop.")
+    ns.Print("clocked in: counting gold per hour and watching chat. /poogey work to clock out.")
     Changed()
 end
 
@@ -248,7 +248,7 @@ function ns.GphStop()
     local s = Session()
     if not s then return end
     local perHour = PerHour(s)
-    ns.Print(string.format("stopped working after %s: net %s%s",
+    ns.Print(string.format("clocked out after %s: net %s%s",
         FormatDuration(Elapsed(s)), SignedMoney(s.earned - s.spent),
         perHour and (" (" .. SignedMoney(perHour) .. " / hour)") or ""))
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
