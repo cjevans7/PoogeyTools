@@ -4008,13 +4008,15 @@ function ns.RefreshTradePanel()
     end
     if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
     if view == "ad" then
-        if not popped then panel.setupScroll:Hide() end
+        -- Setup sits in the main window's tab while popped out; if that tab was
+        -- never built (/poogey in), it's still in the panel and must hide.
+        if panel.setupScroll:GetParent() == panel then panel.setupScroll:Hide() end
         panel.adEdit.Refresh()
     elseif view == "setup" then
         panel.setupScroll:Show()
         panel.setup.Refresh()
     else
-        if not popped then panel.setupScroll:Hide() end
+        if panel.setupScroll:GetParent() == panel then panel.setupScroll:Hide() end
         DrawLists()
     end
 end
