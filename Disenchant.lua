@@ -250,8 +250,9 @@ do
         for i = 2, #b do
             local id, mn, mx, chance = b[i][1], b[i][2], b[i][3], b[i][4]
             local price, from = MatPrice(nil, id)
-            local name = api.ItemDetails(id).name or MAT_NAMES[id] or ("item " .. id)
-            out.rows[#out.rows + 1] = { id = id, name = name, min = mn, max = mx, chance = chance,
+            local md = api.ItemDetails(id)
+            local name = md.name or MAT_NAMES[id] or ("item " .. id)
+            out.rows[#out.rows + 1] = { id = id, name = name, icon = md.icon, min = mn, max = mx, chance = chance,
                 price = price, priceFrom = from }
             if price then out.ev = out.ev + chance / 100 * (mn + mx) / 2 * price end
             -- A main mat (dust/essence) without an AH price makes the total a
@@ -273,7 +274,10 @@ do
             local qty = (r.min == r.max) and (r.min .. "x") or (r.min .. "-" .. r.max .. "x")
             local price = r.price and (Money(r.price) .. " ea") or " "
             if r.priceFrom == "vendor" then price = GREY .. "vendor|r " .. price end
-            tip:AddDoubleLine(string.format("  %s %s  %s%g%%|r", r.name, qty, GREY, r.chance),
+            -- A small mat icon in front (|T...|t), when the game knows it.
+            local icon = (type(r.icon) == "number" or type(r.icon) == "string")
+                and ("|T" .. r.icon .. ":14:14:0:0|t ") or ""
+            tip:AddDoubleLine(string.format("  %s%s %s  %s%g%%|r", icon, r.name, qty, GREY, r.chance),
                 price, 0.85, 0.85, 0.85, 1, 1, 1)
         end
     end
