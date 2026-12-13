@@ -1135,7 +1135,12 @@ do
             Add(t, gap or 2)
         end
         Label("Less")
-        for i, f in ipairs({ 0.1, 0.4, 0.7, 1 }) do Swatch(HeatColor(f), i == 1 and 4 or 2) end
+        for i, f in ipairs({ 0.1, 0.4, 0.7, 1 }) do
+            -- HeatColor's 4 values, spelled out: a call in the middle of an
+            -- argument list only passes its first value.
+            local r, g, b, a = HeatColor(f)
+            Swatch(r, g, b, a, i == 1 and 4 or 2)
+        end
         key.more = Label("More gold per hour")
         Swatch(0.45, 0.45, 0.5, 0.35, 16)
         Label("worked, no sales")
@@ -1926,8 +1931,8 @@ function ns.RefreshSalesPanel()
     panel.grid:SetShown(onGrid)
     -- The key and the weeks strip only show when the window is tall enough.
     local height = panel:GetHeight() or 0
-    panel.key:SetShown(onGrid and height >= 244)
-    panel.weeks:SetShown(onGrid and height >= 300)
+    if panel.key then panel.key:SetShown(onGrid and height >= 244) end
+    if panel.weeks then panel.weeks:SetShown(onGrid and height >= 300) end
     panel.list:SetShown(view == "sessions")
     panel.chars:SetShown(view == "chars")
     panel.tips:SetShown(view == "tips")
@@ -1937,7 +1942,7 @@ function ns.RefreshSalesPanel()
     panel.svcBtn:SetShown(view ~= "chars")
     if onGrid then
         DrawGrid(grid, rows)
-        DrawWeeks()
+        if panel.weeks then DrawWeeks() end
     elseif view == "sessions" then
         DrawSessions()
     elseif view == "tips" then

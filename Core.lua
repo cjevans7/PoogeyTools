@@ -9,7 +9,7 @@ ns.DB_VERSION = 4
 -- compare it with your linked account's to tell you an update is waiting
 -- (Update.lua). Kept here, not in the .toc, because the game only re-reads
 -- the .toc on a full restart, not on /reload.
-ns.BUILD = 202612130705
+ns.BUILD = 202612130712
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
