@@ -1151,6 +1151,16 @@ function api.BagSlots(bag)
     return n or 0
 end
 
+-- Free slots in a bag, or nil when the client can't say.
+function api.BagFreeSlots(bag)
+    local fn = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+    if not fn then return nil end
+    local ok, n = pcall(fn, bag)
+    n = ok and tonumber(n)
+    if not n or api.IsSecret(n) then return nil end
+    return n
+end
+
 -- The item in a bag slot: { link, id, count, quality, locked, bound }, or
 -- nil when the slot is empty. bound is nil when the client can't tell.
 function api.BagItem(bag, slot)

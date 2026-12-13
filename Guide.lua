@@ -375,13 +375,33 @@ local SECTIONS = {
         },
     },
     {
+        id = "bank", title = "Bank & bags", tab = "bank",
+        summary = "What's in every character's bank and bags, on both accounts, in one searchable list.",
+        steps = {
+            "Open the *Bank* tab. Bags are saved by themselves; a bank is saved when you open it, so open the bank once on each character.",
+            "One row per item, most first: how many in *Bank* and *Bags*, the *AH value* and *Who has it*. Hover a row for each character's count and when its bank was last seen.",
+            "Type in *Search* to find an item by name. Type the start of a character's name (3 letters or more) to list only what that character has.",
+            "*All*, *Bank* and *Bags* at the top right pick what's counted.",
+            "The *banks seen* tile says how many characters' banks are saved; hover it for each one's age.",
+        },
+        tips = {
+            "*AH value* needs Auctionator and a scan. Soulbound items count too, even though they can't be sold.",
+            "Shift-click a row to link the item in an open chat box.",
+            "Your other account or PC shares its banks too once both run this version.",
+            "Not counted: mail, keyring and what you're wearing. Items with random bonuses (\"of the Monkey\") count as one.",
+        },
+        commands = {
+            { "/poogey bank [search]", "open the Bank tab, optionally searching" },
+        },
+    },
+    {
         id = "accounts", title = "Two accounts",
         summary = "Link your two WoW accounts so each sees all your characters, and copy keybinds across.",
         steps = {
             "Log in on both accounts on the same realm and faction (no group needed).",
             "On one, type `/poogey link <character on the other account>`, then accept the popup on the other.",
             "From then on they find each other about 10 seconds after login and stay in sync. The first sync can take a minute.",
-            "Characters, Demand and Sales history, and your regulars, are all shared.",
+            "Characters, banks and bags, Demand and Sales history, and your regulars, are all shared.",
             "*Two PCs:* each PC keeps its own copy, so link once on the new PC too (`/poogey link` from it while your other account is online). The other account then passes on every character it knows, including alts you've never logged in to on this PC.",
             "*Keybinds:* on the account whose keys you like, type `/poogey kb send`, then accept the popup on the other one.",
         },

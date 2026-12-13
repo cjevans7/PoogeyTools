@@ -27,7 +27,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold & Rep, Cooldowns, Trade, Demand, Sales, Group and Guide.
+  Tabs for Gold & Rep, Cooldowns, Trade, Demand, Sales, Group, Bank and Guide.
   Every tab has the same solid dark background and a row of stat tiles at
   the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
@@ -51,6 +51,17 @@ characters in, or straight away from your other account once linked.
   Today and 7 days. The 7-day tile and column only appear once the addon has a week of
   history. Characters from a linked account or your other PC only update
   when a sync comes in.
+- **Bank tab:** what's in every character's bank and bags, on both
+  accounts, in one list. Bags are saved by themselves; a bank is saved
+  when you open it, so open the bank once on each character. One row per
+  item, most first: Bank, Bags, AH value (from your last Auctionator scan,
+  when it's installed) and who has it; hover a row for each character's
+  count and when that bank was last seen. **Search** finds items by name;
+  typing the start of a character's name (3+ letters) lists only what that
+  character has. **All** / **Bank** / **Bags** (top right) pick what's
+  counted. Tiles: how many items, their AH value, and how many banks are
+  saved (hover for each one's age). Shift-click a row to link the item in
+  an open chat box. `/poogey bank [search]` opens it.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the tab show how many are **ready now**, when the **next** one is
@@ -654,7 +665,7 @@ The first sync sends every character and can take up to a minute. After
 that, whenever both accounts are online they find each other automatically
 (about 10 seconds after login), swap anything new, and keep each other
 updated live. Data synced earlier stays visible when the other account is
-offline. The Demand and Sales tabs' history and your regulars are shared the same way; the
+offline. Banks and bags (Bank tab), the Demand and Sales tabs' history and your regulars are shared the same way; the
 first time, sending all of it can take a few minutes in the background
 (Sales sends the newest 30 days at a time; older days follow at the next
 sync).
@@ -748,6 +759,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
+| `/poogey bank [search]` | Open the Bank tab (every character's bank and bags), optionally searching |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
@@ -782,6 +794,14 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey help` | List commands |
 
 ## Known limits
+
+- Bank tab: a bank is only saved when you open it on that character, so
+  it shows what was there then. Mail, the keyring and equipped items
+  aren't counted. Items with random bonuses ("of the Monkey", "of the
+  Bear") count as one item. AH value counts soulbound items too. Your
+  other account or PC only shares its banks once it runs this version.
+  Items your PC hasn't seen yet show as "item #1234" for a moment while
+  the game loads their names (searching by name finds them after that).
 
 - Error report (`/poogey errors`): only Poogey Tools errors are listed.
   Without BugSack they're forgotten on `/reload`, and errors from before

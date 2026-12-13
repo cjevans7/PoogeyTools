@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Gold & Rep / Cooldowns / Trade / Demand / Sales / Group / Guide tabs.
+-- Main window with Gold & Rep / Cooldowns / Trade / Demand / Sales / Group / Bank / Guide tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -259,6 +259,8 @@ local panelTabs = {
               refresh = function() ns.RefreshSalesPanel() end },
     group = { create = function(parent) return ns.CreateGroupPanel(parent) end,
               refresh = function() ns.RefreshGroupPanel() end },
+    bank = { create = function(parent) return ns.CreateBankPanel(parent) end,
+             refresh = function() ns.RefreshBankPanel() end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
               refresh = function() ns.RefreshGuidePanel() end },
 }
@@ -282,9 +284,11 @@ end
 -- box at minimum width (the box starts at ~574). Trade stays wide enough
 -- for its "(12)" badge. Gold and Reputation share one tab: a Gold / Rep
 -- switch inside it picks the view (ns.db.settings.goldView).
+-- With Bank the row ends at ~542, so there's no room left for another
+-- tab: the next one needs a switch inside an existing tab, or a wider window.
 local TAB_LIST = { { "gold", "Gold & Rep", 78 }, { "cd", "Cooldowns", 76 },
     { "trade", "Trade", 80 }, { "demand", "Demand", 62 }, { "sales", "Sales", 54 }, { "group", "Group", 54 },
-    { "guide", "Guide", 50 } }
+    { "bank", "Bank", 48 }, { "guide", "Guide", 50 } }
 local TAB_GAP = 4
 
 -- What's drawn: the active tab, except the Gold & Rep tab draws "rep"

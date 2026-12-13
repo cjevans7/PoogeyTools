@@ -127,6 +127,8 @@ local function AHPrice(link, id)
     return nil
 end
 
+ns.AHPrice = AHPrice   -- also used by the Bank tab (Bank.lua)
+
 -- Auctionator's guess at what an item's mats sell for (newer versions only).
 local function DEPrice(link)
     local a = AuctionatorAPI()

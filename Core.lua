@@ -9,7 +9,7 @@ ns.DB_VERSION = 4
 -- compare it with your linked account's to tell you an update is waiting
 -- (Update.lua). Kept here, not in the .toc, because the game only re-reads
 -- the .toc on a full restart, not on /reload.
-ns.BUILD = 202612130733
+ns.BUILD = 202612130740
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -316,6 +316,7 @@ function ns.DeleteChar(key)
     ns.db.chars[key] = nil
     ns.db.deleted[key] = time()
     if ns.db.settings.hiddenChars then ns.db.settings.hiddenChars[key] = nil end
+    if ns.InvForget then ns.InvForget(key) end   -- its bank and bags (Bank.lua)
 end
 
 -- Whether a character should appear in reports, the window and alerts.
@@ -343,6 +344,12 @@ local function AdoptRenamedRecord()
                 ns.Print("moved saved data from " .. key .. " to " .. currentKey .. " (rename detected).")
             end
             ns.db.chars[key] = nil
+            -- Its saved bank and bags (Bank.lua) move too.
+            local inv = ns.db.inv
+            if type(inv) == "table" and inv[key] ~= nil then
+                if inv[currentKey] == nil then inv[currentKey] = inv[key] end
+                inv[key] = nil
+            end
             local hidden = ns.db.settings.hiddenChars
             if hidden and hidden[key] then
                 hidden[key] = nil

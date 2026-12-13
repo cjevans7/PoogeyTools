@@ -29,5 +29,6 @@ Update.lua
 Errors.lua
 Keybinds.lua
 Disenchant.lua
+Bank.lua
 Options.lua
 Guide.lua
