@@ -1445,10 +1445,14 @@ local SESSION_COLS = { { "Day", 66 }, { "Time", 100 }, { "Character", 78 },
     { "Poor", 40, "How many times you clicked Poor (the no-tip whisper) during the session." },
     { "Net", 72, "All gold in minus gold out during the session: loot, vendor, repairs and trades." },
     { "Gold / h", 66, "Trade gold per hour worked in the session." } }
-local CHAR_COLS = { { "Character", 90 }, { "Account", 46 }, { "Hours", 42 }, { "Enchants", 60 },
-    { "Portals", 54 }, { "Food", 50, "Conjured food and water you traded." },
-    { "Other", 52, "Trades with no enchant, portal or food: tips, mats and so on." },
-    { "Total", 60 }, { "Trades", 42 }, { "Gold / h", 56, "All trade gold per hour worked on that character." } }
+-- Widths sized for the larger skinned font. The Account column stays in the
+-- list (so cell numbers don't move) but is always hidden: a character from
+-- the linked account gets an "(other)" tag after its name instead.
+local CHAR_COLS = { { "Character", 130 }, { "Account", 4 }, { "Hours", 54, "Hours worked (not paused) in the range." },
+    { "Enchants", 72 }, { "Portals", 64 }, { "Food", 54, "Conjured food and water you traded." },
+    { "Other", 60, "Trades with no enchant, portal or food: tips, mats and so on." },
+    { "Total", 70, "All trade gold." }, { "Trades", 58 },
+    { "Gold / h", 66, "All trade gold per hour worked on that character." } }
 local TIP_COLS = { { "Enchant / service", 200 },
     { "Jobs", 46, "Jobs done: each enchant counts once (a buyer's trades within 15 minutes are one job); "
         .. "each portal, food or other trade counts once." },
@@ -1768,8 +1772,8 @@ local function DrawChars(chars)
         local row = ListRow(box, n)
         local c = row.cells
         local total = ch.gold.ench + ch.gold.port + ch.gold.other + ch.gold.food
-        c[1]:SetText(CharName(key))
-        c[2]:SetText(ch.remote and "|cff66bbffother|r" or "this")
+        c[1]:SetText(CharName(key) .. (ch.remote and " |cff66bbff(other)|r" or ""))
+        c[2]:SetText("")
         c[3]:SetText(string.format("%.1f", ch.s / 3600))
         c[4]:SetText(Short(ch.gold.ench))
         c[5]:SetText(Short(ch.gold.port))
@@ -1781,7 +1785,7 @@ local function DrawChars(chars)
         row:Show()
     end
     -- Portals and Food only show when some character in the list sold one.
-    FinishList(box, #list, { [5] = not anyPort, [6] = not anyFood })
+    FinishList(box, #list, { [2] = true, [5] = not anyPort, [6] = not anyFood })
 end
 
 -- Tip stats for the filters: { [key] = { n, g, z } } and the overall sums.

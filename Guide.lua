@@ -294,7 +294,7 @@ local SECTIONS = {
             "The *Best gold per hour:* line names your top 3 hour slots (30+ minutes worked there). *Whole day* on the right shows each weekday's gold per hour, then hours worked.",
             "*Weekly totals* under the grid: your last 8 weeks (Monday to Sunday), each with trade gold and hours, and a bar for how it compares. The top line has this week so far, last week and your average week. Hover a week for its numbers and the change from the week before.",
             "*Sessions* lists each time you worked: when, which character, how long, trade gold, trades, net gold and gold per hour. *Asks* and *Poor* only show when a session has some.",
-            "*Characters* lists every character on both accounts: hours, gold from Enchants, Portals, Food and Other, total, trades and gold per hour. *Portals* and *Food* only show when someone sold one.",
+            "*Characters* lists every character on both accounts: hours, gold from Enchants, Portals, Food and Other, total, trades and gold per hour. *Portals* and *Food* only show when someone sold one. *(other)* after a name means it's from your linked account.",
             "*Customers* lists your repeat customers (see *Regulars*).",
             "*Tips* shows what each enchant earns per job: jobs, total, average and how often they paid nothing (red at 25% or more), plus Portals, Food & water and Other. The top line has your overall average, no-pay share and best-paying enchant (3+ jobs).",
             "A buyer's trades within 15 minutes are one job: gold they send before or after the enchant counts toward it, split evenly if they got several enchants.",

@@ -518,7 +518,8 @@ characters in, or straight away from your other account once linked.
     on your other account) shows its end as "?".
   - **Characters** lists every character that worked in the range, on both
     accounts: hours, trade gold from Enchants, Portals, Food and Other, the
-    total, trades and gold per hour. Portals and Food only show when one of
+    total, trades and gold per hour ("(other)" after a name marks one from
+    your linked account). Portals and Food only show when one of
     them sold some; Sessions' Asks and Poor columns only show when a
     session has some.
   - **Customers** lists your repeat customers (see Regulars above).
