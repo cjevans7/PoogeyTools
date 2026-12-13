@@ -91,7 +91,11 @@ characters in, or straight away from your other account once linked.
   - **Board** (bottom) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
-    after 15 minutes. **Clear** empties it.
+    after 15 minutes. **Clear** empties it. While you're clocked in, anyone
+    who joins a party you lead also gets a Board row ("joined your group"),
+    unless they're already on the Board or Requests or are one of your own
+    characters; it stays while they're in the group and goes when they
+    leave.
   - **Requests** (top) lists everyone who whispers you, and anyone you
     whisper from the Board, with the conversation in the tooltip.
     **Whispering someone who's on the Board** (Ask, Got you, or just typing
@@ -291,8 +295,11 @@ characters in, or straight away from your other account once linked.
     name to whisper, Shift-click for the recipes they asked for (or your
     Enchanting link), right-click for Trade, Got you, Send recipes, Find a
     recipe..., Enchanting link and, when you lead, **Remove from
-    group** (the game asks you to confirm). **Leave**, right of the Party
-    header, leaves your group after a Yes/No box; both are off in combat.
+    group** (the game asks you to confirm). **Book**, right of the Party
+    header, posts your saved Enchanting link to party chat (raid chat in a
+    raid) so the group can browse all your enchants (open your Enchanting
+    window once first so it's saved). **Leave**, at the far right, leaves
+    your group after a Yes/No box; Remove and Leave are off in combat.
     Once your group has 4 or more (you included), a green **Heads-up**
     button shows by the Party header: one click posts your heads-up to
     party chat ("Thanks for your patience, everyone! Get your mats out and

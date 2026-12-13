@@ -322,7 +322,9 @@ end
 local function Expire()
     local cutoff = time() - (tonumber(S().expire) or 15) * 60
     for name, p in pairs(board) do
-        if p.time < cutoff then board[name] = nil; boardSeen[name] = nil end
+        -- Someone who joined your group stays while they're still in it.
+        local staying = p.party and ns.API.InGroupWith(name)
+        if p.time < cutoff and not staying then board[name] = nil; boardSeen[name] = nil end
     end
     local logCutoff = time() - REPEAT_WINDOW
     for name, log in pairs(postLog) do
@@ -882,7 +884,7 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
     if post then
-        AddPostLine(req, post.text)
+        if not post.party then AddPostLine(req, post.text) end
         MergeWants(req, post.wants)
         -- A post made after you marked them done is a new job: reopen it.
         -- (An older post doesn't, so your Done thank-you can't undo Done.)
@@ -1011,7 +1013,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
         req = { name = name, msgs = {}, status = "done", time = time(), doneAt = time(),
             class = post and post.class or nil, fromTrade = true, realmChecked = true }
         if post then
-            AddPostLine(req, post.text)
+            if not post.party then AddPostLine(req, post.text) end
             MergeWants(req, post.wants)
             board[name], boardSeen[name] = nil, nil
             boardShiftAt = GetTime()
@@ -1196,6 +1198,81 @@ ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
 ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
 ns.On("UNIT_CONNECTION", RosterChanged)   -- Party panel: offline / back online
+
+-- Party joiners on the Board: while you're clocked in, whoever joins your
+-- group gets a Board row ("joined your group"), unless they're already on
+-- the Board or Requests, blocked, or one of your own characters. The row
+-- stays while they're in the group and goes when they leave (unless they
+-- posted in chat meanwhile, which makes it a normal post). Never sends
+-- anything. do ... end: keeps these off the file's top level.
+do
+local known = {}       -- ShortName -> true: who was in the group last time
+local joinSettling     -- just logged in: the roster may still be arriving
+local entered          -- the first loading screen (login or /reload) is past
+local recheck          -- a second look is pending for a party that just formed
+local PartyJoined
+local function Seed()
+    wipe(known)
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        local n = ShortName(m.name)
+        if n then known[n] = true end
+    end
+end
+PartyJoined = function()
+    if not ns.db then return end
+    -- Only people joining a party you lead: joining someone else's group
+    -- (or a raid) would otherwise list everyone already in it.
+    local inRaid = IsInRaid and IsInRaid()
+    local hosting = ns.API.IsGroupLeader() and not inRaid
+    -- A party that just formed: the leader flag can arrive a moment after
+    -- the first member, so look once more before counting them as seen.
+    if not hosting and not inRaid and not next(known) and not recheck then
+        recheck = true
+        C_Timer.After(1, ns.Safe(PartyJoined))
+        return
+    end
+    recheck = nil
+    local here, added = {}, false
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        local name = ShortName(m.name)
+        if name then
+            here[name] = true
+            if not known[name] and hosting and not joinSettling and Working() and not board[name]
+                and not (ns.GroupContact and ns.GroupContact(m.name))
+                and not S().blocked[name] and not IsOwnChar(name) and not FindRequest(name) then
+                board[name] = { name = name, text = "joined your group", channel = "Party",
+                    time = time(), word = "joined", class = m.class, party = true }
+                boardSeen[name] = nil
+                added = true
+            end
+        end
+    end
+    -- Gone from the group: their join row goes too.
+    for name in pairs(known) do
+        if not here[name] and board[name] and board[name].party then
+            board[name], boardSeen[name] = nil, nil
+            added = true
+        end
+    end
+    known = here
+    if added then Changed() end
+end
+-- Only after login or /reload: later loading screens (instances, boats)
+-- don't change who's in the group.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if entered then return end
+    entered = true
+    joinSettling = true
+    Seed()
+    C_Timer.After(5, ns.Safe(function()
+        joinSettling = false
+        Seed()
+    end))
+end)
+ns.On("GROUP_ROSTER_UPDATE", PartyJoined)
+ns.On("PARTY_MEMBERS_CHANGED", PartyJoined)
+ns.On("RAID_ROSTER_UPDATE", PartyJoined)
+end -- do (party joiners)
 
 -- Party heads-up: once your group reaches READY_AT (you included), the
 -- Party panel offers a Heads-up button that posts your message (Setup) to
@@ -1599,6 +1676,7 @@ local function HidePartyStrip(pc)
     pc.head:Hide(); pc.headHit:Hide(); pc.bg:Hide(); pc.smf:Hide(); pc.area:Hide()
     if pc.leave then pc.leave:Hide() end
     if pc.ready then pc.ready:Hide() end
+    if pc.book then pc.book:Hide() end
 end
 
 -- A labelled row button with its own tooltip. `tip` is a string, or a
@@ -1730,7 +1808,10 @@ local function RowTooltip(row)
         end
     end
     TagTooltip(Wants(e))
-    if row.kind == "board" then
+    if row.kind == "board" and e.party then
+        GameTooltip:AddLine("Joined your group " .. Age(e.time) .. (Age(e.time) == "now" and "" or " ago")
+            .. " (not from chat).", 0.7, 0.7, 0.7, true)
+    elseif row.kind == "board" then
         GameTooltip:AddLine(e.channel .. ", " .. Age(e.time) .. " ago  (matched \"" .. e.word .. "\")", 0.7, 0.7, 0.7)
         GameTooltip:AddLine(e.text, 1, 1, 1, true)
     else
@@ -2938,7 +3019,7 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         smf:ClearAllPoints()
         area:ClearAllPoints()
         pc.head:ClearAllPoints()
-        local headRight = nParty > 0 and -70 or -8   -- room for Leave
+        local headRight = nParty > 0 and -126 or -8   -- room for Book and Leave
         local ready = nParty > 0 and panel.readyShown
         if ready then headRight = headRight - 84 end   -- and Heads-up
         if bottom then
@@ -2980,19 +3061,30 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         pc.head:Show()
         pc.headHit:Show()
         area:SetShown(memberRows > 0)
-        if pc.leave then
-            pc.leave:ClearAllPoints()
-            pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
-            pc.leave:SetShown(nParty > 0)
-        end
+        -- Left to right: [Heads-up] Book Leave. Book and Leave keep their
+        -- spots when Heads-up comes and goes (the header gives way).
         if pc.ready then
             pc.ready:ClearAllPoints()
             pc.ready:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
             pc.ready:SetShown(ready and true or false)
-            if ready and pc.leave then
-                pc.leave:ClearAllPoints()
-                pc.leave:SetPoint("LEFT", pc.ready, "RIGHT", 6, 0)
+        end
+        if pc.book then
+            pc.book:ClearAllPoints()
+            if ready and pc.ready then
+                pc.book:SetPoint("LEFT", pc.ready, "RIGHT", 6, 0)
+            else
+                pc.book:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
             end
+            pc.book:SetShown(nParty > 0)
+        end
+        if pc.leave then
+            pc.leave:ClearAllPoints()
+            if pc.book then
+                pc.leave:SetPoint("LEFT", pc.book, "RIGHT", 6, 0)
+            else
+                pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
+            end
+            pc.leave:SetShown(nParty > 0)
         end
     end
 
@@ -3050,6 +3142,45 @@ local function DrawLists()
         end)
         pc.ready:SetHeight(18)
         pc.ready:Hide()
+        -- Posts your saved Enchanting link (your "book") to party chat, so
+        -- the group can browse your recipes. Only from this click; a second
+        -- click within 10 seconds is ignored (no double posts).
+        pc.book = SmallButton(panel, "Book", 50, ns.Safe(function(self)
+            if not Settled() or not ns.API.InGroup() then return end
+            GameTooltip:Hide()
+            local link = ns.EnchantLink and ns.EnchantLink()
+            if not link then
+                if not ns.API.CanLinkTradeSkill() or (ns.EnchantLinkMissing and ns.EnchantLinkMissing()) then
+                    ns.Print("this game client can't make profession links, so there's no Enchanting link to send.")
+                else
+                    ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, "
+                        .. "then press Book again.")
+                end
+                return
+            end
+            if self.sentAt and GetTime() - self.sentAt < 10 then return end
+            local inRaid = IsInRaid and IsInRaid()
+            local ok, err = pcall(ns.API.SendChat, link, inRaid and "RAID" or "PARTY")
+            if not ok then
+                ns.ReportError("send book: " .. tostring(err))
+                return
+            end
+            self.sentAt = GetTime()
+        end), function(self)
+            if not (ns.EnchantLink and ns.EnchantLink()) then
+                return "Post your Enchanting link (your book) to " .. ((IsInRaid and IsInRaid()) and "raid" or "party") .. " chat.\n"
+                    .. "None saved yet: open your Enchanting window once on this character."
+            end
+            local last = ""
+            if self.sentAt then
+                local ago = Age(time() - math.floor(GetTime() - self.sentAt))
+                last = ago == "now" and "\nSent just now." or ("\nLast sent " .. ago .. " ago.")
+            end
+            return "Post your Enchanting link (your book) to " .. ((IsInRaid and IsInRaid()) and "raid" or "party") .. " chat, so the group can "
+                .. "click it and see every enchant you know." .. last
+        end)
+        pc.book:SetHeight(18)
+        pc.book:Hide()
     end
     panel.readyShown = #party > 0 and ReadyOffered()
     LayoutLists(#reqs, #posts, hint, #party)
