@@ -24,7 +24,7 @@ local SECTIONS = {
         id = "start", title = "Start here",
         summary = "Poogey's toolbox: gold, reputation and cooldowns across all your alts, plus a work mode for selling enchants.",
         steps = {
-            "Type `/poogey` (or `/pt`) to open or close this window. Drag the title to move it, drag the bottom-right corner to resize it, press Escape to close it.",
+            "Type `/poogey` (or `/pt`) to open or close this window. Five tabs across the top: *Characters* (Gold, Rep, Cooldowns and Bank, picked with the buttons at the top right), *Trade*, *Sales* (Sales and Demand), *Group* and *Guide*. Drag the title to move it, drag the bottom-right corner to resize it, press Escape to close it.",
             "Log in each character once. An addon can only read the character you're playing, so each alt fills in the first time you play it.",
             "Got two WoW accounts? Link them (see *Two accounts*) and both see every character.",
             "Settings are under `/poogey config`, or Interface Options > AddOns > Poogey Tools.",
@@ -44,7 +44,7 @@ local SECTIONS = {
         id = "gold", title = "Gold", tab = "gold",
         summary = "Every character's gold on both accounts, and how much it went up or down today and this week.",
         steps = {
-            "Open the *Gold & Rep* tab (the *Gold* button at the top right picks this view). The tiles at the top show your *total gold*, *today*'s change, the last *7 days* and how many *characters* you have. Hover a tile for the full numbers.",
+            "Open the *Characters* tab and click *Gold* at the top right. The tiles at the top show your *total gold*, *today*'s change, the last *7 days* and how many *characters* you have. Hover a tile for the full numbers.",
             "Below, one row per character, richest first: full name, level, gold, *Today*, *7 days* (green = gained, red = lost) and when you last played it.",
             "The *Total* row at the bottom adds up every character on both accounts: gold to the copper, plus *Today* and *7 days*.",
             "The faint gold bar behind a row is that character's share of your total. Hover a row for details: which account, share in %, when you last played it.",
@@ -63,7 +63,7 @@ local SECTIONS = {
         id = "rep", title = "Reputation", tab = "rep",
         summary = "The big reputation grinds, for all your characters side by side.",
         steps = {
-            "Open the *Gold & Rep* tab and click *Rep* at the top right. Tracked from the start: Argent Dawn, Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe, Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers and the battleground factions.",
+            "Open the *Characters* tab and click *Rep* at the top right. Tracked from the start: Argent Dawn, Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe, Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers and the battleground factions.",
             "A faction only shows once one of your characters has met it.",
             "Tick *All factions* (top right) to list every faction anyone has met, grouped like the reputation screen.",
             "The tiles at the top count your characters, the factions shown and how many character/faction pairs are Exalted.",
@@ -80,11 +80,11 @@ local SECTIONS = {
         summary = "Mooncloth, transmutes, the Salt Shaker and other craft cooldowns: what's ready and when.",
         steps = {
             "Open each crafter's profession window once, so the addon learns their recipes.",
-            "After that, crafting updates the timer straight away. The *Cooldowns* tab shows how long each one has left.",
+            "After that, crafting updates the timer straight away. The *Cooldowns* view (*Characters* tab, *Cooldowns* button) shows how long each one has left.",
             "At login, chat lists the cooldowns that are ready. An alert pops up on screen when one finishes while you play.",
-            "A *Cooldowns ready* box stays at the top of the screen while any are ready: one line per cooldown and character. Click it to open the *Cooldowns* tab.",
+            "A *Cooldowns ready* box stays at the top of the screen while any are ready: one line per cooldown and character. Click it to open the *Cooldowns* view.",
             "Close the box with its X: it comes back when another cooldown becomes ready, and at your next login. Using a cooldown takes its line away by itself.",
-            "Don't do a cooldown any more? Right-click its line in the box to stop showing it there. The *Cooldowns* tab name turns green while any are ready.",
+            "Don't do a cooldown any more? Right-click its line in the box to stop showing it there. The *Characters* tab name and its *Cooldowns* button turn green while any are ready.",
             "The tiles at the top show how many are *ready now*, when the *next* one is ready, and how many *crafters* have one.",
         },
         tips = {
@@ -199,7 +199,7 @@ local SECTIONS = {
             "Click a green or yellow row to put it on their item. If the glowing hand stays on your cursor, click their item yourself.",
             "Already enchanted? The game asks to replace it: click the same row again (or double-click), or click Yes on its question.",
             "Once the enchant shows on their item, click the row again or *Accept trade*. They still accept on their side.",
-            "When the trade completes, the enchant that went on their item is saved: it shows on their Requests row and counts as *given* on the Demand tab. Enchants cast by hand from your Enchanting window count too.",
+            "When the trade completes, the enchant that went on their item is saved: it shows on their Requests row and counts as *given* on the Demand view (*Sales* tab). Enchants cast by hand from your Enchanting window count too.",
         },
         tips = {
             "Colours: green = you have the mats, blue = needs the mats they put in (accept, then trade again), red = missing mats, yellow = mats unknown.",
@@ -271,6 +271,7 @@ local SECTIONS = {
         id = "demand", title = "Demand", tab = "demand",
         summary = "What buyers ask for, week by week, so you know what sells.",
         steps = {
+            "Open the *Sales* tab and click *Demand* at the top right (or type `/poogey demand`).",
             "While you're working, it counts every buyer post on your Board and every whisper that names an enchant. Each person counts once per enchant per week.",
             "The tiles at the top: people who *asked*, enchants *given*, how many *traded*, and asks *per hour* worked. Hover a tile for more (vague asks, hours worked).",
             "*Given* is real, not guessed: each enchant you actually put on someone's item in a completed trade (read from the trade window), working or not.",
@@ -298,7 +299,7 @@ local SECTIONS = {
             "Just work as usual: *Clock in* on the Trade tab, on any character. Every minute you work (not paused) is logged in the hour it happened.",
             "Gold a buyer puts in the trade window counts as *trade gold* when the trade completes (minus any gold you put in). Loot, vendor, mail and your own alts don't count.",
             "Each trade gets a service: *Enchants* (an enchant went on their item), *Food & water* (you gave conjured food or water), *Portals* (you cast a mage portal 5 minutes before or 3 minutes after) or *Other* (tips and the rest).",
-            "Open the *Sales* tab. Pick a range at the top: *2 wk*, *4 wk*, *12 wk* or *All*. The tiles show hours, trade gold, gold per hour and trades.",
+            "Open the *Sales* tab (the *Sales* button at the top right). Pick a range at the top: *2 wk*, *4 wk*, *12 wk* or *All*. The tiles show hours, trade gold, gold per hour and trades.",
             "*Character* and *Service* (click: next, right-click: back) pick whose time and which service's gold to count.",
             "*Best times*: one row per weekday, one square per hour. Brighter = more gold per hour worked; grey = worked but sold nothing; faint = never worked then. The key under the grid shows the colours, and a white outline marks right now. Hover a square for its numbers.",
             "The *Best gold per hour:* line names your top 3 hour slots (30+ minutes worked there). *Whole day* on the right shows each weekday's gold per hour, then hours worked.",
@@ -382,7 +383,7 @@ local SECTIONS = {
         id = "bank", title = "Bank & bags", tab = "bank",
         summary = "What's in every character's bank and bags, on both accounts, in one searchable list.",
         steps = {
-            "Open the *Bank* tab. Bags are saved by themselves; a bank is saved when you open it, so open the bank once on each character.",
+            "Open the *Characters* tab and click *Bank* at the top right. Bags are saved by themselves; a bank is saved when you open it, so open the bank once on each character.",
             "One row per item, most first: how many in *Bank* and *Bags*, the *AH value* and *Who has it*. Hover a row for each character's count and when its bank was last seen.",
             "Type in *Search* to find an item by name. Type the start of a character's name (3 letters or more) to list only what that character has.",
             "*All*, *Bank* and *Bags* at the top right pick what's counted.",
@@ -395,7 +396,7 @@ local SECTIONS = {
             "Not counted: mail, keyring and what you're wearing. Items with random bonuses (\"of the Monkey\") count as one.",
         },
         commands = {
-            { "/poogey bank [search]", "open the Bank tab, optionally searching" },
+            { "/poogey bank [search]", "open the Bank view, optionally searching" },
         },
     },
     {
@@ -480,7 +481,7 @@ local BINDINGS = {
     { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }
 
-local TAB_NAMES = { gold = "Gold & Rep", rep = "Gold & Rep", cd = "Cooldowns", trade = "Trade", demand = "Demand",
+local TAB_NAMES = { gold = "Characters", rep = "Characters", cd = "Characters", bank = "Characters", trade = "Trade", demand = "Sales",
     sales = "Sales", group = "Group" }
 
 ---------------------------------------------------------------------------

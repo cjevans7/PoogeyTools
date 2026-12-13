@@ -121,7 +121,7 @@ local function BoxLines()
     return list
 end
 
--- For the Cooldowns tab label (UI.lua).
+-- For the Characters tab and Cooldowns button label (UI.lua).
 function ns.AnyCooldownReady()
     return ns.db ~= nil and #BoxLines() > 0
 end
@@ -168,10 +168,10 @@ local function LineTooltip(self)
         for _, m in ipairs(l.more) do
             GameTooltip:AddLine(m.name .. "  " .. CharLabel(m), 1, 1, 1)
         end
-        GameTooltip:AddLine("Click: open the Cooldowns tab.", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 0.7, 0.7, 0.7)
     else
         GameTooltip:AddLine(l.name .. " is ready on " .. CharLabel(l))
-        GameTooltip:AddLine("Click: open the Cooldowns tab.", 1, 1, 1)
+        GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 1, 1, 1)
         GameTooltip:AddLine("Right-click: stop showing " .. l.name .. " for this character here"
             .. " (/poogey cdbox unhide brings it back).", 1, 1, 1, true)
     end
@@ -221,7 +221,7 @@ local function CreateBox()
     box:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Cooldowns ready")
-        GameTooltip:AddLine("Click: open the Cooldowns tab.", 1, 1, 1)
+        GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 1, 1, 1)
         GameTooltip:AddLine("Drag to move. /poogey cdbox reset puts it back at the top.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -329,7 +329,7 @@ function ns.RefreshReadyBox(force)
     local sig = table.concat(keys, ";")
     if sig ~= lastSig then
         lastSig = sig
-        if ns.RefreshUI then ns.RefreshUI() end   -- Cooldowns tab label colour
+        if ns.RefreshUI then ns.RefreshUI() end   -- Characters tab / Cooldowns button colour
     end
 
     local anyNew = false

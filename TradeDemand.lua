@@ -1,6 +1,6 @@
 -- PoogeyTools: Trade demand
 -- Counts what buyers ask for while you work trade, week by week, so you can
--- see which enchants are wanted and tune your ad. Shown on the Demand tab.
+-- see which enchants are wanted and tune your ad. Shown on the Demand view (Sales tab).
 --   * Board posts (Trade.lua calls ns.DemandNote once a post has passed the
 --     buyer / ignore / repeat / block filters) count every buyer, with or
 --     without a recognised enchant.
@@ -1279,7 +1279,7 @@ function ns.RefreshDemandPanel()
 end
 
 local resetArmed
-ns.AddCommand("demand", "open the Demand tab (what buyers ask for, week by week); 'reset' erases it", function(arg)
+ns.AddCommand("demand", "open the Demand view on the Sales tab (what buyers ask for, week by week); 'reset' erases it", function(arg)
     if (arg or ""):lower() == "reset" then
         -- Typed twice within 10 seconds, so a stray command can't erase it.
         if resetArmed and GetTime() - resetArmed < 10 then

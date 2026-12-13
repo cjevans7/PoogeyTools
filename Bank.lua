@@ -1,7 +1,7 @@
 -- PoogeyTools: Bank
 -- "What's in my bank": what each character has in its bank and bags, saved
 -- when you open the bank (bags: whenever they change), shared with your
--- linked accounts and PCs, and shown in one searchable list on the Bank tab.
+-- linked accounts and PCs, and shown in one searchable list on the Bank view (Characters tab).
 --
 -- Saved in ns.db.inv[charKey] (not on the character record: Sync replaces
 -- those whole when they come from another install):
@@ -802,7 +802,7 @@ function ns.RefreshBankPanel()
     panel.list:SetHeight(math.max(1, n * ROW_H))
 end
 
-ns.AddCommand("bank", "[search] open the Bank tab: every character's bank and bags (optionally searched)", function(arg)
+ns.AddCommand("bank", "[search] open the Bank view (Characters tab): every character's bank and bags (optionally searched)", function(arg)
     if ns.ShowTab then ns.ShowTab("bank") end
     if arg and arg ~= "" then ns.SetBankSearch(arg) end
 end)

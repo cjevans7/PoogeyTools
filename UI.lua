@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Gold & Rep / Cooldowns / Trade / Demand / Sales / Group / Bank / Guide tabs.
+-- Main window with Characters (Gold / Rep / Cooldowns / Bank) / Trade / Sales (Sales / Demand) / Group / Guide tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -8,7 +8,7 @@ local ROW_H = ns.Skin.ROW_H
 local frame, scroll, content
 local area                     -- dark backdrop + stat tiles behind the table tabs
 local headerCells, rowCells = {}, {}
-local activeTab = "gold"
+local activeTab = "chars"
 local tabButtons = {}
 
 ---------------------------------------------------------------------------
@@ -266,6 +266,7 @@ local panelTabs = {
 }
 local panels = {}
 
+-- A tab's (or view button's) label, with its badge.
 local function TabLabel(key, label)
     if key == "trade" and ns.TradeBadge then
         local n = ns.TradeBadge()
@@ -273,29 +274,72 @@ local function TabLabel(key, label)
     end
     -- Green while any cooldown is ready (Notify.lua); no count, so the
     -- button keeps its width.
-    if key == "cd" and ns.AnyCooldownReady and ns.AnyCooldownReady() then
+    if (key == "chars" or key == "cd") and ns.AnyCooldownReady and ns.AnyCooldownReady() then
         return "|cff00ff00" .. label .. "|r"
     end
     return label
 end
 
--- Optional third field: button width (default 84). Short labels get
--- narrower buttons so the tabs still clear the Rep view's "All factions"
--- box at minimum width (the box starts at ~574). Trade stays wide enough
--- for its "(12)" badge. Gold and Reputation share one tab: a Gold / Rep
--- switch inside it picks the view (ns.db.settings.goldView).
--- With Bank the row ends at ~542, so there's no room left for another
--- tab: the next one needs a switch inside an existing tab, or a wider window.
-local TAB_LIST = { { "gold", "Gold & Rep", 78 }, { "cd", "Cooldowns", 76 },
-    { "trade", "Trade", 80 }, { "demand", "Demand", 62 }, { "sales", "Sales", 54 }, { "group", "Group", 54 },
-    { "bank", "Bank", 48 }, { "guide", "Guide", 50 } }
+-- The tabs, left to right: { key, label, button width }. A tab with
+-- `views` holds several views, picked with a row of small buttons at the
+-- right end of the tab row ({ key, label, width, tooltip }); the pick is
+-- saved in ns.db.settings[setting]. A view's key is the panel or table it
+-- draws (panelTabs / builders), and the old tab keys (gold, rep, cd, bank,
+-- demand) still open the right tab and view (see PickTab). Trade stays
+-- wide enough for its "(12)" badge.
+local TAB_LIST = {
+    { "chars", "Characters", 84, setting = "charsView", views = {
+        { "gold", "Gold", 44, "Every character's gold, with the total across both accounts." },
+        { "rep", "Rep", 40, "Every character's reputation with the watched factions." },
+        { "cd", "Cooldowns", 76, "Profession cooldowns on every character, and when they're ready." },
+        { "bank", "Bank", 46, "Every character's bank and bags, with a search." } } },
+    { "trade", "Trade", 80 },
+    { "sales", "Sales", 54, setting = "salesTabView", views = {
+        { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
+        { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
+    { "group", "Group", 54 },
+    { "guide", "Guide", 50 },
+}
 local TAB_GAP = 4
+local TAB_BY_KEY, TAB_OF = {}, {}   -- tab key -> tab; tab or view key -> tab key
+for _, t in ipairs(TAB_LIST) do
+    TAB_BY_KEY[t[1]] = t
+    TAB_OF[t[1]] = t[1]
+    for _, v in ipairs(t.views or {}) do TAB_OF[v[1]] = t[1] end
+end
+local viewButtons = {}              -- view key -> its button
 
--- What's drawn: the active tab, except the Gold & Rep tab draws "rep"
--- when its switch is on Rep.
+-- The view a tab with views is on: its saved pick, else the first.
+-- (Before the Characters tab, Gold & Rep saved its pick in goldView.)
+local function TabView(t)
+    local s = ns.db.settings
+    local v = s[t.setting]
+    if v == nil and t.setting == "charsView" and s.goldView == "rep" then v = "rep" end
+    for _, x in ipairs(t.views) do
+        if x[1] == v then return v end
+    end
+    return t.views[1][1]
+end
+
+-- What's drawn: the active tab, or the view its switch is on.
 local function CurrentView()
-    if activeTab == "gold" and ns.db.settings.goldView == "rep" then return "rep" end
+    local t = TAB_BY_KEY[activeTab]
+    if t and t.views then return TabView(t) end
     return activeTab
+end
+
+-- The tab that shows `key` (a tab or a view key, old tab keys included).
+-- With pickView, a view key also becomes that tab's view.
+local function PickTab(key, pickView)
+    local tab = TAB_OF[key]
+    if not tab then return nil end
+    local t = TAB_BY_KEY[tab]
+    if pickView and t.views then
+        for _, v in ipairs(t.views) do
+            if v[1] == key then ns.db.settings[t.setting] = key end
+        end
+    end
+    return tab
 end
 
 function ns.RefreshUI()
@@ -306,10 +350,14 @@ function ns.RefreshUI()
         ns.Skin.SetSelected(btn, t[1] == activeTab)
     end
     local view = CurrentView()
-    frame.viewGold:SetShown(activeTab == "gold")
-    frame.viewRep:SetShown(activeTab == "gold")
-    ns.Skin.SetSelected(frame.viewGold, view == "gold")
-    ns.Skin.SetSelected(frame.viewRep, view == "rep")
+    for key, b in pairs(viewButtons) do
+        local show = b.tab == activeTab
+        b:SetShown(show)
+        if show then
+            b:SetText(TabLabel(key, b.label))
+            ns.Skin.SetSelected(b, key == view)
+        end
+    end
     if view == "rep" then frame.showAll:Show() else frame.showAll:Hide() end
     frame.showAll:SetChecked(ns.db.settings.repShowAll == true)
     -- On the Trade tab (docked) the title carries the working timer.
@@ -340,14 +388,12 @@ function ns.RefreshUI()
     end
 end
 
--- Open the window on a given tab (used by the floating trade window and
--- the Guide). "rep" and "gold" open the Gold & Rep tab on that view.
+-- Open the window on a given tab or view (used by the floating trade
+-- window, commands and the Guide): "rep", "bank", "demand" etc. open the
+-- tab that holds that view, switched to it.
 function ns.ShowTab(key)
     if not frame then ns.ToggleUI() end
-    if key == "rep" or key == "gold" then
-        ns.db.settings.goldView = key
-        key = "gold"
-    end
+    key = PickTab(key, true) or "chars"
     activeTab = key
     ns.db.settings.lastTab = key
     if frame:IsShown() then ns.RefreshUI() else frame:Show() end
@@ -425,38 +471,46 @@ local function CreateWindow()
         tabButtons[t[1]] = btn
     end
 
-    -- Gold / Rep switch for the Gold & Rep tab, at the right end of the
-    -- tile row. Above the tab panels, which are created later at the
-    -- same level with a solid background.
-    local function ViewButton(key, label, x, tip)
-        local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        b:SetSize(44, 20)
-        b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", x, -62)
-        b:SetFrameLevel(frame:GetFrameLevel() + 10)
-        b:SetText(label)
-        b:SetScript("OnClick", function()
-            ns.db.settings.goldView = key
-            ns.RefreshUI()
-        end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(label, 1, 0.82, 0)
-            GameTooltip:AddLine(tip, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        return b
+    -- View switches for tabs with views (Characters: Gold / Rep /
+    -- Cooldowns / Bank; Sales: Sales / Demand), right-aligned in the tab
+    -- row, shown only on their own tab. At the 680 minimum width the
+    -- tabs end at ~350 and the longest switch starts at ~450.
+    for _, t in ipairs(TAB_LIST) do
+        if t.views then
+            local x = -12
+            for i = #t.views, 1, -1 do
+                local v = t.views[i]
+                local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+                b:SetSize(v[3], 20)
+                b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", x, -31)
+                x = x - v[3] - 2
+                b.tab, b.label = t[1], v[2]
+                b:SetText(v[2])
+                b:SetScript("OnClick", function()
+                    ns.db.settings[t.setting] = v[1]
+                    if v[1] == "gold" or v[1] == "rep" then ns.db.settings.goldView = v[1] end
+                    ns.RefreshUI()
+                end)
+                b:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:AddLine(v[2], 1, 0.82, 0)
+                    GameTooltip:AddLine(v[4], 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                b:Hide()
+                viewButtons[v[1]] = b
+            end
+        end
     end
-    frame.viewGold = ViewButton("gold", "Gold", -64,
-        "Show every character's gold, with the total across both accounts.")
-    frame.viewRep = ViewButton("rep", "Rep", -16,
-        "Show every character's reputation with the watched factions.")
 
-    -- "Show all" toggle, only visible on the Rep view.
+    -- "Show all" toggle, only visible on the Rep view: at the right end
+    -- of the tile row (the Rep table's tiles end at ~420). Above the
+    -- tab panels, which are created later with a solid background.
     local showAll = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
     showAll:SetSize(22, 22)
-    -- Anchored to the right so it clears the tabs at the smallest width.
-    showAll:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -84, -30)
+    showAll:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -84, -61)
+    showAll:SetFrameLevel(frame:GetFrameLevel() + 10)
     local showAllText = showAll:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     showAllText:SetPoint("LEFT", showAll, "RIGHT", 2, 0)
     showAllText:SetText("All factions")
@@ -512,8 +566,7 @@ local function CreateWindow()
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     ns.Skin.Frame(frame)
     for _, btn in pairs(tabButtons) do ns.Skin.Button(btn) end
-    ns.Skin.Button(frame.viewGold)
-    ns.Skin.Button(frame.viewRep)
+    for _, b in pairs(viewButtons) do ns.Skin.Button(b) end
     ns.Skin.Check(showAll)
     ns.Skin.Scroll(scroll)
     ns.Skin.Fonts(frame, 1)
@@ -524,14 +577,15 @@ local function CreateWindow()
         ns.db.settings.window = { point, relPoint, x, y }
     end)
 
-    activeTab = ns.db.settings.lastTab or "gold"
-    if activeTab == "gph" then activeTab = "trade" end   -- old Gold/Hour tab
-    if activeTab == "rep" then                            -- old Reputation tab
-        activeTab = "gold"
-        ns.db.settings.goldView = "rep"
-        ns.db.settings.lastTab = "gold"
+    -- The tab you were on. Old saves name a tab that's now a view (gold,
+    -- rep, cd, bank, demand): open the tab that holds it, on that view.
+    local last = ns.db.settings.lastTab
+    if last == "gph" then last = "trade" end   -- old Gold/Hour tab
+    activeTab = "chars"
+    if type(last) == "string" and TAB_OF[last] then
+        activeTab = PickTab(last, TAB_OF[last] ~= last and last ~= "gold")   -- gold: keep goldView's pick
     end
-    if not builders[activeTab] and not panelTabs[activeTab] then activeTab = "gold" end
+    ns.db.settings.lastTab = activeTab
     frame:Hide()
 end
 

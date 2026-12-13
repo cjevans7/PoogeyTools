@@ -27,7 +27,10 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Tabs for Gold & Rep, Cooldowns, Trade, Demand, Sales, Group, Bank and Guide.
+  Five tabs: **Characters** (Gold, Rep, Cooldowns and Bank), **Trade**,
+  **Sales** (Sales and Demand), **Group** and **Guide**. A tab that holds
+  several views has a row of buttons at the right end of the tab row to
+  switch between them, and remembers which one you used last.
   Every tab has the same solid dark background and a row of stat tiles at
   the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
@@ -36,8 +39,8 @@ characters in, or straight away from your other account once linked.
   commands. "Commands & keys" lists every command and shows which keys
   you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
   on a topic.
-- **Gold & Rep tab:** one tab for both; the **Gold** / **Rep** buttons at
-  the top right switch between the two views, and the window remembers
+- **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** buttons at
+  the top right (in the tab row) switch between its four views, and the window remembers
   which you used last.
 - **Gold view:** tiles at the top show your **total gold**, how much it went
   up or down **today** (since midnight) and over the last **7 days**, and
@@ -51,7 +54,7 @@ characters in, or straight away from your other account once linked.
   Today and 7 days. The 7-day tile and column only appear once the addon has a week of
   history. Characters from a linked account or your other PC only update
   when a sync comes in.
-- **Bank tab:** what's in every character's bank and bags, on both
+- **Bank view** (Characters tab, **Bank** button): what's in every character's bank and bags, on both
   accounts, in one list. Bags are saved by themselves; a bank is saved
   when you open it, so open the bank once on each character. One row per
   item, most first: Bank, Bags, AH value (from your last Auctionator scan,
@@ -64,9 +67,9 @@ characters in, or straight away from your other account once linked.
   an open chat box. `/poogey bank [search]` opens it.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
-  Tiles on the tab show how many are **ready now**, when the **next** one is
+  Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is
   ready, and how many **crafters** have one.
-- **Rep view** (Gold & Rep tab, **Rep** button): tracks the main rep grinds out of the box: Argent Dawn,
+- **Rep view** (Characters tab, **Rep** button): tracks the main rep grinds out of the box: Argent Dawn,
   Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
   Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
   and the battleground factions. A faction only shows once at least one of
@@ -81,11 +84,11 @@ characters in, or straight away from your other account once linked.
 - **Cooldowns ready box:** while any cooldown on any of your characters
   (linked account included) is ready, a small box at the top of the screen
   lists them, one line per cooldown and character. Click it to open the
-  Cooldowns tab, drag it to move it (`/poogey cdbox reset` puts it back).
+  Cooldowns view, drag it to move it (`/poogey cdbox reset` puts it back).
   Its X hides it until another cooldown becomes ready or you log in again;
   using a cooldown removes its line by itself. Right-click a line to stop
   showing a cooldown you don't do any more (`/poogey cdbox unhide` undoes
-  that). It hides during combat. The Cooldowns tab name turns green while
+  that). It hides during combat. The Characters tab name and its Cooldowns button turn green while
   anything is ready. Turn the box off in `/poogey config`.
 - **Trade tab (working trade / enchanting):** press **Clock in** (or
   `/poogey work`) when you sit down to sell enchants. Quicker: `/poogey in`
@@ -280,7 +283,7 @@ characters in, or straight away from your other account once linked.
     back after.
   - **Enchants given are recorded:** when a trade completes, the enchant
     that was waiting on their item (as the trade window showed it) is saved
-    on their Requests row and counted as **given** on the Demand tab. It
+    on their Requests row and counted as **given** on the Demand view. It
     doesn't matter whether you cast it from the popup or from your
     Enchanting window. Nothing is recorded for a trade without an enchant.
   - **Star marker:** the game doesn't let addons put raid markers on anyone,
@@ -445,9 +448,9 @@ characters in, or straight away from your other account once linked.
   - Untick **Celebrate regulars** under Setup to turn off the "Back!" tags
     and cheers; the counting and stars carry on. Linked accounts share
     their customers and no-tips, so visits on both accounts add up.
-- **Demand tab (what buyers ask for, week by week):** while you're working
+- **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** while you're working
   trade, the addon counts what people want, so you can see which enchants
-  sell and tune your ad. Open it with the **Demand** tab or `/poogey demand`.
+  sell and tune your ad. Open it with the **Demand** button on the Sales tab or `/poogey demand`.
   - **What counts:** every buyer post that reaches your Board (with or
     without a named enchant; reposts from people you're already talking to
     count too), and every whisper that names an enchant.
@@ -500,7 +503,7 @@ characters in, or straight away from your other account once linked.
     and hours worked add up (hover a bar to see each account's hours). Reset
     only clears the account you're on; the other account sends its copy
     back at the next sync, so reset on both to start over.
-- **Sales tab (when you worked and what you made):** every time you work
+- **Sales view (Sales tab, Sales button; when you worked and what you made):** every time you work
   trade, on any character, the addon logs how long you worked and how much
   gold buyers paid you, per character and per service, so you can see which
   days and hours sell best. Open it with the **Sales** tab or `/poogey sales`.
@@ -565,9 +568,9 @@ characters in, or straight away from your other account once linked.
   - **Demand per session:** Sessions has an **Asks** column: how many
     different people asked for an enchant while that session was running
     (Board posts and whispers naming an enchant, the same asks the Demand
-    tab counts). Hover a session to see which enchants they asked for and
+    view counts). Hover a session to see which enchants they asked for and
     how many people asked for each (top 10; up to 15 enchants are kept per
-    session). It counts even with the Demand tab's Record unticked, as
+    session). It counts even with the Demand view's Record unticked, as
     long as the Sales tab's Record is on. Sessions from before this
     update show 0.
   - Untick **Record** to stop logging (the history is kept). **Reset**
@@ -671,7 +674,7 @@ The first sync sends every character and can take up to a minute. After
 that, whenever both accounts are online they find each other automatically
 (about 10 seconds after login), swap anything new, and keep each other
 updated live. Data synced earlier stays visible when the other account is
-offline. Banks and bags (Bank tab), the Demand and Sales tabs' history and your regulars are shared the same way; the
+offline. Banks and bags (Bank view), the Demand and Sales views' history and your regulars are shared the same way; the
 first time, sending all of it can take a few minutes in the background
 (Sales sends the newest 30 days at a time; older days follow at the next
 sync).
@@ -765,7 +768,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
-| `/poogey bank [search]` | Open the Bank tab (every character's bank and bags), optionally searching |
+| `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey in` | Clock in and open just the Trade Board in its own window (no main window) |
 | `/poogey out` | Clock out and close the popped-out Trade window |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
@@ -773,7 +776,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
 | `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
-| `/poogey demand [reset]` | Open the Demand tab (`reset`, typed twice: erase its history) |
+| `/poogey demand [reset]` | Open the Demand view on the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
@@ -803,7 +806,7 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
-- Bank tab: a bank is only saved when you open it on that character, so
+- Bank view: a bank is only saved when you open it on that character, so
   it shows what was there then. Mail, the keyring and equipped items
   aren't counted. Items with random bonuses ("of the Monkey", "of the
   Bear") count as one item. AH value counts soulbound items too. Your
@@ -892,10 +895,10 @@ has new ones; it never deletes anything from BugSack.
   and pick **Crusader price**, or use `/poogey cru`.
 - A buyer who wants the same enchant twice (Crusader on two weapons) is
   marked done after the first trade, because their tags can't say "two".
-  Click **Reopen** to keep them open; the Demand tab still counts both.
+  Click **Reopen** to keep them open; the Demand view still counts both.
 - Demand only counts asks while you're working trade (enchants given count
   any time). Given enchants are matched to enchant recipe names in English
-  ("Enchant Boots - ..."); only ones that match count on the Demand tab,
+  ("Enchant Boots - ..."); only ones that match count on the Demand view,
   anything else is just shown on the Requests row. Ad ranking learns from
   given enchants even with Record unticked. An older version on your other account
   ignores the given counts it receives (it still gets the asks). A week starts at
