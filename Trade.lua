@@ -1083,6 +1083,9 @@ end)
 -- or after you invite someone (button, Ctrl-click, /invite, right-click
 -- menu), one chat line reminds you to press it (Setup switch, on by
 -- default). Never a loop: once per group.
+-- do ... end: keeps these out of the file's top level (Lua 5.1's 200-locals
+-- limit, see the recipe picker below).
+do
 local STAR_BUTTON = "PoogeyToolsStarButton"
 local wasInGroup
 local settling       -- just logged in: group info may still be arriving
@@ -1176,6 +1179,7 @@ end)
 ns.On("GROUP_ROSTER_UPDATE", CheckGroup)
 ns.On("PARTY_MEMBERS_CHANGED", CheckGroup)   -- older clients
 ns.On("RAID_ROSTER_UPDATE", CheckGroup)
+end -- do (star marker)
 
 -- Rows say Trade instead of Invite for buyers in your group: redraw when
 -- the group changes, at most once a second and only while it's on screen.
@@ -1820,8 +1824,13 @@ end
 -- sits under the window you opened it from, so it never covers your
 -- Enchanting book. Recipes come from your saved links and mats (learned
 -- when you open Enchanting). Sends only on your Enter or click.
-local PICK_W, PICK_ROWS, PICK_ROW_H = 260, 8, 18
 local menu     -- the row right-click menu (built further down)
+local OpenRecipePicker
+-- do ... end keeps the picker's helpers out of the file's top level: Lua 5.1
+-- refuses to load a file with more than 200 top-level locals (luacheck can't
+-- see that), and Trade.lua is close to the limit.
+do
+local PICK_W, PICK_ROWS, PICK_ROW_H = 260, 8, 18
 local picker
 local lastPick = {}
 
@@ -1969,7 +1978,7 @@ end
 
 -- Opens the search box for `name`, under the window `from` belongs to
 -- (or the middle of the screen).
-local function OpenRecipePicker(name, from, wants)
+function OpenRecipePicker(name, from, wants)
     if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
     if not picker then BuildPicker() end
     picker.target = name
@@ -1988,6 +1997,7 @@ local function OpenRecipePicker(name, from, wants)
     picker:Show()
     picker.edit:SetFocus()
 end
+end -- do (recipe picker)
 
 local ACTIONS = {
     -- Invite, or Trade once they're in your group. Decided again at click

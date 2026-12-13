@@ -145,6 +145,13 @@ written in plain language and must stay accurate.
 - Every `function`/`if`/`for`/`while`/`do` needs its `end` (luacheck catches
   a missing one, but not one closed in the wrong place).
 - `local` functions must be defined above the code that calls them.
+- At most 200 locals active at once per function, **including a file's top
+  level**, and 60 upvalues per function. Going over makes the whole file fail
+  to load, and luacheck does not catch it. `Trade.lua` is near the limit
+  (about 187 top-level locals in Dec 2026): put new self-contained helpers
+  inside a `do ... end` block (see the recipe picker and star marker there;
+  their locals are freed at the block's `end`), or split a section into its
+  own file like `TradeAds.lua`, instead of adding more top-level locals.
 - String patterns are Lua patterns, not regex: escape `-`, `.`, `%`, `(` with `%`.
 
 ## Files
