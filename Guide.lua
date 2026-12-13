@@ -12,6 +12,8 @@
 --   tips     optional extra lines
 --   commands optional { "/poogey x", "what it does" } pairs
 --   tab      optional main-window tab to open from the bottom button
+--   button   optional { "Label", "subcommand" }: the bottom button runs
+--            "/poogey subcommand" instead (for topics without a tab)
 -- In any text, `backticks` show as a blue command and *stars* as a gold
 -- button or tab name. Keep every list free of gaps (no nil entries).
 
@@ -411,6 +413,26 @@ local SECTIONS = {
         },
     },
     {
+        id = "bugs", title = "Reporting bugs",
+        summary = "Something broke? Copy the Poogey Tools error text and paste it to Poogey.",
+        button = { "Show Lua errors", "errors" },
+        steps = {
+            "When Poogey Tools hits a Lua error you get a red line in chat. Type `/poogey errors` (or click the button below) to open the error list.",
+            "Click *Select all*, press Ctrl+C, then paste it (Ctrl+V) into your message. It has the error, where it happened, your version and build.",
+            "It only lists Poogey Tools errors, newest first, with how many times each happened (x3 = three times).",
+        },
+        tips = {
+            "With BugSack installed the list comes from BugSack, and *Earlier sessions* also shows errors from before your last /reload. Without it, Poogey Tools catches them itself until you /reload.",
+            "*Locals* (BugSack only) adds the values the code was working with. Handy for fixing, but it can hold player names and whispers.",
+            "*Clear* hides the errors listed now so the next report only has new ones. It never deletes anything from BugSack.",
+            "`/poogey debug` prints other details that help with a bug report.",
+        },
+        commands = {
+            { "/poogey errors", "open the error list" },
+            { "/poogey debug", "print diagnostic info in chat" },
+        },
+    },
+    {
         id = "commands", title = "Commands & keys",
         summary = "Every command and key binding in one place. Commands also work with /pt.",
         keys = true,       -- adds the key bindings, with the keys you've set
@@ -589,12 +611,14 @@ local function Layout(s, width)
     for i = nd + 1, #dashes do dashes[i]:Hide() end
 
     local tab = s.tab and TAB_NAMES[s.tab]
-    if tab then
+    local cmd = type(s.button) == "table" and s.button[2] or nil
+    if tab or cmd then
         openBtn:ClearAllPoints()
         openBtn:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(y + 14))
-        openBtn:SetText("Open the " .. tab .. " tab")
-        openBtn.tab = s.tab
+        openBtn:SetText(tab and ("Open the " .. tab .. " tab") or tostring(s.button[1] or cmd))
+        openBtn.tab = tab and s.tab or nil
         openBtn.tabName = tab
+        openBtn.cmd = (not tab) and cmd or nil
         openBtn:Show()
         y = y + 14 + 22
     else
@@ -660,13 +684,22 @@ local function Build(parent)
     openBtn = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
     openBtn:SetSize(170, 22)
     openBtn:SetScript("OnClick", ns.Safe(function(self)
-        if self.tab then OpenTab(self.tab) end
+        if self.tab then
+            OpenTab(self.tab)
+        elseif self.cmd and SlashCmdList.POOGEYTOOLS then
+            SlashCmdList.POOGEYTOOLS(self.cmd)
+        end
     end))
     openBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         -- This client's SetText takes (text, color, alpha, wrap), not r, g, b.
-        GameTooltip:SetText("Open the " .. tostring(self.tabName or "") .. " tab")
-        GameTooltip:AddLine("Switches the window to that tab.", 1, 1, 1, true)
+        if self.cmd then
+            GameTooltip:SetText(self:GetText() or "")
+            GameTooltip:AddLine("Opens it, same as typing /poogey " .. self.cmd .. ".", 1, 1, 1, true)
+        else
+            GameTooltip:SetText("Open the " .. tostring(self.tabName or "") .. " tab")
+            GameTooltip:AddLine("Switches the window to that tab.", 1, 1, 1, true)
+        end
         GameTooltip:Show()
     end)
     openBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -25,6 +25,8 @@ read_globals = {
     -- Lua extensions in the WoW client
     "date", "time", "wipe", "strtrim", "geterrorhandler", "hooksecurefunc",
     "issecretvalue",   -- newer engines only; always existence-checked
+    -- Errors.lua: the error handler and !BugGrabber (BugSack), all existence-checked
+    "seterrorhandler", "debugstack", "BugGrabber", "EventRegistry",
     "GetTradeSkillListLink",   -- may not exist here; only called via api.TradeSkillListLink, existence-checked
     -- Recipe links: may not all exist here; only called via api.EnchantRecipeLinks, existence-checked
     "GetCraftRecipeLink", "GetCraftItemLink", "GetTradeSkillRecipeLink", "GetSpellLink",

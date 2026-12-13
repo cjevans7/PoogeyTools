@@ -707,6 +707,24 @@ Windows (`winget install --id Git.Git -e`), or in a folder that isn't a
 git checkout, it opens the download page instead. Installs from WowUp or a
 zip update the usual way.
 
+## Reporting bugs
+
+When Poogey Tools hits a Lua error you get a red line in chat. Type
+`/poogey errors` (or click **Show Lua errors** in the Guide's *Reporting
+bugs* topic) to open a window with every Poogey Tools error as plain
+text: the error, where it happened (stack), how many times, when, and
+your version, build and client. Click **Select all**, press Ctrl+C and
+paste it into your message. Only Poogey Tools errors are listed, newest
+first.
+
+With BugSack (!BugGrabber) installed the list comes from BugSack, and
+**Earlier sessions** also shows errors from before your last `/reload`.
+Without it, Poogey Tools catches its own errors, kept until you
+`/reload`. **Locals** (BugSack only) adds the values the code was working
+with; it can hold player names and whispers, so it's off by default.
+**Clear** hides the errors listed now so the next report only
+has new ones; it never deletes anything from BugSack.
+
 ## Commands
 
 | Command | What it does |
@@ -743,10 +761,15 @@ zip update the usual way.
 | `/poogey version` | Show the addon version and build |
 | `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
+| `/poogey errors` | Show Poogey Tools Lua errors as text you can copy into a bug report |
 | `/poogey help` | List commands |
 
 ## Known limits
 
+- Error report (`/poogey errors`): only Poogey Tools errors are listed.
+  Without BugSack they're forgotten on `/reload`, and errors from before
+  the addon finished loading can be missed. *Locals* can contain player
+  names and whispers: check before pasting them somewhere public.
 - Opening your chat box: on this client an addon that opens the game's chat
   box (to start a whisper, or /p) breaks it later in dungeons, with "Secret
   values" errors. So clicking a name to whisper (or the Party chat box for

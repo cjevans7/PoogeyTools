@@ -1435,4 +1435,8 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     else
         line("errors", "none this session")
     end
+    if ns.ErrorCount then
+        line("Lua errors", ns.ErrorCount() .. " from Poogey Tools this session ("
+            .. (type(BugGrabber) == "table" and "BugSack" or "own catcher") .. "); /poogey errors to copy them")
+    end
 end)

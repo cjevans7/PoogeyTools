@@ -9,7 +9,7 @@ ns.DB_VERSION = 4
 -- compare it with your linked account's to tell you an update is waiting
 -- (Update.lua). Kept here, not in the .toc, because the game only re-reads
 -- the .toc on a full restart, not on /reload.
-ns.BUILD = 202612130712
+ns.BUILD = 202612130721
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -22,22 +22,59 @@ end
 -- few for /poogey debug. Errors still reach BugSack / the default handler.
 ns.errors = {}
 local seenErrors = {}
-function ns.ReportError(err)
+-- stack (optional): where the error happened, from ns.Call below.
+function ns.ReportError(err, stack)
+    -- Newer clients can hand back "secret" values that error when used.
+    if ns.API and ns.API.IsSecret and ns.API.IsSecret(err) then err = "(error text hidden by the game)" end
     err = tostring(err)
+    if ns.RecordError then pcall(ns.RecordError, err, stack) end   -- for /poogey errors (Errors.lua)
     if not seenErrors[err] then
         seenErrors[err] = true
         table.insert(ns.errors, err)
         if #ns.errors > 5 then table.remove(ns.errors, 1) end
-        ns.Print("|cffff4040error:|r " .. err)
+        ns.Print("|cffff4040error:|r " .. err .. "  |cff999999(/poogey errors to copy it)|r")
     end
-    geterrorhandler()(err)
+    -- Errors.lua skips its own chat hint and capture for errors passed on here.
+    ns.inReportError = true
+    pcall(geterrorhandler(), err)
+    ns.inReportError = false
+end
+
+-- ns.Call(fn, ...) is pcall that also returns the stack where the error
+-- happened (for /poogey errors). It uses xpcall when this client's xpcall
+-- passes arguments on; otherwise it's a plain pcall with no stack.
+local lastStack
+local function CatchStack(err)
+    lastStack = nil
+    if type(debugstack) == "function" then
+        -- Called directly (a builtin; it doesn't error): 1 is this function, 2 where it errored.
+        local s = debugstack(2)
+        if type(s) == "string" and not (issecretvalue and issecretvalue(s)) then lastStack = s end
+    end
+    return err
+end
+local xpcallArgs
+do
+    local ok, _, sameArg = pcall(xpcall, function(a) return a == 1 end, CatchStack, 1)
+    xpcallArgs = ok and sameArg == true
+end
+function ns.Call(fn, ...)
+    if xpcallArgs then
+        lastStack = nil
+        local ok, err = xpcall(fn, CatchStack, ...)
+        if ok then return true end
+        return false, err, lastStack
+    end
+    local ok, err = pcall(fn, ...)
+    if ok then return true end
+    return false, err
 end
 
 -- Wraps a function (e.g. a C_Timer callback) so its errors are reported too.
 function ns.Safe(fn)
     return function(...)
-        local ok, err = pcall(fn, ...)
-        if not ok then ns.ReportError(err) end
+        local ok, err, stack = ns.Call(fn, ...)
+        if not ok then ns.ReportError(err, stack) end
     end
 end
 
@@ -120,8 +157,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if not list then return end
     -- One module's error shouldn't stop the others.
     for i = 1, #list do
-        local ok, err = pcall(list[i], event, ...)
-        if not ok then ns.ReportError(err) end
+        local ok, err, stack = ns.Call(list[i], event, ...)
+        if not ok then ns.ReportError(err, stack) end
     end
 end)
 
@@ -439,8 +476,8 @@ SlashCmdList["POOGEYTOOLS"] = function(msg)
     if cmd == "" then cmd = defaultCommand or "help" end
     local entry = commands[cmd]
     if entry then
-        local ok, err = pcall(entry.fn, rest or "")
-        if not ok then ns.ReportError(err) end
+        local ok, err, stack = ns.Call(entry.fn, rest or "")
+        if not ok then ns.ReportError(err, stack) end
     else
         ns.Print("unknown command '" .. cmd .. "'. Try /poogey help.")
     end

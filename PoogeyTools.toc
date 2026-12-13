@@ -26,6 +26,7 @@ Regulars.lua
 Group.lua
 Sync.lua
 Update.lua
+Errors.lua
 Keybinds.lua
 Disenchant.lua
 Options.lua
