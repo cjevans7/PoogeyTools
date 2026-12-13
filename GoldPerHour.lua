@@ -55,13 +55,13 @@ local function Refresh()
     local s = Session()
     if not win or not s then return end
     local perHour = PerHour(s)
-    win.time:SetText((s.segStart and "" or "|cffffd100paused|r  ") .. FormatDuration(Elapsed(s)))
+    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s)))
     win.earned:SetText("Earned: " .. ns.FormatMoney(s.earned))
     win.spent:SetText("Spent: " .. ns.FormatMoney(s.spent))
     win.net:SetText("Net: " .. SignedMoney(s.earned - s.spent))
     win.rate:SetText(perHour and (SignedMoney(perHour) .. " |cffaaaaaa/ hour|r")
         or "|cffaaaaaarate after 1 minute|r")
-    win.pause:SetText(s.segStart and "Pause" or "Resume")
+    win.pause:SetText(s.segStart and "Lunch break" or "Back to work")
     if ns.TradeSummary then win.trade.text:SetText(ns.TradeSummary()) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
 end
@@ -135,13 +135,13 @@ local function CreateWindow()
     end
 
     win.pause = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.pause:SetSize(80, 20)
+    win.pause:SetSize(92, 20)
     win.pause:SetPoint("BOTTOMLEFT", 8, 7)
     win.pause:SetScript("OnClick", function() ns.GphPause() end)
     win.pause:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(ns.GphPaused() and "Resume: the gold count, auto-decline and auto-invite start again."
-            or "Pause: stops the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling.",
+        GameTooltip:SetText(ns.GphPaused() and "Back to work: the gold count, auto-decline and auto-invite start again."
+            or "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling.",
             1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -154,7 +154,7 @@ local function CreateWindow()
     reset:SetScript("OnClick", function() ns.GphReset() end)
     reset:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Reset: start the gold count over from zero (a paused count stays paused).",
+        GameTooltip:SetText("Reset: start the gold count over from zero (stays on break if you were on one).",
             1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -261,7 +261,7 @@ end
 -- ns.GphPaused), so the chat line says which of those are on.
 local function SayPaused(paused)
     local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
-    ns.Print((paused and "paused the gold count" or "resumed the gold count")
+    ns.Print((paused and "on lunch break: the gold count is paused" or "back to work: the gold count is running again")
         .. (extra and ("; " .. extra) or "") .. ".")
 end
 

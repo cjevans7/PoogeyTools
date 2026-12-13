@@ -108,7 +108,7 @@ local function Working()
 end
 ns.TradeWorking = Working
 
--- Working but paused (the Pause button): auto-decline and auto-invite
+-- Working but paused (the Lunch break button): auto-decline and auto-invite
 -- stand down; everything else keeps going.
 local function Paused()
     return ns.GphPaused and ns.GphPaused() or false
@@ -3386,18 +3386,18 @@ local function BuildPanel()
     end
 
     panel.pause = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.pause:SetSize(64, 22)
+    panel.pause:SetSize(92, 22)
     panel.pause:SetPoint("RIGHT", rightOf, "LEFT", -4, 0)
     panel.pause:SetScript("OnClick", function() ns.GphPause() end)
     TipOn(panel.pause, function()
         local st = ns.GphState()
-        if not st then return "Pause the gold-per-hour clock (clock in first)." end
-        return st.running and "Pause: stops the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
-            or "Resume: the gold count, auto-decline and auto-invite start again."
+        if not st then return "Lunch break: pauses the gold-per-hour clock (clock in first)." end
+        return st.running and "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
+            or "Back to work: the gold count, auto-decline and auto-invite start again."
     end)
 
     panel.work = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.work:SetSize(100, 22)
+    panel.work:SetSize(72, 22)
     panel.work:SetPoint("RIGHT", panel.pause, "LEFT", -4, 0)
     panel.work:SetScript("OnClick", function() ToggleWork() end)
     TipOn(panel.work, function()
@@ -3668,18 +3668,18 @@ function ns.TradePauseNote(paused)
         or (decline and "auto-decline") or "auto-invite"
     local verb = (decline and invite) and " are" or " is"
     if paused then
-        return what .. verb .. " off until you resume"
+        return what .. verb .. " off until you're back to work"
             .. (decline and " (group invites get the normal popup)" or "")
     end
     return what .. verb .. " back on"
 end
 
 -- The working timer for a window title: "working 8:38 - net 1g - 3g / hour"
--- (or "paused ..."). nil when you're not working.
+-- (or "on break ..."). nil when you're not working.
 function ns.TradeTitle()
     local st = ns.GphState and ns.GphState()
     if not st then return nil end
-    return (st.running and "|cff00ff00working|r " or "|cffffd100paused|r ") .. st.elapsed
+    return (st.running and "|cff00ff00working|r " or "|cffffd100on break|r ") .. st.elapsed
         .. "  |cff888888-|r  net " .. st.net .. "  |cff888888-|r  "
         .. (st.perHour and (st.perHour .. " / hour") or "|cffaaaaaarate after 1 minute|r")
 end
@@ -3729,10 +3729,10 @@ function ns.RefreshTradePanel()
     if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
     if st then
         panel.pause:Enable()
-        panel.pause:SetText(st.running and "Pause" or "Resume")
+        panel.pause:SetText(st.running and "Lunch break" or "Back to work")
     else
         panel.pause:Disable()
-        panel.pause:SetText("Pause")
+        panel.pause:SetText("Lunch break")
     end
     -- The pop-out's title carries the working timer (docked, UI.lua puts
     -- it in the main window's title).

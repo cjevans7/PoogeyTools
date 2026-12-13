@@ -97,9 +97,9 @@ local SECTIONS = {
         steps = {
             "Open the *Trade* tab and press *Clock in* (or type `/poogey work`). Press *Clock out* when you're done.",
             "Gold per hour (time, net gold, gold per hour) shows in the window's title bar. A small floating window shows it too, but it steps aside while Trade is on screen.",
-            "Every money change counts (tips, mats you buy, repairs), so press *Pause* when you go do errands.",
-            "*Pause* also stops auto-decline and auto-invite: group invites get the normal popup, so you can join friends. Board and Requests keep filling. *Resume* turns them back on.",
-            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *Clock in*, *Pause*, *Post ad* and *Pop out* on the right.",
+            "Every money change counts (tips, mats you buy, repairs), so press *Lunch break* when you step away. *Back to work* starts it again.",
+            "*Lunch break* also stops auto-decline and auto-invite: group invites get the normal popup, so you can join friends. Board and Requests keep filling. *Back to work* turns them back on.",
+            "One toolbar along the top: *Board*, *Ad* and *Setup* on the left; *Clock in*, *Lunch break*, *Post ad* and *Pop out* on the right.",
             "*Pop out* moves Trade into its own window. *Dock* or its X puts it back.",
             "*Setup* (in the Trade tab) has every switch: quick reply, thank-you and no-tip (*Poor*) whispers, sounds, floating window and more. Only the enchant popup's switch is in `/poogey config`.",
         },
@@ -112,7 +112,7 @@ local SECTIONS = {
             { "/poogey work", "clock in or out of working trade" },
             { "/poogey ready", "post your party heads-up (get your mats ready)" },
             { "/poogey trade", "open Trade" },
-            { "/poogey gph pause", "pause or resume (gold count, auto-decline, auto-invite)" },
+            { "/poogey gph pause", "lunch break or back to work (gold count, auto-decline, auto-invite)" },
             { "/poogey gph resume", "resume only" },
             { "/poogey gph reset", "start the gold count over" },
         },
@@ -204,7 +204,7 @@ local SECTIONS = {
         tips = {
             "The star only works in a group; in a raid you need lead or assist.",
             "Rather use a macro? `/poogey star` shows the line to copy.",
-            "Turn auto-invite, auto-decline and the star reminder off under *Setup*. *Pause* on the Trade toolbar stops both for a while.",
+            "Turn auto-invite, auto-decline and the star reminder off under *Setup*. *Lunch break* on the Trade toolbar stops both for a while.",
         },
         commands = {
             { "/poogey star", "how to set up the star key or macro" },

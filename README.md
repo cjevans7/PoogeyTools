@@ -72,15 +72,15 @@ characters in, or straight away from your other account once linked.
   - **Gold per hour** runs for the character you're playing: time, net and
     gold per hour in the window's title bar, plus a small floating window
     (which steps aside while Trade is on screen). Every money
-    change counts (tips, mats bought, repairs), so **Pause** for errands. It
+    change counts (tips, mats bought, repairs), so take a **Lunch break** for errands. It
     survives `/reload` and relogs without counting offline time.
-  - **Pause** also pauses auto-decline and auto-invite (below): while paused,
+  - **Lunch break** also pauses auto-decline and auto-invite (below): while paused,
     group invites get the game's normal popup and "inv" whispers aren't
     auto-invited, so you can join a friend's group or run a dungeon. The
-    Board and Requests keep filling. **Resume** turns them back on, and
+    Board and Requests keep filling. **Back to work** turns them back on, and
     chat says which ones paused or came back.
   - **One toolbar** along the top: the **Board**, **Ad** and
-    **Setup** views on the left; **Clock in**, **Pause**, **Post ad**
+    **Setup** views on the left; **Clock in**, **Lunch break**, **Post ad**
     and **Pop out** on the right. The whole panel sits on a solid dark
     background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
@@ -713,7 +713,7 @@ zip update the usual way.
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
-| `/poogey gph pause` / `resume` / `reset` | Pause/resume (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
+| `/poogey gph pause` / `resume` / `reset` | Lunch break / back to work, like the button (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |
