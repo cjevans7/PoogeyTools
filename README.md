@@ -88,7 +88,11 @@ characters in, or straight away from your other account once linked.
   that). It hides during combat. The Cooldowns tab name turns green while
   anything is ready. Turn the box off in `/poogey config`.
 - **Trade tab (working trade / enchanting):** press **Clock in** (or
-  `/poogey work`) when you sit down to sell enchants. Until you clock out:
+  `/poogey work`) when you sit down to sell enchants. Quicker: `/poogey in`
+  clocks in and opens just the Board in its own window (popped out), without
+  the main window; `/poogey out` clocks out and closes it. Clocking out any
+  way closes the popped-out Trade window (`/poogey trade` brings it back).
+  Until you clock out:
   - **Gold per hour** runs for the character you're playing: time, net and
     gold per hour in the window's title bar, plus a small floating window
     (which steps aside while Trade is on screen). Every money
@@ -760,6 +764,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
 | `/poogey bank [search]` | Open the Bank tab (every character's bank and bags), optionally searching |
+| `/poogey in` | Clock in and open just the Trade Board in its own window (no main window) |
+| `/poogey out` | Clock out and close the popped-out Trade window |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |

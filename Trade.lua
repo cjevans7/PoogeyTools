@@ -3744,6 +3744,13 @@ function ns.ShowTrade()
     if Popped() then PopOut() else ns.ShowTab("trade") end
 end
 
+-- Clocking out (any way: button, /poogey out, work, gph, the floating
+-- window's X) closes the popped-out Trade window. It stays "popped", so
+-- /poogey in or /poogey trade brings it back in its own window.
+function ns.TradeClockedOut()
+    if Popped() and tradeWin then tradeWin:Hide() end
+end
+
 -- Opens Trade on one view ("board", "ad" or "setup").
 function ns.ShowTradeView(v)
     ns.ShowTrade()
@@ -3918,6 +3925,26 @@ end
 ---------------------------------------------------------------------------
 ns.AddCommand("work", "clock in or out of working trade (gold per hour + chat watching)", function()
     ToggleWork()
+end)
+ns.AddCommand("in", "clock in and open just the Trade board in its own window", function()
+    if ns.GphActive() then
+        if ns.GphPaused() then ns.GphPause() else ns.Print("already clocked in.") end   -- on break: back to work
+    else
+        ns.GphStart()
+    end
+    if not Popped() then
+        ns.Print("Trade is now in its own window; press Dock to put it back in the main window.")
+    end
+    ns.db.settings.tradePopped = true
+    ns.ShowTrade()
+end)
+ns.AddCommand("out", "clock out and close the Trade window", function()
+    if ns.GphActive() then
+        ns.GphStop()   -- closes the pop-out too (ns.TradeClockedOut)
+    else
+        ns.Print("not clocked in.")
+        ns.TradeClockedOut()
+    end
 end)
 ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
     ns.ShowTrade()

@@ -104,6 +104,8 @@ local SECTIONS = {
         summary = "Sitting down to sell enchants? One button turns on gold per hour, chat watching and everything below.",
         steps = {
             "Open the *Trade* tab and press *Clock in* (or type `/poogey work`). Press *Clock out* when you're done.",
+            "Quick start: `/poogey in` clocks in (or ends a lunch break) and opens just the Board in its own window, without the main window. `/poogey out` clocks out and closes it.",
+            "Clocking out any way (button or command) closes the popped-out Trade window. `/poogey trade` brings the Board back if you still need it.",
             "Gold per hour (time, net gold, gold per hour) shows in the window's title bar. A small floating window shows it too, but it steps aside while Trade is on screen.",
             "Every money change counts (tips, mats you buy, repairs), so press *Lunch break* when you step away. *Back to work* starts it again.",
             "*Lunch break* also stops auto-decline and auto-invite: group invites get the normal popup, so you can join friends. Board and Requests keep filling. *Back to work* turns them back on.",
@@ -117,6 +119,8 @@ local SECTIONS = {
             "Each time you work is logged on the *Sales* tab, so you can see which days and hours sell best.",
         },
         commands = {
+            { "/poogey in", "clock in and open just the Board, popped out" },
+            { "/poogey out", "clock out and close the Trade window" },
             { "/poogey work", "clock in or out of working trade" },
             { "/poogey ready", "post your party heads-up (get your mats ready)" },
             { "/poogey trade", "open Trade" },

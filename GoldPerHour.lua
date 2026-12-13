@@ -240,7 +240,7 @@ end
 function ns.GphStart()
     ns.CurrentChar().gph = NewSession()
     ShowWindow()
-    ns.Print("clocked in: counting gold per hour and watching chat. /poogey work to clock out.")
+    ns.Print("clocked in: counting gold per hour and watching chat. /poogey out to clock out.")
     Changed()
 end
 
@@ -255,6 +255,8 @@ function ns.GphStop()
     ns.CurrentChar().gph = nil
     if win then win:Hide() end
     Changed()
+    -- Every way of clocking out also closes the popped-out Trade window.
+    if ns.TradeClockedOut then ns.TradeClockedOut() end
 end
 
 -- Pause also pauses Trade's auto-decline and auto-invite (Trade.lua asks
