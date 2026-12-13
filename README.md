@@ -196,6 +196,13 @@ characters in, or straight away from your other account once linked.
     chance to click Done, then takes them off Requests like Poor does.
     Ty and Poor aren't offered for someone who already got a thank-you from
     Done.
+  - Once you take someone off Requests (Ty, Poor, the X or Clear done), a
+    whisper back that's only a thank-you or goodbye ("ty", "thanks so
+    much", "<3", "gl") within 15 minutes doesn't put them back on, so you
+    don't have to remove them twice (or thank them twice). Anything more,
+    like a question, an enchant or an item link, brings them back as a new
+    request as usual. If you whisper them again yourself, their next reply
+    counts again too.
   - **Got you** (button on each open row, and in the right-click menu) whispers your quick reply right away
     (set it under Setup; with none set it just opens a whisper). **Ask**
     whispers your ask message right away ("Hey! What
@@ -806,6 +813,8 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- The "thank-you whisper doesn't re-add them" check is forgotten on
+  /reload: a "ty" right after a reload puts them back on Requests.
 - Bank view: a bank is only saved when you open it on that character, so
   it shows what was there then. Mail, the keyring and equipped items
   aren't counted. Items with random bonuses ("of the Monkey", "of the

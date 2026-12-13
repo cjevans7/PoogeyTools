@@ -753,6 +753,71 @@ ns.On("CHAT_MSG_YELL", function(_, text, sender, ...)
     OnPublic("Yell", text, sender, select(10, ...))
 end)
 
+-- Taking someone off Requests (Ty, Poor, Remove, Clear done) is
+-- remembered for this session only (never saved): if they whisper back
+-- just "ty"/"thanks"/"<3" within Closed.GAP seconds, they aren't put back
+-- on. Anything else (a question, an enchant, an item link) still is.
+-- One table, so Trade.lua's top-level local count barely moves.
+local Closed = { GAP = 15 * 60, at = {} }
+do
+    -- Every word of the whisper must be one of these...
+    local SOFT = {}
+    for w in ([[ty tyvm tyty tysm thx thnx thnks thanks thank thanx tks tx
+        cheers np yw appreciate appreciated appreciates gl glhf bye cya later
+        laters o7 welcome you u ya yah ye so soo much very again it that this
+        for the and a too also all lot lots man bro dude mate sir buddy fam
+        friend homie love xd xo have fun good great nice awesome perfect
+        sweet amazing lovely cool day night luck see enjoy wow lol haha
+        enchant enchants ench chant chants help work job service tip m8
+        ty4 danke merci gracias obrigado re d p]]):gmatch("%a+%d*") do
+        SOFT[w] = true
+    end
+    -- ...and at least one of these (so "enchant?" alone still counts).
+    local CORE = {}
+    for w in ([[ty tyvm tyty tysm thx thnx thnks thanks thank thanx tks tx
+        cheers np yw appreciate appreciated appreciates gl glhf bye cya later
+        laters o7 welcome ty4 danke merci gracias obrigado]]):gmatch("%a+%d*") do
+        CORE[w] = true
+    end
+
+    function Closed.Note(name)
+        if type(name) == "string" then Closed.at[name] = GetTime() end
+    end
+
+    -- True if `text` from `name` is only a thank-you/goodbye and they were
+    -- taken off Requests within GAP. Hearts and smileys alone count too.
+    function Closed.JustThanks(name, text)
+        local at = Closed.at[name]
+        if not at or GetTime() - at > Closed.GAP or type(text) ~= "string" then return false end
+        local plain = Plain(text)
+        local heart = plain:find("<3", 1, true)
+        plain = plain:gsub("<3+", " ")
+        -- An item link, or letters outside a-z (another language): a real ask.
+        if plain:find("[%[%]\128-\255]") then return false end
+        local words, core, smiley = 0, false, plain:find("[%(%)]")
+        for w in plain:gsub("[^%w]+", " "):gmatch("%S+") do
+            -- "tyyy", "thanksss": drop a repeated last letter until it's known.
+            while not SOFT[w] do
+                local s = w:gsub("(%a)%1$", "%1")
+                if s == w then break end
+                w = s
+            end
+            if not SOFT[w] then return false end
+            if w == "d" or w == "p" or w == "xd" then
+                smiley = true   -- ":D", ":P", "xD"
+            else
+                words = words + 1
+                if words > 12 then return false end
+                if CORE[w] then core = true end
+            end
+        end
+        -- "ty, u good?" is a question, not a thank-you.
+        if words > 0 and plain:find("?", 1, true) then return false end
+        -- No words at all: only a heart or a smiley counts ("?" doesn't).
+        return core or (words == 0 and (heart or smiley) and true) or false
+    end
+end
+
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if not Working() or AnySecret(text, sender, (select(10, ...))) then return end
     local name = ShortName(sender)
@@ -762,6 +827,8 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if ns.GroupContact and ns.GroupContact(sender) then return end
     local reqs = Requests()
     local req = reqs[name]
+    -- You just took them off Requests and they only said thanks back.
+    if not req and Closed.JustThanks(name, text) then return end
     -- A new conversation (no request, or the last one was finished): a past
     -- customer gets "Back!" on their row (Regulars.lua).
     if (not req or req.status == "done") and ns.RegularWelcome then ns.RegularWelcome(name) end
@@ -864,6 +931,10 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
+    -- You whispered them again after taking them off (not the Ty/Poor
+    -- whisper itself, which arrives a moment after): their reply counts.
+    local closedAt = Closed.at[name]
+    if closedAt and GetTime() - closedAt > 10 then Closed.at[name] = nil end
     -- Your whisper from the Group tab isn't about enchanting.
     if ns.GroupContact and ns.GroupContact(target) then return end
     local post = board[name]
@@ -1891,7 +1962,7 @@ end
 -- main button, the right-click menu and the Alt-click shortcut all go
 -- through these, so they behave the same everywhere.
 local function RemoveEntry(e, kind)
-    if kind == "board" then board[e.name] = nil else Requests()[e.name] = nil end
+    if kind == "board" then board[e.name] = nil else Requests()[e.name] = nil; Closed.Note(e.name) end
 end
 
 local function MarkDone(e)
@@ -2217,6 +2288,7 @@ local ACTIONS = {
             if Whisper(Thanks(e.name), e.name) then
                 e.thanked = true
                 Requests()[e.name] = nil
+                Closed.Note(e.name)
             end
         end,
         tip = function(e)
@@ -2237,6 +2309,7 @@ local ACTIONS = {
             if Whisper(strtrim(S().noTip or ""), e.name) then
                 e.thanked = true
                 Requests()[e.name] = nil
+                Closed.Note(e.name)
                 if ns.SalesNotePoor then ns.SalesNotePoor(e.name) end   -- counted on the Sales tab
                 if ns.RegularsNotePoor then ns.RegularsNotePoor(e.name) end   -- "no tip" on their row
             end
@@ -3618,11 +3691,12 @@ local function BuildPanel()
     end, function(self)
         local reqs, any = Requests(), false
         for name, r in pairs(reqs) do
-            if r.status == "done" then reqs[name] = nil; any = true end
+            if r.status == "done" then reqs[name] = nil; Closed.Note(name); any = true end
         end
         if any then return end
         -- Nothing finished: clearing everything needs a second click.
         if self.armed and GetTime() - self.armed < 4 then
+            for name in pairs(reqs) do Closed.Note(name) end
             wipe(reqs)
             self.armed = nil
         else

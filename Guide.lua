@@ -146,6 +146,7 @@ local SECTIONS = {
             "Someone asking for Crusader gets a gold *Cru* main button: it whispers your Crusader price (mats + a tip, customary 3-5g, whatever they like) and goes away once they've had it. For anyone else (or to send it again), right-click their row and pick *Crusader price*, or target them and type `/poogey cru`, or `/poogey cru Name`. Change or blank the message under *Setup*.",
             "Got stiffed? *Poor* (right-click menu) whispers your no-tip message instead of the thank-you, then takes them off Requests. It's there on finished rows too, so you can use it after the trade. Change or blank the message under *Setup*.",
             "On a finished (done) row, the green *Ty* button whispers your thank-you and takes them off Requests. If they whisper again later, they come back as a new request.",
+            "Took someone off (*Ty*, *Poor*, the X or *Clear done*) and they whisper back just \"ty\", \"thanks\" or \"<3\" in the next 15 minutes? They stay off. Anything more (a question, an enchant, a link) puts them back on as usual. This resets when you /reload.",
             "Click a row to whisper that player. Ctrl-click a row to invite them.",
             "Alt-click a row to take that player off the list (same as the X).",
             "To trade someone, use their *Trade* button or right-click > *Trade*. They must be in your group (or your target) and close by. Works on finished rows too.",
