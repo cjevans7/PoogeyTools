@@ -2047,7 +2047,10 @@ end
 local function BuildPicker()
     local f = CreateFrame("Frame", "PoogeyToolsRecipePicker", UIParent)
     f:SetWidth(PICK_W)
-    f:SetFrameStrata("DIALOG")
+    -- Above the main window (also DIALOG), so it can never open hidden
+    -- behind it; the right-click menu sits one strata higher still.
+    f:SetFrameStrata("FULLSCREEN")
+    if f.SetToplevel then f:SetToplevel(true) end
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     ns.Skin.DarkBg(f)
@@ -2141,7 +2144,15 @@ function OpenRecipePicker(name, from, wants)
     picker:ClearAllPoints()
     local top = from and TopWindow(from)
     if top and top.IsShown and top:IsShown() then
-        picker:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -4)
+        -- Under the window; above it when there's no room underneath (the
+        -- screen clamp would otherwise push it up over the window).
+        local need = (62 + PICK_ROWS * PICK_ROW_H + 8) * (picker:GetEffectiveScale() or 1)
+        local bottom = top:GetBottom()
+        if bottom and bottom * (top:GetEffectiveScale() or 1) < need then
+            picker:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 4)
+        else
+            picker:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -4)
+        end
     else
         picker:SetPoint("TOP", UIParent, "CENTER", 0, 100)
     end

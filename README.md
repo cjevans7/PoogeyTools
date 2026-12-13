@@ -229,7 +229,8 @@ characters in, or straight away from your other account once linked.
     which it will send. (From the Board, this moves them onto Requests like
     any whisper.) Right-click > **Send recipes** does the same, and
     right-click > **Find a recipe...** (or `/poogey recipe`) opens a search
-    box under the window: type part of any recipe's name ("crus", "boots
+    box under the window (above it if the window is low on screen): type
+    part of any recipe's name ("crus", "boots
     agi"), press Enter to whisper the top match or click any match. It
     stays open for the next one; Escape closes it; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
