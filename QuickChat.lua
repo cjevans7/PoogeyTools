@@ -103,11 +103,36 @@ local function Make()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Poogey quick chat", 1, 0.82, 0)
         GameTooltip:AddLine("Type and press Enter to send it to the name on the left. "
-            .. "Escape closes it. Plain messages only: no /commands or item links.", 1, 1, 1, true)
+            .. "Shift-click a recipe or item to link it. Escape closes it. No /commands.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return f
+end
+
+-- Shift-clicking a recipe, item or spell puts its link in whichever chat
+-- box has the keyboard. The game only knows its own box, so this one asks
+-- to be told too (a post-hook: the game's own handling is untouched).
+-- Both the old global and the newer ChatFrameUtil one are hooked (older
+-- game code calls the global); when one calls the other, the same link
+-- arrives twice in the same frame and is only inserted once.
+do
+    local lastText, lastAt
+    local InsertLink = ns.Safe(function(a, b)
+        local text = (type(a) == "table") and b or a   -- called as a method or not
+        if not box or not box:IsShown() or not box.edit:HasFocus() then return end
+        if type(text) ~= "string" or ns.API.IsSecret(text) or text == "" then return end
+        local now = GetTime()
+        if text == lastText and now == lastAt then return end
+        lastText, lastAt = text, now
+        box.edit:Insert(text)
+    end)
+    -- Even when the global is the same function, each name gets its own
+    -- hook (callers of either name are caught, and neither fires twice).
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then
+        pcall(hooksecurefunc, ChatFrameUtil, "InsertLink", InsertLink)
+    end
+    if ChatEdit_InsertLink then pcall(hooksecurefunc, "ChatEdit_InsertLink", InsertLink) end
 end
 
 -- Opens (or retargets) the box. chatType "WHISPER" needs a name; "PARTY"

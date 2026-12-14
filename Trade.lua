@@ -69,7 +69,12 @@ local function S()
     if t.repeatFilter == nil then t.repeatFilter = true end
     if t.repeatMax == nil then t.repeatMax = 4 end
     if type(t.blocked) ~= "table" then t.blocked = {} end
-    if t.reply == nil then t.reply = "" end
+    -- Got you used to start blank, so it only opened a whisper. Fill the
+    -- untouched blank once; a reply you clear yourself after that stays blank.
+    if t.reply == nil or (t.reply == "" and not t.replyFilled) then
+        t.reply = "Got you! I'll be with you in just a moment :)"
+    end
+    t.replyFilled = true
     if t.thanks == nil then t.thanks = "Thanks king and GL!" end
     -- Regulars.lua: the thank-you for returning customers (blank = normal one).
     if t.regThanks == nil and ns.RegularsDefaultThanks then t.regThanks = ns.RegularsDefaultThanks end
@@ -234,6 +239,10 @@ local lastGotYou = {}
 local function GotYou(name)
     local reply = strtrim(S().reply or "")
     if reply == "" then
+        if not lastGotYou[0] then   -- once a session (names are strings, never 0)
+            lastGotYou[0] = true
+            ns.Print("no quick reply set (Trade > Setup), so Got you only opens a whisper.")
+        end
         ns.API.OpenWhisper(name)
         return
     end

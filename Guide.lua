@@ -32,7 +32,7 @@ local SECTIONS = {
         tips = {
             "Pick a topic on the left. Every button in the addon has a tooltip: hover it to see exactly what it does.",
             "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
-            "Clicking a name to whisper opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. It takes plain messages only: no /commands or item links.",
+            "Clicking a name to whisper opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. Shift-click a recipe or item to link it, like the normal chat box. No /commands.",
         },
         commands = {
             { "/poogey", "open or close this window" },
@@ -140,7 +140,7 @@ local SECTIONS = {
             "While you're clocked in, anyone who joins a party you lead also gets a Board row (\"joined your group\"), so you have their row buttons (Ask, Trade, Recipe). Skipped if they're already on the Board or Requests, or are your own character. The row stays while they're in the group and goes when they leave.",
             "*Requests* (top) shows everyone who whispers you, with the conversation in the tooltip.",
             "Whispering someone on the Board (by button or by typing) moves them to Requests.",
-            "Each row has a main button for what fits right now, *Got you* (your quick reply) next to it on Board rows and open requests, a small scroll icon (*Recipe*, see below) and a red X that takes them off. On the Board it's *Ask* (or gold *Cru*). On Requests it moves along as you go: *Ask* until you've answered them, then *Invite*, then *Trade* once they're in your group, then *Done* once they're enchanted, then *Ty* to thank them.",
+            "Each row has a main button for what fits right now, *Got you* (whispers your quick reply right away; change it under *Setup*, or clear it so Got you just opens a whisper) next to it on Board rows and open requests, a small scroll icon (*Recipe*, see below) and a red X that takes them off. On the Board it's *Ask* (or gold *Cru*). On Requests it moves along as you go: *Ask* until you've answered them, then *Invite*, then *Trade* once they're in your group, then *Done* once they're enchanted, then *Ty* to thank them.",
             "Right-click a row for everything else: *Trade*/*Invite*, *Ask*, *Cru* or *Crusader price*, *Got you* (your quick reply), *Send recipes*, *Find a recipe...*, *Enchanting link*, *Done*/*Reopen*, *Ty*, *Poor*, *Block* (Board) and *Remove*. Only what applies to that person is listed; hover an item to see exactly what it whispers.",
             "*Done* marks a request finished and whispers your thank-you (once per person). A finished trade marks them done too. *Reopen* (right-click) undoes it.",
             "Each Requests row has a coloured status, sorted by what needs you first: *In trade* (blue, trading now), *New* (green, unanswered whisper), *Mats in* (orange, they gave you mats but their enchant isn't on yet), *Paid* (gold sent, no enchant yet), *1 left* (part done), *Replied*, *Done* (no enchant) and *Enchanted* (green tick). Hover a row for what it means and what their last trade had in it.",

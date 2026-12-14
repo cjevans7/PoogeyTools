@@ -37,7 +37,7 @@ read_globals = {
 
     -- Functions
     "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",
-    "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
+    "ChatFrame_SendTell", "ChatFrameUtil", "ChatEdit_InsertLink", "CollapseFactionHeader", "CreateFrame",
     "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
     "GetBindingKey", "GetBindingText",
     -- Key bindings (Keybinds.lua, existence-checked in Compat.lua)

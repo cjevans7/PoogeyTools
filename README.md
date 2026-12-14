@@ -217,7 +217,7 @@ characters in, or straight away from your other account once linked.
     request as usual. If you whisper them again yourself, their next reply
     counts again too.
   - **Got you** (button on each open row, and in the right-click menu) whispers your quick reply right away
-    (set it under Setup; with none set it just opens a whisper). **Ask**
+    ("Got you! I'll be with you in just a moment :)" by default; change it under Setup, or blank it to have Got you just open a whisper). **Ask**
     whispers your ask message right away ("Hey! What
     enchant are you looking for?" by default; change it under Setup) for
     vague posts like "LF enchanter", and moves them onto Requests. Requests
@@ -846,9 +846,9 @@ has new ones; it never deletes anything from BugSack.
   box (to start a whisper, or /p) breaks it later in dungeons, with "Secret
   values" errors. So clicking a name to whisper (or the Party chat box for
   /p) opens a small chat bar of the addon's own under your chat window
-  instead: type, press Enter to send, Escape to close. It sends plain
-  messages only (no /commands, no shift-clicked item links) and has no
-  name autocomplete or chat history.
+  instead: type, press Enter to send, Escape to close. It has no /commands,
+  name autocomplete or chat history; shift-clicked recipe and item links do
+  work.
 - Group tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
   read on this client (no achievements). Group Finder listings only show
