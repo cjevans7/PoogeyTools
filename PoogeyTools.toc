@@ -21,6 +21,7 @@ Trade.lua
 TradeAds.lua
 Brb.lua
 TradeMats.lua
+RecipeBasket.lua
 TradeDemand.lua
 Sales.lua
 Regulars.lua

@@ -384,6 +384,105 @@ end
 local MAX_WANTS = 6
 ns.TradeMaxWants = MAX_WANTS
 
+-- Learned names (the recipe basket, RecipeBasket.lua): what buyers called
+-- a recipe that the tags missed, saved when you send it:
+-- S().recipeAliases = { ["+10 bracers"] = { r = recipe name, t = time() } }.
+-- At most MAX_ALIASES; the oldest goes first.
+local MAX_ALIASES = 60
+local function Aliases()
+    local s = S()
+    if type(s.recipeAliases) ~= "table" then s.recipeAliases = {} end
+    return s.recipeAliases
+end
+
+local function AliasMatches(text, key)
+    local any = false
+    for w in key:gmatch("%S+") do
+        if not HasWord(text, w) then return false end
+        any = true
+    end
+    return any
+end
+
+-- Saves `key` (lowercase words) as a name for `recipe`. True if new or changed.
+function ns.RecipeAliasAdd(key, recipe)
+    if type(key) ~= "string" or type(recipe) ~= "string" or not ns.db then return false end
+    key = strtrim((key:lower():gsub("%s+", " ")))
+    if key == "" or #key > 40 then return false end
+    -- At least two words, one of them a real word (3+ letters): a lone
+    -- "10" or "str" would tag far too many posts.
+    local count, word = 0, false
+    for w in key:gmatch("%S+") do
+        count = count + 1
+        if w:find("%a%a%a") then word = true end
+    end
+    if count < 2 or not word then return false end
+    local list = Aliases()
+    local old = list[key]
+    if type(old) == "table" and old.r == recipe then old.t = time() return false end
+    list[key] = { r = recipe, t = time() }
+    local n, oldestKey, oldestT = 0, nil, nil
+    for k, v in pairs(list) do
+        n = n + 1
+        local t = type(v) == "table" and tonumber(v.t) or 0
+        if not oldestT or t < oldestT then oldestKey, oldestT = k, t end
+    end
+    if n > MAX_ALIASES and oldestKey then list[oldestKey] = nil end
+    return true
+end
+
+-- Forgets the names for `recipe` that appear in `plain` (a buyer's
+-- lowercased text): you took that guess out of the basket. Returns how many.
+function ns.RecipeAliasForget(recipe, plain)
+    if type(recipe) ~= "string" or type(plain) ~= "string" or not ns.db then return 0 end
+    local text, n = plain:gsub("%b[]", " "), 0
+    local list = Aliases()
+    for k, v in pairs(list) do
+        if type(k) == "string" and type(v) == "table" and v.r == recipe and AliasMatches(text, k) then
+            list[k] = nil
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- Forgets one name exactly as listed. True if it was there.
+function ns.RecipeAliasDrop(key)
+    if type(key) ~= "string" or not ns.db then return false end
+    key = strtrim((key:lower():gsub("%s+", " ")))
+    local list = Aliases()
+    if list[key] == nil then return false end
+    list[key] = nil
+    return true
+end
+
+-- { {key, recipe}, ... } A-Z, for /poogey aliases. clear=true forgets all.
+function ns.RecipeAliasList(clear)
+    if not ns.db then return {} end
+    if clear then S().recipeAliases = {} return {} end
+    local out = {}
+    for k, v in pairs(Aliases()) do
+        if type(k) == "string" and type(v) == "table" and type(v.r) == "string" then out[#out + 1] = { k, v.r } end
+    end
+    table.sort(out, function(a, b) return a[1] < b[1] end)
+    return out
+end
+
+-- Extra words the recipe search looks in: the catalogue keys buyers use
+-- ("9 str", "bracer healing") and learned names. "" when none.
+function ns.EnchantSearchWords(name)
+    if type(name) ~= "string" then return "" end
+    local parts = {}
+    local e = byName[name]
+    for _, key in ipairs(e and e.keys or {}) do parts[#parts + 1] = table.concat(key, " ") end
+    if ns.db then
+        for k, v in pairs(Aliases()) do
+            if type(k) == "string" and type(v) == "table" and v.r == name then parts[#parts + 1] = k end
+        end
+    end
+    return table.concat(parts, " ")
+end
+
 local function Clauses(text)
     local s = " " .. text .. " "
     s = s:gsub(" and ", ","):gsub(" also ", ","):gsub("[;/&]", ",")
@@ -422,13 +521,37 @@ function ns.EnchantsIn(plain)
     end
     -- 2. and 3. Words, with links taken out so their words don't count twice.
     local text = plain:gsub("%b[]", " ")
+    -- Names you taught it in the recipe basket ("+10 bracers") count first,
+    -- clause by clause like the catalogue: all of a name's words, as whole
+    -- words. In a clause a name matched, the catalogue's guesses for that
+    -- same slot are dropped (the name is what you said it means).
+    local aliases = {}
+    for key, v in pairs(Aliases()) do
+        if type(key) == "string" and type(v) == "table" and type(v.r) == "string" then
+            aliases[#aliases + 1] = { key, v.r }
+        end
+    end
+    local function Slot(r) return r:match("^Enchant (.-) %- ") or r end
     local entries, any = AllEntries(), false
+    local function Match(part)
+        local hit, slots = false, {}
+        for _, a in ipairs(aliases) do
+            if AliasMatches(part, a[1]) then
+                Add(a[2])
+                slots[Slot(a[2])] = true
+                hit = true
+            end
+        end
+        for _, e in ipairs(MatchText(part, entries, true)) do
+            if not slots[Slot(e.name)] then Add(e.name) end
+            hit = true
+        end
+        return hit
+    end
     for _, clause in ipairs(Clauses(text)) do
-        for _, e in ipairs(MatchText(clause, entries, true)) do Add(e.name); any = true end
+        if Match(clause) then any = true end
     end
-    if not any then
-        for _, e in ipairs(MatchText(text, entries, true)) do Add(e.name) end
-    end
+    if not any then Match(text) end
     return names
 end
 

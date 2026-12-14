@@ -30,6 +30,8 @@ read_globals = {
     "GetTradeSkillListLink",   -- may not exist here; only called via api.TradeSkillListLink, existence-checked
     -- Recipe links: may not all exist here; only called via api.EnchantRecipeLinks, existence-checked
     "GetCraftRecipeLink", "GetCraftItemLink", "GetTradeSkillRecipeLink", "GetSpellLink",
+    -- Recipe effect text (recipe search): only called via api.EnchantRecipeEffects, existence-checked
+    "GetCraftDescription", "GetTradeSkillDescription",
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",

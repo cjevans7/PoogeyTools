@@ -114,6 +114,24 @@ local function SaveLinks()
     for name, link in pairs(scanned) do
         if type(name) == "string" and type(link) == "string" then links[name] = link end
     end
+    -- Effect text too (db.enchantEffects = { [recipe] = text }), so the
+    -- recipe search finds "+9 bracer". Like links: only replaced by a
+    -- newer good one, never cleared. Capped in length.
+    if not api.EnchantRecipeEffects then return end
+    local okE, effects = pcall(api.EnchantRecipeEffects)
+    if not okE or type(effects) ~= "table" then return end
+    if type(ns.db.enchantEffects) ~= "table" then ns.db.enchantEffects = {} end
+    for name, text in pairs(effects) do
+        -- Colour and link codes out; text with unfilled "$s1" numbers is
+        -- useless for number search, so it's skipped.
+        if type(name) == "string" and name:find("^Enchant ") and type(text) == "string" then
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", "")
+            text = strtrim((text:gsub("%s+", " ")))
+            if text ~= "" and not text:find("$", 1, true) then
+                ns.db.enchantEffects[name] = text:sub(1, 150)
+            end
+        end
+    end
 end
 
 local function LinkFor(name)
@@ -164,21 +182,44 @@ function ns.EnchantRecipeMessage(names)
     return table.concat(pieces, " / "), sent, left
 end
 
--- Recipes for the search box (Send a recipe): every enchant with a saved
--- link or saved mats whose name or short label holds all the typed words
--- (any order, any case). Short labels starting with the first word come
--- first, then A-Z by label. At most `max`.
+-- Recipes for the search box (the recipe basket): every enchant with a
+-- saved link or saved mats whose text holds all the typed words (any
+-- order, any case). Its text is the name, short label, the words buyers
+-- use for it (TradeAds catalogue keys and learned names) and its effect
+-- ("...increase Strength by 9."). A number ("+9", "9", "9%") must match a
+-- whole number there, so "+9 bracer" finds the +9 bracer enchants and
+-- "+10" doesn't find "+100". A word ending in "s" also matches without it
+-- ("bracers"). Short labels starting with the first word come first, then
+-- A-Z by label. At most `max`.
 function ns.EnchantRecipeSearch(query, max)
-    local words = {}
-    for w in tostring(query or ""):lower():gmatch("%S+") do words[#words + 1] = w end
+    local words, numbers = {}, {}
+    -- Little words people type ("+10 to bracers") are skipped.
+    local filler = { to = true, ["for"] = true, on = true, the = true, a = true, an = true, of = true, ["in"] = true }
+    for w in tostring(query or ""):lower():gmatch("%S+") do
+        local n = w:match("^%+?(%d+)%%?$")
+        if n then numbers[#numbers + 1] = tostring(tonumber(n))
+        elseif not filler[w] then words[#words + 1] = w end
+    end
+    local effects = ns.db and type(ns.db.enchantEffects) == "table" and ns.db.enchantEffects or {}
     local seen, found = {}, {}
     local function Consider(name)
         if type(name) ~= "string" or seen[name] or not name:find("^Enchant ") then return end
         seen[name] = true
         local label = ns.EnchantLabel and ns.EnchantLabel(name) or name
-        local hay = (name .. " " .. label):lower()
+        local extra = ns.EnchantSearchWords and ns.EnchantSearchWords(name) or ""
+        local effect = type(effects[name]) == "string" and effects[name] or ""
+        local hay = (name .. " " .. label .. " " .. extra .. " " .. effect):lower()
         for _, w in ipairs(words) do
-            if not hay:find(w, 1, true) then return end
+            if not hay:find(w, 1, true) and not (#w > 3 and w:sub(-1) == "s" and hay:find(w:sub(1, -2), 1, true)) then
+                return
+            end
+        end
+        if #numbers > 0 then
+            local have = {}
+            for d in hay:gmatch("%d+") do have[tostring(tonumber(d))] = true end
+            for _, n in ipairs(numbers) do
+                if not have[n] then return end
+            end
         end
         local starts = words[1] and label:lower():sub(1, #words[1]) == words[1]
         found[#found + 1] = { name = name, label = label:lower(), starts = starts and 0 or 1 }

@@ -116,15 +116,26 @@ end
 -- Both the old global and the newer ChatFrameUtil one are hooked (older
 -- game code calls the global); when one calls the other, the same link
 -- arrives twice in the same frame and is only inserted once.
+-- Other windows (the recipe basket) can ask to hear about shift-clicked
+-- links too: ns.OnInsertLink(fn), fn(text) is called once per click.
+local listeners = {}
+function ns.OnInsertLink(fn)
+    if type(fn) == "function" then listeners[#listeners + 1] = fn end
+end
+
 do
     local lastText, lastAt
     local InsertLink = ns.Safe(function(a, b)
         local text = (type(a) == "table") and b or a   -- called as a method or not
-        if not box or not box:IsShown() or not box.edit:HasFocus() then return end
         if type(text) ~= "string" or ns.API.IsSecret(text) or text == "" then return end
         local now = GetTime()
         if text == lastText and now == lastAt then return end
         lastText, lastAt = text, now
+        for _, fn in ipairs(listeners) do
+            local ok, err = pcall(fn, text)
+            if not ok then ns.ReportError("shift-click link: " .. tostring(err)) end
+        end
+        if not box or not box:IsShown() or not box.edit:HasFocus() then return end
         box.edit:Insert(text)
     end)
     -- Even when the global is the same function, each name gets its own

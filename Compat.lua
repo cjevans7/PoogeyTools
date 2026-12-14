@@ -380,6 +380,56 @@ function api.EnchantRecipeLinks()
     return out
 end
 
+-- Effect text of the "Enchant ..." recipes in the open profession window
+-- ("Permanently enchant bracers to increase Strength by 9."), for the
+-- recipe search (numbers like "+9"): { [recipe name] = text }. Same window
+-- order as api.EnchantRecipeLinks; every call existence-checked and
+-- pcall'd. Text that's secret, empty or not loaded yet is skipped. Empty
+-- table when nothing could be read; never errors.
+function api.EnchantRecipeEffects()
+    local out = {}
+    local function Good(name, text)
+        return type(name) == "string" and not api.IsSecret(name) and name:find("^Enchant ") ~= nil
+            and type(text) == "string" and not api.IsSecret(text) and text ~= ""
+    end
+    if GetNumCrafts and GetCraftInfo and GetCraftDescription then
+        local okN, n = pcall(GetNumCrafts)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, _, craftType = pcall(GetCraftInfo, i)
+                if okI and craftType ~= "header" then
+                    local okD, text = pcall(GetCraftDescription, i)
+                    if okD and Good(name, text) then out[name] = out[name] or text end
+                end
+            end
+        end
+    end
+    if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillDescription then
+        local okN, n = pcall(GetNumTradeSkills)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, skillType = pcall(GetTradeSkillInfo, i)
+                if okI and skillType ~= "header" and skillType ~= "subheader" then
+                    local okD, text = pcall(GetTradeSkillDescription, i)
+                    if okD and Good(name, text) then out[name] = out[name] or text end
+                end
+            end
+        end
+    end
+    if T and T.GetAllRecipeIDs and T.GetRecipeInfo and T.GetRecipeDescription then
+        local okIDs, ids = pcall(T.GetAllRecipeIDs)
+        for _, recipeID in ipairs(okIDs and type(ids) == "table" and ids or {}) do
+            local okI, info = pcall(T.GetRecipeInfo, recipeID)
+            if okI and type(info) == "table" and info.learned ~= false then
+                local okD, text = pcall(T.GetRecipeDescription, recipeID)
+                if okD and Good(info.name, text) then out[info.name] = out[info.name] or text end
+            end
+        end
+    end
+    return out
+end
+
+
 -- Which recipe-link calls this client has (for /poogey debug).
 function api.RecipeLinkCalls()
     local function Has(v) return v and "yes" or "no" end

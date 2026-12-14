@@ -184,14 +184,14 @@ characters in, or straight away from your other account once linked.
     for what fits right now, **Got you** next to it (Board rows and open
     requests), a small scroll icon (**Recipe**) and the X takes them off
     the list. **Recipe** sits in the same spot on every row: click it to
-    whisper the recipes they asked for (same as Shift-click on the row);
-    if they didn't name an enchant it opens the recipe search box for them
-    instead. Right-click it to open the search box any time. On the
+    whisper the recipes they asked for straight away (one whisper);
+    if they didn't name an enchant it opens the recipe basket for them
+    instead. Right-click it to open the recipe basket any time. On the
     Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
     go: **Ask** until you've answered them, **Invite**, **Trade** once
     they're in your group, **Done** once they're enchanted, then **Ty** on
     the finished row. **Right-click** a row for everything else: Trade or
-    Invite, Ask, Cru (or Crusader price), Got you, Send recipes, Find a recipe..., Enchanting link, Done or Reopen, Ty, Poor,
+    Invite, Ask, Cru (or Crusader price), Got you, Send recipes (right away), Pick recipes to send... (the recipe basket), Enchanting link, Done or Reopen, Ty, Poor,
     Block (Board rows) and Remove. Only what applies to that person is
     listed; hover an item to see exactly what it whispers. Escape or a
     click anywhere else closes the menu.
@@ -234,18 +234,9 @@ characters in, or straight away from your other account once linked.
     `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
-    to invite them; **Shift-click** the row to whisper them the recipes
-    they asked for (the enchants tagged on their row, e.g. Crusader and
-    15 Agi) in one whisper; clicking a recipe link shows its mats. If they
-    didn't name an enchant, Shift-click sends your Enchanting link instead,
-    the one they click to browse all your recipes. Hover the row to see
-    which it will send. (From the Board, this moves them onto Requests like
-    any whisper.) Right-click > **Send recipes** does the same, and
-    right-click > **Find a recipe...** (or `/poogey recipe`) opens a search
-    box under the window (above it if the window is low on screen): type
-    part of any recipe's name ("crus", "boots
-    agi"), press Enter to whisper the top match or click any match. It
-    stays open for the next one; Escape closes it; **Alt-click** the row to
+    to invite them; **Shift-click** the row to open the **recipe basket** for them
+    (below); right-click > **Send recipes** whispers the recipes they
+    asked for straight away, in one whisper; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
     menu. Trading (the Trade button or menu item, on finished rows too)
     needs them in your group or targeted, and close by; if not, chat says
@@ -254,6 +245,27 @@ characters in, or straight away from your other account once linked.
     link and the recipe links (recipe links are shared across the
     account); they refresh every time you open it. A recipe with no link
     saved yet is sent as its mats in plain text.
+  - **Recipe basket:** for buyers who want several recipes. Shift-click a
+    row, party member or name in party chat (or right-click > **Pick
+    recipes to send...**, the Recipe icon's right-click, or `/poogey recipe
+    Name`). It opens under the window (above it when the window is low on
+    screen), never beside it, so your Enchanting book stays clear. It shows
+    what they wrote, then the recipes the addon spotted, already in the
+    basket: click one to take it out. Add a missing one with the search
+    box: part of a name ("crus", "boots agi") or a number ("+9", "+9
+    bracer", "+10 to bracers"; numbers match the recipe's effect text,
+    read when you open Enchanting). Click a match or press Enter for the
+    top one. While the search box has the cursor, Shift-clicking a recipe
+    in your Enchanting book adds it too. **Send** whispers them one message
+    per click, packed with as many links as fit; with more left it becomes
+    **Send next (N left)**, and sent ones turn grey. Enter on an empty
+    search box sends too, once you've added or taken one out. Orange means
+    no link is saved, so that recipe goes as its mats in plain text.
+    It learns: if the words you searched are words the buyer used ("+10
+    bracers"), Send remembers them for that recipe (it says so), and later
+    posts with those words are tagged by themselves. Taking a wrong guess
+    out forgets the name behind it. `/poogey aliases` lists the learned
+    names; `/poogey aliases clear` forgets them (or `clear <name>` one).
   - **Enchant tags:** rows show what the player asked for, e.g.
     `Crusader, Boots Stam +1` (hover for the full list). Tags come from
     their Board post and from every whisper they send you (never from yours),
@@ -342,9 +354,9 @@ characters in, or straight away from your other account once linked.
     level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
-    name to whisper, Shift-click for the recipes they asked for (or your
-    Enchanting link), right-click for Trade, Got you, Send recipes, Find a
-    recipe..., Enchanting link and, when you lead, **Remove from
+    name to whisper, Shift-click to open the recipe basket for them,
+    right-click for Trade, Got you, Send recipes, Pick recipes to
+    send..., Enchanting link and, when you lead, **Remove from
     group** (the game asks you to confirm). **Book**, right of the Party
     header, posts your saved Enchanting link to party chat (raid chat in a
     raid) so the group can browse all your enchants (open your Enchanting
@@ -370,8 +382,7 @@ characters in, or straight away from your other account once linked.
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to whisper the recipes they asked for (or your
-    Enchanting link). Click empty
+    whisper; Shift-click it to open the recipe basket for them. Click empty
     space in the chat box to open your chat already set to /p (/ra in a
     raid). While you're
     working, a short ping plays when someone else says something. On
@@ -802,7 +813,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
-| `/poogey recipe [name]` | Open the recipe search box for that player (no name: your target); Enter whispers the top match |
+| `/poogey recipe [name]` | Open the recipe basket for that player (no name: your target) |
+| `/poogey aliases [clear [name]]` | List the recipe names the recipe basket learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
@@ -908,8 +920,11 @@ has new ones; it never deletes anything from BugSack.
   character on the account, so an alt can send a link for a recipe it
   doesn't know. If this client can't make recipe links, the recipe goes
   as its mats in plain text (`/poogey debug` > mats line shows which
-  link calls exist). One Shift-click sends one whisper; recipes that don't
-  fit in it are named in chat so you can send them from Find a recipe.
+  link calls exist). Send recipes sends one whisper; recipes that don't
+  fit in it are named in chat so you can send them from the recipe basket.
+- Number search in the recipe basket needs the recipe's effect text, read
+  when you open Enchanting (after updating, open it once). Common enchants
+  also match the numbers buyers use for them ("9 str") without it.
 - Enchant tags are guessed from English words, so they can be wrong ("no
   fiery, just crusader" tags both) or missing (a vague "can u do my
   weapon?"). They can't be edited; they go when the request is removed.
