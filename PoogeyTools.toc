@@ -34,3 +34,5 @@ Disenchant.lua
 Bank.lua
 Options.lua
 Guide.lua
+PCSyncData.lua
+PCSync.lua

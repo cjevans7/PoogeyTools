@@ -169,6 +169,8 @@ written in plain language and must stay accurate.
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
+| `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |
+| `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: copies saved data to a shared folder (OneDrive) and builds `PCSyncData.lua`; runs as a hidden scheduled task. Only ever reads WTF |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `Options.lua` | Interface Options panel |

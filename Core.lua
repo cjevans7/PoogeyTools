@@ -9,7 +9,7 @@ ns.DB_VERSION = 4
 -- compare it with your linked account's to tell you an update is waiting
 -- (Update.lua). Kept here, not in the .toc, because the game only re-reads
 -- the .toc on a full restart, not on /reload.
-ns.BUILD = 202612141641
+ns.BUILD = 202612141703
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -308,6 +308,16 @@ function ns.CurrentChar()
     c.account = ns.db.accountId
     ns.db.deleted[key] = nil
     return c, key
+end
+
+-- True if `id` is an account whose shared Demand and Sales copies count:
+-- linked in game (Sync.lua, db.links) or met through PC sync (PCSync.lua,
+-- db.pcLinks). An old copy from an unlinked account isn't shown.
+function ns.IsLinkedAccount(id)
+    local db = ns.db
+    if not db or type(id) ~= "string" then return false end
+    return (type(db.links) == "table" and db.links[id] ~= nil)
+        or (type(db.pcLinks) == "table" and db.pcLinks[id] ~= nil)
 end
 
 -- Removes a character and remembers the deletion, so a linked account

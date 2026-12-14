@@ -417,7 +417,7 @@ local SECTIONS = {
             "On one, type `/poogey link <character on the other account>`, then accept the popup on the other.",
             "From then on they find each other about 10 seconds after login and stay in sync. The first sync can take a minute.",
             "Characters, banks and bags, Demand and Sales history, and your regulars, are all shared.",
-            "*Two PCs:* each PC keeps its own copy, so link once on the new PC too (`/poogey link` from it while your other account is online). The other account then passes on every character it knows, including alts you've never logged in to on this PC.",
+            "*Two PCs:* each PC keeps its own copy, so link once on the new PC too (`/poogey link` from it while your other account is online). The other account then passes on every character it knows, including alts you've never logged in to on this PC. PCs never in game at the same time? See *PC sync* for Demand and Sales.",
             "*Keybinds:* on the account whose keys you like, type `/poogey kb send`, then accept the popup on the other one.",
         },
         tips = {
@@ -433,6 +433,28 @@ local SECTIONS = {
             { "/poogey kb accept", "accept a copy" },
             { "/poogey kb undo", "put back your keys from before" },
         },
+    },
+    {
+        id = "pcsync", title = "PC sync",
+        summary = "Demand and Sales history passed between your PCs, even when they're never in game at the same time.",
+        steps = {
+            "On each PC, open the PoogeyTools addon folder, double-click *Set-Up-PC-Sync.bat* and pick *1*. It syncs every 5 minutes in the background, through a folder in your OneDrive.",
+            "The first time, fully quit and restart WoW. After that a `/reload` is enough.",
+            "Quit WoW, then leave that PC on for 5 minutes so its data gets sent (or run the .bat and pick *2* to send it now).",
+            "On the other PC, log in or `/reload`. Chat says *PC sync: got ...* when new data came in. Its characters show with *(other)* on the Sales tab.",
+        },
+        tips = {
+            "Needs the addon folder kept up to date with *Update-PoogeyTools.bat* (a git checkout): a zip or WowUp install doesn't have the .bat.",
+            "Only Demand and Sales come across. Characters, banks and regulars still need the in-game link (*Two accounts*).",
+            "It only reads your saved data, it never changes it.",
+            "Not using OneDrive? In the .bat pick *3* and type a folder both PCs can reach. Pick *4* to turn it off.",
+            "Copied the whole WTF folder to set up the second PC? Then both PCs look the same and PC sync can't tell them apart: `/poogey pcsync` says so.",
+        },
+        commands = {
+            { "/poogey pcsync", "what came from your other PCs, and any problem" },
+            { "/poogey pcsync forget", "hide the other PCs' Demand and Sales" },
+        },
+        button = { "Show status", "pcsync" },
     },
     {
         id = "update", title = "Updating",

@@ -779,9 +779,8 @@ local function EachPage(fn, from)
     for day, p in pairs(log.own) do
         if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), nil) end
     end
-    local links = type(ns.db.links) == "table" and ns.db.links or {}
     for id, days in pairs(log.remote) do
-        if links[id] ~= nil and type(days) == "table" then
+        if ns.IsLinkedAccount(id) and type(days) == "table" then
             for day, p in pairs(days) do
                 if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), id) end
             end

@@ -733,6 +733,40 @@ whichever PC played it last; its gold history stays per PC. Passing
 characters along this way needs this version on the installs involved;
 older ones still sync their own characters.
 
+#### PC sync: Demand and Sales between PCs that are never on together
+
+The in-game sync needs both installs online at once. If your PCs never run
+WoW at the same time, PC sync passes the **Demand** and **Sales** history
+between them through a shared folder instead (your OneDrive, by default:
+`OneDrive\PoogeyTools PC Sync`). It works outside the game and needs this
+folder to be a git checkout updated with `Update-PoogeyTools.bat` (or at
+least to have `PCSync.ps1`, `PCSync.vbs` and `Set-Up-PC-Sync.bat` in it).
+
+1. On each PC, double-click `Set-Up-PC-Sync.bat` in the PoogeyTools folder
+   and pick **1**. It turns on a hidden background job (every 5 minutes and
+   when you sign in to Windows) and syncs once right away.
+2. The first time, fully restart WoW (a /reload can't load the new files).
+
+After you quit WoW, the job copies this PC's saved data to the shared folder
+within 5 minutes, so leave the PC on that long (or double-click the .bat
+and pick **2** to send it now). On the other PC, the job brings it in, and
+the addon merges it when you log in or `/reload`. Chat says
+"PC sync: got ..." when something new came in. The other PC's characters
+show with *(other)* on the Sales tab, like a linked account's.
+
+- It only reads your saved data (`WTF`); it never changes it.
+- Only Demand and Sales come across. Characters, banks and regulars still
+  need the in-game link.
+- Not OneDrive? Pick **3** and type a folder both PCs can reach (Dropbox,
+  Google Drive, a network share). Use the same folder on both PCs.
+- `/poogey pcsync` shows what came from which PC and any problem (such as
+  a copy that is still syncing). `/poogey pcsync forget` hides the other
+  PCs' data until their data comes in again; pick **4** in the .bat to turn
+  the background job off.
+- If you set up the second PC by copying the whole `WTF` folder, both PCs
+  share one install ID and PC sync can't tell them apart (`/poogey pcsync`
+  says so).
+
 ### Same keybinds on both accounts
 
 To copy your keybinds from one account to the other, log in on both (linked,
@@ -831,6 +865,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey sync` | Look for your linked account now |
 | `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
+| `/poogey pcsync [forget]` | PC sync status: what came from your other PCs (`forget`: hide their Demand and Sales) |
 | `/poogey config` | Open the settings panel |
 | `/poogey version` | Show the addon version and build |
 | `/poogey update` | Show your version, the newest one seen, and how to update |
@@ -892,8 +927,9 @@ has new ones; it never deletes anything from BugSack.
   changes on /reload).
 
 - Two PCs: characters are passed along between PCs through your linked
-  account, but Demand, Sales and Regulars history isn't (it only comes
-  from the install that recorded it). Gold history isn't sent, so a
+  account. Demand and Sales history only crosses between PCs when both are
+  online together, or through PC sync (see Two PCs); Regulars history only
+  comes from the install that recorded it. Gold history isn't sent, so a
   character new to this PC shows blank Today / 7 days until it builds up.
   "Played last" goes by each PC's clock, so keep both clocks right.
 

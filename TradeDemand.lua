@@ -146,10 +146,9 @@ end
 local function LinkedRemotes()
     local out = {}
     local log = ns.db and ns.db.askLog
-    local links = ns.db and ns.db.links
-    if type(log) ~= "table" or type(log.remote) ~= "table" or type(links) ~= "table" then return out end
+    if type(log) ~= "table" or type(log.remote) ~= "table" then return out end
     for id, weeks in pairs(log.remote) do
-        if links[id] ~= nil and type(weeks) == "table" then out[#out + 1] = weeks end
+        if ns.IsLinkedAccount(id) and type(weeks) == "table" then out[#out + 1] = weeks end
     end
     return out
 end
@@ -164,6 +163,7 @@ local function Week(key)
     -- Linking, unlinking or a newly synced character changes the totals too.
     local nLinks, nChars = 0, 0
     if type(ns.db.links) == "table" then for _ in pairs(ns.db.links) do nLinks = nLinks + 1 end end
+    if type(ns.db.pcLinks) == "table" then for _ in pairs(ns.db.pcLinks) do nLinks = nLinks + 1 end end
     for _ in pairs(ns.db.chars) do nChars = nChars + 1 end
     local stamp = dirty .. "|" .. nLinks .. "|" .. nChars
     if cacheDirty ~= stamp then cache, cacheDirty = {}, stamp end
@@ -495,6 +495,31 @@ function ns.DemandMerge(account, p)
         end
     end
     Changed()
+end
+
+-- Weeks read from another PC's saved data (PCSync.lua): each week newer
+-- than the copy we hold goes through DemandMerge, page by page, exactly
+-- as if the linked account had sent it. Returns how many weeks were new.
+function ns.DemandImport(account, weeks)
+    if not ns.db or type(account) ~= "string" or account == ns.db.accountId or type(weeks) ~= "table" then return 0 end
+    local held = Log().remote[account]
+    held = type(held) == "table" and held or {}
+    local n = 0
+    for key, w in pairs(weeks) do
+        local rev = type(w) == "table" and tonumber(w.rev)
+        local have = type(held[key]) == "table" and Num(held[key].rev) or -1
+        if type(key) == "string" and rev and rev > have then
+            if type(w.who) ~= "table" then w.who = {} end
+            for _, pg in ipairs(EncodeWeek(key, w)) do
+                pg.rev = rev
+                ns.DemandMerge(account, pg)
+            end
+            -- Counted only if it took (a week too old or in the future doesn't).
+            local now = Log().remote[account]
+            if type(now) == "table" and type(now[key]) == "table" and Num(now[key].rev) >= rev then n = n + 1 end
+        end
+    end
+    return n
 end
 
 ---------------------------------------------------------------------------
