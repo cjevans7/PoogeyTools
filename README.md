@@ -616,7 +616,8 @@ characters in, or straight away from your other account once linked.
     The **Gold / hour** button switches it all to trades per hour.
   - **Weekly totals**, under the grid, shows the last 8 weeks (Monday to
     Sunday) with trade gold, hours and a bar comparing them, plus this week
-    so far, last week and your average finished week. Hover a week for its
+    so far, last week and your average finished week (once there are two).
+    Weeks from before you started logging are left out. Hover a week for its
     numbers and the change from the week before. It always covers 8 weeks,
     whatever range is picked, and follows the Character and Service
     buttons. It hides when the window is too short.

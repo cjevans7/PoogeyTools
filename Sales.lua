@@ -1102,7 +1102,7 @@ end
 local BuildWeeks, DrawWeeks
 do
     local WEEKS = 8
-    local WEEK_W, WEEK_H = 76, 32
+    local WEEK_W, WEEK_H = 76, 48
     local KEY_Y = -96 - (14 + 7 * (CELL_H + 1)) - 6   -- just under the grid
 
     -- "12/07": numbers, so it reads the same on every client language.
@@ -1209,10 +1209,10 @@ do
             c.bg:SetAllPoints()
             c.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
             c.bg:SetVertexColor(1, 1, 1, 0.06)
-            c.fill = c:CreateTexture(nil, "BORDER")
+            c.fill = c:CreateTexture(nil, "ARTWORK")
             c.fill:SetTexture("Interface\\Buttons\\WHITE8x8")
-            c.fill:SetVertexColor(0.9, 0.75, 0.3, 0.22)
-            c.fill:SetPoint("TOPLEFT")
+            c.fill:SetVertexColor(0.9, 0.75, 0.3, 0.8)
+            c.fill:SetHeight(3)
             c.fill:SetPoint("BOTTOMLEFT")
             c.edge = c:CreateTexture(nil, "ARTWORK")
             c.edge:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -1220,10 +1220,14 @@ do
             c.edge:SetWidth(2)
             c.edge:SetPoint("TOPLEFT")
             c.edge:SetPoint("BOTTOMLEFT")
+            -- Three short lines, so each fits the larger skinned font:
+            -- the week, its trade gold, its hours.
             c.top = Text(c)
-            c.top:SetPoint("TOPLEFT", 6, -3)
-            c.bottom = Text(c)
-            c.bottom:SetPoint("BOTTOMLEFT", 6, 4)
+            c.top:SetPoint("TOPLEFT", 6, -4)
+            c.gold = Text(c)
+            c.gold:SetPoint("TOPLEFT", 6, -18)
+            c.hours = Text(c)
+            c.hours:SetPoint("TOPLEFT", 6, -30)
             Tip(c, WeekTip)
             box.cells[i] = c
         end
@@ -1294,11 +1298,18 @@ do
         end
         local top = 0
         for i = 1, WEEKS do top = math.max(top, weeks[i].g) end
-        for i = 1, WEEKS do
+        -- Only weeks since you started logging: an empty week from before
+        -- that is noise. This week always shows.
+        local shown = 1
+        for i = 2, WEEKS do
+            if first and first <= DayKey(starts[i].t + 6 * 86400) then shown = i end
+        end
+        for slot = 1, WEEKS do box.cells[slot]:SetShown(slot <= shown) end
+        for i = 1, shown do
             local w = weeks[i]
-            local c = box.cells[WEEKS - i + 1]   -- oldest on the left
+            local c = box.cells[shown - i + 1]   -- oldest on the left
             w.current = i == 1
-            w.prev = weeks[i + 1]
+            w.prev = (i < shown) and weeks[i + 1] or nil   -- none before logging began
             w.title = (i == 1 and "This week" or (i == 2 and "Last week" or "Week")) .. ": "
                 .. DayLabel(starts[i].t) .. " - " .. DayLabel(starts[i].t + 6 * 86400)
             c.data = w
@@ -1306,9 +1317,11 @@ do
             if i == 1 then c.top:SetTextColor(1, 0.82, 0) else c.top:SetTextColor(0.6, 0.6, 0.6) end
             c.edge:SetShown(i == 1)
             if w.s > 0 or w.g > 0 then
-                c.bottom:SetText(Short(w.g) .. "  |cff999999" .. string.format("%.1fh", w.s / 3600) .. "|r")
+                c.gold:SetText(Short(w.g))
+                c.hours:SetText("|cff999999" .. string.format("%.1f h", w.s / 3600) .. "|r")
             else
-                c.bottom:SetText("|cff555555-|r")
+                c.gold:SetText("|cff555555-|r")
+                c.hours:SetText("")
             end
             if top > 0 and w.g > 0 then
                 c.fill:SetWidth(math.max(1, (WEEK_W - 4) * w.g / top))
@@ -1329,9 +1342,10 @@ do
             box.sum:SetText("|cff888888Nothing worked in the last 8 weeks.|r")
             return
         end
-        local parts = { "|cffffd100This week:|r " .. Short(weeks[1].g) .. " so far",
-            "|cffffd100Last week:|r " .. Short(weeks[2].g) }
-        if n > 0 then parts[#parts + 1] = "|cffffd100Average week:|r " .. Short(sum / n) end
+        local parts = { "|cffffd100This week:|r " .. Short(weeks[1].g) .. " so far" }
+        if shown >= 2 then parts[#parts + 1] = "|cffffd100Last week:|r " .. Short(weeks[2].g) end
+        -- With one finished week the average is just last week again.
+        if n > 1 then parts[#parts + 1] = "|cffffd100Average week:|r " .. Short(sum / n) end
         box.sum:SetText(table.concat(parts, "     "))
     end
 end
@@ -1477,7 +1491,7 @@ local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
     panel.bg = panel:CreateTexture(nil, "BACKGROUND")
     panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.98)
     panel.bg:SetAllPoints()
 
     -- Top line: view, range, Record, Reset.
@@ -1935,7 +1949,7 @@ function ns.RefreshSalesPanel()
     -- The key and the weeks strip only show when the window is tall enough.
     local height = panel:GetHeight() or 0
     if panel.key then panel.key:SetShown(onGrid and height >= 244) end
-    if panel.weeks then panel.weeks:SetShown(onGrid and height >= 300) end
+    if panel.weeks then panel.weeks:SetShown(onGrid and height >= 318) end
     panel.list:SetShown(view == "sessions")
     panel.chars:SetShown(view == "chars")
     panel.tips:SetShown(view == "tips")
