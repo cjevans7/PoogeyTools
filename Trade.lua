@@ -4027,7 +4027,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
 end)
-ns.AddCommand("recipe", "[name] open the Recipe sender for a player (no name: your target)", function(arg)
+ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your target)", function(arg)
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then
@@ -4035,7 +4035,8 @@ ns.AddCommand("recipe", "[name] open the Recipe sender for a player (no name: yo
         if n then name = (realm and realm ~= "") and (n .. "-" .. realm) or n end
     end
     if name == "" then
-        ns.Print("usage: /poogey recipe Name, or target a player and type /poogey recipe")
+        -- No name and no player targeted: just open it as you left it.
+        if ns.OpenRecipeBasket then ns.OpenRecipeBasket(nil, panel) end
         return
     end
     OpenRecipePicker(name, panel)

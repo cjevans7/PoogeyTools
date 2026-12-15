@@ -275,7 +275,8 @@ characters in, or straight away from your other account once linked.
     in your Enchanting book adds it too. **Send** whispers them one message
     per click, packed with as many links as fit; with more left it becomes
     **Send next (N left)**, and sent ones turn grey. Once everything has
-    gone out, the basket empties itself for the next buyer. Enter on an empty
+    gone out, the basket and the To: name clear themselves for the next
+    buyer. Enter on an empty
     search box sends too, once you've added or taken one out. Orange means
     no link is saved, so that recipe goes as its mats in plain text.
     It learns: if the words you searched are words the buyer used ("+10
@@ -888,7 +889,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
-| `/poogey recipe [name]` | Open the Recipe sender for that player (no name: your target) |
+| `/poogey recipe [name]` | Open the Recipe sender for that player (no name: for your target; with no player targeted it just opens) |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |

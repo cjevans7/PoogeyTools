@@ -40,6 +40,7 @@ local saidLines = {}
 local armed = false             -- Enter on an empty box may send (you changed the basket)
 local lastSend = 0
 local picking = false           -- the result rows list people (the "To:" box is in use)
+local lastTo, lastSent = nil, {}  -- who the last full send went to, and what (not re-guessed)
 
 local function Label(r) return ns.EnchantLabel and ns.EnchantLabel(r) or r end
 local function Short(name) return name:match("^[^%-]+") or name end
@@ -208,7 +209,7 @@ local function Send()
     -- After a send, Enter on an empty box does nothing until you change
     -- the basket again (a stray Enter mustn't send the rest).
     armed = false
-    local text = "Sent " .. table.concat(labels, ", ") .. "."
+    local text = "Sent " .. table.concat(labels, ", ") .. " to " .. Short(target) .. "."
     local rest = Unsent()
     if #rest > 0 then
         local canMore = ns.EnchantRecipeMessage and ns.EnchantRecipeMessage(rest)
@@ -218,8 +219,13 @@ local function Send()
     -- All of it went out: the basket empties itself, ready for the next
     -- buyer (it stays while some are left to send).
     if #rest == 0 then
+        -- Picking them again won't put back what they just got.
+        lastTo, lastSent = target, {}
+        for _, it in ipairs(items) do lastSent[it.r] = true end
         items = {}
-        text = text .. " Basket cleared."
+        -- ...and forgets who it was for: To: is empty for the next one.
+        target, plain, saidLines = nil, "", {}
+        text = text .. " Basket and To: cleared."
     end
     if #learned > 0 then text = text .. "\nLearned " .. table.concat(learned, ", ") .. "." end
     SetStatus(text, 0.25, 1, 0.25)
@@ -364,7 +370,7 @@ local function SetTarget(name)
     -- names learned since).
     local dropped, tried = 0, {}
     local function Guess(r)
-        if type(r) ~= "string" or Has(r) or tried[r] then return end
+        if type(r) ~= "string" or Has(r) or tried[r] or (name == lastTo and lastSent[r]) then return end
         tried[r] = true
         if #items < MAX_ITEMS then items[#items + 1] = { r = r, guess = true } else dropped = dropped + 1 end
     end
