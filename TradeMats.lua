@@ -97,7 +97,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Saved recipe links (account-wide, db.enchantLinks = { [recipe] = link }):
--- learned from the Enchanting window like the mats, so a row's Shift-click
+-- learned from the Enchanting window like the mats, so a row's Send recipes
 -- can whisper the recipes a buyer asked for with the window closed. A
 -- link is only ever replaced by a newer good one, never cleared.
 ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 -- PoogeyTools: Recipe sender
 -- Gathers every recipe a buyer asked for, then whispers their links.
---   * Opens from a Board/Requests row or party member (Shift-click, the
+--   * Opens from a Board/Requests row or party member (the
 --     Recipe icon's right-click, the row menu's "Pick recipes to send...")
 --     and /poogey recipe. It sits under the window you opened it from (above
 --     it only when there's no room), never beside it, so it doesn't cover
@@ -16,7 +16,7 @@
 --     it's spotted by itself (TradeAds.lua, /poogey aliases).
 --   * It's also the Recipe sender (the Recipes button on the Trade
 --     toolbar): stack recipes first, then pick who gets them in "To:" (from
---     Requests, the Board and your party, or any typed name), or Shift-click
+--     Requests, the Board and your party, or any typed name), or right-click
 --     someone's row. Changing who it's for keeps the recipes you added by
 --     hand, swaps the last person's guesses for the new person's, and
 --     clears the "sent" marks, so the same stack can go to the next buyer.
@@ -126,7 +126,7 @@ end
 
 local function Send()
     if not target then
-        SetStatus("Pick who gets them first: type a name in To:, or Shift-click their row.", 1, 0.44, 0.44)
+        SetStatus("Pick who gets them first: type a name in To:, or right-click their row > Pick recipes to send...", 1, 0.44, 0.44)
         return
     end
     local now = GetTime()
@@ -439,7 +439,7 @@ local function Build()
     to:SetScript("OnEscapePressed", function() f:Hide() end)
     Tip(to, "Who gets the recipes. Type part of a name: the list below shows people on Requests, "
         .. "the Board and in your party; click one or press Enter for the top one. The last row sends to "
-        .. "the name exactly as you typed it, for anyone not on your lists. Shift-clicking someone's row "
+        .. "the name exactly as you typed it, for anyone not on your lists. Right-click > Pick recipes to send... on someone's row "
         .. "picks them too. Changing who it's for keeps the recipes you added yourself.")
     ns.Skin.Edit(to)
 

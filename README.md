@@ -235,8 +235,7 @@ characters in, or straight away from your other account once linked.
     `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
-    to invite them; **Shift-click** the row to open the **Recipe sender** for them
-    (below); right-click > **Send recipes** whispers the recipes they
+    to invite them; **Shift-click** the row to whisper them your Enchanting link (the one they click to browse all your recipes); right-click > **Send recipes** whispers the recipes they
     asked for straight away, in one whisper; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
     menu. Trading (the Trade button or menu item, on finished rows too)
@@ -251,15 +250,13 @@ characters in, or straight away from your other account once linked.
     the recipes first, then pick who gets them in **To:**: type part of a
     name and pick from people on Requests, the Board and in your party, or
     use the last row to send to the name exactly as typed (anyone, even
-    someone not on your lists). While it's open, Shift-clicking someone's
+    someone not on your lists). While it's open, right-click > **Pick recipes to send...** on someone's
     row or party button makes them the one it sends to. Changing who it's
     for keeps the recipes you added yourself, swaps the last person's
     guesses for the new person's and clears the "sent" marks, so the same
     stack can go to the next buyer. It's also how you send several
-    recipes to one buyer from their row: Shift-click a
-    row, party member or name in party chat (or right-click > **Pick
-    recipes to send...**, the Recipe icon's right-click, or `/poogey recipe
-    Name`). It opens under the window (above it when the window is low on
+    recipes to one buyer from their row: right-click it > **Pick recipes
+    to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
     screen), never beside it, so your Enchanting book stays clear. It shows
     what they wrote, then the recipes the addon spotted, already in the
     basket: click one to take it out. Add a missing one with the search
@@ -365,7 +362,7 @@ characters in, or straight away from your other account once linked.
     level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
-    name to whisper, Shift-click to open the Recipe sender for them,
+    name to whisper, Shift-click to whisper them your Enchanting link,
     right-click for Trade, Got you, Send recipes, Pick recipes to
     send..., Enchanting link and, when you lead, **Remove from
     group** (the game asks you to confirm). **Book**, right of the Party
@@ -393,7 +390,7 @@ characters in, or straight away from your other account once linked.
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to open the Recipe sender for them. Click empty
+    whisper; Shift-click it to whisper them your Enchanting link. Click empty
     space in the chat box to open your chat already set to /p (/ra in a
     raid). While you're
     working, a short ping plays when someone else says something. On

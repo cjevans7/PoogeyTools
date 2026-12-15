@@ -469,7 +469,7 @@ local function RecipeLabels(names)
     return table.concat(out, ", ")
 end
 
--- Shift-click on a row (and "Send recipes" in its menu): ONE whisper with
+-- "Send recipes" in a row's menu (and the Recipe icon): ONE whisper with
 -- the links of the recipes they asked for (clicking a link shows its
 -- mats), saved when you open your Enchanting window. A recipe with no
 -- saved link goes as its mats in plain text. With no enchant asked for,
@@ -497,15 +497,10 @@ local function SendRecipes(name, e, kind)
     end
 end
 
--- The Shift-click line for a row's tooltip: it opens the Recipe sender
--- (RecipeBasket.lua); nothing is sent until you press Send there.
-local function ShiftClickLine(name, e, kind)
-    local wants = RecipeWants(name, e, kind)
-    if #wants > 0 then
-        return "Shift-click to pick recipes to send them (opens the Recipe sender with "
-            .. RecipeLabels(wants) .. " in it; sends nothing yet). Already open: they become who it sends to."
-    end
-    return "Shift-click to pick recipes to send them (opens the Recipe sender; sends nothing yet). Already open: they become who it sends to."
+-- The Shift-click line for a row's tooltip: it whispers your Enchanting
+-- link (SendBook), whatever they asked for.
+local function ShiftClickLine()
+    return "Shift-click to whisper them your Enchanting link right now (lets them browse all your recipes)."
 end
 
 -- { [recipe] = true } for every want that's done: given, or another
@@ -1646,7 +1641,7 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to open the Recipe sender for them. "
+            .. "Click a name to whisper them; Shift-click a name to whisper them your Enchanting link. "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1713,7 +1708,7 @@ local function CreatePartyStrip(parent)
         local who = type(link) == "string" and link:match("^player:([^:]+)")
         if who then
             if IsShiftKeyDown and IsShiftKeyDown() then
-                if ns.TradeOpenBasket then ns.TradeOpenBasket(who, self) end
+                SendBook(who)
             else
                 ns.API.OpenWhisper(who)
             end
@@ -1978,7 +1973,7 @@ local function MarkDone(e)
 end
 
 -- The Recipe sender (RecipeBasket.lua): pick every recipe a buyer asked
--- for, then send them all with one click. Opened from a row's Shift-click,
+-- for, then send them all with one click. Opened from the Recipes toolbar button,
 -- its right-click menu ("Pick recipes to send..."), the Recipe icon's
 -- right-click and /poogey recipe. It sits under the window you opened it
 -- from, so it never covers your Enchanting book.
@@ -2074,7 +2069,6 @@ function OpenRecipePicker(name, from)
     end
 end
 end -- do (Recipe sender hooks)
-ns.TradeOpenBasket = function(name, from) OpenRecipePicker(name, from) end
 
 local ACTIONS = {
     -- Invite, or Trade once they're in your group. Decided again at click
@@ -2164,7 +2158,7 @@ local ACTIONS = {
                 tip = tip .. "\nWon't fit or not saved: " .. RecipeLabels(left) .. "."
             end
             if noShiftHint then return tip end
-            return tip .. "\n(To check them or add more first: Pick recipes to send..., or Shift-click the row.)"
+            return tip .. "\n(To check them or add more first: Pick recipes to send...)"
         end,
     },
     -- The Recipe sender (RecipeBasket.lua) for this player.
@@ -2588,8 +2582,8 @@ local function CreateRow(parent, i)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
     -- nothing is sent until you type and press Enter. Ctrl-click invites;
-    -- Shift-click opens the Recipe sender for them (RecipeBasket.lua; sends
-    -- nothing until you press Send there). Alt-click removes
+    -- Shift-click whispers your Enchanting link (SendBook). Alt-click
+    -- removes
     -- them, like the X. Right-click opens the menu of everything else.
     -- (Middle click stays free.)
     if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
@@ -2606,7 +2600,7 @@ local function CreateRow(parent, i)
         elseif IsControlKeyDown and IsControlKeyDown() then
             Invite(e.name)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            OpenRecipePicker(e.name, row)
+            SendBook(e.name)
         else
             ns.API.OpenWhisper(e.name)
         end
@@ -2683,7 +2677,7 @@ local function CreateChip(parent)
         if button == "RightButton" then
             OpenMenu(self)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            if Settled() then OpenRecipePicker(m.name, self) end
+            if Settled() and m.online then SendBook(m.name) end
         else
             ns.API.OpenWhisper(m.name)
         end
