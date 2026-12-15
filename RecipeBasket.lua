@@ -512,8 +512,8 @@ local function Build()
     end))
     -- Solid (not see-through), with a thin edge, so it reads cleanly on
     -- top of the Enchanting book or anything else you drag it over.
-    local bg = ns.Skin.DarkBg(f)
-    if bg then bg:SetVertexColor(0.05, 0.05, 0.07, 1) end
+    local winBg = ns.Skin.DarkBg(f)
+    if winBg then winBg:SetVertexColor(0.05, 0.05, 0.07, 1) end
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
             { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
         local t = f:CreateTexture(nil, "BORDER")
