@@ -822,6 +822,30 @@ Windows (`winget install --id Git.Git -e`), or in a folder that isn't a
 git checkout, it opens the download page instead. Installs from WowUp or a
 zip update the usual way.
 
+### Automatic updates
+
+To stop updating by hand, double-click **Set-Up-Auto-Update.bat** in the
+addon folder once on each PC and pick **1**. From then on:
+
+- The PC pulls the newest build from GitHub every 15 minutes and when you
+  sign in to Windows, silently in the background. The new code loads at
+  your next `/reload` or login; the in-game **Update!** note is a handy
+  reminder when your other account is already ahead.
+- A **Play WoW** shortcut on your desktop updates Poogey Tools first (it
+  gives up within a minute without internet), then opens
+  Battle.net to play. If you already have your own "Play WoW" shortcut, it
+  is called "Play WoW (Poogey Tools)" instead.
+- It skips updating while files in the folder have uncommitted changes
+  (work in progress), and picks up again once they're committed.
+- While WoW is open it still updates the code, but an update that adds new
+  files waits until you close the game, since those need a full restart.
+- Like the updater, it never forces anything and only touches the addon
+  folder, never your saved data (WTF). If it can't update cleanly it
+  changes nothing. What it did is in **AutoUpdate.log** in the addon folder.
+
+Pick **2** to update right now, or **3** to turn it off and remove the
+shortcut.
+
 ## Reporting bugs
 
 When Poogey Tools hits a Lua error you get a red line in chat. Type

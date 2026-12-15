@@ -467,8 +467,10 @@ local SECTIONS = {
             "To update (the game can stay open), open the PoogeyTools addon folder (`_forever_\\Interface\\AddOns\\PoogeyTools`) and double-click *Update-PoogeyTools.bat*. It downloads the newest code and says what changed.",
             "Then type `/reload` in game. If the updater says *restart WoW*, quit the game fully and start it again instead (new files are only read at start-up).",
             "`/poogey update` shows your version and the newest one seen, and checks again.",
+            "Easier: double-click *Set-Up-Auto-Update.bat* in the same folder once on each PC and pick 1. The PC then updates itself every 15 minutes, and a *Play WoW* desktop shortcut updates before opening Battle.net. New code loads at your next `/reload` or login.",
         },
         tips = {
+            "Auto-update waits with an update that adds new files while WoW is open, and puts it in once you close the game. It writes what it did to *AutoUpdate.log* in the addon folder.",
             "The updater needs the folder to be a git checkout (your PCs are) and Git for Windows installed. If either is missing it opens the download page instead.",
             "It never overwrites changes you made by hand: if it can't update cleanly it stops and says so.",
             "From your other account any newer build counts, even unreleased test code. From other players only a higher version number counts.",

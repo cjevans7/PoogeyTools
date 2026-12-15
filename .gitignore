@@ -9,3 +9,6 @@ PCSyncData.lua
 PCSyncData.lua.tmp
 PCSync.cfg
 PCSync.log
+
+# Auto-update log (AutoUpdate.ps1)
+AutoUpdate.log

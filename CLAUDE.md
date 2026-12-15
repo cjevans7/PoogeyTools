@@ -173,6 +173,7 @@ written in plain language and must stay accurate.
 | `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: copies saved data to a shared folder (OneDrive) and builds `PCSyncData.lua`; runs as a hidden scheduled task. Only ever reads WTF |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
+| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
 | `Options.lua` | Interface Options panel |
 | `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |
