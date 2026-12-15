@@ -3595,9 +3595,10 @@ local function BuildPanel()
     panel.recipes:SetScript("OnClick", ns.Safe(function()
         if ns.ToggleRecipeSender then ns.ToggleRecipeSender(panel) end
     end))
-    TipOn(panel.recipes, "Recipe sender: opens under this window. Search and stack recipes, "
+    TipOn(panel.recipes, "Recipe sender: opens under this window (or where you dragged it). Search and stack recipes, "
         .. "pick who gets them (from Requests, the Board and your party, or type any name), then Send. "
-        .. "It stays open with the Board (also after /reload) until you click this again or its X.")
+        .. "It stays open with the Board (also after /reload) until you click this again or its X. "
+        .. "Drag it by its background to move it; right-click its background to put it back under this window.")
     ns.Skin.Button(panel.recipes)
     ns.TradeRecipesButton = panel.recipes
 

@@ -257,7 +257,9 @@ characters in, or straight away from your other account once linked.
     stack can go to the next buyer. It stays open with the Board, also
     after /reload, until you close it (its X, or **Recipes** again); Escape
     only lets go of the keyboard. The recipes you added yourself are kept
-    too, also after /reload; **Clear** empties the basket. It's also how you send several
+    too, also after /reload; **Clear** empties the basket. Drag it by its
+    background to move it anywhere (it remembers the spot); right-click its
+    background to put it back under the window. It's also how you send several
     recipes to one buyer from their row: right-click it > **Pick recipes
     to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
     screen), never beside it, so your Enchanting book stays clear. It shows

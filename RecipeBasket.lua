@@ -32,6 +32,7 @@ local SAID_LINES = 3
 local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
+local Place                     -- where it sits (defined below Build)
 local items = {}                -- { r = recipe, guess = true|nil, query = "..."|nil, sent = true|nil }
 local target, plain = nil, ""   -- who it's for; their words, lowercased
 local saidLines = {}
@@ -67,6 +68,8 @@ local Draw   -- below
 -- Remembered between sessions, in the Trade settings:
 --   senderOpen  = true while you keep the Recipe sender open (it comes
 --                 back with the Trade board, also after /reload)
+--   senderPos   = { x, y } where you dragged it (its top-left corner from
+--                 the bottom-left of the screen); nil = under the window
 --   senderStack = { recipe, ... } the recipes you added yourself (never
 --                 the guesses, never who it's for)
 local function Settings()
@@ -435,6 +438,24 @@ local function Build()
     if f.SetToplevel then f:SetToplevel(true) end
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
+    -- Drag it anywhere by its background; it remembers the spot (also
+    -- after /reload). Right-clicking the background puts it back under
+    -- the window.
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", ns.Safe(function(self)
+        self:StopMovingOrSizing()
+        if self.SetUserPlaced then self:SetUserPlaced(false) end
+        local s, x, y = Settings(), self:GetLeft(), self:GetTop()
+        if s and x and y then s.senderPos = { x = x, y = y } end
+    end))
+    f:SetScript("OnMouseUp", ns.Safe(function(self, button)
+        if button ~= "RightButton" then return end
+        local s = Settings()
+        if s then s.senderPos = nil end
+        Place(self.anchor, self.from)
+    end))
     ns.Skin.DarkBg(f)
     f:Hide()
     -- Not closed by Escape: it stays until you close it (X or Recipes).
@@ -649,6 +670,7 @@ local function Build()
     ns.Skin.Font(f.status)
 
     f:SetScript("OnHide", function()
+        f:StopMovingOrSizing()
         e:ClearFocus()
         to:ClearFocus()
         picking = false
@@ -657,7 +679,7 @@ local function Build()
     f:SetScript("OnShow", function()
         if ns.TradeRecipesButton then ns.TradeRecipesButton:LockHighlight() end
     end)
-    f:SetScript("OnMouseDown", function() e:SetFocus() end)
+    f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
 end
 
 -- Shift-clicking a recipe in your Enchanting book while the search box has
@@ -697,17 +719,25 @@ end
 local hooked = {}
 -- `from` is the part it was opened from (the Trade panel): it also hides
 -- when that does (another tab of the main window).
-local function Place(top, from)
+-- If you dragged it somewhere, it goes back there instead.
+Place = function(top, from)
     f:ClearAllPoints()
     f.anchor, f.from = top, from
     if from and from ~= top and from.HookScript and not hooked[from] then
         hooked[from] = true
         from:HookScript("OnHide", function(self) if f and f.from == self then f:Hide() end end)
     end
+    local s = Settings()
+    local pos = s and type(s.senderPos) == "table" and s.senderPos or nil
+    local px, py = pos and tonumber(pos.x), pos and tonumber(pos.y)
     if top and top.IsShown and top:IsShown() then
         if top.HookScript and not hooked[top] then
             hooked[top] = true
             top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
+        end
+        if px and py then
+            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", px, py)
+            return
         end
         -- Under the window; above it when there's no room underneath.
         local need = (H + 8) * (f:GetEffectiveScale() or 1)
@@ -717,6 +747,8 @@ local function Place(top, from)
         else
             f:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -4)
         end
+    elseif px and py then
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", px, py)
     else
         f:SetPoint("TOP", UIParent, "CENTER", 0, 150)
     end
