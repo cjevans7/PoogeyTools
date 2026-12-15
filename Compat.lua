@@ -202,6 +202,35 @@ function api.CraftRecipes()
     return list
 end
 
+-- A profession's current skill (e.g. 225), by its localized name
+-- ("Enchanting"), or nil when the game doesn't tell. The open profession
+-- window is asked first (most reliable), then the character's skill list,
+-- which skips lines under a collapsed header. Every call existence-checked.
+function api.ProfessionRank(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local function Pick(ok, n, rank)
+        if ok and n == name and type(rank) == "number" and not api.IsSecret(rank) and rank > 0 then return rank end
+    end
+    for _, fn in ipairs({ GetCraftDisplaySkillLine or false, GetTradeSkillLine or false,
+        (T and T.GetTradeSkillLine) or false }) do
+        if fn then
+            local r = Pick(pcall(fn))
+            if r then return r end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        local okN, n = pcall(GetNumSkillLines)
+        for i = 1, (okN and type(n) == "number") and n or 0 do
+            local ok, lineName, isHeader, _, rank = pcall(GetSkillLineInfo, i)
+            if ok and not isHeader then
+                local r = Pick(true, lineName, rank)
+                if r then return r end
+            end
+        end
+    end
+    return nil
+end
+
 -- Item id from an item link, or nil.
 local function LinkID(link)
     if type(link) ~= "string" or api.IsSecret(link) then return nil end
@@ -1546,6 +1575,11 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     line("profession link API", "C_TradeSkillUI.GetTradeSkillListLink=" .. Has("C_TradeSkillUI.GetTradeSkillListLink")
         .. "  GetTradeSkillListLink=" .. Has("GetTradeSkillListLink")
         .. "  Enchanting link saved: " .. ((type(saved) == "string" and saved ~= "") and "yes" or "no"))
+    line("skill API", "GetCraftDisplaySkillLine=" .. Has("GetCraftDisplaySkillLine")
+        .. "  GetTradeSkillLine=" .. Has("GetTradeSkillLine")
+        .. "  C_TradeSkillUI.GetTradeSkillLine=" .. Has("C_TradeSkillUI.GetTradeSkillLine")
+        .. "  GetSkillLineInfo=" .. Has("GetSkillLineInfo")
+        .. "  Enchanting skill: " .. tostring(api.ProfessionRank(api.SpellName(7411) or "Enchanting")))
     line("spell API", "C_Spell.GetSpellCooldown=" .. Has("C_Spell.GetSpellCooldown")
         .. "  GetSpellCooldown=" .. Has("GetSpellCooldown"))
     local okS, start, duration = pcall(api.SpellCooldown, 18560)

@@ -32,6 +32,8 @@ read_globals = {
     "GetCraftRecipeLink", "GetCraftItemLink", "GetTradeSkillRecipeLink", "GetSpellLink",
     -- Recipe effect text (recipe search): only called via api.EnchantRecipeEffects, existence-checked
     "GetCraftDescription", "GetTradeSkillDescription",
+    -- Profession skill (Recipes view): classic APIs, only called via api.ProfessionRank, existence-checked
+    "GetCraftDisplaySkillLine", "GetTradeSkillLine", "GetNumSkillLines", "GetSkillLineInfo",
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",

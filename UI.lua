@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Characters (Gold / Rep / Cooldowns / Bank) / Trade / Sales (Sales / Demand) / Group / Guide tabs.
+-- Main window with Characters (Gold / Rep / Cooldowns / Bank / Recipes) / Trade / Sales (Sales / Demand) / Group / Guide tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -261,6 +261,8 @@ local panelTabs = {
               refresh = function() ns.RefreshGroupPanel() end },
     bank = { create = function(parent) return ns.CreateBankPanel(parent) end,
              refresh = function() ns.RefreshBankPanel() end },
+    recipes = { create = function(parent) return ns.CreateRecipeBookPanel(parent) end,
+                refresh = function() ns.RefreshRecipeBookPanel() end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
               refresh = function() ns.RefreshGuidePanel() end },
 }
@@ -292,7 +294,8 @@ local TAB_LIST = {
         { "gold", "Gold", 44, "Every character's gold, with the total across both accounts." },
         { "rep", "Rep", 40, "Every character's reputation with the watched factions." },
         { "cd", "Cooldowns", 76, "Profession cooldowns on every character, and when they're ready." },
-        { "bank", "Bank", 46, "Every character's bank and bags, with a search." } } },
+        { "bank", "Bank", 46, "Every character's bank and bags, with a search." },
+        { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." } } },
     { "trade", "Trade", 80 },
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
@@ -472,9 +475,9 @@ local function CreateWindow()
     end
 
     -- View switches for tabs with views (Characters: Gold / Rep /
-    -- Cooldowns / Bank; Sales: Sales / Demand), right-aligned in the tab
-    -- row, shown only on their own tab. At the 680 minimum width the
-    -- tabs end at ~350 and the longest switch starts at ~450.
+    -- Cooldowns / Bank / Recipes; Sales: Sales / Demand), right-aligned in
+    -- the tab row, shown only on their own tab. At the 680 minimum width
+    -- the tabs end at ~350 and the longest switch starts at ~390.
     for _, t in ipairs(TAB_LIST) do
         if t.views then
             local x = -12

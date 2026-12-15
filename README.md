@@ -27,7 +27,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Five tabs: **Characters** (Gold, Rep, Cooldowns and Bank), **Trade**,
+  Five tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes), **Trade**,
   **Sales** (Sales and Demand), **Group** and **Guide**. A tab that holds
   several views has a row of buttons at the right end of the tab row to
   switch between them, and remembers which one you used last.
@@ -39,8 +39,8 @@ characters in, or straight away from your other account once linked.
   commands. "Commands & keys" lists every command and shows which keys
   you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
   on a topic.
-- **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** buttons at
-  the top right (in the tab row) switch between its four views, and the window remembers
+- **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** / **Recipes** buttons at
+  the top right (in the tab row) switch between its five views, and the window remembers
   which you used last.
 - **Gold view:** tiles at the top show your **total gold**, how much it went
   up or down **today** (since midnight) and over the last **7 days**, and
@@ -54,6 +54,19 @@ characters in, or straight away from your other account once linked.
   Today and 7 days. The 7-day tile and column only appear once the addon has a week of
   history. Characters from a linked account or your other PC only update
   when a sync comes in.
+- **Recipes view** (Characters tab, **Recipes** button): an Enchanting
+  recipe checklist. Open your Enchanting window once on each enchanter and
+  the addon reads what they know (rods, oils and wands too) and their skill.
+  **Missing** / **Have** / **All** / **Hidden** (top right) pick what's listed,
+  lowest skill first: the recipe, the skill it needs, and where to get it
+  (trainer, vendor, reputation, drop, quest, Campfire), with who and where
+  when known. Hover a row for the details. Green = you have it; grey with an
+  orange skill = your skill is too low yet. **Search** matches recipe names
+  and sources ("bracer", "Stratholme"). Tiles: have, missing, and missing
+  trainer recipes your skill already allows. With several enchanters, their
+  name buttons sit right of the search box. Right-click a recipe to hide it
+  (one that doesn't exist on your server, or you don't want); **Hidden** lists
+  them, right-click there to bring one back. `/poogey book [search]` opens it.
 - **Bank view** (Characters tab, **Bank** button): what's in every character's bank and bags, on both
   accounts, in one list. Bags are saved by themselves; a bank is saved
   when you open it, so open the bank once on each character. One row per
@@ -339,6 +352,18 @@ characters in, or straight away from your other account once linked.
     without your click. The X hides it until the next trade; turn it off in
     Interface Options (`/poogey config`). It hides during combat and comes
     back after.
+    **Where it shows:** while the **Working trade** window (the popped-out
+    Trade tab) is open, the popup sits right beside it: on its right, or on
+    its left if there's no room or the right would cover your Enchanting
+    window. That puts Got you, Trade, the enchant and Accept in one spot.
+    If neither side works, or the Working window isn't open, it goes under
+    the game's trade window as before. A second switch in `/poogey config`
+    keeps it under the trade window always.
+    **Mats-only trades:** beside the Working window the popup also shows
+    when there's nothing to enchant (no item in Will not be traded, or one
+    you know no enchant for), with just **Accept trade**, so you can accept
+    without reaching for the game's Trade button. It accepts the trade as
+    it is, so check what they put in first.
   - **Enchants given are recorded:** when a trade completes, the enchant
     that was waiting on their item (as the trade window showed it) is saved
     on their Requests row and counted as **given** on the Demand view. It
@@ -352,18 +377,6 @@ characters in, or straight away from your other account once linked.
     you. It only works in a group, and in a raid it needs leader or assist.
     To remind you, chat says when to press it: when you invite someone
     (Invite button, Ctrl-click, `/invite` or the right-click menu) and they
-    **Where it shows:** while the **Working trade** window (the popped-out
-    Trade tab) is open, the popup sits right beside it: on its right, or on
-    its left if there's no room or the right would cover your Enchanting
-    window. That puts Got you, Trade, the enchant and Accept in one spot.
-    If neither side works, or the Working window isn't open, it goes under
-    the game's trade window as before. A second switch in `/poogey config`
-    keeps it under the trade window always.
-    **Mats-only trades:** beside the Working window the popup also shows
-    when there's nothing to enchant (no item in Will not be traded, or one
-    you know no enchant for), with just **Accept trade**, so you can accept
-    without reaching for the game's Trade button. It accepts the trade as
-    it is, so check what they put in first.
     accept within 2 minutes (or you're already in a group), and, while
     you're working, when any group forms (unless auto-decline turned their
     invite down). Once per group. Turn the reminder off under Setup.
@@ -895,6 +908,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
+| `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, and where to get them), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey in` | Clock in and open just the Trade Board in its own window (no main window) |
 | `/poogey out` | Clock out and close the popped-out Trade window |
@@ -902,7 +916,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
-| `/poogey adforget` | Forget this character's enchants (if you dropped Enchanting) |
+| `/poogey adforget` | Forget this character's enchants and Recipes checklist (if you dropped Enchanting) |
 | `/poogey demand [reset]` | Open the Demand view on the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
@@ -938,6 +952,15 @@ has new ones; it never deletes anything from BugSack.
 
 - The "thank-you whisper doesn't re-add them" check is forgotten on
   /reload: a "ty" right after a reload puts them back on Requests.
+- Recipes view: the recipe list was put together in Dec 2026 from public
+  WoW Forever data, which didn't yet say where many of the new Forever
+  recipes come from (they show "Not known yet"), and a recipe whose name is
+  spelled differently in game shows as missing (right-click to hide it).
+  English recipe names only. Only characters played on this PC/account
+  show: your other account's enchanters aren't synced. Up to 4 enchanters
+  get a name button (the one you're on always does). It only ever adds
+  recipes it reads; `/poogey adforget` clears a character that dropped
+  Enchanting.
 - Bank view: a bank is only saved when you open it on that character, so
   it shows what was there then. Mail, the keyring and equipped items
   aren't counted. Items with random bonuses ("of the Monkey", "of the

@@ -24,7 +24,7 @@ local SECTIONS = {
         id = "start", title = "Start here",
         summary = "Poogey's toolbox: gold, reputation and cooldowns across all your alts, plus a work mode for selling enchants.",
         steps = {
-            "Type `/poogey` (or `/pt`) to open or close this window. Five tabs across the top: *Characters* (Gold, Rep, Cooldowns and Bank, picked with the buttons at the top right), *Trade*, *Sales* (Sales and Demand), *Group* and *Guide*. Drag the title to move it, drag the bottom-right corner to resize it, press Escape to close it.",
+            "Type `/poogey` (or `/pt`) to open or close this window. Five tabs across the top: *Characters* (Gold, Rep, Cooldowns, Bank and Recipes, picked with the buttons at the top right), *Trade*, *Sales* (Sales and Demand), *Group* and *Guide*. Drag the title to move it, drag the bottom-right corner to resize it, press Escape to close it.",
             "Log in each character once. An addon can only read the character you're playing, so each alt fills in the first time you play it.",
             "Got two WoW accounts? Link them (see *Two accounts*) and both see every character.",
             "Settings are under `/poogey config`, or Interface Options > AddOns > Poogey Tools.",
@@ -255,7 +255,7 @@ local SECTIONS = {
         commands = {
             { "/poogey ad", "post your ad once" },
             { "/poogey ad now", "post it even if the timer isn't up" },
-            { "/poogey adforget", "forget this character's enchants" },
+            { "/poogey adforget", "forget this character's enchants (and its Recipes checklist)" },
         },
     },
     {
@@ -413,6 +413,29 @@ local SECTIONS = {
         },
         commands = {
             { "/poogey bank [search]", "open the Bank view, optionally searching" },
+        },
+    },
+    {
+        id = "recipes", title = "Recipe checklist", tab = "recipes",
+        summary = "Which Enchanting recipes you have, which you're missing, and where to get the missing ones.",
+        steps = {
+            "Open your Enchanting window once on each enchanter, so the addon reads what they know and their skill.",
+            "Open the *Characters* tab and click *Recipes* at the top right (or type `/poogey book`).",
+            "*Missing* (top right) lists what you don't have yet, lowest skill first. *Have* lists what you know, *All* both.",
+            "Each row: the recipe, the *Skill* it needs, and *Where to get it*: trainer, vendor, reputation, drop or quest, with who and where when known. Hover a row for more.",
+            "Green = you have it. Grey with an orange skill = your skill is too low for it yet.",
+            "Type in *Search* to find a recipe or a place: \"bracer\", \"wand\", \"Stratholme\", \"Timbermaw\".",
+            "The *at a trainer now* tile counts missing trainer recipes your skill is already high enough for.",
+            "Got more than one enchanter? Their name buttons sit right of the search box.",
+        },
+        tips = {
+            "Right-click a recipe to hide it (say it doesn't exist on your server, or you don't want it). *Hidden* shows them; right-click there to bring one back.",
+            "Many new WoW Forever recipes say *Not known yet*: where they come from wasn't published when this list was made.",
+            "Only characters played on this PC and account show here; your other account's enchanters don't sync yet.",
+            "Dropped Enchanting? `/poogey adforget` clears this character's recipes; reopen Enchanting to read them again.",
+        },
+        commands = {
+            { "/poogey book [search]", "open the Recipes view, optionally searching" },
         },
     },
     {

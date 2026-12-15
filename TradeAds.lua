@@ -98,6 +98,9 @@ end
 ---------------------------------------------------------------------------
 local function SaveEnchants(names)
     if not names then return end
+    -- The Recipes view (RecipeBook.lua) also saves rods, oils and wands,
+    -- and the Enchanting skill, from the same scan.
+    if ns.RecipeBookSave then ns.Safe(ns.RecipeBookSave)(names) end
     local c = ns.CurrentChar()
     local added = 0
     for _, n in ipairs(names) do
@@ -1185,7 +1188,9 @@ ns.AddCommand("ad", "[now] post your trade ad (now: even if the timer isn't up)"
 end)
 
 ns.AddCommand("adforget", "forget this character's known enchants (reopen Enchanting to re-read)", function()
-    ns.CurrentChar().enchants = nil
+    local c = ns.CurrentChar()
+    c.enchants, c.enchCrafts, c.enchSkill = nil, nil, nil   -- enchCrafts/enchSkill: Recipes view
+    if ns.RefreshRecipeBookPanel then ns.RefreshRecipeBookPanel(true) end
     ns.Print("forgot this character's enchants. Open your Enchanting window to read them again.")
     Changed()
 end)
