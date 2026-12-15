@@ -61,7 +61,7 @@ read_globals = {
     "GetItemInfo",
     "TradeFrame", "TRADE_ENCHANT_SLOT",
     -- Opening a trade from a row click (existence-checked in Compat.lua)
-    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer", "UnitIsAFK",
+    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer", "UnitIsAFK", "UnitIsDND", "GetGameTime",
     -- Enchant popup: secure click-to-cast buttons (existence-checked)
     "InCombatLockdown", "GetItemInfoInstant", "GetCVarBool",
     "DoCraft", "DoTradeSkill", "ClickTargetTradeButton", "SpellIsTargeting", "AcceptTrade", "UnitCastingInfo", "StaticPopup_Visible",

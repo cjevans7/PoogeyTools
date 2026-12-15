@@ -141,7 +141,7 @@ local function CreateWindow()
     win.pause:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(ns.GphPaused() and "Back to work: the gold count, auto-decline and auto-invite start again."
-            or "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling.",
+            or "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling. Also sets /dnd with your lunch auto-reply, if you have one (Trade > Setup).",
             1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -244,6 +244,14 @@ function ns.GphStart()
     Changed()
 end
 
+-- The lunch break's whisper auto-reply (Brb.lua): /dnd goes on with the
+-- pause and off with the resume or clock-out; s.dnd holds its text while
+-- it's ours.
+local function ReplyOff(s)
+    if s.dnd and ns.LunchReplyOff then ns.LunchReplyOff() end
+    s.dnd = nil
+end
+
 function ns.GphStop()
     local s = Session()
     if not s then return end
@@ -252,6 +260,7 @@ function ns.GphStop()
         FormatDuration(Elapsed(s)), SignedMoney(s.earned - s.spent),
         perHour and (" (" .. SignedMoney(perHour) .. " / hour)") or ""))
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
+    ReplyOff(s)
     ns.CurrentChar().gph = nil
     if win then win:Hide() end
     Changed()
@@ -261,24 +270,35 @@ end
 
 -- Pause also pauses Trade's auto-decline and auto-invite (Trade.lua asks
 -- ns.GphPaused), so the chat line says which of those are on.
-local function SayPaused(paused)
+local function SayPaused(paused, replied)
     local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
     ns.Print((paused and "on lunch break: the gold count is paused" or "back to work: the gold count is running again")
-        .. (extra and ("; " .. extra) or "") .. ".")
+        .. (extra and ("; " .. extra) or "")
+        .. (replied and "; whispers get your lunch auto-reply (/dnd; change or blank it in Trade > Setup)" or "") .. ".")
 end
 
-function ns.GphPause()
+-- noReply: BRB pausing under its own /afk reply.
+function ns.GphPause(noReply)
     local s = Session()
     if not s then return end
     if s.segStart then
         s.accum = s.accum + (time() - s.segStart)
         s.segStart = nil
+        if not noReply and ns.LunchReplyOn then s.dnd = ns.LunchReplyOn() end
     else
         s.segStart = time()
         s.lastMoney = GetMoney()   -- money moved while paused doesn't count
+        ReplyOff(s)
     end
-    SayPaused(s.segStart == nil)
+    SayPaused(s.segStart == nil, s.segStart == nil and s.dnd)
     Changed()
+end
+
+-- The lunch break's /dnd text while it's ours, else nil (Brb.lua's Back
+-- puts it back on after a BRB taken during the lunch break).
+function ns.GphLunchReplied()
+    local s = Session()
+    return s ~= nil and type(s.dnd) == "string" and s.dnd ~= "" and s.dnd or nil
 end
 
 -- True while working but paused. A running session is briefly segStart-less
@@ -296,7 +316,7 @@ function ns.GphReset()
     local paused = s.segStart == nil and not s.resume
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
     local new = NewSession()
-    if paused then new.segStart = nil end
+    if paused then new.segStart = nil; new.dnd = s.dnd end
     ns.CurrentChar().gph = new
     Changed()
 end

@@ -88,8 +88,17 @@ local function S()
             .. "the enchant train is leaving the station :)"
     end
     -- Brb.lua: the BRB / Back messages (blank = don't post).
-    if t.brbMsg == nil then t.brbMsg = "Quick bio break / snack run, back in 2 minutes! Nobody touch my mats ;)" end
+    if t.brbMsg == nil then t.brbMsg = "Quick bio break / snack run, back in a few minutes! Nobody touch my mats ;)" end
     if t.backMsg == nil then t.backMsg = "Back! Snack acquired, who's next? :)" end
+    -- Whisper auto-replies ({time} = when you're back, server clock).
+    if t.brbReply == nil then
+        t.brbReply = "Quick bio break / snack run, back around {time} server time. Whisper away, I'll see it!"
+    end
+    if t.brbMinutes == nil then t.brbMinutes = 5 end
+    if t.lunchReply == nil then
+        t.lunchReply = "On lunch break from enchanting, back around {time} server time. Whisper anyway, I'll get to you!"
+    end
+    if t.lunchMinutes == nil then t.lunchMinutes = 30 end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
     if t.ad == nil then t.ad = DEFAULT_AD end
@@ -3410,12 +3419,20 @@ local function CreateSetup(parent)
     Box("crusader", BOX_W)
     Label("Party heads-up, sent to party chat by the Heads-up button once your group has 4+ (blank = none)")
     Box("partyReady", BOX_W)
-    Label("BRB message, posted to party/raid by the BRB button and used as your /afk reply (blank = none)")
+    Label("BRB message, posted to party/raid by the BRB button (blank = none; {time} = when you're back)")
     Box("brbMsg", BOX_W)
     Label("Back message, posted to party/raid when you press Back (blank = none)")
     Box("backMsg", BOX_W)
-    Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB message",
+    Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB auto-reply below",
         function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
+    Label("BRB auto-reply to whispers (blank = the BRB message; {time} = server time you're back)")
+    Box("brbReply", BOX_W)
+    Label("BRB: minutes until you're back (for {time})")
+    Box("brbMinutes", 40, true)
+    Label("Lunch break auto-reply: Lunch break sets /dnd with this so the game answers whispers (blank = none)")
+    Box("lunchReply", BOX_W)
+    Label("Lunch break: minutes until you're back (for {time})")
+    Box("lunchMinutes", 40, true)
 
     -- Misc
     Gap()
@@ -3546,7 +3563,8 @@ local function BuildPanel()
     TipOn(panel.pause, function()
         local st = ns.GphState()
         if not st then return "Lunch break: pauses the gold-per-hour clock (clock in first)." end
-        return st.running and "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
+        return st.running and ("Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
+                .. (strtrim(S().lunchReply or "") ~= "" and " Also sets /dnd with your lunch auto-reply (Setup), so the game answers whispers." or ""))
             or "Back to work: the gold count, auto-decline and auto-invite start again."
     end)
 

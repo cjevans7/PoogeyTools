@@ -110,14 +110,20 @@ characters in, or straight away from your other account once linked.
     group invites get the game's normal popup and "inv" whispers aren't
     auto-invited, so you can join a friend's group or run a dungeon. The
     Board and Requests keep filling. **Back to work** turns them back on, and
-    chat says which ones paused or came back.
+    chat says which ones paused or came back. Lunch break also sets /dnd with
+    your **lunch auto-reply**, so the game answers anyone who whispers you
+    ("On lunch break from enchanting, back around 3:45 server time...");
+    Back to work or clocking out turns it off. Edit it (blank = no
+    auto-reply) and its minutes under **Setup**.
   - **BRB** is for a quick bio break or snack run. In a group, it posts your
-    BRB message to party (or raid) chat; it also goes /afk with that message,
-    so the game itself answers anyone who whispers you; and if you're
+    BRB message to party (or raid) chat; it also goes /afk with your **BRB
+    auto-reply**, so the game itself answers anyone who whispers you; and if you're
     clocked in it takes a Lunch break. The button then says **Back**: press
     it when you return to clear /afk, post your back message and go back to
-    work (only if BRB was what paused it). Both messages and the /afk switch
-    are in **Setup** (blank message = nothing posted). Nothing is ever posted
+    work (only if BRB was what paused it; if you were already on a Lunch
+    break, its auto-reply comes back instead). The messages, auto-replies,
+    minutes and the /afk switch are in **Setup** (blank message = nothing
+    posted). `{time}` in a message becomes the server time you'll be back. Nothing is ever posted
     by itself, only from the button, `/poogey brb` or its key binding.
   - **One toolbar** along the top: the **Board**, **Ad** and
     **Setup** views on the left, then (on the Board view) **Recipes**, which
