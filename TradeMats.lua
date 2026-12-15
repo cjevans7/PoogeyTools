@@ -106,6 +106,17 @@ local function Links()
     return ns.db.enchantLinks
 end
 
+-- Effect text fit to save: colour and link codes out, spaces squeezed,
+-- at most 150 characters. nil when empty, or when it has unfilled "$s1"
+-- numbers (useless for number search).
+local function CleanEffect(text)
+    if type(text) ~= "string" or api.IsSecret(text) then return nil end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", "")
+    text = strtrim((text:gsub("%s+", " ")))
+    if text == "" or text:find("$", 1, true) then return nil end
+    return text:sub(1, 150)
+end
+
 local function SaveLinks()
     if not api.EnchantRecipeLinks then return end
     local ok, scanned = pcall(api.EnchantRecipeLinks)
@@ -125,11 +136,8 @@ local function SaveLinks()
         -- Colour and link codes out; text with unfilled "$s1" numbers is
         -- useless for number search, so it's skipped.
         if type(name) == "string" and name:find("^Enchant ") and type(text) == "string" then
-            text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", "")
-            text = strtrim((text:gsub("%s+", " ")))
-            if text ~= "" and not text:find("$", 1, true) then
-                ns.db.enchantEffects[name] = text:sub(1, 150)
-            end
+            text = CleanEffect(text)
+            if text then ns.db.enchantEffects[name] = text end
         end
     end
 end
@@ -182,6 +190,25 @@ function ns.EnchantRecipeMessage(names)
     return table.concat(pieces, " / "), sent, left
 end
 
+-- Recipes with a saved link but no effect text (this client's window gave
+-- none): read it from the link's tooltip, once per recipe per session.
+local effectTried = {}
+local function FillEffects()
+    if not api.LinkEffectText or not ns.db then return end
+    if type(ns.db.enchantEffects) ~= "table" then ns.db.enchantEffects = {} end
+    local eff = ns.db.enchantEffects
+    for name in pairs(type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do
+        -- Up to 3 tries a session (spell data can load a moment later).
+        local tries = effectTried[name] or 0
+        if type(name) == "string" and name:find("^Enchant ") and not eff[name] and tries < 3 then
+            effectTried[name] = tries + 1
+            local link = LinkFor(name)
+            local text = link and CleanEffect(api.LinkEffectText(link))
+            if text then eff[name] = text end
+        end
+    end
+end
+
 -- Recipes for the search box (the recipe basket): every enchant with a
 -- saved link or saved mats whose text holds all the typed words (any
 -- order, any case). Its text is the name, short label, the words buyers
@@ -192,6 +219,7 @@ end
 -- ("bracers"). Short labels starting with the first word come first, then
 -- A-Z by label. At most `max`.
 function ns.EnchantRecipeSearch(query, max)
+    FillEffects()
     local words, numbers = {}, {}
     -- Little words people type ("+10 to bracers") are skipped.
     local filler = { to = true, ["for"] = true, on = true, the = true, a = true, an = true, of = true, ["in"] = true }

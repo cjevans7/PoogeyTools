@@ -497,15 +497,15 @@ local function SendRecipes(name, e, kind)
     end
 end
 
--- The Shift-click line for a row's tooltip: it opens the recipe basket
+-- The Shift-click line for a row's tooltip: it opens the Recipe sender
 -- (RecipeBasket.lua); nothing is sent until you press Send there.
 local function ShiftClickLine(name, e, kind)
     local wants = RecipeWants(name, e, kind)
     if #wants > 0 then
-        return "Shift-click to pick recipes to send them (opens the recipe basket with "
-            .. RecipeLabels(wants) .. " in it; sends nothing yet)."
+        return "Shift-click to pick recipes to send them (opens the Recipe sender with "
+            .. RecipeLabels(wants) .. " in it; sends nothing yet). Already open: they become who it sends to."
     end
-    return "Shift-click to pick recipes to send them (opens the recipe basket; sends nothing yet)."
+    return "Shift-click to pick recipes to send them (opens the Recipe sender; sends nothing yet). Already open: they become who it sends to."
 end
 
 -- { [recipe] = true } for every want that's done: given, or another
@@ -1646,7 +1646,7 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to open the recipe basket for them. "
+            .. "Click a name to whisper them; Shift-click a name to open the Recipe sender for them. "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1977,7 +1977,7 @@ local function MarkDone(e)
     e.status, e.tagsRestarted, e.doneAt = "done", nil, time()
 end
 
--- The recipe basket (RecipeBasket.lua): pick every recipe a buyer asked
+-- The Recipe sender (RecipeBasket.lua): pick every recipe a buyer asked
 -- for, then send them all with one click. Opened from a row's Shift-click,
 -- its right-click menu ("Pick recipes to send..."), the Recipe icon's
 -- right-click and /poogey recipe. It sits under the window you opened it
@@ -2023,6 +2023,40 @@ function ns.TradeBuyer(name)
     return wants, lines
 end
 
+-- For the recipe sender's "To:" list: everyone on your lists, as
+-- { name =, where = "Requests"|"Board"|"Party", wants = {recipes} }:
+-- open requests, then Board posts, newest first, then party members not
+-- already listed.
+function ns.TradePeople()
+    local out, seen = {}, {}
+    if not ns.db then return out end
+    local function Take(list, where)
+        table.sort(list, function(a, b) return (tonumber(a.time) or 0) > (tonumber(b.time) or 0) end)
+        for _, e in ipairs(list) do
+            if not seen[e.name] then
+                seen[e.name] = true
+                out[#out + 1] = { name = e.name, where = where, wants = (ns.TradeBuyer(e.name)) }
+            end
+        end
+    end
+    local reqs, posts, members = {}, {}, {}
+    for k, r in pairs(Requests()) do
+        if type(k) == "string" and type(r) == "table" and r.status ~= "done" then
+            reqs[#reqs + 1] = { name = k, time = r.time }
+        end
+    end
+    for k, p in pairs(board) do
+        if type(k) == "string" and type(p) == "table" then posts[#posts + 1] = { name = k, time = p.time } end
+    end
+    for k in pairs(partyByName) do
+        if type(k) == "string" then members[#members + 1] = { name = k, time = 0 } end
+    end
+    Take(reqs, "Requests")
+    Take(posts, "Board")
+    Take(members, "Party")
+    return out
+end
+
 -- For the basket: send one whisper (true if sent) and refresh the lists.
 function ns.TradeWhisper(msg, name)
     local ok = Whisper(msg, name)
@@ -2039,7 +2073,7 @@ function OpenRecipePicker(name, from)
         ns.OpenRecipeBasket(name, from and TopWindow(from))
     end
 end
-end -- do (recipe basket hooks)
+end -- do (Recipe sender hooks)
 ns.TradeOpenBasket = function(name, from) OpenRecipePicker(name, from) end
 
 local ACTIONS = {
@@ -2133,13 +2167,13 @@ local ACTIONS = {
             return tip .. "\n(To check them or add more first: Pick recipes to send..., or Shift-click the row.)"
         end,
     },
-    -- The recipe basket (RecipeBasket.lua) for this player.
+    -- The Recipe sender (RecipeBasket.lua) for this player.
     findRecipe = {
         label = function() return "Pick recipes to send..." end,
         ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e) OpenRecipePicker(e.name, menu and menu.row) end,
         tip = function(e)
-            return "Open the recipe basket for " .. e.name .. ": what they wrote, the recipes spotted in it, and a "
+            return "Open the Recipe sender for " .. e.name .. ": what they wrote, the recipes spotted in it, and a "
                 .. "search (names or numbers) to add more. Sends nothing until you press Send there."
         end,
     },
@@ -2518,10 +2552,10 @@ local function CreateRow(parent, i)
         if #RecipeWants(e.name, e, row.kind) > 0 then
             GameTooltip:AddLine("Click: " .. ACTIONS.recipes.tip(e, row.kind, true), 1, 1, 1, true)
         else
-            GameTooltip:AddLine("Click: open the recipe basket to pick recipes for " .. e.name
+            GameTooltip:AddLine("Click: open the Recipe sender to pick recipes for " .. e.name
                 .. " (they didn't name an enchant).", 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Right-click: open the recipe basket (check, add more, then Send).", 0.5, 0.8, 1, true)
+        GameTooltip:AddLine("Right-click: open the Recipe sender (check, add more, then Send).", 0.5, 0.8, 1, true)
         GameTooltip:Show()
     end)
     row.recipe:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2554,7 +2588,7 @@ local function CreateRow(parent, i)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
     -- nothing is sent until you type and press Enter. Ctrl-click invites;
-    -- Shift-click opens the recipe basket for them (RecipeBasket.lua; sends
+    -- Shift-click opens the Recipe sender for them (RecipeBasket.lua; sends
     -- nothing until you press Send there). Alt-click removes
     -- them, like the X. Right-click opens the menu of everything else.
     -- (Middle click stays free.)
@@ -3559,6 +3593,20 @@ local function BuildPanel()
         panel.views[v[1]] = b
     end
 
+    -- Recipe sender (RecipeBasket.lua): opens or closes it under the window.
+    panel.recipes = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.recipes:SetSize(62, 22)
+    panel.recipes:SetPoint("LEFT", prev, "RIGHT", 3, 0)
+    panel.recipes:SetText("Recipes")
+    panel.recipes:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleRecipeSender then ns.ToggleRecipeSender(panel) end
+    end))
+    TipOn(panel.recipes, "Recipe sender: opens under this window. Search and stack recipes, "
+        .. "pick who gets them (from Requests, the Board and your party, or type any name), then Send. "
+        .. "Click again to close it.")
+    ns.Skin.Button(panel.recipes)
+    ns.TradeRecipesButton = panel.recipes
+
     -- Board view: two sections, each a header line with a Clear button and
     -- a named scroll list (named so the skin can find its scroll bar).
     local function Section(scrollName, clearText, clearTip, onClear)
@@ -3898,6 +3946,8 @@ function ns.RefreshTradePanel()
     end
 
     local onBoard = view == "board"
+    -- Recipes only on the Board view (the Board button grows on the others).
+    if panel.recipes then panel.recipes:SetShown(onBoard) end
     for _, sec in ipairs({ panel.req, panel.board }) do
         sec.head:SetShown(onBoard)
         if not onBoard then
@@ -3979,7 +4029,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
 end)
-ns.AddCommand("recipe", "[name] open the recipe basket for a player (no name: your target)", function(arg)
+ns.AddCommand("recipe", "[name] open the Recipe sender for a player (no name: your target)", function(arg)
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then

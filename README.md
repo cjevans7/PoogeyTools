@@ -120,7 +120,8 @@ characters in, or straight away from your other account once linked.
     are in **Setup** (blank message = nothing posted). Nothing is ever posted
     by itself, only from the button, `/poogey brb` or its key binding.
   - **One toolbar** along the top: the **Board**, **Ad** and
-    **Setup** views on the left; **BRB**, **Clock in**, **Lunch break**, **Post ad**
+    **Setup** views on the left, then (on the Board view) **Recipes**, which
+    opens the Recipe sender; **BRB**, **Clock in**, **Lunch break**, **Post ad**
     and **Pop out** on the right. The whole panel sits on a solid dark
     background so the game world doesn't show through.
   - The **Board** view shows two lists at once, so you never switch tabs:
@@ -185,13 +186,13 @@ characters in, or straight away from your other account once linked.
     requests), a small scroll icon (**Recipe**) and the X takes them off
     the list. **Recipe** sits in the same spot on every row: click it to
     whisper the recipes they asked for straight away (one whisper);
-    if they didn't name an enchant it opens the recipe basket for them
-    instead. Right-click it to open the recipe basket any time. On the
+    if they didn't name an enchant it opens the Recipe sender for them
+    instead. Right-click it to open the Recipe sender any time. On the
     Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
     go: **Ask** until you've answered them, **Invite**, **Trade** once
     they're in your group, **Done** once they're enchanted, then **Ty** on
     the finished row. **Right-click** a row for everything else: Trade or
-    Invite, Ask, Cru (or Crusader price), Got you, Send recipes (right away), Pick recipes to send... (the recipe basket), Enchanting link, Done or Reopen, Ty, Poor,
+    Invite, Ask, Cru (or Crusader price), Got you, Send recipes (right away), Pick recipes to send... (the Recipe sender), Enchanting link, Done or Reopen, Ty, Poor,
     Block (Board rows) and Remove. Only what applies to that person is
     listed; hover an item to see exactly what it whispers. Escape or a
     click anywhere else closes the menu.
@@ -234,7 +235,7 @@ characters in, or straight away from your other account once linked.
     `/poogey cru Name`. Hover any
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
-    to invite them; **Shift-click** the row to open the **recipe basket** for them
+    to invite them; **Shift-click** the row to open the **Recipe sender** for them
     (below); right-click > **Send recipes** whispers the recipes they
     asked for straight away, in one whisper; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
@@ -245,7 +246,17 @@ characters in, or straight away from your other account once linked.
     link and the recipe links (recipe links are shared across the
     account); they refresh every time you open it. A recipe with no link
     saved yet is sent as its mats in plain text.
-  - **Recipe basket:** for buyers who want several recipes. Shift-click a
+  - **Recipe sender** (the **Recipes** button on the toolbar): a window
+    under the Trade window for sending recipes to anyone. Search and stack
+    the recipes first, then pick who gets them in **To:**: type part of a
+    name and pick from people on Requests, the Board and in your party, or
+    use the last row to send to the name exactly as typed (anyone, even
+    someone not on your lists). While it's open, Shift-clicking someone's
+    row or party button makes them the one it sends to. Changing who it's
+    for keeps the recipes you added yourself, swaps the last person's
+    guesses for the new person's and clears the "sent" marks, so the same
+    stack can go to the next buyer. It's also how you send several
+    recipes to one buyer from their row: Shift-click a
     row, party member or name in party chat (or right-click > **Pick
     recipes to send...**, the Recipe icon's right-click, or `/poogey recipe
     Name`). It opens under the window (above it when the window is low on
@@ -354,7 +365,7 @@ characters in, or straight away from your other account once linked.
     level, with a **Trade** button each. Their
     box is tinted with their Requests status colour (orange for mats in,
     green for new, and so on) and offline members are greyed out. Click a
-    name to whisper, Shift-click to open the recipe basket for them,
+    name to whisper, Shift-click to open the Recipe sender for them,
     right-click for Trade, Got you, Send recipes, Pick recipes to
     send..., Enchanting link and, when you lead, **Remove from
     group** (the game asks you to confirm). **Book**, right of the Party
@@ -382,7 +393,7 @@ characters in, or straight away from your other account once linked.
     party and raid chat (raid lines marked [R]), newest at the bottom, with
     the time. Someone who's on Requests has their status next to their name,
     e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to open the recipe basket for them. Click empty
+    whisper; Shift-click it to open the Recipe sender for them. Click empty
     space in the chat box to open your chat already set to /p (/ra in a
     raid). While you're
     working, a short ping plays when someone else says something. On
@@ -847,8 +858,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
-| `/poogey recipe [name]` | Open the recipe basket for that player (no name: your target) |
-| `/poogey aliases [clear [name]]` | List the recipe names the recipe basket learned; `clear` forgets all, `clear <name>` one |
+| `/poogey recipe [name]` | Open the Recipe sender for that player (no name: your target) |
+| `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
@@ -957,9 +968,10 @@ has new ones; it never deletes anything from BugSack.
   doesn't know. If this client can't make recipe links, the recipe goes
   as its mats in plain text (`/poogey debug` > mats line shows which
   link calls exist). Send recipes sends one whisper; recipes that don't
-  fit in it are named in chat so you can send them from the recipe basket.
-- Number search in the recipe basket needs the recipe's effect text, read
-  when you open Enchanting (after updating, open it once). Common enchants
+  fit in it are named in chat so you can send them from the Recipe sender.
+- Number search in the Recipe sender reads each recipe's effect text from your
+  Enchanting window, or from its saved recipe link when the window gives
+  none (the first search of a session does that). Common enchants
   also match the numbers buyers use for them ("9 str") without it.
 - Enchant tags are guessed from English words, so they can be wrong ("no
   fiery, just crusader" tags both) or missing (a vague "can u do my

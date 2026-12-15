@@ -36,6 +36,7 @@ read_globals = {
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",
     "C_Reputation", "C_Spell", "C_Timer", "C_TradeSkillUI",
+    "C_TooltipInfo",   -- newer engines only; existence-checked in Compat.lua (api.LinkEffectText)
 
     -- Functions
     "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",

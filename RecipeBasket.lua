@@ -1,4 +1,4 @@
--- PoogeyTools: Recipe basket
+-- PoogeyTools: Recipe sender
 -- Gathers every recipe a buyer asked for, then whispers their links.
 --   * Opens from a Board/Requests row or party member (Shift-click, the
 --     Recipe icon's right-click, the row menu's "Pick recipes to send...")
@@ -14,11 +14,18 @@
 --   * When you added a recipe by searching for words the buyer used ("+10
 --     bracers"), Send remembers those words for that recipe, so next time
 --     it's spotted by itself (TradeAds.lua, /poogey aliases).
+--   * It's also the Recipe sender (the Recipes button on the Trade
+--     toolbar): stack recipes first, then pick who gets them in "To:" (from
+--     Requests, the Board and your party, or any typed name), or Shift-click
+--     someone's row. Changing who it's for keeps the recipes you added by
+--     hand, swaps the last person's guesses for the new person's, and
+--     clears the "sent" marks, so the same stack can go to the next buyer.
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
 
-local W, H = 300, 426
+local W, H = 300, 452
+local TO_H = 26                 -- the "To:" row pushes everything under it down
 local MAX_ITEMS = 10            -- recipes in the basket (2 columns x 5)
 local RESULT_ROWS, ROW_H = 6, 18
 local SAID_LINES = 3
@@ -30,6 +37,7 @@ local target, plain = nil, ""   -- who it's for; their words, lowercased
 local saidLines = {}
 local armed = false             -- Enter on an empty box may send (you changed the basket)
 local lastSend = 0
+local picking = false           -- the result rows list people (the "To:" box is in use)
 
 local function Label(r) return ns.EnchantLabel and ns.EnchantLabel(r) or r end
 local function Short(name) return name:match("^[^%-]+") or name end
@@ -63,7 +71,11 @@ local function Add(r, query)
     if type(r) ~= "string" then return end
     local it = Has(r)
     if it then
-        if it.sent then it.sent = nil; armed = true; Draw() end
+        -- Added by hand now: it stays when the recipient changes.
+        it.guess = nil
+        if query and query ~= "" then it.query = query end
+        if it.sent then it.sent = nil; armed = true end
+        Draw()
         SetStatus(Label(r) .. " is already in the basket.", 0.8, 0.8, 0.8)
         return
     end
@@ -113,7 +125,10 @@ local function Learn(it)
 end
 
 local function Send()
-    if not target then return end
+    if not target then
+        SetStatus("Pick who gets them first: type a name in To:, or Shift-click their row.", 1, 0.44, 0.44)
+        return
+    end
     local now = GetTime()
     if now - lastSend < SEND_GUARD then return end
     local names = Unsent()
@@ -163,7 +178,57 @@ end
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
+-- People for the "To:" list matching what's typed (any part of the name,
+-- any case), exact matches first; the last row is always the typed name
+-- as-is, for someone who isn't on your lists.
+local function People(typed)
+    local list = ns.TradePeople and ns.TradePeople() or {}
+    local low = typed:lower()
+    local exact, rest = {}, {}
+    for _, p in ipairs(list) do
+        local n = p.name:lower()
+        if low == "" or n:find(low, 1, true) then
+            if n == low or Short(p.name):lower() == low then exact[#exact + 1] = p else rest[#rest + 1] = p end
+        end
+    end
+    for _, p in ipairs(rest) do exact[#exact + 1] = p end
+    local out = {}
+    for i = 1, math.min(#exact, RESULT_ROWS) do out[i] = exact[i] end
+    if typed ~= "" and not (exact[1] and (exact[1].name:lower() == low or Short(exact[1].name):lower() == low)) then
+        out[math.min(#out + 1, RESULT_ROWS)] = { name = typed, typed = true }
+    end
+    return out
+end
+
+local function FillPeople()
+    local typed = strtrim(f.to:GetText() or "")
+    local list = People(typed)
+    f.hint:SetText(#list > 0 and "Pick who gets them (Enter takes the first):"
+        or "Nobody on Requests, the Board or in your party: type a name.")
+    f.results = list
+    for i, b in ipairs(f.rows) do
+        local p = list[i]
+        b.recipe, b.person = nil, p
+        if p then
+            local text
+            if p.typed then
+                text = "|cffffd100" .. p.name .. "|r  |cff999999(as typed: not on your lists)|r"
+            else
+                local tags = {}
+                for _, r in ipairs(p.wants or {}) do tags[#tags + 1] = Label(r) end
+                text = (i == 1 and "|cffffd100" or "|cffffffff") .. p.name .. "|r  |cff999999" .. p.where
+                    .. (#tags > 0 and (": " .. table.concat(tags, ", ")) or "") .. "|r"
+            end
+            b.text:SetText(text)
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+end
+
 local function FillResults()
+    if picking then FillPeople() return end
     local query = strtrim(f.edit:GetText() or "")
     local names = {}
     if query ~= "" and ns.EnchantRecipeSearch then names = ns.EnchantRecipeSearch(query, RESULT_ROWS) end
@@ -177,7 +242,7 @@ local function FillResults()
     f.results = names
     for i, b in ipairs(f.rows) do
         local r = names[i]
-        b.recipe = r
+        b.recipe, b.person = r, nil
         if r then
             local mark = Has(r) and "  |cff40ff40(in basket)|r" or ""
             b.text:SetText((i == 1 and "|cffffd100" or "|cffffffff") .. Label(r) .. "|r  |cff999999"
@@ -222,14 +287,83 @@ function Draw()
     end
     for i = 1, SAID_LINES do
         local line = saidLines[#saidLines - SAID_LINES + i]
-        f.said[i]:SetText(line and Visible(line) or (i == 1 and #saidLines == 0 and "|cff999999(nothing they wrote is saved)|r" or ""))
+        local empty = target and "|cff999999(nothing they wrote is saved)|r" or "|cff999999(nobody picked yet)|r"
+        f.said[i]:SetText(line and Visible(line) or (i == 1 and #saidLines == 0 and empty or ""))
     end
+    if not picking and not f.to:HasFocus() then f.to:SetText(target or "") end
     FillResults()
 end
 
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
+-- Who it's for. Keeps the recipes you added by hand (their "sent" marks
+-- cleared, so they can go again), swaps the last person's guesses for this
+-- one's. A recipient change never arms Enter: the first send to someone
+-- new is always a Send click (or a change you make). Returns how many of
+-- their guesses didn't fit.
+local function SetTarget(name)
+    target, armed, lastSend = name, false, 0
+    local wants, lines = {}, {}
+    if ns.TradeBuyer then wants, lines = ns.TradeBuyer(name) end
+    saidLines = lines or {}
+    local words = {}
+    for _, line in ipairs(saidLines) do
+        words[#words + 1] = ns.TradePlain and ns.TradePlain(line) or line:lower()
+    end
+    plain = table.concat(words, " \n ")
+    local keep = {}
+    for _, it in ipairs(items) do
+        if not it.guess then it.sent = nil; keep[#keep + 1] = it end
+    end
+    items = keep
+    -- Their tags, then anything spotted again in what they wrote (with
+    -- names learned since).
+    local dropped, tried = 0, {}
+    local function Guess(r)
+        if type(r) ~= "string" or Has(r) or tried[r] then return end
+        tried[r] = true
+        if #items < MAX_ITEMS then items[#items + 1] = { r = r, guess = true } else dropped = dropped + 1 end
+    end
+    for _, r in ipairs(wants or {}) do Guess(r) end
+    if ns.EnchantsIn then
+        for _, w in ipairs(words) do
+            for _, r in ipairs(ns.EnchantsIn(w)) do Guess(r) end
+        end
+    end
+    return dropped
+end
+
+-- A typed name fit to whisper: someone on your lists (any case) by their
+-- listed name, else as typed with a capital first letter. nil if it can't
+-- be a character name (empty, spaces).
+local function TypedName(typed)
+    typed = strtrim(typed or "")
+    if typed == "" or typed:find("%s") or ns.API.IsSecret(typed) then return nil end
+    local low = typed:lower()
+    for _, p in ipairs(ns.TradePeople and ns.TradePeople() or {}) do
+        if p.name:lower() == low or Short(p.name):lower() == low then return p.name end
+    end
+    return typed:sub(1, 1):upper() .. typed:sub(2)
+end
+
+local function PickPerson(p)
+    if type(p) ~= "table" or type(p.name) ~= "string" then return end
+    local name = p.typed and TypedName(p.name) or p.name
+    if not name then
+        SetStatus("That can't be a character name (no spaces).", 1, 0.44, 0.44)
+        return
+    end
+    local dropped = SetTarget(name)
+    picking = false
+    f.to:SetText(name)
+    f.edit:SetFocus()
+    local msg = "Sending to " .. Short(name) .. (p.typed and " (if they're online)" or "") .. ". Check the list, then Send."
+    if dropped > 0 then msg = msg .. " " .. dropped .. " of their guesses didn't fit." end
+    SetStatus(msg, 0.8, 0.8, 0.8)
+    Draw()
+end
+
 local function Tip(frame, text)
     frame:SetScript("OnEnter", function(self)
         local t = type(text) == "function" and text(self) or text
@@ -274,21 +408,53 @@ local function Build()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", 0, 0)
-    Tip(close, "Close the recipe basket (Escape does the same). Nothing is sent.")
+    Tip(close, "Close the recipe sender (Escape does the same). Nothing is sent.")
     ns.Skin.Close(close)
 
+    -- To: who gets them. While it has the cursor, the rows below list
+    -- people instead of recipes.
+    local toLabel = Small("To:", 8, -28)
+    toLabel:SetPoint("TOPRIGHT", f, "TOPLEFT", 34, -28)
+    local to = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.to = to
+    to:SetAutoFocus(false)
+    to:SetHeight(20)
+    to:SetPoint("TOPLEFT", 40, -24)
+    to:SetPoint("TOPRIGHT", -8, -24)
+    to:SetScript("OnEditFocusGained", ns.Safe(function(self)
+        picking = true
+        self:HighlightText()
+        FillResults()
+    end))
+    to:SetScript("OnTextChanged", ns.Safe(function() if picking then FillResults() end end))
+    to:SetScript("OnEnterPressed", ns.Safe(function(self)
+        local first = picking and f.results and f.results[1]
+        if type(first) == "table" then
+            PickPerson(first)
+        elseif strtrim(self:GetText() or "") == "" then
+            f.edit:SetFocus()
+        end
+    end))
+    to:SetScript("OnTabPressed", function() f.edit:SetFocus() end)
+    to:SetScript("OnEscapePressed", function() f:Hide() end)
+    Tip(to, "Who gets the recipes. Type part of a name: the list below shows people on Requests, "
+        .. "the Board and in your party; click one or press Enter for the top one. The last row sends to "
+        .. "the name exactly as you typed it, for anyone not on your lists. Shift-clicking someone's row "
+        .. "picks them too. Changing who it's for keeps the recipes you added yourself.")
+    ns.Skin.Edit(to)
+
     -- What they wrote: the last few lines, newest at the bottom.
-    Small("They said:", 8, -24, true)
+    Small("They said:", 8, -24 - TO_H, true)
     f.said = {}
-    for i = 1, SAID_LINES do f.said[i] = Small("", 12, -24 - i * 13) end
+    for i = 1, SAID_LINES do f.said[i] = Small("", 12, -24 - TO_H - i * 13) end
     local saidHit = CreateFrame("Frame", nil, f)
-    saidHit:SetPoint("TOPLEFT", 4, -22)
-    saidHit:SetPoint("TOPRIGHT", -4, -22)
+    saidHit:SetPoint("TOPLEFT", 4, -22 - TO_H)
+    saidHit:SetPoint("TOPRIGHT", -4, -22 - TO_H)
     saidHit:SetHeight(SAID_LINES * 13 + 16)
     saidHit:EnableMouse(true)
     saidHit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("What " .. tostring(target) .. " wrote", 1, 0.82, 0)
+        GameTooltip:AddLine(target and ("What " .. target .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
         if #saidLines == 0 then GameTooltip:AddLine("Nothing saved.", 0.8, 0.8, 0.8) end
         for _, line in ipairs(saidLines) do GameTooltip:AddLine(Visible(line), 1, 1, 1, true) end
         GameTooltip:Show()
@@ -296,15 +462,15 @@ local function Build()
     saidHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- The basket: fixed spots, 2 columns x 5 rows.
-    Small("Sending (click one to take it out):", 8, -82, true)
-    f.empty = Small("Empty: search below, or Shift-click a recipe in your Enchanting book.", 12, -100, true)
+    Small("Sending (click one to take it out):", 8, -82 - TO_H, true)
+    f.empty = Small("Empty: search below, or Shift-click a recipe in your Enchanting book.", 12, -100 - TO_H, true)
     f.chips = {}
     local colW = (W - 16) / 2
     for i = 1, MAX_ITEMS do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local c = CreateFrame("Button", nil, f)
         c:SetSize(colW - 4, 18)
-        c:SetPoint("TOPLEFT", 8 + col * colW, -96 - row * 20)
+        c:SetPoint("TOPLEFT", 8 + col * colW, -96 - TO_H - row * 20)
         local bg = c:CreateTexture(nil, "BACKGROUND")
         bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         bg:SetVertexColor(1, 1, 1, 0.06)
@@ -340,8 +506,8 @@ local function Build()
     f.edit = e
     e:SetAutoFocus(false)
     e:SetHeight(20)
-    e:SetPoint("TOPLEFT", 14, -202)
-    e:SetPoint("TOPRIGHT", -8, -202)
+    e:SetPoint("TOPLEFT", 14, -202 - TO_H)
+    e:SetPoint("TOPRIGHT", -8, -202 - TO_H)
     e:SetScript("OnTextChanged", ns.Safe(function() FillResults() end))
     e:SetScript("OnEnterPressed", ns.Safe(function()
         local query = strtrim(e:GetText() or "")
@@ -357,18 +523,28 @@ local function Build()
         if armed then Send() else SetStatus("Click Send to whisper them (Enter sends once you've added or taken one out).", 0.8, 0.8, 0.8) end
     end))
     e:SetScript("OnEscapePressed", function() f:Hide() end)
-    Tip(e, "Search your saved recipes by name or number (\"crus\", \"boots agi\", \"+9 bracer\"). "
+    e:SetScript("OnTabPressed", function() f.to:SetFocus() end)
+    -- The rows go back to recipes only here (never when To loses the
+    -- cursor: that could swap the rows under a click).
+    e:SetScript("OnEditFocusGained", ns.Safe(function()
+        if picking then
+            picking = false
+            f.to:SetText(target or "")
+            FillResults()
+        end
+    end))
+    Tip(e,"Search your saved recipes by name or number (\"crus\", \"boots agi\", \"+9 bracer\"). "
         .. "Enter adds the top match to the basket; Enter again on an empty box sends. "
         .. "While this box has the cursor, Shift-clicking a recipe in your Enchanting book adds it too.")
     ns.Skin.Edit(e)
 
-    f.hint = Small("", 8, -226, true)
+    f.hint = Small("", 8, -226 - TO_H, true)
     f.rows = {}
     for i = 1, RESULT_ROWS do
         local b = CreateFrame("Button", nil, f)
         b:SetHeight(ROW_H)
-        b:SetPoint("TOPLEFT", 4, -238 - (i - 1) * ROW_H)
-        b:SetPoint("TOPRIGHT", -4, -238 - (i - 1) * ROW_H)
+        b:SetPoint("TOPLEFT", 4, -238 - TO_H - (i - 1) * ROW_H)
+        b:SetPoint("TOPRIGHT", -4, -238 - TO_H - (i - 1) * ROW_H)
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", 6, 0)
@@ -376,12 +552,21 @@ local function Build()
         b.text:SetJustifyH("LEFT")
         if b.text.SetWordWrap then b.text:SetWordWrap(false) end
         ns.Skin.Font(b.text)
+        -- A row is a person or a recipe, as it was drawn.
         b:SetScript("OnClick", ns.Safe(function(self)
-            Add(self.recipe, strtrim(e:GetText() or ""))
-            e:SetText("")
-            e:SetFocus()
+            if self.person then
+                PickPerson(self.person)
+            elseif self.recipe then
+                Add(self.recipe, strtrim(e:GetText() or ""))
+                e:SetText("")
+                e:SetFocus()
+            end
         end))
         Tip(b, function(self)
+            if self.person then
+                return "Send the basket to " .. self.person.name .. (self.person.typed and " (as typed)" or "")
+                    .. ". Picks them; nothing is sent until you press Send."
+            end
             if not self.recipe then return nil end
             return self.recipe .. "\nClick to add it to the basket (sends nothing yet)."
         end)
@@ -392,23 +577,32 @@ local function Build()
     -- Send
     local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     send:SetSize(160, 22)
-    send:SetPoint("TOPLEFT", 8, -352)
+    send:SetPoint("TOPLEFT", 8, -352 - TO_H)
     send:SetScript("OnClick", ns.Safe(function() Send() end))
     Tip(send, function()
-        return "Whisper " .. tostring(target) .. " the recipes in the basket right now: one whisper per click, "
+        if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
+        return "Whisper " .. target .. " the recipes in the basket right now: one whisper per click, "
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
     end)
     ns.Skin.Button(send)
     f.send = send
 
     f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.status:SetPoint("TOPLEFT", 8, -378)
-    f.status:SetPoint("TOPRIGHT", -8, -378)
+    f.status:SetPoint("TOPLEFT", 8, -378 - TO_H)
+    f.status:SetPoint("TOPRIGHT", -8, -378 - TO_H)
     f.status:SetJustifyH("LEFT")
     f.status:SetJustifyV("TOP")
     ns.Skin.Font(f.status)
 
-    f:SetScript("OnHide", function() e:ClearFocus() end)
+    f:SetScript("OnHide", function()
+        e:ClearFocus()
+        to:ClearFocus()
+        picking = false
+        if ns.TradeRecipesButton then ns.TradeRecipesButton:UnlockHighlight() end
+    end)
+    f:SetScript("OnShow", function()
+        if ns.TradeRecipesButton then ns.TradeRecipesButton:LockHighlight() end
+    end)
     f:SetScript("OnMouseDown", function() e:SetFocus() end)
 end
 
@@ -438,40 +632,23 @@ end
 if ns.OnInsertLink then ns.OnInsertLink(OnLink) end
 
 -- Opens the basket for `name` under `top` (the window it was opened from).
-function ns.OpenRecipeBasket(name, top)
-    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
-    if not f then Build() end
-    local same = target == name and f:IsShown()
-    if not same then
-        target = name
-        items, armed, lastSend = {}, false, 0
-        local wants, lines = {}, {}
-        if ns.TradeBuyer then wants, lines = ns.TradeBuyer(name) end
-        saidLines = lines or {}
-        local words = {}
-        for _, line in ipairs(saidLines) do
-            words[#words + 1] = ns.TradePlain and ns.TradePlain(line) or line:lower()
-        end
-        plain = table.concat(words, " \n ")
-        -- Their tags, then anything spotted again in what they wrote (with
-        -- names learned since).
-        local function Guess(r)
-            if type(r) == "string" and not Has(r) and #items < MAX_ITEMS then
-                items[#items + 1] = { r = r, guess = true }
-            end
-        end
-        for _, r in ipairs(wants or {}) do Guess(r) end
-        if ns.EnchantsIn then
-            for _, w in ipairs(words) do
-                for _, r in ipairs(ns.EnchantsIn(w)) do Guess(r) end
-            end
-        end
-        f.title:SetText("Send recipes to " .. Short(name))
-        f.edit:SetText("")
-        SetStatus(#items > 0 and "Check the guesses, add what's missing, then Send." or "", 0.8, 0.8, 0.8)
-    end
+-- The window a frame belongs to (the main window or the popped-out Trade).
+local function TopWindow(frame)
+    local w = frame
+    while w and w.GetParent and w:GetParent() and w:GetParent() ~= UIParent do w = w:GetParent() end
+    return w
+end
+
+-- Closes with the window it sits under (it would float on its own).
+local hooked = {}
+local function Place(top)
     f:ClearAllPoints()
+    f.anchor = top
     if top and top.IsShown and top:IsShown() then
+        if top.HookScript and not hooked[top] then
+            hooked[top] = true
+            top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
+        end
         -- Under the window; above it when there's no room underneath.
         local need = (H + 8) * (f:GetEffectiveScale() or 1)
         local bottom = top:GetBottom()
@@ -483,12 +660,44 @@ function ns.OpenRecipeBasket(name, top)
     else
         f:SetPoint("TOP", UIParent, "CENTER", 0, 150)
     end
-    Draw()
-    f:Show()
-    f.edit:SetFocus()
 end
 
-ns.AddCommand("aliases", "list the names the recipe basket learned; 'clear' forgets all, 'clear <name>' one", function(arg)
+-- Opens it for `name` (nil: the Recipe sender as you left it) under the
+-- window `from` belongs to. Already open: `name` becomes the recipient,
+-- keeping the recipes you added yourself. Closed: a fresh basket with
+-- their guesses.
+function ns.OpenRecipeBasket(name, from)
+    if name ~= nil and (type(name) ~= "string" or name == "" or ns.API.IsSecret(name)) then return end
+    if not f then Build() end
+    if name then
+        if not f:IsShown() then
+            items = {}
+            SetTarget(name)
+            SetStatus(#items > 0 and "Check the guesses, add what's missing, then Send." or "", 0.8, 0.8, 0.8)
+        elseif name ~= target then
+            local dropped = SetTarget(name)
+            SetStatus("Now sending to " .. Short(name) .. "; your own picks stayed."
+                .. (dropped > 0 and (" " .. dropped .. " of their guesses didn't fit.") or ""), 0.8, 0.8, 0.8)
+        end
+        picking = false
+        f.to:SetText(target or "")
+    elseif not f:IsShown() then
+        SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
+    end
+    f.title:SetText("Recipe sender")
+    f.edit:SetText("")
+    Place(TopWindow(from))
+    Draw()
+    f:Show()
+    if target then f.edit:SetFocus() else f.to:SetFocus() end
+end
+
+-- The Recipes button on the Trade toolbar.
+function ns.ToggleRecipeSender(from)
+    if f and f:IsShown() then f:Hide() else ns.OpenRecipeBasket(nil, from) end
+end
+
+ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forgets all, 'clear <name>' one", function(arg)
     arg = strtrim(arg or "")
     if not ns.RecipeAliasList then return end
     if arg:lower() == "clear" then
@@ -504,7 +713,7 @@ ns.AddCommand("aliases", "list the names the recipe basket learned; 'clear' forg
     end
     local list = ns.RecipeAliasList()
     if #list == 0 then
-        ns.Print("no learned recipe names yet. The recipe basket learns them when you search a buyer's own words and send.")
+        ns.Print("no learned recipe names yet. The Recipe sender learns them when you search a buyer's own words and send.")
         return
     end
     ns.Print(#list .. " learned recipe name" .. (#list > 1 and "s" or "") .. ":")

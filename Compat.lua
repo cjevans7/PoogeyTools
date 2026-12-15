@@ -430,6 +430,66 @@ function api.EnchantRecipeEffects()
 end
 
 
+-- The effect line of a recipe/spell link's tooltip ("Permanently enchant
+-- bracers to increase Strength by 9."), for clients whose profession
+-- window gives no description. Reads C_TooltipInfo where it exists, else a
+-- hidden tooltip of our own. The longest line that isn't the reagents or
+-- a requirement. nil when nothing could be read; never errors.
+local scanTip
+local function TipLines(link)
+    local lines = {}
+    if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
+        local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+        if ok and type(data) == "table" and type(data.lines) == "table" then
+            for _, l in ipairs(data.lines) do
+                local t = type(l) == "table" and l.leftText
+                if type(t) == "string" and not api.IsSecret(t) then lines[#lines + 1] = t end
+            end
+        end
+        if #lines > 0 then return lines end
+    end
+    if not scanTip then
+        local ok, tip = pcall(CreateFrame, "GameTooltip", "PoogeyToolsScanTip", UIParent, "GameTooltipTemplate")
+        if not ok or not tip then return lines end
+        scanTip = tip
+    end
+    scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+    scanTip:ClearLines()
+    if not pcall(scanTip.SetHyperlink, scanTip, link) then return lines end
+    -- Line by line, in order (the template's own named lines).
+    for i = 1, scanTip:NumLines() or 0 do
+        local fs = _G["PoogeyToolsScanTipTextLeft" .. i]
+        local t = fs and fs.GetText and fs:GetText()
+        if type(t) == "string" and not api.IsSecret(t) and t ~= "" then lines[#lines + 1] = t end
+    end
+    scanTip:Hide()
+    return lines
+end
+
+function api.LinkEffectText(link)
+    if type(link) ~= "string" or api.IsSecret(link) or not link:find("|H", 1, true) then return nil end
+    -- Enchant and spell links carry the spell id: its description, where
+    -- the client can give it.
+    local id = tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
+    if id and C_Spell and C_Spell.GetSpellDescription then
+        local okD, text = pcall(C_Spell.GetSpellDescription, id)
+        if okD and type(text) == "string" and not api.IsSecret(text) and text ~= "" and not text:find("$", 1, true) then
+            return text
+        end
+    end
+    local ok, lines = pcall(TipLines, link)
+    if not ok or type(lines) ~= "table" then return nil end
+    local best
+    for i, t in ipairs(lines) do
+        local low = t:lower()
+        if (i > 1 or #lines == 1) and not low:find("^reagents") and not low:find("^requires") and not low:find("^tools")
+            and not low:find("^%[") and (not best or #t > #best) then
+            best = t
+        end
+    end
+    return best
+end
+
 -- Which recipe-link calls this client has (for /poogey debug).
 function api.RecipeLinkCalls()
     local function Has(v) return v and "yes" or "no" end
