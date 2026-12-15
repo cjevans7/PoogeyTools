@@ -262,9 +262,10 @@ characters in, or straight away from your other account once linked.
     background to put it back under the window. It's also how you send several
     recipes to one buyer from their row: right-click it > **Pick recipes
     to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
-    screen), never beside it, so your Enchanting book stays clear. It shows
-    what they wrote, then the recipes the addon spotted, already in the
-    basket: click one to take it out. Add a missing one with the search
+    screen), never beside it, so your Enchanting book stays clear. Under **To:**
+    is the last thing they wrote (hover for all of it), then the **Basket**
+    with the recipes the addon spotted: click one to take it out. It is
+    only as tall as what it shows. Add a missing one with the search
     box: part of a name ("crus", "boots agi") or a number ("+9", "+9
     bracer", "+10 to bracers"; numbers match the recipe's effect text,
     read when you open Enchanting). Click a match or press Enter for the

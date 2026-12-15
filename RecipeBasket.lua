@@ -24,15 +24,15 @@
 
 local _, ns = ...
 
-local W, H = 300, 452
-local TO_H = 26                 -- the "To:" row pushes everything under it down
+local W = 300                    -- wide; the height follows what it shows (Layout)
+local PAD = 8
 local MAX_ITEMS = 10            -- recipes in the basket (2 columns x 5)
 local RESULT_ROWS, ROW_H = 6, 18
-local SAID_LINES = 3
 local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
 local Place                     -- where it sits (defined below Build)
+local Layout                    -- stacks the parts and sizes the window (in Build)
 local items = {}                -- { r = recipe, guess = true|nil, query = "..."|nil, sent = true|nil }
 local target, plain = nil, ""   -- who it's for; their words, lowercased
 local saidLines = {}
@@ -61,6 +61,7 @@ end
 local function SetStatus(text, r, g, b)
     f.status:SetText(text or "")
     f.status:SetTextColor(r or 1, g or 1, b or 1)
+    if Layout then Layout() end
 end
 
 local Draw   -- below
@@ -244,8 +245,7 @@ end
 local function FillPeople()
     local typed = strtrim(f.to:GetText() or "")
     local list = People(typed)
-    f.hint:SetText(#list > 0 and "Pick who gets them (Enter takes the first):"
-        or "Nobody on Requests, the Board or in your party: type a name.")
+    f.hint:SetText(#list > 0 and "" or "Nobody on your lists: type their name.")
     f.results = list
     for i, b in ipairs(f.rows) do
         local p = list[i]
@@ -269,17 +269,11 @@ local function FillPeople()
 end
 
 local function FillResults()
-    if picking then FillPeople() return end
+    if picking then FillPeople(); if Layout then Layout() end; return end
     local query = strtrim(f.edit:GetText() or "")
     local names = {}
     if query ~= "" and ns.EnchantRecipeSearch then names = ns.EnchantRecipeSearch(query, RESULT_ROWS) end
-    if query == "" then
-        f.hint:SetText("Type a name or number: crus, boots agi, +9 bracer")
-    elseif #names == 0 then
-        f.hint:SetText("No saved recipe matches that.")
-    else
-        f.hint:SetText("Click one, or Enter adds the first:")
-    end
+    f.hint:SetText((query ~= "" and #names == 0) and "No saved recipe matches that." or "")
     f.results = names
     for i, b in ipairs(f.rows) do
         local r = names[i]
@@ -293,6 +287,7 @@ local function FillResults()
             b:Hide()
         end
     end
+    if Layout then Layout() end
 end
 
 function Draw()
@@ -316,7 +311,6 @@ function Draw()
             c:Hide()
         end
     end
-    if #items == 0 then f.empty:Show() else f.empty:Hide() end
     local rest = #Unsent()
     local anySent = false
     for _, it in ipairs(items) do if it.sent then anySent = true end end
@@ -324,14 +318,12 @@ function Draw()
         f.send:SetText(anySent and "All sent" or "Send")
         f.send:Disable()
     else
-        f.send:SetText(anySent and ("Send next (" .. rest .. " left)") or ("Send " .. rest .. " recipe" .. (rest > 1 and "s" or "")))
+        f.send:SetText(anySent and ("Send next (" .. rest .. " left)") or ("Send " .. rest .. " recipe" .. (rest > 1 and "s" or "") .. (target and (" to " .. Short(target)) or "")))
         f.send:Enable()
     end
-    for i = 1, SAID_LINES do
-        local line = saidLines[#saidLines - SAID_LINES + i]
-        local empty = target and "|cff999999(nothing they wrote is saved)|r" or "|cff999999(nobody picked yet)|r"
-        f.said[i]:SetText(line and Visible(line) or (i == 1 and #saidLines == 0 and empty or ""))
-    end
+    -- What they wrote: the newest line (all of it in the tooltip).
+    local last = saidLines[#saidLines]
+    f.said:SetText(last and ("|cff999999Said:|r " .. Visible(last)) or "|cff999999Said: nothing saved|r")
     if not picking and not f.to:HasFocus() then f.to:SetText(target or "") end
     FillResults()
 end
@@ -417,10 +409,9 @@ local function Tip(frame, text)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function Small(text, x, y, grey)
+-- A one-line small font string; Layout places it.
+local function Small(text, grey)
     local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("TOPLEFT", x, y)
-    fs:SetPoint("TOPRIGHT", -8, y)
     fs:SetJustifyH("LEFT")
     if fs.SetWordWrap then fs:SetWordWrap(false) end
     if grey then fs:SetTextColor(0.6, 0.6, 0.6) end
@@ -429,9 +420,42 @@ local function Small(text, x, y, grey)
     return fs
 end
 
+-- A button like the Trade board's (white text, grey when it can't be used).
+local function Btn(text, width, onClick)
+    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    if b.SetNormalFontObject then
+        b:SetNormalFontObject("GameFontHighlight")
+        if b.SetHighlightFontObject then b:SetHighlightFontObject("GameFontHighlight") end
+        if b.SetDisabledFontObject then b:SetDisabledFontObject("GameFontDisable") end
+    end
+    b:SetText(text)
+    b:SetScript("OnClick", ns.Safe(onClick))
+    ns.Skin.Button(b)
+    return b
+end
+
+-- Grey hint text inside an empty box (gone while you type in it).
+local function Placeholder(box, text)
+    local fs = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    fs:SetPoint("LEFT", 1, 0)
+    fs:SetPoint("RIGHT", -2, 0)
+    fs:SetJustifyH("LEFT")
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    fs:SetText(text)
+    ns.Skin.Font(fs)
+    local function Update()
+        if (box:GetText() or "") == "" and not box:HasFocus() then fs:Show() else fs:Hide() end
+    end
+    box:HookScript("OnTextChanged", Update)
+    box:HookScript("OnEditFocusGained", Update)
+    box:HookScript("OnEditFocusLost", Update)
+    Update()
+end
+
 local function Build()
     f = CreateFrame("Frame", "PoogeyToolsRecipeBasket", UIParent)
-    f:SetSize(W, H)
+    f:SetSize(W, 200)               -- the height is set by Layout
     -- Above the main window (DIALOG) so it never opens hidden behind it;
     -- the row menu sits one strata higher still.
     f:SetFrameStrata("FULLSCREEN")
@@ -449,6 +473,11 @@ local function Build()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
         local s, x, y = Settings(), self:GetLeft(), self:GetTop()
         if s and x and y then s.senderPos = { x = x, y = y } end
+        -- Keep the top-left corner fixed, so it grows downward.
+        if x and y then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+        end
     end))
     f:SetScript("OnMouseUp", ns.Safe(function(self, button)
         if button ~= "RightButton" then return end
@@ -462,27 +491,24 @@ local function Build()
     -- Escape in its boxes just lets go of the keyboard.
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("TOPLEFT", 8, -6)
-    f.title:SetPoint("TOPRIGHT", -24, -6)
+    f.title:SetPoint("TOPLEFT", PAD, -8)
+    f.title:SetPoint("TOPRIGHT", -26, -8)
     f.title:SetJustifyH("LEFT")
     ns.Skin.Font(f.title)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(20, 20)
-    close:SetPoint("TOPRIGHT", 0, 0)
+    close:SetPoint("TOPRIGHT", -3, -3)
     close:SetScript("OnClick", function() SetOpen(false); f:Hide() end)
     Tip(close, "Close the Recipe sender (it stays closed until you press Recipes again). Nothing is sent; your stacked recipes are kept.")
     ns.Skin.Close(close)
 
-    -- To: who gets them. While it has the cursor, the rows below list
+    -- To: who gets them. While it has the cursor, the list under it shows
     -- people instead of recipes.
-    local toLabel = Small("To:", 8, -28)
-    toLabel:SetPoint("TOPRIGHT", f, "TOPLEFT", 34, -28)
+    f.toLabel = Small("To:")
     local to = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     f.to = to
     to:SetAutoFocus(false)
     to:SetHeight(20)
-    to:SetPoint("TOPLEFT", 40, -24)
-    to:SetPoint("TOPRIGHT", -8, -24)
     to:SetScript("OnEditFocusGained", ns.Safe(function(self)
         picking = true
         self:HighlightText()
@@ -498,21 +524,24 @@ local function Build()
         end
     end))
     to:SetScript("OnTabPressed", function() f.edit:SetFocus() end)
-    to:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    Tip(to, "Who gets the recipes. Type part of a name: the list below shows people on Requests, "
+    to:SetScript("OnEscapePressed", ns.Safe(function(self)
+        picking = false
+        self:SetText(target or "")
+        self:ClearFocus()
+        FillResults()
+    end))
+    Tip(to, "Who gets the recipes. Type part of a name: the list under it shows people on Requests, "
         .. "the Board and in your party; click one or press Enter for the top one. The last row sends to "
         .. "the name exactly as you typed it, for anyone not on your lists. Right-click > Pick recipes to send... on someone's row "
         .. "picks them too. Changing who it's for keeps the recipes you added yourself.")
     ns.Skin.Edit(to)
+    Placeholder(to, "Type a name, or click here to pick one")
 
-    -- What they wrote: the last few lines, newest at the bottom.
-    Small("They said:", 8, -24 - TO_H, true)
-    f.said = {}
-    for i = 1, SAID_LINES do f.said[i] = Small("", 12, -24 - TO_H - i * 13) end
+    -- What they wrote: the newest line; hover for all of it.
+    f.said = Small("")
     local saidHit = CreateFrame("Frame", nil, f)
-    saidHit:SetPoint("TOPLEFT", 4, -22 - TO_H)
-    saidHit:SetPoint("TOPRIGHT", -4, -22 - TO_H)
-    saidHit:SetHeight(SAID_LINES * 13 + 16)
+    f.saidHit = saidHit
+    saidHit:SetAllPoints(f.said)
     saidHit:EnableMouse(true)
     saidHit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -523,16 +552,23 @@ local function Build()
     end)
     saidHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- The basket: fixed spots, 2 columns x 5 rows.
-    Small("Sending (click one to take it out):", 8, -82 - TO_H, true)
-    f.empty = Small("Empty: search below, or Shift-click a recipe in your Enchanting book.", 12, -100 - TO_H, true)
+    -- The basket: a header like the Trade board's, with Clear on its right,
+    -- then the recipes in two columns.
+    f.basketHead = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.basketHead:SetJustifyH("LEFT")
+    ns.Skin.Font(f.basketHead)
+    local clear = Btn("Clear", 56, function()
+        items, armed = {}, false
+        SetStatus("Basket emptied.", 0.8, 0.8, 0.8)
+        Draw()
+    end)
+    f.clear = clear
+    Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept, even after /reload.")
+    f.empty = Small("Empty: search below, or Shift-click a recipe.", true)
     f.chips = {}
-    local colW = (W - 16) / 2
     for i = 1, MAX_ITEMS do
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local c = CreateFrame("Button", nil, f)
-        c:SetSize(colW - 4, 18)
-        c:SetPoint("TOPLEFT", 8 + col * colW, -96 - TO_H - row * 20)
+        c:SetHeight(18)
         local bg = c:CreateTexture(nil, "BACKGROUND")
         bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         bg:SetVertexColor(1, 1, 1, 0.06)
@@ -568,8 +604,6 @@ local function Build()
     f.edit = e
     e:SetAutoFocus(false)
     e:SetHeight(20)
-    e:SetPoint("TOPLEFT", 14, -202 - TO_H)
-    e:SetPoint("TOPRIGHT", -8, -202 - TO_H)
     e:SetScript("OnTextChanged", ns.Safe(function() FillResults() end))
     e:SetScript("OnEnterPressed", ns.Safe(function()
         local query = strtrim(e:GetText() or "")
@@ -596,17 +630,18 @@ local function Build()
         end
     end))
     Tip(e,"Search your saved recipes by name or number (\"crus\", \"boots agi\", \"+9 bracer\"). "
-        .. "Enter adds the top match to the basket; Enter again on an empty box sends. "
+        .. "Click a match, or Enter adds the top one; Enter again on an empty box sends. "
         .. "While this box has the cursor, Shift-clicking a recipe in your Enchanting book adds it too.")
     ns.Skin.Edit(e)
+    Placeholder(e, "Add a recipe: crus, boots agi, +9 bracer")
 
-    f.hint = Small("", 8, -226 - TO_H, true)
+    -- The list: recipes matching the search, or people while To: has the
+    -- cursor (then it sits right under To:).
+    f.hint = Small("", true)
     f.rows = {}
     for i = 1, RESULT_ROWS do
         local b = CreateFrame("Button", nil, f)
         b:SetHeight(ROW_H)
-        b:SetPoint("TOPLEFT", 4, -238 - TO_H - (i - 1) * ROW_H)
-        b:SetPoint("TOPRIGHT", -4, -238 - TO_H - (i - 1) * ROW_H)
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", 6, 0)
@@ -636,38 +671,103 @@ local function Build()
         f.rows[i] = b
     end
 
-    -- Send
-    local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    send:SetSize(160, 22)
-    send:SetPoint("TOPLEFT", 8, -352 - TO_H)
-    send:SetScript("OnClick", ns.Safe(function() Send() end))
+    -- Send: the whole width, at the bottom.
+    local send = Btn("Send", W - 2 * PAD, function() Send() end)
     Tip(send, function()
         if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
         return "Whisper " .. target .. " the recipes in the basket right now: one whisper per click, "
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
     end)
-    ns.Skin.Button(send)
     f.send = send
 
-    -- Clear: empties the basket (your stack and the guesses).
-    local clear = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    clear:SetSize(60, 22)
-    clear:SetPoint("LEFT", send, "RIGHT", 6, 0)
-    clear:SetText("Clear")
-    clear:SetScript("OnClick", ns.Safe(function()
-        items, armed = {}, false
-        SetStatus("Basket emptied.", 0.8, 0.8, 0.8)
-        Draw()
-    end))
-    Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept, even after /reload.")
-    ns.Skin.Button(clear)
-
     f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.status:SetPoint("TOPLEFT", 8, -378 - TO_H)
-    f.status:SetPoint("TOPRIGHT", -8, -378 - TO_H)
     f.status:SetJustifyH("LEFT")
     f.status:SetJustifyV("TOP")
+    f.status:SetWidth(W - 2 * PAD)
     ns.Skin.Font(f.status)
+
+    -- Stacks what's in use from the top, with no gaps for what isn't, and
+    -- makes the window just tall enough.
+    Layout = function()
+        local y = -30
+        local function At(obj, x, h, right)
+            obj:ClearAllPoints()
+            obj:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+            if right then obj:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, y) end
+            obj:Show()
+            y = y - h
+        end
+        local function List()
+            local shown = 0
+            for _, b in ipairs(f.rows) do
+                if b:IsShown() then
+                    At(b, 4, ROW_H, -4)
+                    shown = shown + 1
+                end
+            end
+            if (f.hint:GetText() or "") ~= "" then
+                At(f.hint, PAD + 4, 16, -PAD)
+            else
+                f.hint:Hide()
+            end
+            if shown > 0 then y = y - 2 end
+            -- People: always room for a full list, so the window doesn't
+            -- jump on every key you type in To:.
+            if picking then y = y - (RESULT_ROWS - shown) * ROW_H end
+        end
+
+        -- To:
+        f.toLabel:ClearAllPoints()
+        f.toLabel:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 4)
+        At(f.to, PAD + 32, 24, -PAD)
+        if picking then List() end
+        if target and not picking and #saidLines > 0 then
+            At(f.said, PAD + 2, 16, -PAD)
+        else
+            f.said:Hide()
+        end
+        if f.said:IsShown() then f.saidHit:Show() else f.saidHit:Hide() end
+
+        -- Basket
+        y = y - 4
+        f.basketHead:SetText(#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
+        f.clear:ClearAllPoints()
+        f.clear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y + 1)
+        if #items > 0 then f.clear:Enable() else f.clear:Disable() end
+        At(f.basketHead, PAD, 24)
+        f.basketHead:SetPoint("BOTTOMRIGHT", f.clear, "BOTTOMLEFT", -8, 0)
+        if #items == 0 then
+            At(f.empty, PAD + 2, 18, -PAD)
+        else
+            f.empty:Hide()
+            local colW = (W - 2 * PAD) / 2
+            for i, c in ipairs(f.chips) do
+                if items[i] then
+                    local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + col * colW, y - row * 20)
+                    c:SetWidth(colW - 4)
+                end
+            end
+            y = y - math.ceil(#items / 2) * 20
+        end
+
+        -- Search and its matches
+        y = y - 6
+        At(e, PAD + 6, 24, -PAD)
+        if not picking then List() end
+
+        -- Send, then what just happened (only when there's something)
+        y = y - 2
+        At(send, PAD, 26)
+        if (f.status:GetText() or "") ~= "" then
+            At(f.status, PAD, 0)
+            y = y - math.max(f.status:GetStringHeight() or 0, 12) - 2
+        else
+            f.status:Hide()
+        end
+        f:SetHeight(-y + 6)
+    end
 
     f:SetScript("OnHide", function()
         f:StopMovingOrSizing()
@@ -740,7 +840,7 @@ Place = function(top, from)
             return
         end
         -- Under the window; above it when there's no room underneath.
-        local need = (H + 8) * (f:GetEffectiveScale() or 1)
+        local need = (math.max(f:GetHeight() or 0, 330) + 8) * (f:GetEffectiveScale() or 1)
         local bottom = top:GetBottom()
         if bottom and bottom * (top:GetEffectiveScale() or 1) < need then
             f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 4)
@@ -780,8 +880,8 @@ function ns.OpenRecipeBasket(name, from, quiet)
     if not quiet then SetOpen(true) end
     f.title:SetText("Recipe sender")
     if not quiet then f.edit:SetText("") end
-    Place(TopWindow(from), from)
     Draw()
+    Place(TopWindow(from), from)
     f:Show()
     if quiet then return end
     if target then f.edit:SetFocus() else f.to:SetFocus() end
