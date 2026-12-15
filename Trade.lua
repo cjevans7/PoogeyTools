@@ -2065,7 +2065,7 @@ function OpenRecipePicker(name, from)
     if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
     if ns.OpenRecipeBasket then
         GameTooltip:Hide()
-        ns.OpenRecipeBasket(name, from and TopWindow(from))
+        ns.OpenRecipeBasket(name, panel or (from and TopWindow(from)))
     end
 end
 end -- do (Recipe sender hooks)
@@ -3597,7 +3597,7 @@ local function BuildPanel()
     end))
     TipOn(panel.recipes, "Recipe sender: opens under this window. Search and stack recipes, "
         .. "pick who gets them (from Requests, the Board and your party, or type any name), then Send. "
-        .. "Click again to close it.")
+        .. "It stays open with the Board (also after /reload) until you click this again or its X.")
     ns.Skin.Button(panel.recipes)
     ns.TradeRecipesButton = panel.recipes
 
@@ -3942,6 +3942,9 @@ function ns.RefreshTradePanel()
     local onBoard = view == "board"
     -- Recipes only on the Board view (the Board button grows on the others).
     if panel.recipes then panel.recipes:SetShown(onBoard) end
+    -- The Recipe sender comes back with the Board if you left it open.
+    if onBoard and ns.RecipeSenderSync and panel:IsVisible() then ns.RecipeSenderSync(panel) end
+    if not onBoard and ns.RecipeSenderAway then ns.RecipeSenderAway() end
     for _, sec in ipairs({ panel.req, panel.board }) do
         sec.head:SetShown(onBoard)
         if not onBoard then

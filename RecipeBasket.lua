@@ -64,6 +64,44 @@ end
 
 local Draw   -- below
 
+-- Remembered between sessions, in the Trade settings:
+--   senderOpen  = true while you keep the Recipe sender open (it comes
+--                 back with the Trade board, also after /reload)
+--   senderStack = { recipe, ... } the recipes you added yourself (never
+--                 the guesses, never who it's for)
+local function Settings()
+    return ns.TradeSettings and ns.db and ns.TradeSettings() or nil
+end
+
+local stackLoaded = false
+local function LoadStack()
+    if stackLoaded then return end
+    local s = Settings()
+    if not s then return end
+    stackLoaded = true
+    if type(s.senderStack) ~= "table" then return end
+    for _, r in ipairs(s.senderStack) do
+        if type(r) == "string" and r:find("^Enchant ") and not Has(r) and #items < MAX_ITEMS then
+            items[#items + 1] = { r = r }
+        end
+    end
+end
+
+local function SaveStack()
+    local s = Settings()
+    if not stackLoaded or not s then return end
+    local list = {}
+    for _, it in ipairs(items) do
+        if not it.guess then list[#list + 1] = it.r end
+    end
+    s.senderStack = list
+end
+
+local function SetOpen(open)
+    local s = Settings()
+    if s then s.senderOpen = open or nil end
+end
+
 ---------------------------------------------------------------------------
 -- Basket contents
 ---------------------------------------------------------------------------
@@ -256,6 +294,7 @@ end
 
 function Draw()
     if not f then return end
+    SaveStack()
     for i, c in ipairs(f.chips) do
         local it = items[i]
         c.index = i
@@ -398,7 +437,8 @@ local function Build()
     f:EnableMouse(true)
     ns.Skin.DarkBg(f)
     f:Hide()
-    table.insert(UISpecialFrames, "PoogeyToolsRecipeBasket")
+    -- Not closed by Escape: it stays until you close it (X or Recipes).
+    -- Escape in its boxes just lets go of the keyboard.
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", 8, -6)
@@ -408,7 +448,8 @@ local function Build()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", 0, 0)
-    Tip(close, "Close the recipe sender (Escape does the same). Nothing is sent.")
+    close:SetScript("OnClick", function() SetOpen(false); f:Hide() end)
+    Tip(close, "Close the Recipe sender (it stays closed until you press Recipes again). Nothing is sent; your stacked recipes are kept.")
     ns.Skin.Close(close)
 
     -- To: who gets them. While it has the cursor, the rows below list
@@ -436,7 +477,7 @@ local function Build()
         end
     end))
     to:SetScript("OnTabPressed", function() f.edit:SetFocus() end)
-    to:SetScript("OnEscapePressed", function() f:Hide() end)
+    to:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     Tip(to, "Who gets the recipes. Type part of a name: the list below shows people on Requests, "
         .. "the Board and in your party; click one or press Enter for the top one. The last row sends to "
         .. "the name exactly as you typed it, for anyone not on your lists. Right-click > Pick recipes to send... on someone's row "
@@ -522,7 +563,7 @@ local function Build()
         -- it opened or since the last send (a stray Enter sends nothing).
         if armed then Send() else SetStatus("Click Send to whisper them (Enter sends once you've added or taken one out).", 0.8, 0.8, 0.8) end
     end))
-    e:SetScript("OnEscapePressed", function() f:Hide() end)
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnTabPressed", function() f.to:SetFocus() end)
     -- The rows go back to recipes only here (never when To loses the
     -- cursor: that could swap the rows under a click).
@@ -587,6 +628,19 @@ local function Build()
     ns.Skin.Button(send)
     f.send = send
 
+    -- Clear: empties the basket (your stack and the guesses).
+    local clear = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    clear:SetSize(60, 22)
+    clear:SetPoint("LEFT", send, "RIGHT", 6, 0)
+    clear:SetText("Clear")
+    clear:SetScript("OnClick", ns.Safe(function()
+        items, armed = {}, false
+        SetStatus("Basket emptied.", 0.8, 0.8, 0.8)
+        Draw()
+    end))
+    Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept, even after /reload.")
+    ns.Skin.Button(clear)
+
     f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.status:SetPoint("TOPLEFT", 8, -378 - TO_H)
     f.status:SetPoint("TOPRIGHT", -8, -378 - TO_H)
@@ -641,9 +695,15 @@ end
 
 -- Closes with the window it sits under (it would float on its own).
 local hooked = {}
-local function Place(top)
+-- `from` is the part it was opened from (the Trade panel): it also hides
+-- when that does (another tab of the main window).
+local function Place(top, from)
     f:ClearAllPoints()
-    f.anchor = top
+    f.anchor, f.from = top, from
+    if from and from ~= top and from.HookScript and not hooked[from] then
+        hooked[from] = true
+        from:HookScript("OnHide", function(self) if f and f.from == self then f:Hide() end end)
+    end
     if top and top.IsShown and top:IsShown() then
         if top.HookScript and not hooked[top] then
             hooked[top] = true
@@ -663,38 +723,61 @@ local function Place(top)
 end
 
 -- Opens it for `name` (nil: the Recipe sender as you left it) under the
--- window `from` belongs to. Already open: `name` becomes the recipient,
--- keeping the recipes you added yourself. Closed: a fresh basket with
--- their guesses.
-function ns.OpenRecipeBasket(name, from)
+-- window `from` belongs to. `name` becomes the recipient, keeping the
+-- recipes you added yourself. It then stays open, also after /reload,
+-- until you close it. `quiet` (coming back with the Trade board): no
+-- keyboard grab, no status change.
+function ns.OpenRecipeBasket(name, from, quiet)
     if name ~= nil and (type(name) ~= "string" or name == "" or ns.API.IsSecret(name)) then return end
     if not f then Build() end
+    LoadStack()
     if name then
-        if not f:IsShown() then
-            items = {}
-            SetTarget(name)
-            SetStatus(#items > 0 and "Check the guesses, add what's missing, then Send." or "", 0.8, 0.8, 0.8)
-        elseif name ~= target then
+        if name ~= target then
             local dropped = SetTarget(name)
-            SetStatus("Now sending to " .. Short(name) .. "; your own picks stayed."
-                .. (dropped > 0 and (" " .. dropped .. " of their guesses didn't fit.") or ""), 0.8, 0.8, 0.8)
+            local own = 0
+            for _, it in ipairs(items) do if not it.guess then own = own + 1 end end
+            SetStatus("Sending to " .. Short(name) .. (own > 0 and "; your own picks stayed." or ".")
+                .. (dropped > 0 and (" " .. dropped .. " of their guesses didn't fit.") or "")
+                .. " Check the list, then Send.", 0.8, 0.8, 0.8)
         end
         picking = false
         f.to:SetText(target or "")
-    elseif not f:IsShown() then
+    elseif not f:IsShown() and not quiet then
         SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
     end
+    if not quiet then SetOpen(true) end
     f.title:SetText("Recipe sender")
-    f.edit:SetText("")
-    Place(TopWindow(from))
+    if not quiet then f.edit:SetText("") end
+    Place(TopWindow(from), from)
     Draw()
     f:Show()
+    if quiet then return end
     if target then f.edit:SetFocus() else f.to:SetFocus() end
 end
 
--- The Recipes button on the Trade toolbar.
+-- The Recipes button on the Trade toolbar: opens it (and keeps it open),
+-- or closes it for good.
 function ns.ToggleRecipeSender(from)
-    if f and f:IsShown() then f:Hide() else ns.OpenRecipeBasket(nil, from) end
+    if f and f:IsShown() then
+        SetOpen(false)
+        f:Hide()
+    else
+        ns.OpenRecipeBasket(nil, from)
+    end
+end
+
+-- Trade.lua, whenever the Board view is on screen: brings the Recipe
+-- sender back if you left it open (it hides with the Trade window).
+function ns.RecipeSenderSync(from)
+    local s = Settings()
+    if not (s and s.senderOpen) or (f and f:IsShown()) then return end
+    ns.OpenRecipeBasket(nil, from, true)
+end
+
+-- Trade.lua, on the Ad and Setup views: steps aside (stays "open", so it
+-- comes back on the Board).
+function ns.RecipeSenderAway()
+    if f and f:IsShown() then f:Hide() end
 end
 
 ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forgets all, 'clear <name>' one", function(arg)

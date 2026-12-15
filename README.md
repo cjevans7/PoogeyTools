@@ -254,7 +254,10 @@ characters in, or straight away from your other account once linked.
     row or party button makes them the one it sends to. Changing who it's
     for keeps the recipes you added yourself, swaps the last person's
     guesses for the new person's and clears the "sent" marks, so the same
-    stack can go to the next buyer. It's also how you send several
+    stack can go to the next buyer. It stays open with the Board, also
+    after /reload, until you close it (its X, or **Recipes** again); Escape
+    only lets go of the keyboard. The recipes you added yourself are kept
+    too, also after /reload; **Clear** empties the basket. It's also how you send several
     recipes to one buyer from their row: right-click it > **Pick recipes
     to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
     screen), never beside it, so your Enchanting book stays clear. It shows
