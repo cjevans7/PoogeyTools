@@ -485,7 +485,23 @@ local function Build()
         if s then s.senderPos = nil end
         Place(self.anchor, self.from)
     end))
-    ns.Skin.DarkBg(f)
+    -- Solid (not see-through), with a thin edge, so it reads cleanly on
+    -- top of the Enchanting book or anything else you drag it over.
+    local bg = ns.Skin.DarkBg(f)
+    if bg then bg:SetVertexColor(0.05, 0.05, 0.07, 1) end
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+            { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = f:CreateTexture(nil, "BORDER")
+        t:SetTexture("Interface\\Buttons\\WHITE8x8")
+        t:SetVertexColor(0.32, 0.32, 0.38, 1)
+        t:SetPoint(side[1])
+        t:SetPoint(side[2])
+        if side[1] == "TOPLEFT" and side[2] == "BOTTOMLEFT" or side[2] == "BOTTOMRIGHT" and side[1] == "TOPRIGHT" then
+            t:SetWidth(1)
+        else
+            t:SetHeight(1)
+        end
+    end
     f:Hide()
     -- Not closed by Escape: it stays until you close it (X or Recipes).
     -- Escape in its boxes just lets go of the keyboard.
