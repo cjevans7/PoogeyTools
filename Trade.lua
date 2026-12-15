@@ -3598,7 +3598,7 @@ local function BuildPanel()
     TipOn(panel.recipes, "Recipe sender: opens under this window (or where you dragged it). Search and stack recipes, "
         .. "pick who gets them (from Requests, the Board and your party, or type any name), then Send. "
         .. "It stays open with the Board (also after /reload) until you click this again or its X. "
-        .. "Drag it by its background to move it; right-click its background to put it back under this window.")
+        .. "Drag it by its background to move it; drop it on or next to your Enchanting window to dock it there; right-click its background to put it back under this window.")
     ns.Skin.Button(panel.recipes)
     ns.TradeRecipesButton = panel.recipes
 

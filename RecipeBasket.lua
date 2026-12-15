@@ -71,6 +71,8 @@ local Draw   -- below
 --                 back with the Trade board, also after /reload)
 --   senderPos   = { x, y } where you dragged it (its top-left corner from
 --                 the bottom-left of the screen); nil = under the window
+--   senderDock  = { frame, x, y } docked to that profession window (moves
+--                 with it while it's open; see DockTarget)
 --   senderStack = { recipe, ... } the recipes you added yourself (never
 --                 the guesses, never who it's for)
 local function Settings()
@@ -472,7 +474,17 @@ local function Build()
         self:StopMovingOrSizing()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
         local s, x, y = Settings(), self:GetLeft(), self:GetTop()
+        -- Dropped on the Enchanting window: docks to it (moves with it).
+        local dock = ns.RecipeSenderDockAt and ns.RecipeSenderDockAt(self)
+        local wasDocked = s and s.senderDock ~= nil
+        if s then s.senderDock = dock end
+        if dock and s then
+            SetStatus("Docked to the Enchanting window: it moves with it. Drag it off to undock.", 0.25, 1, 0.25)
+            Place(self.anchor, self.from)
+            return
+        end
         if s and x and y then s.senderPos = { x = x, y = y } end
+        if wasDocked then SetStatus("Undocked: it stays where you put it.", 0.8, 0.8, 0.8) end
         -- Keep the top-left corner fixed, so it grows downward.
         if x and y then
             self:ClearAllPoints()
@@ -482,7 +494,7 @@ local function Build()
     f:SetScript("OnMouseUp", ns.Safe(function(self, button)
         if button ~= "RightButton" then return end
         local s = Settings()
-        if s then s.senderPos = nil end
+        if s then s.senderPos, s.senderDock = nil, nil end
         Place(self.anchor, self.from)
     end))
     -- Solid (not see-through), with a thin edge, so it reads cleanly on
@@ -835,6 +847,83 @@ end
 local hooked = {}
 -- `from` is the part it was opened from (the Trade panel): it also hides
 -- when that does (another tab of the main window).
+-- Docking: drop it on the Enchanting window and it sticks to it (moves
+-- with it) whenever that window is open. Saved as senderDock =
+-- { frame = "<window's name>", x, y } (its top-left corner from the
+-- window's top-left). The profession window differs between clients.
+local DOCK_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }
+local dockHooked = {}
+local DOCK_REACH = 60           -- a drop this close to its edge still docks (screen pixels)
+
+-- The saved dock window, if it's open: frame, x, y.
+local function DockTarget()
+    local s = Settings()
+    local d = s and type(s.senderDock) == "table" and s.senderDock or nil
+    if not d or type(d.frame) ~= "string" then return nil end
+    local known = false
+    for _, n in ipairs(DOCK_FRAMES) do if n == d.frame then known = true end end
+    if not known then return nil end
+    local fr = _G[d.frame]
+    local x, y = tonumber(d.x), tonumber(d.y)
+    if type(fr) ~= "table" or not fr.IsShown or not fr:IsShown() or not x or not y then return nil end
+    return fr, x, y
+end
+
+-- Follows the dock window opening and closing (it only exists once you've
+-- opened a profession, so this runs again from the events below).
+local function HookDocks()
+    for _, name in ipairs(DOCK_FRAMES) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.HookScript and not dockHooked[fr] then
+            dockHooked[fr] = true
+            local function Again()
+                if f and f:IsShown() then Place(f.anchor, f.from) end
+            end
+            fr:HookScript("OnShow", ns.Safe(Again))
+            fr:HookScript("OnHide", ns.Safe(Again))
+        end
+    end
+end
+
+-- On drop: the dock spot if the sender's middle is over an open
+-- profession window or just beside it (DOCK_REACH), else nil (not docked).
+function ns.RecipeSenderDockAt(frame)
+    HookDocks()
+    local cx, cy = frame:GetCenter()
+    local fs = frame:GetEffectiveScale() or 1
+    if not cx then return nil end
+    cx, cy = cx * fs, cy * fs
+    for _, name in ipairs(DOCK_FRAMES) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.IsShown and fr:IsShown() and fr.GetLeft then
+            local rs = fr:GetEffectiveScale() or 1
+            local l, r, b, t = fr:GetLeft(), fr:GetRight(), fr:GetBottom(), fr:GetTop()
+            if l and r and b and t and cx >= l * rs - DOCK_REACH - (frame:GetWidth() or 0) * fs / 2
+                and cx <= r * rs + DOCK_REACH + (frame:GetWidth() or 0) * fs / 2
+                and cy >= b * rs - DOCK_REACH and cy <= t * rs + DOCK_REACH then
+                local x = (frame:GetLeft() * fs - l * rs) / fs
+                local y = (frame:GetTop() * fs - t * rs) / fs
+                return { frame = name, x = x, y = y }
+            end
+        end
+    end
+    return nil
+end
+
+local function OnProfession()
+    HookDocks()
+    if f and f:IsShown() then Place(f.anchor, f.from) end
+    -- The window may load and open just after the event.
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, ns.Safe(function()
+            HookDocks()
+            if f and f:IsShown() then Place(f.anchor, f.from) end
+        end))
+    end
+end
+ns.On("TRADE_SKILL_SHOW", OnProfession)
+ns.On("CRAFT_SHOW", OnProfession)
+
 -- If you dragged it somewhere, it goes back there instead.
 Place = function(top, from)
     f:ClearAllPoints()
@@ -843,14 +932,20 @@ Place = function(top, from)
         hooked[from] = true
         from:HookScript("OnHide", function(self) if f and f.from == self then f:Hide() end end)
     end
+    if top and top.IsShown and top:IsShown() and top.HookScript and not hooked[top] then
+        hooked[top] = true
+        top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
+    end
+    HookDocks()
+    local dock, dx, dy = DockTarget()
+    if dock then
+        f:SetPoint("TOPLEFT", dock, "TOPLEFT", dx, dy)
+        return
+    end
     local s = Settings()
     local pos = s and type(s.senderPos) == "table" and s.senderPos or nil
     local px, py = pos and tonumber(pos.x), pos and tonumber(pos.y)
     if top and top.IsShown and top:IsShown() then
-        if top.HookScript and not hooked[top] then
-            hooked[top] = true
-            top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
-        end
         if px and py then
             f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", px, py)
             return
