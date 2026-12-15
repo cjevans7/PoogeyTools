@@ -254,10 +254,10 @@ characters in, or straight away from your other account once linked.
     row or party button makes them the one it sends to. Changing who it's
     for keeps the recipes you added yourself, swaps the last person's
     guesses for the new person's and clears the "sent" marks, so the same
-    stack can go to the next buyer. It stays open with the Board, also
+    stack, if only half sent, can go to the next buyer. It stays open with the Board, also
     after /reload, until you close it (its X, or **Recipes** again); Escape
-    only lets go of the keyboard. The recipes you added yourself are kept
-    too, also after /reload; **Clear** empties the basket. Drag it by its
+    only lets go of the keyboard. Until they're all sent, the recipes you
+    added yourself are kept, also after /reload; **Clear** empties the basket. Drag it by its
     background to move it anywhere (it remembers the spot). Drop it on (or
     right next to) your Enchanting window to dock it there: it then moves
     with that window while it's open (drag it away to undock).
@@ -274,7 +274,8 @@ characters in, or straight away from your other account once linked.
     top one. While the search box has the cursor, Shift-clicking a recipe
     in your Enchanting book adds it too. **Send** whispers them one message
     per click, packed with as many links as fit; with more left it becomes
-    **Send next (N left)**, and sent ones turn grey. Enter on an empty
+    **Send next (N left)**, and sent ones turn grey. Once everything has
+    gone out, the basket empties itself for the next buyer. Enter on an empty
     search box sends too, once you've added or taken one out. Orange means
     no link is saved, so that recipe goes as its mats in plain text.
     It learns: if the words you searched are words the buyer used ("+10

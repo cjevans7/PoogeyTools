@@ -19,7 +19,8 @@
 --     Requests, the Board and your party, or any typed name), or right-click
 --     someone's row. Changing who it's for keeps the recipes you added by
 --     hand, swaps the last person's guesses for the new person's, and
---     clears the "sent" marks, so the same stack can go to the next buyer.
+--     clears the "sent" marks, so a half-sent stack can go to the next
+--     buyer (a fully sent basket has already emptied itself).
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -213,6 +214,12 @@ local function Send()
         local canMore = ns.EnchantRecipeMessage and ns.EnchantRecipeMessage(rest)
         text = text .. (canMore and (" " .. #rest .. " left: click Send next.")
             or (" " .. #rest .. " not saved (open Enchanting once)."))
+    end
+    -- All of it went out: the basket empties itself, ready for the next
+    -- buyer (it stays while some are left to send).
+    if #rest == 0 then
+        items = {}
+        text = text .. " Basket cleared."
     end
     if #learned > 0 then text = text .. "\nLearned " .. table.concat(learned, ", ") .. "." end
     SetStatus(text, 0.25, 1, 0.25)
@@ -591,7 +598,7 @@ local function Build()
         Draw()
     end)
     f.clear = clear
-    Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept, even after /reload.")
+    Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept until they're all sent, even after /reload.")
     f.empty = Small("Empty: search below, or Shift-click a recipe.", true)
     f.chips = {}
     for i = 1, MAX_ITEMS do
