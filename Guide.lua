@@ -430,7 +430,7 @@ local SECTIONS = {
         },
         tips = {
             "Right-click a recipe to hide it (say it doesn't exist on your server, or you don't want it). *Hidden* shows them; right-click there to bring one back.",
-            "Many new WoW Forever recipes say *Not known yet*: where they come from wasn't published when this list was made.",
+            "Sources come from Wowhead's WoW Forever database (Dec 2026). Drops name the main mobs; a few say *Not known yet*.",
             "Only characters played on this PC and account show here; your other account's enchanters don't sync yet.",
             "Dropped Enchanting? `/poogey adforget` clears this character's recipes; reopen Enchanting to read them again.",
         },

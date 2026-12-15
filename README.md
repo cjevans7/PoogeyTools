@@ -59,8 +59,8 @@ characters in, or straight away from your other account once linked.
   the addon reads what they know (rods, oils and wands too) and their skill.
   **Missing** / **Have** / **All** / **Hidden** (top right) pick what's listed,
   lowest skill first: the recipe, the skill it needs, and where to get it
-  (trainer, vendor, reputation, drop, quest, Campfire), with who and where
-  when known. Hover a row for the details. Green = you have it; grey with an
+  (trainer, vendor, reputation, drop, quest, world event), with the vendor or mob and
+  the zone or dungeon. Hover a row for the details. Green = you have it; grey with an
   orange skill = your skill is too low yet. **Search** matches recipe names
   and sources ("bracer", "Stratholme"). Tiles: have, missing, and missing
   trainer recipes your skill already allows. With several enchanters, their
@@ -953,10 +953,11 @@ has new ones; it never deletes anything from BugSack.
 
 - The "thank-you whisper doesn't re-add them" check is forgotten on
   /reload: a "ty" right after a reload puts them back on Requests.
-- Recipes view: the recipe list was put together in Dec 2026 from public
-  WoW Forever data, which didn't yet say where many of the new Forever
-  recipes come from (they show "Not known yet"), and a recipe whose name is
-  spelled differently in game shows as missing (right-click to hide it).
+- Recipes view: the recipe list is a snapshot of Wowhead's WoW Forever
+  database from Dec 2026 (names, skill and where each comes from). A few
+  sources weren't known there yet (they show "Not known yet"), drops name
+  only the main mobs, and Blizzard can move things in later patches. A
+  recipe whose name differs in game shows as missing (right-click to hide it).
   English recipe names only. Only characters played on this PC/account
   show: your other account's enchanters aren't synced. Up to 4 enchanters
   get a name button (the one you're on always does). It only ever adds
