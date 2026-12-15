@@ -187,10 +187,12 @@ characters in, or straight away from your other account once linked.
     they're marked traded as usual. Asking for alternatives for the same
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
-  - **A main button, Got you, Recipe and a red X.** Each row shows one main button
-    for what fits right now, **Got you** next to it (Board rows and open
-    requests), a small scroll icon (**Recipe**) and the X takes them off
-    the list. **Recipe** sits in the same spot on every row: click it to
+  - **Got you, a main button, Recipe and a red X.** The buttons sit on the
+    left of each row, right after the name and status, always in the same
+    spots so your mouse barely moves: **Got you** (Board rows and open
+    requests), then one main button for what fits right now, then a small
+    scroll icon (**Recipe**). The message fills the rest, and the X at the
+    far right takes them off the list. **Recipe** sits in the same spot on every row: click it to
     whisper the recipes they asked for straight away (one whisper);
     if they didn't name an enchant it opens the Recipe sender for them
     instead. Right-click it to open the Recipe sender any time. On the
@@ -318,8 +320,7 @@ characters in, or straight away from your other account once linked.
     accept, then trade again to enchant. The panel only reads; it never
     casts or trades. Turn it off under Setup.
   - **Enchant popup:** in any trade (working or not), when the other player
-    puts an item in the **Will not be traded** slot, a popup under the
-    trade window lists every enchant you know for that item's slot (boots,
+    puts an item in the **Will not be traded** slot, a popup lists every enchant you know for that item's slot (boots,
     bracer, weapon...). Ones they asked for come first with a yellow `*`.
     **Green** = you have the mats, **blue** = needs the mats they put in
     (accept, then trade again), **red** = missing mats, **yellow** = mats
@@ -351,6 +352,18 @@ characters in, or straight away from your other account once linked.
     you. It only works in a group, and in a raid it needs leader or assist.
     To remind you, chat says when to press it: when you invite someone
     (Invite button, Ctrl-click, `/invite` or the right-click menu) and they
+    **Where it shows:** while the **Working trade** window (the popped-out
+    Trade tab) is open, the popup sits right beside it: on its right, or on
+    its left if there's no room or the right would cover your Enchanting
+    window. That puts Got you, Trade, the enchant and Accept in one spot.
+    If neither side works, or the Working window isn't open, it goes under
+    the game's trade window as before. A second switch in `/poogey config`
+    keeps it under the trade window always.
+    **Mats-only trades:** beside the Working window the popup also shows
+    when there's nothing to enchant (no item in Will not be traded, or one
+    you know no enchant for), with just **Accept trade**, so you can accept
+    without reaching for the game's Trade button. It accepts the trade as
+    it is, so check what they put in first.
     accept within 2 minutes (or you're already in a group), and, while
     you're working, when any group forms (unless auto-decline turned their
     invite down). Once per group. Turn the reminder off under Setup.
@@ -1043,14 +1056,20 @@ has new ones; it never deletes anything from BugSack.
   Tips group a buyer's trades into one job only within 15 minutes, and a
   /reload in the middle of a job splits it. Free food or water counts as a
   job that paid nothing.
-- The mats panel hangs below the trade window (or below the enchant popup),
-  so on a small screen with a tall popup its bottom can run off the screen.
+- The mats panel hangs below the trade window (or below the enchant popup,
+  wherever that is), so on a small screen with a tall popup its bottom can
+  run off the screen.
+- Beside the Working window, the popup only steers clear of your
+  Enchanting window, so it can cover other windows there (such as a docked
+  Recipe sender). Drag the Working window, or switch the popup back under
+  the trade window in `/poogey config`.
 - The enchant popup matches recipe names in English ("Enchant Boots -
   ..."), shows at most 8 enchants, and only works for boots, bracers,
   gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand
-  items. It's placed when the trade
+  items. Under the trade window it's placed when the trade
   changes, so if another window pushes the trade window aside, the popup
-  catches up at the next change.
+  catches up at the next change. Beside the Working window it moves with
+  that window.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and
   the helper's suggestions rely on English recipe names too.

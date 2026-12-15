@@ -2528,7 +2528,10 @@ local function CreateRow(parent, i)
     -- basket instead. Right-click always opens the basket (RecipeBasket.lua).
     row.recipe = CreateFrame("Button", nil, row)
     row.recipe:SetSize(20, 20)
-    row.recipe:SetPoint("RIGHT", row.x, "LEFT", -12, 0)
+    -- Buttons sit in fixed slots on the left, right after the status pill
+    -- (Got you, main, recipe), so the mouse barely moves from the names and
+    -- a button never shifts. A hidden one just leaves its slot empty.
+    row.recipe:SetPoint("LEFT", row, "LEFT", 382, 0)
     row.recipe:SetNormalTexture("Interface\\Icons\\INV_Scroll_03")
     row.recipe:SetPushedTexture("Interface\\Icons\\INV_Scroll_03")
     for _, t in ipairs({ row.recipe:GetNormalTexture(), row.recipe:GetPushedTexture() }) do
@@ -2565,7 +2568,7 @@ local function CreateRow(parent, i)
 
     -- The main button: one action that fits the moment (PrimaryFor), chosen
     -- when the row is drawn. A click does exactly what the label says, and
-    -- only if it still applies. The Recipe icon sits between it and the X.
+    -- only if it still applies. The Recipe icon sits just right of it.
     row.main = SmallButton(row, "", 64, ns.Safe(function()
         if row.entry and row.primary then RunAction(row.primary, row.entry.name, row.kind) end
     end), function()
@@ -2573,21 +2576,22 @@ local function CreateRow(parent, i)
         if not a or not row.entry then return nil end
         return a.tip(row.entry, row.kind) .. "\n|cff80ccffRight-click the row for more.|r"
     end)
-    row.main:SetPoint("RIGHT", row.recipe, "LEFT", -3, 0)
+    row.main:SetPoint("LEFT", row, "LEFT", 315, 0)
 
-    -- Got you stays a button of its own (used a lot): left of the main
-    -- button, on Board rows and open requests.
+    -- Got you stays a button of its own (used a lot): first slot, left of
+    -- the main button, on Board rows and open requests.
     row.gotyou = SmallButton(row, "Got you", 66, ns.Safe(function()
         if row.entry then RunAction("gotyou", row.entry.name, row.kind) end
     end), function()
         if not row.entry then return nil end
         return ACTIONS.gotyou.tip(row.entry, row.kind)
     end)
+    row.gotyou:SetPoint("LEFT", row, "LEFT", 246, 0)
     row.gotyou:Hide()
 
-    -- Message text fills whatever room the buttons leave.
-    row.text = FS(246)
-    row.text:SetPoint("RIGHT", row.main, "LEFT", -6, 0)
+    -- Message text fills the room between the buttons and the X.
+    row.text = FS(408)
+    row.text:SetPoint("RIGHT", row.x, "LEFT", -6, 0)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
     -- nothing is sent until you type and press Enter. Ctrl-click invites;
@@ -2884,27 +2888,20 @@ local function DrawRows(sec, list, kind)
             if gave then text = "|cff40ff40Gave: " .. gave .. "|r  |cff888888-|r " .. text end
             row.text:SetText(badge .. text)
         end
-        -- One main button (or none) plus the X; the text takes the rest.
+        -- Buttons keep their fixed slots (set in CreateRow); only what
+        -- applies is shown.
         row.primary = PrimaryFor(e, kind)
-        row.text:ClearAllPoints()
-        row.text:SetPoint("LEFT", 246, 0)
-        local left = row.recipe
         if row.primary then
             row.main:SetText(ACTIONS[row.primary].label(e))
             row.main:Show()
-            left = row.main
         else
             row.main:Hide()
         end
-        row.gotyou:ClearAllPoints()
         if ACTIONS.gotyou.ok(e, kind) then
-            row.gotyou:SetPoint("RIGHT", left, "LEFT", -3, 0)
             row.gotyou:Show()
-            left = row.gotyou
         else
             row.gotyou:Hide()
         end
-        row.text:SetPoint("RIGHT", left, "LEFT", -6, 0)
         row:Show()
     end
     for i = #list + 1, #rows do rows[i]:Hide() end
@@ -3772,6 +3769,13 @@ local function CreateTradeWindow()
 
     ns.Skin.Frame(tradeWin)
     ns.Skin.Fonts(tradeWin, 0)
+end
+
+-- The Working trade pop-out while it's on screen, else nil. The enchant
+-- popup (TradeMats.lua) sits beside it.
+function ns.TradeWorkWindow()
+    if tradeWin and tradeWin:IsVisible() then return tradeWin end
+    return nil
 end
 
 PopOut = function()

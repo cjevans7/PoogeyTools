@@ -169,6 +169,16 @@ local function CreatePanel()
             if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
         end)
     end
+    do
+        local get, set = OnByDefault("enchantPopupBeside")
+        -- Indented under the popup switch: it only matters when that's on.
+        local cb = AddCheck("...put it next to the Working trade window (with Accept, even for mats-only trades)",
+            get, function(v)
+                set(v)
+                if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
+            end)
+        cb:SetPoint("TOPLEFT", 40, y + 28)
+    end
     AddCheck("Item tooltips: show what an item disenchants into, and its value", OnByDefault("deTooltip"))
     do
         local get, set = OnByDefault("updateNotice")

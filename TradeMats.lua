@@ -928,6 +928,12 @@ local function CreatePopup()
     f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -ROWS_TOP - POPUP_ROWS * ROW_H)
     f.more:SetPoint("RIGHT", f, "RIGHT", -10, 0)
     f.more:SetJustifyH("LEFT")
+    -- The short form's one line (no item to enchant, or none you know).
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.note:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -ROWS_TOP)
+    f.note:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+    f.note:SetJustifyH("LEFT")
+    f.note:Hide()
 
     -- Accept trade: only from your click, never from an event or a row.
     local accept = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -941,6 +947,9 @@ local function CreatePopup()
             .. "They still have to accept on theirs.", 1, 1, 1, true)
         if not self:IsEnabled() then
             GameTooltip:AddLine("Put an enchant on their item first.", 1, 0.82, 0, true)
+        elseif f.short then
+            GameTooltip:AddLine("Check what they put in first: this accepts the trade as it is.",
+                1, 0.82, 0, true)
         end
         GameTooltip:Show()
     end)
@@ -971,6 +980,71 @@ local function HidePopup()
 end
 
 local POPUP_W = 250
+local BESIDE_W = 320                -- beside the Working window: room for long names
+local GAP = 4
+local SHORT_H = ROWS_TOP + 16 + 10 + 28     -- title, one line, Accept
+local ENCHANT_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "TradeFrame" }
+local winHooked
+
+local function BesideEnabled()
+    return ns.db and type(ns.db.settings) == "table" and ns.db.settings.enchantPopupBeside ~= false
+end
+
+-- A frame's rectangle in UIParent's units: left, bottom, right, top.
+local function Rect(fr)
+    local l, b, w, h = fr:GetRect()
+    if not (l and b and w and h) then return nil end
+    local s = fr:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return l * s, b * s, (l + w) * s, (b + h) * s
+end
+
+-- True when the box would cover your open Enchanting window, or the
+-- game's trade window (you check their slots there).
+local function CoversEnchanting(l, b, r, t)
+    for _, name in ipairs(ENCHANT_FRAMES) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+            local l2, b2, r2, t2 = Rect(fr)
+            if l2 and l < r2 and r > l2 and b < t2 and t > b2 then return true end
+        end
+    end
+    return false
+end
+
+-- Which side of the Working window a popup `h` tall fits on (on screen,
+-- off the Enchanting window): "right", "left", or nil for neither.
+local function BesideSide(win, h)
+    local l, _, r, t = Rect(win)
+    if not l then return nil end
+    local sw = UIParent:GetWidth()
+    local b = t - h
+    -- Running off the bottom would get it pushed up, maybe onto a window.
+    if b < 0 then return nil end
+    if r + GAP + BESIDE_W <= sw and not CoversEnchanting(r + GAP, b, r + GAP + BESIDE_W, t) then
+        return "right"
+    end
+    if l - GAP - BESIDE_W >= 0 and not CoversEnchanting(l - GAP - BESIDE_W, b, l - GAP, t) then
+        return "left"
+    end
+    return nil
+end
+
+-- The Working window while the popup may sit beside it, else nil. Moving,
+-- resizing, hiding or showing it places the popup again.
+local function WorkWindow()
+    local win = BesideEnabled() and ns.TradeWorkWindow and ns.TradeWorkWindow()
+    if not win then return nil end
+    if not winHooked and win.HookScript then
+        winHooked = true
+        local function Again()
+            if popup and TradeFrame and TradeFrame:IsShown() then UpdatePopup() end
+        end
+        for _, s in ipairs({ "OnDragStop", "OnSizeChanged", "OnHide", "OnShow" }) do
+            win:HookScript(s, ns.Safe(Again))
+        end
+    end
+    return win
+end
 
 -- The mats panel goes under the trade window, as wide as it, or under the
 -- enchant popup when that's showing. Not clamped: if a tall stack runs off
@@ -983,9 +1057,20 @@ PlacePanel = function()
     panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
 end
 
--- Under the trade window, as wide as it (the Enchanting window opens to
--- the side). Positions are converted to UIParent's scale.
-local function PlacePopup()
+-- Beside the Working window (`side` from BesideSide), anchored to it so it
+-- follows a drag. Else under the trade window, as wide as it (the
+-- Enchanting window opens to the side), converted to UIParent's scale.
+local function PlacePopup(win, side)
+    if win and side then
+        popup:SetWidth(BESIDE_W)
+        popup:ClearAllPoints()
+        if side == "right" then
+            popup:SetPoint("TOPLEFT", win, "TOPRIGHT", GAP, 0)
+        else
+            popup:SetPoint("TOPRIGHT", win, "TOPLEFT", -GAP, 0)
+        end
+        return true
+    end
     local x, y = TradeFrame:GetLeft(), TradeFrame:GetBottom()
     if not x or not y then return false end
     local s = TradeFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -1008,15 +1093,33 @@ UpdatePopup = function()
     local wants = (panel and panel.target and ns.TradeWantsFor and ns.TradeWantsFor(panel.target)) or {}
     local got = panel and panel.target and ns.TradeGotten and ns.TradeGotten(panel.target) or nil
     local list = itemLink and SlotEnchants(itemLink, offered, wants, got)
-    if not list or #list == 0 then
+    local full = list and #list > 0
+    local shown = full and math.min(#list, POPUP_ROWS) or 0
+    local extra = full and (#list - shown) or 0
+    local h = full and (ROWS_TOP + shown * ROW_H + (extra > 0 and 14 or 0) + 10 + 28) or SHORT_H
+    -- Beside the Working window when it's up and a side is free.
+    local win = WorkWindow()
+    local side = win and BesideSide(win, h)
+    -- Nothing to enchant: the short form (just Accept) shows only beside
+    -- the Working window, where the game's own Trade button is far away.
+    if not full and not side then
         HidePopup()
         return
     end
     popup.itemLink = itemLink
-    popup.title:SetText("Enchant " .. itemLink)
-    local shown = math.min(#list, POPUP_ROWS)
+    popup.short = not full
+    if full then
+        popup.title:SetText("Enchant " .. itemLink)
+        popup.note:Hide()
+    else
+        local who = panel and panel.target
+        popup.title:SetText(who and ("Trade with " .. who) or "Trade")
+        popup.note:SetText(itemLink and "No enchants you know for their item."
+            or "No item to enchant (mats or gold only).")
+        popup.note:Show()
+    end
     for i, row in ipairs(popup.rows) do
-        local e = list[i]
+        local e = full and list[i] or nil
         row.entry = e
         if e then
             row.text:SetText(RowText(e))
@@ -1025,22 +1128,22 @@ UpdatePopup = function()
             row:Hide()
         end
     end
-    local extra = #list - shown
     popup.more:SetText(extra > 0 and ("+" .. extra .. " more in your Enchanting window") or "")
-    if not PlacePopup() then
+    if not PlacePopup(win, side) then
         HidePopup()
         return
     end
-    -- Accept is live once an enchant is waiting on their item.
+    -- With an item, Accept is live once an enchant is waiting on it. With
+    -- nothing to enchant, it's live straight away (still only your click).
     local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
-    if api.TradeTargetEnchant(slot) then
+    if not full or api.TradeTargetEnchant(slot) then
         popup.accept:SetText("Accept trade")
         popup.accept:Enable()
     else
         popup.accept:SetText("Accept trade (enchant first)")
         popup.accept:Disable()
     end
-    popup:SetHeight(ROWS_TOP + shown * ROW_H + (extra > 0 and 14 or 0) + 10 + 28)
+    popup:SetHeight(h)
     popup:Show()
     -- A tooltip open on a row that just changed shows the new enchant.
     local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
