@@ -10,9 +10,9 @@ local _, ns = ...
 -- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
-local MAX_PEOPLE = 60
+local MAX_PEOPLE = 120
 local MAX_ENTRIES = 20
-local KEEP_DAYS = 30
+local KEEP_DAYS = 30   -- the Archive in Conversations keeps 30 days too
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
 local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
@@ -117,6 +117,9 @@ local function Add(name, entry)
     led[name] = list
     entry.t = time()
     list[#list + 1] = entry
+    if ns.ChatsUnarchive and not (ns.TradeClosedRecently and ns.TradeClosedRecently(name)) then
+        ns.ChatsUnarchive(name)   -- trading again: back from the Archive
+    end
     Prune(led)
     if ns.ChatsRefresh then ns.ChatsRefresh() end
 end

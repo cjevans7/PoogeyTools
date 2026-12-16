@@ -183,14 +183,19 @@ characters in, or straight away from your other account once linked.
     tabs show red unread counts; **Party** (your party/raid chat) sits on top while you're
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
-    to start a chat, Alt-click to remove it) and **Party**. Across the top:
+    to start a chat, Alt-click to remove it), **Party** and **Archive**
+    (everyone you finished with: Thanks, Poor, Alt-click or taken off Requests;
+    their whole chat and trades stay there for 30 days. **Restore** brings
+    someone back, and so does a new whisper or trade from them; Alt-click
+    twice in the Archive forgets them for good; a "ty" back after your
+    thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Lunch break**, **BRB**, **Post ad**,
     **Setup** and **Edit ad**; clocking in opens this window and clocking
     out closes it, so it is your main trade window. **Your group** (bottom
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Done**/**Ty** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
+    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
     The **Recipe
@@ -267,13 +272,24 @@ characters in, or straight away from your other account once linked.
     seen the trade. If they whisper you again later they come back as a new
     request. It's only offered once you've
     whispered them (not on brand-new requests).
+  - **Thanks** (button above the chat in Conversations, the right-click
+    menu, `/poogey thanks` or its key binding under Esc > Key Bindings >
+    AddOns > Poogey Tools) finishes someone in one go: whispers your
+    thank-you (only if they haven't had one), marks them done, takes them
+    off Requests and moves them to the **Archive**. The key works on whoever
+    is picked in Conversations, so you don't have to aim mid-trade; it
+    only ever whispers on your key press. **Poor** does the same with your
+    no-tip message. **Done** and **Ty** stay in the right-click menu.
+  - **Tidy up:** someone marked done who already got your thank-you (from
+    Done) and has been quiet for 10 minutes moves to the Archive by
+    itself. Nothing is sent. A new whisper brings them back.
   - **Ty** (green) is the button on finished (done) rows that haven't had a
     closing whisper yet: it whispers your thank-you without reopening the
     request, since a finished trade marks them done before you get the
     chance to click Done, then takes them off Requests like Poor does.
     Ty and Poor aren't offered for someone who already got a thank-you from
     Done.
-  - Once you take someone off Requests (Ty, Poor, the X or Clear done), a
+  - Once you take someone off Requests (Thanks, Ty, Poor, the X or Clear done), a
     whisper back that's only a thank-you or goodbye ("ty", "thanks so
     much", "<3", "gl") within 15 minutes doesn't put them back on, so you
     don't have to remove them twice (or thank them twice). Anything more,
@@ -535,7 +551,7 @@ characters in, or straight away from your other account once linked.
     after 2+ hours away, their row says "Back!" for the rest of the session
     (nothing goes to chat).
   - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
-  - **Thank-you for regulars:** from someone's 2nd visit on, **Done** and
+  - **Thank-you for regulars:** from someone's 2nd visit on, **Thanks**, **Done** and
     **Ty** whisper your regular thank-you instead of the normal one
     ("Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
     by default; `{n}` becomes the visit number). It's only sent from your
@@ -967,6 +983,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
+| `/poogey thanks [name]` | Thanks for the person picked in Conversations (or named): thank-you whisper, done, into the Archive; also a key binding |
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |

@@ -24,7 +24,7 @@ local _, ns = ...
 local MAX_PEOPLE = 30
 local MAX_LINES = 50
 local KEEP_DAYS = 7
-local LIST_W = 250
+local LIST_W = 268
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
@@ -100,30 +100,46 @@ local function Convo(name, create)
 end
 
 -- Drops people quiet for KEEP_DAYS, then the oldest over MAX_PEOPLE
--- (never the one on screen).
+-- (never the one on screen). The Archive keeps longer: ARCHIVE_DAYS after
+-- they were archived, at most ARCHIVE_MAX people.
+local ARCHIVE_DAYS, ARCHIVE_MAX = 30, 60
 local function Prune()
     local log = Log()
     if not log then return end
-    local cutoff, n = time() - KEEP_DAYS * 86400, 0
+    local now = time()
+    local cutoff, n, na = now - KEEP_DAYS * 86400, 0, 0
     for k, c in pairs(log) do
         if type(c) ~= "table" or type(k) ~= "string" then
             log[k] = nil
-        elseif (tonumber(c.t) or 0) < cutoff and k ~= selected then
-            log[k] = nil
         else
-            n = n + 1
+            local arch = tonumber(c.arch)
+            local old = arch and arch < now - ARCHIVE_DAYS * 86400 or (not arch and (tonumber(c.t) or 0) < cutoff)
+            if old and k ~= selected then
+                log[k] = nil
+            elseif arch then
+                na = na + 1
+            else
+                n = n + 1
+            end
         end
     end
-    while n > MAX_PEOPLE do
-        local oldK, oldT
-        for k, c in pairs(log) do
-            local t = tonumber(c.t) or 0
-            if k ~= selected and (not oldT or t < oldT) then oldK, oldT = k, t end
+    -- The oldest over the limit, active and archived counted apart.
+    local function Trim(archived, count, max)
+        while count > max do
+            local oldK, oldT
+            for k, c in pairs(log) do
+                if (tonumber(c.arch) ~= nil) == archived and k ~= selected then
+                    local t = tonumber(archived and c.arch or c.t) or 0
+                    if not oldT or t < oldT then oldK, oldT = k, t end
+                end
+            end
+            if not oldK then break end
+            log[oldK] = nil
+            count = count - 1
         end
-        if not oldK then break end
-        log[oldK] = nil
-        n = n - 1
     end
+    Trim(false, n, MAX_PEOPLE)
+    Trim(true, na, ARCHIVE_MAX)
 end
 
 local Refresh   -- below
@@ -134,6 +150,13 @@ local function Record(name, text, outgoing, class)
     if not c then return end
     local now = time()
     c.msgs[#c.msgs + 1] = { now, text, outgoing and true or nil }
+    -- Talking again brings them back from the Archive, but not the Ty/Poor
+    -- whisper itself (its echo arrives a moment after) or their "ty" back.
+    local arch = tonumber(c.arch)
+    if arch and (outgoing and now - arch > 10
+        or not outgoing and not (ns.TradeJustThanks and ns.TradeJustThanks(name, text))) then
+        c.arch = nil
+    end
     while #c.msgs > MAX_LINES do table.remove(c.msgs, 1) end
     c.t = now
     if class then c.class = class end
@@ -142,6 +165,7 @@ local function Record(name, text, outgoing, class)
     elseif not (win and win:IsShown() and selected == name) then
         c.n = (tonumber(c.n) or 0) + 1
     end
+    if c.arch then c.n = nil end   -- still archived (a "ty" back): nothing to read
     Prune()
 end
 
@@ -176,11 +200,27 @@ function ns.ChatsPing(name, class)
     if type(name) ~= "string" or name == "" or not Keeping() then return end
     local c = Convo(name, true)
     if not c then return end
-    c.t = time()
+    c.t, c.arch = time(), nil   -- reaching out again: back from the Archive
     if class then c.class = class end
     if not (win and win:IsShown() and selected == name) then c.n = (tonumber(c.n) or 0) + 1 end
     Prune()
     RefreshSoon()
+end
+
+-- Archive: someone you're finished with (Ty, Poor, Alt-click, taken off
+-- Requests) leaves the main list but keeps their whole chat and trades,
+-- under the Archive filter. A new whisper from them brings them back.
+function ns.ChatsArchive(name)
+    if type(name) ~= "string" or name == "" or name == PARTY or not Keeping() then return end
+    local c = Convo(ShortName(name) or name)   -- only someone you actually talked with
+    if not c then return end
+    c.arch, c.n = time(), nil
+    c.t = c.t or time()
+    RefreshSoon()
+end
+function ns.ChatsUnarchive(name)
+    local c = type(name) == "string" and Convo(ShortName(name) or name)
+    if c and c.arch then c.arch, c.t = nil, time(); RefreshSoon() end   -- fresh, so Prune keeps them
 end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
@@ -317,7 +357,10 @@ local function People()
         seen[name] = true
         local c = Convo(name)
         local ok = true
-        if filter == "party" then ok = party[name] or false
+        local arch = c and tonumber(c.arch)
+        if filter == "archive" then ok = arch and true or false
+        elseif arch then ok = false
+        elseif filter == "party" then ok = party[name] or false
         elseif filter == "unanswered" then ok = Unanswered(name) end
         if ok or name == selected then
             list[#list + 1] = { key = name, name = name, t = math.max(tonumber(t) or 0, c and tonumber(c.t) or 0),
@@ -327,7 +370,13 @@ local function People()
     for name, c in pairs(Log() or {}) do
         if type(c) == "table" then Add(name, c.t) end
     end
-    for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do Add(r.name, r.time) end
+    if filter ~= "archive" then
+        for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do
+            local c = Convo(r.name)
+            if c and c.arch then c.arch, c.t = nil, time() end   -- on Requests again: never hidden
+            Add(r.name, r.time)
+        end
+    end
     if filter == "party" then
         for n in pairs(party) do Add(n, 0) end
     end
@@ -338,7 +387,7 @@ local function People()
     end)
     local plog = ns.TradePartyLog and ns.TradePartyLog()
     if (inGroup or (type(plog) == "table" and #plog > 0) or selected == PARTY)
-        and (filter ~= "unanswered" or partyUnread > 0 or selected == PARTY) then
+        and filter ~= "archive" and (filter ~= "unanswered" or partyUnread > 0 or selected == PARTY) then
         local last = type(plog) == "table" and plog[#plog]
         table.insert(list, 1, { key = PARTY, party = true, t = type(last) == "table" and last.time or 0,
             unread = partyUnread })
@@ -449,17 +498,13 @@ local BUTTONS = {
     { key = "cru", w = 42, text = "Cru", alt = "cruAny", gap = 16 },
     { key = "price", w = 64, text = "Mats+tip" },
     { key = "tip", w = 40, text = "Tip" },
-    { key = "done", w = 50, text = "Done", alt = "ty" },
-    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Done: opposite whispers
+    { key = "thanks", w = 56, text = "Thanks" },
+    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Thanks: opposite whispers
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
--- Done: Ty once they're done and not thanked).
+-- the rest: their own action).
 local function ButtonAction(b)
-    if b.def.key == "done" then
-        if ns.TradeAction("ty", selected) then return "ty" end
-        return "done"
-    end
     if b.def.alt and not ns.TradeAction(b.def.key, selected) then return b.def.alt end
     return b.def.key
 end
@@ -471,7 +516,7 @@ local function DrawButtons()
         if person then
             local key = ButtonAction(b)
             local ok, label = ns.TradeAction(key, selected)
-            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" then
+            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" or b.def.key == "thanks" then
                 label = b.def.text   -- short, to fit
             end
             label = label or b.def.text
@@ -485,6 +530,12 @@ local function DrawButtons()
 end
 
 local function DrawHeader()
+    local cs = selected and selected ~= PARTY and Convo(selected)
+    local archived = cs and tonumber(cs.arch)
+    if win.restore then
+        win.restore:SetShown(archived and true or false)
+        win.title:SetPoint("TOPRIGHT", archived and -76 or -2, 0)   -- clear of Restore
+    end
     if selected == PARTY then
         local n = #GroupNames()
         win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
@@ -504,6 +555,7 @@ local function DrawHeader()
     if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(selected) end
     local stage = key and string.format("  |cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255),
         math.floor(b * 255), label) or ""
+    if archived then stage = "  |cff888888archived " .. date("%d %b", archived) .. "|r" end
     win.title:SetText(ns.ClassColored(selected, c and c.class) .. stage)
     local wants = ns.TradeBuyer and (ns.TradeBuyer(selected)) or {}
     local names = {}
@@ -559,6 +611,10 @@ local function DrawList()
                 end
                 row.name:SetText(ns.ClassColored(Short(p.name), p.class)
                     .. NewTag(p.unread))
+                local ca = Convo(p.name)
+                if ca and tonumber(ca.arch) then   -- in the Archive: when it was put there
+                    label, r, g, b = "archived " .. date("%d %b", tonumber(ca.arch)), 0.55, 0.55, 0.55
+                end
                 if p.post then
                     -- A Board post: where it was posted (green while it's new).
                     label = (p.post.unseen and "|cff40ff40" or "|cffaaaaaa")
@@ -930,10 +986,24 @@ end
 -- Alt-click on a name anywhere in Conversations (except a Board post,
 -- which only loses the post): forget the conversation and take them off
 -- Requests and the Board too, or they'd just come back.
+local pendingForget, pendingForgetAt
 local function RemovePerson(name)
     if type(name) ~= "string" or name == "" or name == PARTY then return end
     local log = Log()
-    if log then log[name] = nil end
+    if log and (Settings().chatsFilter == "archive") then
+        -- Forgetting is for good: a second Alt-click within 3 seconds.
+        if pendingForget ~= name or GetTime() - (pendingForgetAt or 0) > 3 then
+            pendingForget, pendingForgetAt = name, GetTime()
+            ns.Print("Alt-click " .. Short(name) .. " again to forget them for good (chat and all).")
+            return
+        end
+        pendingForget = nil
+        log[name] = nil   -- already archived: Alt-click forgets them for good
+    elseif log and not Keeping() then
+        log[name] = nil   -- not keeping chats: nothing to archive
+    elseif ns.ChatsArchive then
+        ns.ChatsArchive(name)   -- kept, with the whole chat, under Archive
+    end
     if ns.TradeAction and ns.TradeAction("remove", name) then ns.TradeRun("remove", name) end
     if ns.TradeBoardRemove then ns.TradeBoardRemove(name) end
     if selected == name then selected = nil; shownSig = nil end
@@ -1071,11 +1141,13 @@ local function Build()
     -- Left: filters, then the people.
     win.filters = {}
     local defs = {
-        { "all", "All", 52, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
-        { "unanswered", "Waiting", 74, "Only people whose last line is theirs: they're waiting on you." },
-        { "board", "Board", 62, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
+        { "all", "All", 40, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
+        { "unanswered", "Waiting", 60, "Only people whose last line is theirs: they're waiting on you." },
+        { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in: the Trade board's list. Green means new posts. Click one to see the post and talk to them." },
-        { "party", "Party", 60, "Your party chat and the people in your group." },
+        { "party", "Party", 48, "Your party chat and the people in your group." },
+        { "archive", "Archive", 56, "People you finished with (Ty, Poor, Alt-click, taken off Requests), with their whole chat and trades. "
+            .. "Pick one and press Restore to bring them back; Alt-click here forgets them for good." },
     }
     local prev
     for _, d in ipairs(defs) do
@@ -1392,6 +1464,14 @@ local function Build()
         if fs.SetWordWrap then fs:SetWordWrap(false) end
         ns.Skin.Font(fs)
     end
+    -- Restore: an archived person back in the main list (DrawHeader shows it).
+    win.restore = Btn(right, "Restore", 70, 20, function()
+        if ns.ChatsUnarchive and selected then ns.ChatsUnarchive(selected) end
+        Refresh()
+    end)
+    win.restore:SetPoint("TOPRIGHT", 0, 2)
+    win.restore:Hide()
+    Tip(win.restore, "Restore", "Bring them back from the Archive into your main list.")
 
     -- Buttons in fixed slots near the top (they never move).
     win.buttons = {}
@@ -1876,6 +1956,27 @@ ns.AddCommand("chats", "[name|min] open the Conversations window (on a player, i
 end)
 BINDING_NAME_POOGEYTOOLS_CHATSMIN = "Minimize / restore Conversations"
 
+-- Thanks (key binding or /poogey thanks): the Thanks button for whoever
+-- is picked in Conversations (or the name given). From your key press only.
+ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or named): thank-you whisper, done, into the Archive", function(arg)
+    arg = strtrim(arg or "")
+    local open = (win and win:IsShown()) or (mini and mini:IsShown())   -- not a stale pick from a closed window
+    local name = arg ~= "" and (arg:sub(1, 1):upper() .. arg:sub(2)) or (open and selected ~= PARTY and selected) or nil
+    if not name then ns.Print("open Conversations and pick someone first.") return end
+    if ns.TradeRun and ns.TradeRun("thanks", name) then
+        if Refresh and win and win:IsShown() then Refresh() end
+    else
+        ns.Print(Short(name) .. " isn't on Requests, so there's no one to thank and archive.")
+        return
+    end
+    if ns.TradeAction and ns.TradeAction("thanks", name) then
+        ns.Print("couldn't whisper " .. Short(name) .. ", so nothing changed.")
+    else
+        ns.Print("thanked " .. Short(name) .. " (now in the Archive).")
+    end
+end)
+BINDING_NAME_POOGEYTOOLS_THANKS = "Thanks (the person picked in Conversations)"
+
 -- You invited someone (any button, the Board, /invite, the game's menus):
 -- they move to the top of Conversations with "Invited" (not marked new:
 -- you know already). A post-hook, so the game's own invite is untouched.
@@ -1897,7 +1998,7 @@ local function OnOutInvite(who)
     if not name or name == "" then return end
     local c = Convo(name, true)
     if not c then return end
-    c.t, c.inv = time(), time()
+    c.t, c.inv, c.arch = time(), time(), nil
     Prune()
     RefreshSoon()
 end
