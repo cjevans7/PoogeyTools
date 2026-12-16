@@ -14,7 +14,8 @@
 -- /poogey adforget. They stay on this install: Sync doesn't send them, so
 -- only characters played on this PC/account show here.
 --
--- Settings: recipeFilter ("have",
+-- Settings: recipeItems = { [normalized name] = formula item id } (learned
+-- from the game, see LearnedItems), recipeFilter ("have",
 -- "all", "hidden"; nil = missing), recipeHidden = { [normalized name] = true }.
 
 local _, ns = ...
@@ -55,6 +56,8 @@ local TYPES = {
 
 local recipes, byKey = {}, {}
 local formulaIDs = {}    -- [item id] = true for every formula in the list
+local noItem = {}        -- [item id] = true: the game had nothing for it (asked once a session)
+local lookVer = 0        -- goes up when the game loads an item (a by-name lookup may now answer)
 for _, d in ipairs(ns.RECIPE_DATA or {}) do
     if type(d[1]) == "string" and type(d[2]) == "number" then
         local e = { name = d[1], skill = d[2], type = TYPES[d[3]] and d[3] or "U", detail = d[4], key = Norm(d[1]) }
@@ -64,7 +67,6 @@ for _, d in ipairs(ns.RECIPE_DATA or {}) do
         if type(d[6]) == "boolean" then e.bop = d[6] end
         e.dkey = type(e.detail) == "string" and Norm(e.detail) or nil
         e.tkey = TYPES[e.type][1]:lower()
-            .. ((e.bop == false and " tradeable auction house ah boe") or (e.bop == true and " binds when picked up bop") or "")
         if not byKey[e.key] then
             byKey[e.key] = e
             recipes[#recipes + 1] = e
@@ -134,9 +136,30 @@ ns.On("PLAYER_ENTERING_WORLD", function() ReadSkill() end)
 -- redraw the view if it's open, at most once a second.
 local itemRedraw
 ns.On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
-    -- Only a formula from the list, and only when the game did find it (an
-    -- item this server doesn't have would otherwise redraw for ever).
-    if itemRedraw or not panel or not panel:IsShown() or ok == false or not formulaIDs[tonumber(id) or 0] then return end
+    id = tonumber(id)
+    if not id or ok == false or not ns.db or noItem[id] or not GetItemInfo then return end
+    -- Only items the game really has now. One it doesn't is never asked
+    -- about again this session (asking again would fire this event again).
+    local okName, name = pcall(GetItemInfo, id)
+    if not okName or type(name) ~= "string" then
+        noItem[id] = true
+        return
+    end
+    lookVer = lookVer + 1
+    -- A formula the list has no (confirmed) item id for yet: remember it (see LearnedItems).
+    if not formulaIDs[id] then
+        local recipe = name:match("^Formula: (.+)$")
+        local e = recipe and byKey[Norm(recipe)]
+        if e and not e.itemOK then
+            local s = ns.db.settings
+            if type(s.recipeItems) ~= "table" then s.recipeItems = {} end
+            s.recipeItems[e.key] = id
+            formulaIDs[id] = true
+            dataVer = dataVer + 1
+        end
+    end
+    -- Redraw only for a formula from the list.
+    if itemRedraw or not panel or not panel:IsShown() or not formulaIDs[id] then return end
     itemRedraw = true
     C_Timer.After(1, ns.Safe(function()
         itemRedraw = nil
@@ -213,12 +236,51 @@ local function Money(c)
     return (c % 100) .. "|cffb87333c|r"
 end
 
+-- Formula item ids the game told us (settings.recipeItems = { [recipe key] =
+-- item id }, account-wide, optional): for recipes RecipeData.lua has no id
+-- for. Learned whenever the game loads a "Formula: <recipe name>" item, for
+-- example while you browse the auction house or a vendor, or hover a link.
+local function LearnedItems()
+    local s = Settings()
+    if type(s.recipeItems) ~= "table" then s.recipeItems = {} end
+    return s.recipeItems
+end
+
+-- The item that teaches a recipe, or nil. Trainer recipes have none. An id
+-- from RecipeData.lua only counts once the game confirms that item really
+-- is "Formula: <this recipe>" (ids can differ on this server); until the
+-- game has loaded it, nil.
+local function FormulaItem(e)
+    if e.item and not e.itemOK and GetItemInfo and not noItem[e.item] and e.asked ~= lookVer then
+        e.asked = lookVer   -- once, then again only after the game loaded something
+        local ok, name = pcall(GetItemInfo, e.item)   -- also asks the game to load it
+        if ok and type(name) == "string" then
+            local recipe = name:match("^Formula: (.+)$")
+            if recipe and Norm(recipe) == e.key then e.itemOK = true else e.item = nil end
+        end
+    end
+    if e.item and e.itemOK then return e.item end
+    if e.type == "T" or e.type == "A" or not ns.db then return nil end
+    local learned = LearnedItems()
+    local id = tonumber(learned[e.key])
+    if not id and GetItemInfo and e.tried ~= lookVer then
+        e.tried = lookVer   -- once, then again only after the game loaded something
+        -- By name: only answers for an item the game has already seen.
+        local ok, _, link = pcall(GetItemInfo, "Formula: " .. e.name)
+        id = ok and type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        if id then learned[e.key] = id end
+    end
+    if id then formulaIDs[id] = true end
+    return id
+end
+
 -- Does the formula bind when picked up? true / false (tradeable) / nil (not
 -- known). The game's own answer for the item wins when it has one (this
 -- server can differ from the list); else what RecipeData.lua says.
 local function Bop(e)
-    if e.item and GetItemInfo then
-        local ok, bind = pcall(function() return (select(14, GetItemInfo(e.item))) end)
+    local item = FormulaItem(e)
+    if item and GetItemInfo then
+        local ok, bind = pcall(function() return (select(14, GetItemInfo(item))) end)
         bind = ok and tonumber(bind) or nil
         if bind == 1 then return true end
         if bind == 0 or bind == 2 or bind == 3 then return false end
@@ -228,8 +290,9 @@ end
 
 -- The formula's auction price from your last Auctionator scan, or nil.
 local function FormulaPrice(e)
-    if Bop(e) ~= false or not e.item or not ns.AHPrice then return nil end
-    return ns.AHPrice(nil, e.item)
+    local item = FormulaItem(e)
+    if Bop(e) ~= false or not item or not ns.AHPrice then return nil end
+    return ns.AHPrice(nil, item)
 end
 
 ---------------------------------------------------------------------------
@@ -459,7 +522,7 @@ local function RowEnter(self)
         local p = FormulaPrice(e)
         if p then
             GameTooltip:AddLine("Auction price: " .. Money(p) .. " (your last Auctionator scan).", 1, 1, 1, true)
-        elseif ns.AHPrice and e.item then
+        elseif ns.AHPrice and FormulaItem(e) then
             GameTooltip:AddLine("No auction price: none seen in your last Auctionator scan (or Auctionator isn't loaded).", 0.8, 0.8, 0.8, true)
         end
     elseif bop == true then
@@ -722,6 +785,9 @@ function ns.RefreshRecipeBookPanel(force)
         if e then
             if e.dkey and e.dkey:find(q, 1, true) then return true end
             if e.tkey:find(q, 1, true) then return true end
+            local bop = Bop(e)
+            if bop == false and ("tradeable auction house ah boe"):find(q, 1, true) then return true end
+            if bop == true and ("binds when picked up bop"):find(q, 1, true) then return true end
         end
         return false
     end

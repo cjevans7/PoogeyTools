@@ -456,7 +456,7 @@ local SECTIONS = {
             "Open the *Characters* tab and click *Recipes* at the top right (or type `/poogey book`).",
             "*Missing* (top right) lists what you don't have yet, lowest skill first. *Have* lists what you know, *All* both.",
             "Each row: the recipe, the *Skill* it needs, and *Where to get it*: trainer, vendor, reputation, drop, quest or world event, with who and where when known. Hover a row for more.",
-            "A blue *AH* in front means the formula can be traded, so it can be on the auction house; with Auctionator it shows the price from your last scan. An orange *BoP* means it binds when picked up: you have to get it yourself. Neither tag: a trainer recipe, or not known yet.",
+            "A blue *AH* in front means the formula can be traded, so it can be on the auction house; with Auctionator it shows the price from your last scan. An orange *BoP* means it binds when picked up: you have to get it yourself. Neither tag: a trainer recipe, or the game hasn't shown the addon that formula yet. It learns each one the first time the game loads it: browse *Formula* at the auction house (or do an Auctionator scan), look at a vendor, or hover a link.",
             "Green = you have it. Grey with an orange skill = your skill is too low for it yet.",
             "Type in *Search* to find a recipe or a place: \"bracer\", \"wand\", \"Stratholme\", \"Timbermaw\". \"ah\" or \"tradeable\" lists the ones you can buy, \"bop\" the ones you can't.",
             "The *at a trainer now* tile counts missing trainer recipes your skill is already high enough for.",

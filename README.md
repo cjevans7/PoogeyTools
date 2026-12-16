@@ -62,7 +62,10 @@ characters in, or straight away from your other account once linked.
   (trainer, vendor, reputation, drop, quest, world event), with the vendor or mob and
   the zone or dungeon. A blue **AH** in front means the formula can be traded,
   so it can be on the auction house (with Auctionator: its price from your
-  last scan); an orange **BoP** means it binds when picked up. Hover a row for the details. Green = you have it; grey with an
+  last scan); an orange **BoP** means it binds when picked up. The tags come
+  from the game itself: the addon learns each formula the first time the
+  game loads it (browsing Formula at the auction house, an Auctionator scan,
+  a vendor, a link), so a recipe with neither tag just hasn't been seen yet. Hover a row for the details. Green = you have it; grey with an
   orange skill = your skill is too low yet. **Search** matches recipe names
   and sources ("bracer", "Stratholme"; "ah" or "tradeable" for the ones you
   can buy, "bop" for the ones you can't). Tiles: have, missing, and missing
