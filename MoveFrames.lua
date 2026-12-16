@@ -17,7 +17,6 @@ local LABEL = { TradeFrame = "trade window", TradeSkillFrame = "Enchanting windo
 local HANDLE_H = 24                 -- the draggable strip along the top
 local set = {}                      -- [frame] = true once it has a handle
 local moving
-local origStrata = {}               -- [frame] = its strata before Conversations raised it
 
 local function InCombat()
     return InCombatLockdown and InCombatLockdown() and true or false
@@ -31,28 +30,11 @@ local function Saved()
 end
 
 -- Puts a window back at its saved spot, if it has one. Out of combat only.
--- While Conversations is open, the trade window goes into its right column
--- instead (ns.ChatsTradeSpot), raised above it; back to normal after.
 local function Apply(fr, name)
     if InCombat() or moving == fr or not fr:IsShown() then return end
     local saved = Saved()
     local p = saved and saved[name]
     local x, y = type(p) == "table" and tonumber(p[1]), type(p) == "table" and tonumber(p[2])
-    local dockLevel
-    if name == "TradeFrame" and ns.ChatsTradeSpot then
-        local dx, dy, lvl = ns.ChatsTradeSpot()
-        if dx and dy then x, y, dockLevel = dx, dy, lvl end
-    end
-    if name == "TradeFrame" then
-        if dockLevel then
-            origStrata[fr] = origStrata[fr] or fr:GetFrameStrata()
-            pcall(fr.SetFrameStrata, fr, "FULLSCREEN_DIALOG")   -- clicks on Conversations can't bury it
-            pcall(fr.SetFrameLevel, fr, dockLevel + 20)
-        elseif origStrata[fr] then
-            pcall(fr.SetFrameStrata, fr, origStrata[fr])
-            origStrata[fr] = nil
-        end
-    end
     if not (x and y) then return end
     -- Saved in UIParent units; offsets are in the window's own scale.
     local s = fr:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -66,7 +48,7 @@ local function Apply(fr, name)
     if not ok then
         -- Never leave it with no position (it would vanish): forget the
         -- spot and let the game place it again.
-        if not dockLevel then saved[name] = nil end
+        saved[name] = nil
         if type(UpdateUIPanelPositions) == "function" then pcall(UpdateUIPanelPositions, fr) end
         ns.Print("the game wouldn't let me move your " .. (LABEL[name] or name)
             .. ", so it's back in its normal spot.")
@@ -109,7 +91,6 @@ local function Setup(name)
     h:EnableMouse(true)
     h:SetScript("OnMouseDown", ns.Safe(function(_, button)
         if button ~= "LeftButton" or InCombat() then return end
-        if name == "TradeFrame" and ns.ChatsTradeSpot and ns.ChatsTradeSpot() then return end   -- docked in Conversations
         if pcall(fr.StartMoving, fr) then moving = fr end
     end))
     h:SetScript("OnMouseUp", ns.Safe(function()

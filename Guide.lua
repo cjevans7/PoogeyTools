@@ -196,7 +196,6 @@ local SECTIONS = {
             "The buttons over the list filter it: *All*, *Waiting* (their last line is theirs, so they're waiting on you), *Board* (the trade-chat posts the Board caught, newest first: click one to start a chat, Alt-click to remove it) and *Party* (your group chat).",
             "The *Board* is always on, under the list: the newest trade-chat posts (green time = new), each with its own *Invite* (turns into *Trade* once they're in your group) and *Got you* button. Click a post to talk to them, right-click for the menu, Alt-click to take the post off. It holds still while your mouse is on it. *See all* shows every post in the list.",
             "Your trades show in their chat, in gold: what they gave you (gold, items) and what you gave them (gold, items, the enchant), plus recipe links you sent them. The line under their name adds it up. Kept 30 days on this character.",
-            "When a trade opens while Conversations is up, the game's trade window goes into the right column, under the Recipe sender, with the enchant popup and mats under it.",
             "Across the top: *Clock in* / *Clock out*, *Lunch break*, *BRB*, *Post ad*, and on the right *Setup* and *Edit ad*. Clocking in (or `/poogey in`) opens this window; clocking out closes it.",
             "*Your group* (bottom right, while you're in a group): who's in it, each with their status and a *Trade* button. Click a name to open their chat, right-click for the menu. People keep their spot, so nothing moves under your mouse.",
             "Click someone to see the whole conversation on the right, with times: their lines in pink, yours with a blue *You:* in pale blue, with a gap each time the speaker changes. Their Board post shows too, in grey.",
@@ -214,7 +213,6 @@ local SECTIONS = {
         },
         commands = {
             { "/poogey chats [name]", "open or close Conversations (on a player, if you name one)" },
-            { "/poogey tradedock", "trade window inside Conversations on or off" },
         },
     },
     {

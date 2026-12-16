@@ -1222,7 +1222,6 @@ UpdatePopup = function()
     end
     popup:SetHeight(h)
     popup:Show()
-    popup:SetFrameStrata((ns.ChatsTradeSpot and ns.ChatsTradeSpot()) and "FULLSCREEN_DIALOG" or "DIALOG")   -- above Conversations
     -- A tooltip open on a row that just changed shows the new enchant.
     local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
     if owner and owner.entry and owner:GetParent() == popup then RowTooltip(owner) end

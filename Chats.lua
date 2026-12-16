@@ -1534,24 +1534,3 @@ ns.AddCommand("chats", "[name] open the Conversations window (on a player, if yo
         ns.ToggleChats()
     end
 end)
-
--- MoveFrames.lua: while Conversations is open, the game's trade window goes
--- in its right column, under the Recipe sender (over Your group). Returns
--- its top-left corner in UIParent units and this window's frame level; nil
--- when Conversations is closed or "Trade window here" is off.
-function ns.ChatsTradeSpot()
-    if not (win and win:IsShown() and ns.db) or Settings().chatsTradeDock == false then return nil end
-    local area = win.basketArea
-    local l = area:GetLeft()
-    local top = (ns.RecipeSenderBottom and ns.RecipeSenderBottom(area)) or area:GetTop()
-    if not (l and top) then return nil end
-    local s = area:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    return l * s, (top - 6) * s, win:GetFrameLevel()
-end
-
-ns.AddCommand("tradedock", "turn on/off putting the trade window inside Conversations", function()
-    if not ns.db then return end
-    local off = Settings().chatsTradeDock ~= false
-    Settings().chatsTradeDock = off and false or nil
-    ns.Print("the trade window " .. (off and "now opens in its usual spot." or "now goes inside Conversations while it's open."))
-end)
