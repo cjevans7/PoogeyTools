@@ -181,7 +181,7 @@ characters in, or straight away from your other account once linked.
     in a group. Filters: **All**, **Waiting** (their last line is theirs)
     and **Party**. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
+    **Ask**, **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
     **Recipes** whispers what they asked for in one click. The **Recipe

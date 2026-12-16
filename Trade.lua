@@ -2368,7 +2368,7 @@ end
 -- source for the row tooltips and the Recipe sender, untouched by Chats.
 do
     -- Actions that need nothing but a name (for someone on neither list).
-    local LOOSE = { inv = true, gotyou = true, cru = true, cruAny = true, link = true }
+    local LOOSE = { inv = true, gotyou = true, ask = true, cru = true, cruAny = true, link = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.

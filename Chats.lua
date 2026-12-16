@@ -394,12 +394,13 @@ end
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
 local BUTTONS = {
-    { key = "inv", w = 64, text = "Invite" },
-    { key = "gotyou", w = 64, text = "Got you" },
-    { key = "cru", w = 46, text = "|cffffd100Cru|r", alt = "cruAny" },
-    { key = "recipes", w = 70, text = "Recipes" },
-    { key = "done", w = 60, text = "|cff40ff40Done|r", alt = "ty" },
-    { key = "poor", w = 62, text = "|cffff5050No tip|r" },
+    { key = "inv", w = 60, text = "Invite" },
+    { key = "gotyou", w = 60, text = "Got you" },
+    { key = "ask", w = 44, text = "Ask" },
+    { key = "cru", w = 40, text = "|cffffd100Cru|r", alt = "cruAny" },
+    { key = "recipes", w = 64, text = "Recipes" },
+    { key = "done", w = 54, text = "|cff40ff40Done|r", alt = "ty" },
+    { key = "poor", w = 58, text = "|cffff5050No tip|r" },
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
@@ -660,7 +661,7 @@ local function Build()
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
     -- Wide enough for the list, the chat and the Recipe sender column.
-    ns.Skin.MakeResizable(win, 900, 440, "chatsSize", SavePos)
+    ns.Skin.MakeResizable(win, 960, 440, "chatsSize", SavePos)
 
     -- The Recipe sender lives in this column while the window is open
     -- (RecipeBasket.lua, ns.RecipeSenderEmbed).
@@ -871,6 +872,7 @@ local function Build()
             local why = {
                 inv = "They're in your group but not close enough, or can't be invited right now.",
                 gotyou = "Their request is done.",
+                ask = "Their request is done, or no Ask message is set (Trade > Setup).",
                 cru = "No Crusader message set (Trade > Setup).",
                 done = "Only for people on Requests.",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
