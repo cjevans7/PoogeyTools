@@ -900,6 +900,7 @@ ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
     local now = GetTime()
     if not declinedAt[name] or now - declinedAt[name] >= AUTO_GAP then
         declinedAt[name] = now
+        if ns.ChatsPing then ns.ChatsPing(name, req.class) end   -- top of Conversations, marked new (once a while)
         ns.Print("declined a group invite from " .. name .. " (you're working; they're on Requests).")
     end
     Alert()
@@ -935,6 +936,7 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
     ReopenForInvite(req)
     req.invited = time()   -- they reached out: the row offers Ask (AskAfterInvite)
     AddLine(req, line, false)
+    if ns.ChatsPing then ns.ChatsPing(name, req.class) end
     Alert()
     Changed()
 end)

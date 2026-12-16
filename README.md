@@ -178,7 +178,8 @@ characters in, or straight away from your other account once linked.
     a chat-app style window. On the left, everyone you've whispered with
     lately plus anyone open on Requests, newest first, tinted by their
     status (New, Mats in, In trade...) with their last line. Someone with new
-    messages glows red with "N NEW" by their name, and the All, Waiting and Party
+    messages glows red with "N NEW" by their name (so does anyone who invites
+    you or asks to join while you work), and the All, Waiting and Party
     tabs show red unread counts; **Party** (your party/raid chat) sits on top while you're
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
@@ -189,10 +190,10 @@ characters in, or straight away from your other account once linked.
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, **Cru**, **Recipes**, **Done**/**Ty**, **Poor** (no-tip thank-you), **Mats+tip** (your price message) and **Tip** (a mid-trade tip reminder, the Tip? message; both set in Setup) in fixed spots
+    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Done**/**Ty** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
-    **Recipes** whispers what they asked for in one click. The **Recipe
+    The **Recipe
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
     (or **Your party** in its To: list; raid chat in a raid). It goes back to its own window when you close
@@ -1022,6 +1023,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
 | `/poogey errors` | Show Poogey Tools Lua errors as text you can copy into a bug report |
+| `/poogey tradelog` | Show what the Trades list captured on your last trade (if items are missing from it) |
 | `/poogey help` | List commands |
 
 ## Known limits

@@ -16,6 +16,7 @@ local KEEP_DAYS = 30
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
 local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
+local reads, last = 0, nil   -- for /poogey tradelog: what the last trade captured
 
 local function Ledger(create)
     local c = ns.CurrentChar and ns.CurrentChar()
@@ -39,9 +40,11 @@ local function Read()
     end
     for slot = 1, SLOTS do
         if api.TradeTargetItem then
-            local id, name, qty = api.TradeTargetItem(slot)
+            local id, name, qty, link = api.TradeTargetItem(slot)
             if type(name) == "string" then
-                s.got.items[#s.got.items + 1] = (Num(qty) > 1 and (qty .. "x ") or "") .. name
+                s.got.items[#s.got.items + 1] = (Num(qty) > 1 and (qty .. "x ") or "") .. (type(link) == "string" and link or name)
+            elseif id == "loading" and type(link) == "string" then
+                s.got.items[#s.got.items + 1] = (Num(qty) > 1 and (qty .. "x ") or "") .. link
             elseif id == "loading" then
                 s.got.items[#s.got.items + 1] = "an item"
             end
@@ -57,6 +60,12 @@ local function Read()
                 s.gave.items[#s.gave.items + 1] = ((qty or 1) > 1 and (qty .. "x ") or "") .. name
             end
         end
+    end
+    -- Their item in "will not be traded" (the one you enchant).
+    if api.TradeTargetItem then
+        local _, n7, _, l7 = api.TradeTargetItem(SLOTS + 1)
+        local on = type(l7) == "string" and l7 or (type(n7) == "string" and n7) or nil
+        if on then s.gave.on = on end
     end
     if ns.TradeGivenEnchant then
         local _, shown = ns.TradeGivenEnchant()
@@ -74,6 +83,7 @@ end
 local function Note()
     if not open then return end
     local s = Read()
+    reads = reads + 1
     seen = s   -- an emptied trade reads empty too
     if not Empty(s) and not frozen then full = s end   -- not while it empties out
 end
@@ -112,6 +122,7 @@ end
 
 ns.On("TRADE_SHOW", function()
     open, frozen, seen, full = true, nil, nil, nil
+    reads = 0
     Note()
 end)
 for _, ev in ipairs({ "TRADE_MONEY_CHANGED", "TRADE_UPDATE", "TRADE_TARGET_ITEM_CHANGED",
@@ -139,12 +150,38 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     -- The window may read empty as it goes through: use what was there at
     -- the accept.
     local s = frozen or seen
-    if Empty(s) then s = full end
+    local from = frozen and "accept" or "last read"
+    if Empty(s) then s, from = full, "fullest read" end
+    last = { at = time(), reads = reads, from = from, snap = s,
+        frozen = frozen and true or false, seen = seen and not Empty(seen) or false, full = full and true or false }
     frozen, seen, full = nil, nil, nil
-    if Empty(s) then return end
+    if Empty(s) then last.result = "nothing captured: the trade window read empty every time"; return end
     local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
-    if type(name) ~= "string" then return end
+    if type(name) ~= "string" then last.result = "no trade partner name"; return end
     Add(name, { got = s.got, gave = s.gave })
+    last.result = "saved under " .. name
+end)
+
+ns.AddCommand("tradelog", "show what the trade list captured on your last trade (for bug reports)", function()
+    if not last then
+        ns.Print("Trade list: no trade finished since your last /reload. Do a trade, then try again.")
+        return
+    end
+    ns.Print("Trade list, last trade at " .. date("%H:%M:%S", last.at) .. ": " .. tostring(last.result))
+    ns.Print(string.format("  window reads %d; used the %s (accept snapshot %s, fullest %s)", last.reads, last.from,
+        tostring(last.frozen), tostring(last.full)))
+    local s = last.snap
+    if type(s) == "table" then
+        local function List(side)
+            local t = {}
+            if Num(side.gold) > 0 then t[#t + 1] = (ns.LedgerGold and ns.LedgerGold(side.gold)) or tostring(side.gold) end
+            for _, it in ipairs(side.items or {}) do t[#t + 1] = tostring(it) end
+            if side.enchant then t[#t + 1] = "enchant " .. tostring(side.enchant) end
+            return #t > 0 and table.concat(t, ", ") or "nothing"
+        end
+        ns.Print("  got: " .. List(s.got))
+        ns.Print("  gave: " .. List(s.gave))
+    end
 end)
 
 -- RecipeBasket.lua: recipe links whispered to someone.
@@ -173,7 +210,9 @@ local function Side(side)
     for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
         if type(it) == "string" then bits[#bits + 1] = it end
     end
-    if type(side.enchant) == "string" then bits[#bits + 1] = "enchant " .. side.enchant end
+    if type(side.enchant) == "string" then
+        bits[#bits + 1] = "enchant " .. side.enchant .. (type(side.on) == "string" and (" on " .. side.on) or "")
+    end
     return #bits > 0 and table.concat(bits, ", ") or nil, bits
 end
 

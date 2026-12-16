@@ -1,8 +1,8 @@
 -- PoogeyTools: Conversations
 -- A chat-client style window: everyone you're whispering with on the left
 -- (tinted by their Trade status), the whole conversation on the right, a
--- reply box, and the Trade buttons (Invite/Trade, Got you, Cru, Recipes,
--- Done/Ty, No tip). Your party chat is its own entry at the top.
+-- reply box, and the Trade buttons (Invite/Trade, Got you, Ask; Cru,
+-- Mats+tip, Tip, Done/Ty, Poor). Your party chat is its own entry at the top.
 --   * Opens from the Conversations button on the Trade board, a click on
 --     a Board/Requests row or a party member (on that person), or
 --     /poogey chats [name].
@@ -168,6 +168,20 @@ end
 
 -- Ledger.lua: a trade finished or recipes went out.
 function ns.ChatsRefresh() RefreshSoon() end
+
+-- Trade.lua: someone invited you or asked to join while you work. They go
+-- to the top of the list, marked new, even without a whisper (the note
+-- itself comes from their request).
+function ns.ChatsPing(name, class)
+    if type(name) ~= "string" or name == "" or not Keeping() then return end
+    local c = Convo(name, true)
+    if not c then return end
+    c.t = time()
+    if class then c.class = class end
+    if not (win and win:IsShown() and selected == name) then c.n = (tonumber(c.n) or 0) + 1 end
+    Prune()
+    RefreshSoon()
+end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     local guid = select(10, ...)
@@ -425,16 +439,18 @@ end
 
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
+-- Two groups: talking to them (Invite/Trade, Got you, Ask), then the
+-- canned whispers. Plain text on all but the main action, so the row
+-- reads calmly. (The Recipe sender on the right covers recipes.)
 local BUTTONS = {
-    { key = "inv", w = 52, text = "Invite" },
-    { key = "gotyou", w = 56, text = "Got you" },
-    { key = "ask", w = 38, text = "Ask" },
-    { key = "cru", w = 36, text = "|cffffd100Cru|r", alt = "cruAny" },
-    { key = "recipes", w = 58, text = "Recipes" },
-    { key = "done", w = 46, text = "|cff40ff40Done|r", alt = "ty" },
-    { key = "poor", w = 44, text = "|cffff5050Poor|r" },
-    { key = "price", w = 64, text = "|cffffd100Mats+tip|r" },
-    { key = "tip", w = 34, text = "|cff40c0ffTip|r" },   -- new ones go last, so the others keep their spots
+    { key = "inv", w = 54, text = "Invite" },
+    { key = "gotyou", w = 58, text = "Got you" },
+    { key = "ask", w = 42, text = "Ask" },
+    { key = "cru", w = 42, text = "Cru", alt = "cruAny", gap = 16 },
+    { key = "price", w = 64, text = "Mats+tip" },
+    { key = "tip", w = 40, text = "Tip" },
+    { key = "done", w = 50, text = "Done", alt = "ty" },
+    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Done: opposite whispers
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
@@ -455,15 +471,14 @@ local function DrawButtons()
         if person then
             local key = ButtonAction(b)
             local ok, label = ns.TradeAction(key, selected)
-            if b.def.key == "recipes" then
-                ok = true   -- with nothing asked for, it opens the Recipe sender
-                label = "Recipes"
-            elseif b.def.key == "cru" then
-                label = "|cffffd100Cru|r"
-            elseif b.def.key == "poor" or b.def.key == "price" or b.def.key == "tip" then
+            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" then
                 label = b.def.text   -- short, to fit
             end
-            b:SetText(label or b.def.text)
+            label = label or b.def.text
+            if b.def.key ~= "inv" or not ok then   -- one accent only: the main action, when it applies
+                label = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            end
+            b:SetText(label)
             if ok then b:Enable() else b:Disable() end
         end
     end
@@ -754,12 +769,12 @@ local function DrawHistory()
         if t <= 0 then return "" end
         return "|cff777777" .. date(date("%Y%m%d", t) == today and "%H:%M" or "%d %b %H:%M", t) .. "|r "
     end
-    local items, firstTrade = {}, math.huge
+    local items, tradeTimes = {}, {}
     for _, e in ipairs(entries or {}) do
         if e.recipes then
             items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cffaaaaaaRecipes sent:|r " .. e.recipes }
         else
-            firstTrade = math.min(firstTrade, e.t)
+            tradeTimes[#tradeTimes + 1] = e.t
             -- One line per thing, each way.
             local it = { t = e.t }
             local function Each(label, list)
@@ -782,7 +797,9 @@ local function DrawHistory()
     for _, m in ipairs(ns.TradeRequestLines and ns.TradeRequestLines(selected) or {}) do
         if type(m) == "table" and type(m[2]) == "string" and m[2]:find("trade completed", 1, true) then
             local t = tonumber(m[1]) or 0
-            if t < firstTrade - 5 then
+            local logged = false   -- the trade list has this one (same moment)
+            for _, tt in ipairs(tradeTimes) do if math.abs(tt - t) <= 10 then logged = true; break end end
+            if not logged then
                 local what = Plain(m[2]):gsub("^%(trade completed:?%s*", ""):gsub("%)$", "")
                 -- Their gold, as clear as the new lines: "5g", not "5g 0s 0c".
                 local function Coins(word, copper)
@@ -953,14 +970,6 @@ local function RunButton(b)
     local now = GetTime()
     if lastClick[guard] and now - lastClick[guard] < CLICK_GAP then return end
     lastClick[guard] = now
-    if b.def.key == "recipes" then
-        -- Right-click, or nothing named: the Recipe sender, with this window.
-        if b.lastButton == "RightButton" or not ns.TradeAction("recipes", selected) then
-            GameTooltip:Hide()
-            if ns.OpenRecipeBasket then ns.OpenRecipeBasket(selected, win.basketArea) end
-            return
-        end
-    end
     -- No quick reply set: Got you would open a whisper box; this window
     -- has its own, so it just gets your keys.
     if key == "gotyou" and ns.TradeSettings and strtrim(ns.TradeSettings().reply or "") == "" then
@@ -1384,20 +1393,14 @@ local function Build()
     for _, def in ipairs(BUTTONS) do
         local b = Btn(right, def.text, def.w, 24, function(self) RunButton(self) end)
         b.def = def
-        if b.RegisterForClicks and def.key == "recipes" then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         b:SetScript("PreClick", function(self, button) self.lastButton = button end)
-        if prevB then b:SetPoint("LEFT", prevB, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
+        if prevB then b:SetPoint("LEFT", prevB, "RIGHT", def.gap or 4, 0) else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
         prevB = b
         if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
         Tip(b, nil, function(self)
             if not selected or selected == PARTY then return nil end
             local key = ButtonAction(self)
             local ok, _, tip = ns.TradeAction(key, selected)
-            if def.key == "recipes" then
-                local text = ok and ("Click: " .. tip)
-                    or ("They didn't name an enchant: click to search for one in the Recipe sender on the right.")
-                return text .. "\nRight-click: search in the Recipe sender on the right (check, add more, then Send there)."
-            end
             if ok then return tip end
             local why = {
                 inv = "They're in your group but not close enough, or can't be invited right now.",
