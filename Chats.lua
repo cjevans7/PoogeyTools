@@ -28,6 +28,8 @@ local LIST_W = 220
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
+local BOARD_ROWS, BOARD_ROW_H = 6, 20  -- the Board, always on under the people list
+local BOARD_H = 20 + BOARD_ROWS * BOARD_ROW_H
 
 local win                      -- the window, made on first use
 local selected                 -- a player name, PARTY, or nil
@@ -557,6 +559,41 @@ local function DrawList()
     end
 end
 
+-- The Board, always on screen under the people list: the newest posts, one
+-- line each. It doesn't redraw while the mouse is over it, so a new post
+-- can't slide a row out from under your click.
+local function DrawBoard()
+    local box = win.board
+    if not box then return end
+    local okM, over = pcall(box.IsMouseOver, box)
+    if okM and over and box.drawn then
+        if ns.TradeBoardMarkSeen then ns.TradeBoardMarkSeen() end   -- you've looked at them
+        return
+    end
+    box.drawn = true
+    local posts = ns.TradeBoardList and ns.TradeBoardList() or {}
+    local new = 0
+    for _, p in ipairs(posts) do if p.unseen then new = new + 1 end end
+    box.head:SetText("Board" .. (#posts > 0 and (" (" .. #posts .. ")") or "")
+        .. (new > 0 and ("  |cff40ff40" .. new .. " new|r") or ""))
+    local working = ns.GphState and ns.GphState()
+    box.empty:SetText(#posts > 0 and "" or (working and "No posts yet: buyers in trade chat show up here."
+        or "Clock in to watch trade chat."))
+    for i, row in ipairs(box.rows) do
+        local p = posts[i]
+        row.post = p
+        if p then
+            local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
+            row.text:SetText(ns.ClassColored(Short(p.name), p.class) .. "  |cffcccccc" .. text .. "|r")
+            row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
+            row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+end
+
 -- "Your group", under the Recipe sender: who's in your group, in the same
 -- fixed spots as on the Trade board (so nobody moves under your mouse),
 -- with a Trade button each. Its rows are made in Build.
@@ -631,6 +668,7 @@ Refresh = function()
     DrawButtons()
     DrawMessages()
     DrawGroup()
+    DrawBoard()
     win.keep:SetChecked(Keeping())
     win.rowClick:SetChecked(Settings().chatsRowClick ~= false)
     -- Toolbar and the working timer in the title.
@@ -656,7 +694,7 @@ end
 local function Select(key, focus)
     if key ~= selected then shownSig = nil end
     selected = key
-    if key and key ~= PARTY and ns.RecipeSenderWith and ns.RecipeSenderWith(win.basketArea) and ns.OpenRecipeBasket then
+    if key and ns.RecipeSenderWith and ns.RecipeSenderWith(win.basketArea) and ns.OpenRecipeBasket then   -- Party: sends to party chat
         ns.OpenRecipeBasket(key, win.basketArea, true)
     end
     Refresh()
@@ -849,7 +887,7 @@ local function Build()
 
     win.listArea = CreateFrame("Frame", nil, win)
     win.listArea:SetPoint("TOPLEFT", 8, -78)
-    win.listArea:SetPoint("BOTTOMLEFT", 8, 52)
+    win.listArea:SetPoint("BOTTOMLEFT", 8, 52 + BOARD_H + 16)   -- the Board sits under it
     win.listArea:SetWidth(LIST_W)
     win.listArea:EnableMouseWheel(true)
     win.listArea:SetScript("OnMouseWheel", ns.Safe(function(_, delta)
@@ -861,6 +899,77 @@ local function Build()
     listBg:SetVertexColor(0.08, 0.08, 0.10, 1)
     win.more = win.listArea:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- above the solid background
     win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
+
+    -- The Board, always under the people list (DrawBoard fills it).
+    local board = CreateFrame("Frame", nil, win)
+    win.board = board
+    board:SetPoint("TOPLEFT", win.listArea, "BOTTOMLEFT", 0, -16)
+    board:SetSize(LIST_W, BOARD_H)
+    board:EnableMouse(true)
+    local boardBg = ns.Skin.DarkBg(board)
+    boardBg:SetVertexColor(0.08, 0.08, 0.10, 1)
+    board:SetScript("OnLeave", ns.Safe(function() DrawBoard() end))   -- catch up once you're done aiming
+    board.head = board:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    board.head:SetPoint("TOPLEFT", 4, -3)
+    ns.Skin.Font(board.head)
+    board.all = Btn(board, "See all", 56, 16, function()
+        Settings().chatsFilter = "board"
+        listOffset = 0
+        Refresh()
+    end)
+    board.all:SetPoint("TOPRIGHT", -2, -2)
+    Tip(board.all, nil, "Show every Board post in the list above (the Board filter), with the full text.")
+    board.empty = board:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    board.empty:SetPoint("TOPLEFT", 4, -24)
+    board.empty:SetPoint("RIGHT", -4, 0)
+    board.empty:SetJustifyH("LEFT")
+    board.rows = {}
+    for i = 1, BOARD_ROWS do
+        local row = CreateFrame("Button", nil, board)
+        row:SetHeight(BOARD_ROW_H)
+        row:SetPoint("TOPLEFT", 0, -20 - (i - 1) * BOARD_ROW_H)
+        row:SetPoint("TOPRIGHT", 0, -20 - (i - 1) * BOARD_ROW_H)
+        row.bg = row:CreateTexture(nil, "BACKGROUND")
+        row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.bg:SetAllPoints()
+        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.age:SetPoint("RIGHT", -4, 0)
+        row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.text:SetPoint("LEFT", 4, 0)
+        row.text:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
+        row.text:SetJustifyH("LEFT")
+        if row.text.SetWordWrap then row.text:SetWordWrap(false) end
+        for _, fs in ipairs({ row.text, row.age }) do ns.Skin.Font(fs) end
+        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        row:SetScript("OnClick", ns.Safe(function(self, button)
+            local p = self.post
+            if not p then return end
+            if button == "RightButton" then
+                if ns.TradeMenu then ns.TradeMenu(p.name) end
+            elseif IsAltKeyDown and IsAltKeyDown() then
+                if ns.TradeBoardRemove then ns.TradeBoardRemove(p.name) end   -- the post only
+                board.drawn = nil
+                Refresh()
+            else
+                Select(p.name, true)
+            end
+        end))
+        row:SetScript("OnEnter", function(self)
+            local p = self.post
+            if not p then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+            GameTooltip:AddLine(tostring(p.party and "Joined your group" or (p.channel or "Board"))
+                .. (p.time > 0 and (", " .. Age(p.time) .. " ago") or ""), 0.7, 0.7, 0.7)
+            if not p.party and p.text then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
+            GameTooltip:AddLine("Click: talk to them here. Right-click: the menu. Alt-click: take the post off the Board.",
+                0.5, 0.8, 1, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        board.rows[i] = row
+    end
 
     win.rows = {}
     function win.MakeRow(i)
@@ -902,7 +1011,8 @@ local function Build()
         if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         row:SetScript("OnClick", ns.Safe(function(self, button)
             local p = self.person
-            if not p or GetTime() - reorderAt < 0.4 then return end   -- the list just moved
+            local alt = IsAltKeyDown and IsAltKeyDown()
+            if not p or (GetTime() - reorderAt < 0.4 and not alt) then return end   -- the list just moved
             if button == "RightButton" then
                 if not p.party and ns.TradeMenu then ns.TradeMenu(p.name) end
                 return
@@ -915,6 +1025,9 @@ local function Build()
             if IsAltKeyDown and IsAltKeyDown() and not p.party then
                 local log = Log()
                 if log then log[p.key] = nil end
+                -- Also off Requests and the Board, or they would just come back.
+                if ns.TradeAction and ns.TradeAction("remove", p.name) then ns.TradeRun("remove", p.name) end
+                if ns.TradeBoardRemove then ns.TradeBoardRemove(p.name) end
                 if selected == p.key then selected = nil; shownSig = nil end
                 Refresh()
                 return
@@ -1137,7 +1250,7 @@ local function Build()
         Prune()
         -- The Recipe sender moves in, for whoever is picked here.
         if ns.RecipeSenderEmbed then
-            ns.RecipeSenderEmbed(win.basketArea, (selected and selected ~= PARTY) and selected or nil)
+            ns.RecipeSenderEmbed(win.basketArea, selected)
         end
         Refresh()
         if ns.GphRefreshWindow then ns.GphRefreshWindow() end   -- the floating timer steps aside
@@ -1295,7 +1408,7 @@ end
 function ns.ShowChats()
     if not ns.db then return end
     if not win then Build() end
-    if Settings().chatsFilter == nil then Settings().chatsFilter = "board" end
+    if Settings().chatsFilter == nil then Settings().chatsFilter = "all" end
     if not win:IsShown() then
         Place(_G.PoogeyToolsFrame)
         win:Show()

@@ -193,8 +193,12 @@ characters in, or straight away from your other account once linked.
     and a reply box: type, Enter to whisper (or talk to your party).
     **Recipes** whispers what they asked for in one click. The **Recipe
     sender** is built into the right side of the window and always sends
-    to whoever you picked (it goes back to its own window when you close
-    Conversations). Right-click a name, in the list or in the chat, for
+    to whoever you picked, or to your party chat when **Party** is picked
+    (or **Your party** in its To: list; raid chat in a raid). It goes back to its own window when you close
+    Conversations. The **Board** is always shown under the list: the newest
+    posts, one line each (click to chat, right-click for the menu, Alt-click
+    to remove; it holds still while your mouse is on it, **See all** opens
+    the Board filter). Right-click a name, in the list or in the chat, for
     the same menu as on the Trade board.
     **Keep history** saves your whispers on that character (50 lines with
     up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick

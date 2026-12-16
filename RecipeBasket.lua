@@ -37,6 +37,7 @@ local host                      -- set while it sits inside the Conversations wi
 local Layout                    -- stacks the parts and sizes the window (in Build)
 local items = {}                -- { r = recipe, guess = true|nil, query = "..."|nil, sent = true|nil }
 local target, plain = nil, ""   -- who it's for; their words, lowercased
+local PARTY_T = "\001party"         -- target: your party (or raid) chat, not a whisper
 local saidLines = {}
 local armed = false             -- Enter on an empty box may send (you changed the basket)
 local lastSend = 0
@@ -44,7 +45,12 @@ local picking = false           -- the result rows list people (the "To:" box is
 local lastTo, lastSent = nil, {}  -- who the last full send went to, and what (not re-guessed)
 
 local function Label(r) return ns.EnchantLabel and ns.EnchantLabel(r) or r end
-local function Short(name) return name:match("^[^%-]+") or name end
+local function Short(name)
+    if name == PARTY_T then return "your party" end
+    return name:match("^[^%-]+") or name
+end
+-- What To: shows for the current target.
+local function ToText() return target == PARTY_T and "Party" or target or "" end
 
 -- Message text as it reads in chat: colour and link codes out.
 local function Visible(text)
@@ -193,7 +199,18 @@ local function Send()
         return
     end
     lastSend = now
-    if not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
+    if target == PARTY_T then
+        -- Your group's chat (raid chat in a raid), from this click only.
+        if not ns.API.InGroup() then
+            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
+            return
+        end
+        local okS = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
+        if not okS then
+            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
+            return
+        end
+    elseif not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
         SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
         return
     end
@@ -250,6 +267,18 @@ local function People(typed)
         end
     end
     for _, p in ipairs(rest) do exact[#exact + 1] = p end
+    -- Your party's chat: last while nothing is typed, first once you type
+    -- "part", "party" or "raid" (so a few letters of a name like Ragnar
+    -- never picks it).
+    if ns.API.InGroup() then
+        local row = { name = PARTY_T, party = true }
+        if (#low >= 4 and ("party"):sub(1, #low) == low) or low == "raid" then
+            table.insert(exact, 1, row)
+            low = PARTY_T   -- no "as typed" row for it
+        elseif low == "" then
+            table.insert(exact, math.min(#exact + 1, RESULT_ROWS), row)
+        end
+    end
     local out = {}
     for i = 1, math.min(#exact, RESULT_ROWS) do out[i] = exact[i] end
     if typed ~= "" and not (exact[1] and (exact[1].name:lower() == low or Short(exact[1].name):lower() == low)) then
@@ -268,7 +297,9 @@ local function FillPeople()
         b.recipe, b.person = nil, p
         if p then
             local text
-            if p.typed then
+            if p.party then
+                text = "|cffaaaaffYour party|r  |cff999999(party chat; raid chat in a raid)|r"
+            elseif p.typed then
                 text = "|cffffd100" .. p.name .. "|r  |cff999999(as typed: not on your lists)|r"
             else
                 local tags = {}
@@ -340,7 +371,7 @@ function Draw()
     -- What they wrote: the newest line (all of it in the tooltip).
     local last = saidLines[#saidLines]
     f.said:SetText(last and ("|cff999999Said:|r " .. Visible(last)) or "|cff999999Said: nothing saved|r")
-    if not picking and not f.to:HasFocus() then f.to:SetText(target or "") end
+    if not picking and not f.to:HasFocus() then f.to:SetText(ToText()) end
     FillResults()
 end
 
@@ -355,7 +386,7 @@ end
 local function SetTarget(name)
     target, armed, lastSend = name, false, 0
     local wants, lines = {}, {}
-    if ns.TradeBuyer then wants, lines = ns.TradeBuyer(name) end
+    if ns.TradeBuyer and name ~= PARTY_T then wants, lines = ns.TradeBuyer(name) end
     saidLines = lines or {}
     local words = {}
     for _, line in ipairs(saidLines) do
@@ -406,7 +437,7 @@ local function PickPerson(p)
     end
     local dropped = SetTarget(name)
     picking = false
-    f.to:SetText(name)
+    f.to:SetText(ToText())
     f.edit:SetFocus()
     local msg = "Sending to " .. Short(name) .. (p.typed and " (if they're online)" or "") .. ". Check the list, then Send."
     if dropped > 0 then msg = msg .. " " .. dropped .. " of their guesses didn't fit." end
@@ -569,7 +600,7 @@ local function Build()
     to:SetScript("OnTabPressed", function() f.edit:SetFocus() end)
     to:SetScript("OnEscapePressed", ns.Safe(function(self)
         picking = false
-        self:SetText(target or "")
+        self:SetText(ToText())
         self:ClearFocus()
         FillResults()
     end))
@@ -588,7 +619,7 @@ local function Build()
     saidHit:EnableMouse(true)
     saidHit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(target and ("What " .. target .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
+        GameTooltip:AddLine(target and ("What " .. Short(target) .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
         if #saidLines == 0 then GameTooltip:AddLine("Nothing saved.", 0.8, 0.8, 0.8) end
         for _, line in ipairs(saidLines) do GameTooltip:AddLine(Visible(line), 1, 1, 1, true) end
         GameTooltip:Show()
@@ -668,7 +699,7 @@ local function Build()
     e:SetScript("OnEditFocusGained", ns.Safe(function()
         if picking then
             picking = false
-            f.to:SetText(target or "")
+            f.to:SetText(ToText())
             FillResults()
         end
     end))
@@ -704,7 +735,7 @@ local function Build()
         end))
         Tip(b, function(self)
             if self.person then
-                return "Send the basket to " .. self.person.name .. (self.person.typed and " (as typed)" or "")
+                return "Send the basket to " .. Short(self.person.name) .. (self.person.typed and " (as typed)" or "")
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
@@ -718,7 +749,9 @@ local function Build()
     local send = Btn("Send", W - 2 * PAD, function() Send() end)
     Tip(send, function()
         if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
-        return "Whisper " .. target .. " the recipes in the basket right now: one whisper per click, "
+        local how = target == PARTY_T and "Say the recipes in the basket in party chat (raid chat in a raid) right now: one line per click, "
+            or ("Whisper " .. target .. " the recipes in the basket right now: one whisper per click, ")
+        return how
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
     end)
     f.send = send
@@ -1003,7 +1036,7 @@ function ns.OpenRecipeBasket(name, from, quiet)
                 .. " Check the list, then Send.", 0.8, 0.8, 0.8)
         end
         picking = false
-        f.to:SetText(target or "")
+        f.to:SetText(ToText())
     elseif not f:IsShown() and not quiet then
         SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
     end
