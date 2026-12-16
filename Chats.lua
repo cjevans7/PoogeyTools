@@ -1,0 +1,1007 @@
+-- PoogeyTools: Conversations
+-- A chat-client style window: everyone you're whispering with on the left
+-- (tinted by their Trade status), the whole conversation on the right, a
+-- reply box, and the Trade buttons (Invite/Trade, Got you, Cru, Recipes,
+-- Done/Ty, No tip). Your party chat is its own entry at the top.
+--   * Opens from the Conversations button on the Trade board, a click on
+--     a Board/Requests row or a party member (on that person), or
+--     /poogey chats [name].
+--   * Records every whisper in and out on this character (working or not),
+--     saved per character as chars[key].chats = { [name] = { t = last time,
+--     n = unread count, class, msgs = { { time, text, outgoing } } } },
+--     at most MAX_PEOPLE people x MAX_LINES lines, people quiet for
+--     KEEP_DAYS dropped. The "Keep history" box turns saving off (and
+--     forgets it). Not synced (Sync.lua only sends named fields).
+--   * Trade.lua's own 12 lines per request (req.msgs) are left alone; they
+--     still feed the row tooltips. They're shown here for anyone recorded
+--     before this window existed. Party lines are Trade.lua's memory-only
+--     log (a /reload clears them).
+-- Nothing is ever sent except from your Enter or a button click. It never
+-- opens the game's chat box (that taints it on this client).
+
+local _, ns = ...
+
+local MAX_PEOPLE = 30
+local MAX_LINES = 50
+local KEEP_DAYS = 7
+local LIST_W = 210
+local ROW_H = 34
+local PARTY = "\001party"      -- the Party entry's key (never a player name)
+local CLICK_GAP = 1.5          -- seconds: a double-click sends once
+
+local win                      -- the window, made on first use
+local selected                 -- a player name, PARTY, or nil
+local partyUnread = 0
+local lastParty                -- the newest party line already counted
+local shownSig                 -- what the message pane holds (see DrawMessages)
+local listOffset = 0           -- rows scrolled past in the people list
+local orderSig, reorderAt = "", 0
+local lastClick = {}           -- action key .. name -> GetTime()
+
+local function Settings() return ns.db.settings end
+local function Keeping() return Settings().chatsLog ~= false end
+
+local function Secret(...)
+    for i = 1, select("#", ...) do
+        if ns.API.IsSecret((select(i, ...))) then return true end
+    end
+    return false
+end
+
+-- The same keys Trade.lua uses for requests.
+local function ShortName(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    if Ambiguate then
+        local ok, n = pcall(Ambiguate, name, "none")
+        if ok and type(n) == "string" and n ~= "" then return n end
+    end
+    return (name:gsub("%-.*$", ""))
+end
+local function Short(name) return name:match("^[^%-]+") or name end
+
+local function ClassOf(guid)
+    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return nil end
+    local ok, _, class = pcall(GetPlayerInfoByGUID, guid)
+    return ok and type(class) == "string" and class or nil
+end
+
+local function Age(t)
+    local d = time() - (tonumber(t) or 0)
+    if d < 60 then return "now" end
+    if d < 3600 then return math.floor(d / 60) .. "m" end
+    if d < 86400 then return math.floor(d / 3600) .. "h" end
+    return math.floor(d / 86400) .. "d"
+end
+
+---------------------------------------------------------------------------
+-- Saved log
+---------------------------------------------------------------------------
+local function Log()
+    if not ns.db then return nil end
+    local c = ns.CurrentChar()
+    if type(c.chats) ~= "table" then c.chats = {} end
+    return c.chats
+end
+
+local function Convo(name, create)
+    local log = Log()
+    if not log or type(name) ~= "string" then return nil end
+    local c = log[name]
+    if type(c) ~= "table" then
+        if not create then return nil end
+        c = { msgs = {} }
+        log[name] = c
+    end
+    if type(c.msgs) ~= "table" then c.msgs = {} end
+    return c
+end
+
+-- Drops people quiet for KEEP_DAYS, then the oldest over MAX_PEOPLE
+-- (never the one on screen).
+local function Prune()
+    local log = Log()
+    if not log then return end
+    local cutoff, n = time() - KEEP_DAYS * 86400, 0
+    for k, c in pairs(log) do
+        if type(c) ~= "table" or type(k) ~= "string" then
+            log[k] = nil
+        elseif (tonumber(c.t) or 0) < cutoff and k ~= selected then
+            log[k] = nil
+        else
+            n = n + 1
+        end
+    end
+    while n > MAX_PEOPLE do
+        local oldK, oldT
+        for k, c in pairs(log) do
+            local t = tonumber(c.t) or 0
+            if k ~= selected and (not oldT or t < oldT) then oldK, oldT = k, t end
+        end
+        if not oldK then break end
+        log[oldK] = nil
+        n = n - 1
+    end
+end
+
+local Refresh   -- below
+
+local function Record(name, text, outgoing, class)
+    if not Keeping() then return end
+    local c = Convo(name, true)
+    if not c then return end
+    local now = time()
+    c.msgs[#c.msgs + 1] = { now, text, outgoing and true or nil }
+    while #c.msgs > MAX_LINES do table.remove(c.msgs, 1) end
+    c.t = now
+    if class then c.class = class end
+    if outgoing then
+        c.n = nil      -- you answered: you've seen it
+    elseif not (win and win:IsShown() and selected == name) then
+        c.n = (tonumber(c.n) or 0) + 1
+    end
+    Prune()
+end
+
+-- People with lines you haven't looked at (the party counts as one).
+function ns.ChatsUnread()
+    local n = 0
+    for _, c in pairs(Log() or {}) do
+        if type(c) == "table" and (tonumber(c.n) or 0) > 0 then n = n + 1 end
+    end
+    -- Party chat isn't counted: the Board's party strip already shows it.
+    return n
+end
+
+local refreshPending = false
+local function RefreshSoon()
+    if refreshPending then return end
+    refreshPending = true
+    C_Timer.After(0.1, ns.Safe(function()
+        refreshPending = false
+        if win and win:IsShown() then Refresh() end
+        if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- the unread count
+    end))
+end
+
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
+    local guid = select(10, ...)
+    if not ns.db or Secret(text, sender, guid) or type(text) ~= "string" then return end
+    local name = ShortName(sender)
+    if not name then return end
+    Record(name, text, false, ClassOf(guid))
+    RefreshSoon()
+end)
+
+ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
+    if not ns.db or Secret(text, target) or type(text) ~= "string" then return end
+    local name = ShortName(target)
+    if not name then return end
+    Record(name, text, true)
+    RefreshSoon()
+end)
+
+-- Trade.lua records party lines first (it loads earlier); this only
+-- counts them and redraws.
+local function OnParty()
+    local log = ns.TradePartyLog and ns.TradePartyLog()
+    local e = type(log) == "table" and log[#log] or nil
+    if type(e) ~= "table" or e == lastParty then return end
+    lastParty = e
+    if not e.own and not (win and win:IsShown() and selected == PARTY) then
+        partyUnread = partyUnread + 1
+    end
+    RefreshSoon()
+end
+for _, ev in ipairs({ "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID",
+    "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING" }) do
+    ns.On(ev, OnParty)
+end
+
+---------------------------------------------------------------------------
+-- Who's listed
+---------------------------------------------------------------------------
+local function GroupNames()
+    local out = {}
+    if not (ns.API.InGroup and ns.API.InGroup()) or not UnitName then return out end
+    local raid = IsInRaid and IsInRaid()
+    local prefix, max = raid and "raid" or "party", raid and 40 or 4
+    for i = 1, max do
+        local n, realm = UnitName(prefix .. i)
+        if type(n) == "string" and n ~= "" and not Secret(n, realm) and n ~= UnitName("player") then
+            if type(realm) == "string" and realm ~= "" then n = n .. "-" .. realm:gsub("[%s%-]", "") end
+            out[#out + 1] = ShortName(n)
+        end
+    end
+    return out
+end
+
+-- The lines shown for `name`: what Chats recorded, plus the request's own
+-- lines and their Board post where Chats has no copy (recorded before this
+-- window existed, or the post that started it). { t, text, outgoing }.
+local function Lines(name)
+    local out = {}
+    local c = Convo(name)
+    if c then
+        for _, m in ipairs(c.msgs) do
+            if type(m) == "table" and type(m[2]) == "string" then
+                out[#out + 1] = { t = tonumber(m[1]) or 0, text = m[2], out = m[3] and true or nil, i = #out }
+            end
+        end
+    end
+    local function Has(text, out_, t)
+        for _, l in ipairs(out) do
+            if l.text == text and (l.out or false) == (out_ or false) and math.abs(l.t - t) <= 5 then return true end
+        end
+        return false
+    end
+    local first = out[1] and out[1].t or math.huge
+    for _, m in ipairs(ns.TradeRequestLines and ns.TradeRequestLines(name) or {}) do
+        if type(m) == "table" and type(m[2]) == "string" then
+            local t = tonumber(m[1]) or 0
+            -- Older than Chats' copy goes back that far, or a note ("(auto-invited)").
+            local note = not m[3] and m[2]:find("^|cff")
+            if (t < first or note) and not Has(m[2], m[3], t) then
+                out[#out + 1] = { t = t, text = m[2], out = m[3] and true or nil, i = #out }
+            end
+        end
+    end
+    local post, channel, pt = nil, nil, nil
+    if ns.TradeBoardPost then post, channel, pt = ns.TradeBoardPost(name) end
+    local posted = false   -- Trade also copies the post into the request, at another time
+    for _, l in ipairs(out) do if not l.out and l.text == post then posted = true; break end end
+    if post and not posted then
+        out[#out + 1] = { t = tonumber(pt) or 0, text = post, board = channel or "Board", i = #out }
+    end
+    table.sort(out, function(a, b)
+        if a.t ~= b.t then return a.t < b.t end
+        return a.i < b.i
+    end)
+    return out
+end
+
+local function Unanswered(name)
+    local c = Convo(name)
+    local last = c and c.msgs[#c.msgs]
+    if ns.TradeIsDone and ns.TradeIsDone(name) then return false end
+    if type(last) == "table" then return not last[3] end
+    local key = ns.TradeStageOf and ns.TradeStageOf(name)
+    return key == "new"
+end
+
+-- { key, name, t, unread } for the list, newest first; the Party entry on top.
+local function People()
+    local list, seen = {}, {}
+    local filter = Settings().chatsFilter or "all"
+    local inGroup = ns.API.InGroup and ns.API.InGroup()
+    local party = {}
+    for _, n in ipairs(GroupNames()) do party[n] = true end
+    local function Add(name, t)
+        if type(name) ~= "string" or seen[name] then return end
+        seen[name] = true
+        local c = Convo(name)
+        local ok = true
+        if filter == "party" then ok = party[name] or false
+        elseif filter == "unanswered" then ok = Unanswered(name) end
+        if ok or name == selected then
+            list[#list + 1] = { key = name, name = name, t = math.max(tonumber(t) or 0, c and tonumber(c.t) or 0),
+                unread = c and tonumber(c.n) or 0, class = c and c.class }
+        end
+    end
+    for name, c in pairs(Log() or {}) do
+        if type(c) == "table" then Add(name, c.t) end
+    end
+    for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do Add(r.name, r.time) end
+    if filter == "party" then
+        for n in pairs(party) do Add(n, 0) end
+    end
+    if selected and selected ~= PARTY then Add(selected, 0) end
+    table.sort(list, function(a, b)
+        if a.t ~= b.t then return a.t > b.t end
+        return a.name < b.name
+    end)
+    local plog = ns.TradePartyLog and ns.TradePartyLog()
+    if (inGroup or (type(plog) == "table" and #plog > 0) or selected == PARTY)
+        and (filter ~= "unanswered" or partyUnread > 0 or selected == PARTY) then
+        local last = type(plog) == "table" and plog[#plog]
+        table.insert(list, 1, { key = PARTY, party = true, t = type(last) == "table" and last.time or 0,
+            unread = partyUnread })
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Drawing
+---------------------------------------------------------------------------
+local function Colour(kind)
+    local info = ChatTypeInfo and ChatTypeInfo[kind]
+    if type(info) == "table" and info.r then return info.r, info.g, info.b end
+    if kind == "WHISPER_INFORM" then return 1, 0.5, 1 end
+    return 1, 0.5, 1
+end
+
+local function PartyLine(e)
+    local who = e.own and "|cff888888You|r"
+        or ("|Hplayer:" .. e.name .. "|h[" .. ns.ClassColored(Short(e.name), e.class) .. "]|h")
+    return "|cff888888" .. date("%H:%M", e.time) .. "|r " .. (e.raid and "|cffff7f00[R]|r " or "")
+        .. who .. (e.tag or "") .. ": " .. e.text
+end
+
+-- Fills the message pane, only when what it should hold changed (keeps
+-- your place if you scrolled back).
+local function DrawMessages(force)
+    local smf = win.smf
+    local sig, lines
+    if selected == PARTY then
+        local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
+        local last = plog[#plog]
+        sig = "party:" .. #plog .. ":" .. tostring(last and last.time) .. ":" .. tostring(last and last.text)
+    elseif selected then
+        lines = Lines(selected)
+        local last = lines[#lines]
+        sig = selected .. ":" .. #lines .. ":" .. tostring(last and last.t) .. ":" .. tostring(last and last.text)
+    else
+        sig = "none"
+    end
+    if sig == shownSig and not force then return end
+    local sameConvo = shownSig and selected and shownSig:sub(1, #selected + 1) == selected .. ":"
+    local offset = sameConvo and smf.GetScrollOffset and smf:GetScrollOffset() or 0
+    shownSig = sig
+    smf:Clear()
+    if selected == PARTY then
+        local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
+        if #plog == 0 then smf:AddMessage("|cff888888No party chat yet (a /reload clears it).|r") end
+        for _, e in ipairs(plog) do
+            if type(e) == "table" and type(e.text) == "string" then
+                local info = ChatTypeInfo and ChatTypeInfo[e.raid and "RAID" or "PARTY"]
+                if type(info) == "table" and info.r then
+                    smf:AddMessage(PartyLine(e), info.r, info.g, info.b)
+                else
+                    smf:AddMessage(PartyLine(e), 0.67, 0.67, 1)
+                end
+            end
+        end
+    elseif selected then
+        if #lines == 0 then
+            smf:AddMessage("|cff888888Nothing said yet. Type below and press Enter to whisper "
+                .. Short(selected) .. ".|r")
+        end
+        local theirs = ns.ClassColored(Short(selected), (Convo(selected) or {}).class)
+        local lastDay
+        for _, l in ipairs(lines) do
+            local day = l.t > 0 and date("%a %d %b", l.t) or nil
+            if day and day ~= lastDay and lastDay then
+                smf:AddMessage("|cff666666-- " .. day .. " --|r")
+            end
+            lastDay = day or lastDay
+            local stamp = "|cff888888" .. (l.t > 0 and date("%H:%M", l.t) or "--:--") .. "|r "
+            if l.board then
+                smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. l.text, 0.85, 0.85, 0.85)
+            elseif l.out then
+                local r, g, b = Colour("WHISPER_INFORM")
+                smf:AddMessage(stamp .. "|cffaaaaaaYou:|r " .. l.text, r, g, b)
+            else
+                local r, g, b = Colour("WHISPER")
+                smf:AddMessage(stamp .. theirs .. ": " .. l.text, r, g, b)
+            end
+        end
+    else
+        smf:AddMessage("|cff888888Pick someone on the left. Click a row on the Trade board to open theirs.|r")
+    end
+    if offset > 0 and smf.SetScrollOffset then pcall(smf.SetScrollOffset, smf, offset) end
+end
+
+-- The action buttons: Trade.lua decides what applies and what it sends
+-- (ns.TradeAction), so the tooltips always match.
+local BUTTONS = {
+    { key = "inv", w = 64, text = "Invite" },
+    { key = "gotyou", w = 64, text = "Got you" },
+    { key = "cru", w = 46, text = "|cffffd100Cru|r", alt = "cruAny" },
+    { key = "recipes", w = 70, text = "Recipes" },
+    { key = "done", w = 60, text = "|cff40ff40Done|r", alt = "ty" },
+    { key = "poor", w = 62, text = "|cffff5050No tip|r" },
+}
+
+-- Which action a button runs right now (Cru: either Crusader action;
+-- Done: Ty once they're done and not thanked).
+local function ButtonAction(b)
+    if b.def.key == "done" then
+        if ns.TradeAction("ty", selected) then return "ty" end
+        return "done"
+    end
+    if b.def.alt and not ns.TradeAction(b.def.key, selected) then return b.def.alt end
+    return b.def.key
+end
+
+local function DrawButtons()
+    local person = selected and selected ~= PARTY and ns.TradeAction
+    for _, b in ipairs(win.buttons) do
+        b:SetShown(person and true or false)
+        if person then
+            local key = ButtonAction(b)
+            local ok, label = ns.TradeAction(key, selected)
+            if b.def.key == "recipes" then
+                ok = true   -- with nothing asked for, it opens the Recipe sender
+                label = "Recipes"
+            elseif b.def.key == "cru" then
+                label = "|cffffd100Cru|r"
+            elseif b.def.key == "poor" then
+                label = "|cffff5050No tip|r"
+            end
+            b:SetText(label or b.def.text)
+            if ok then b:Enable() else b:Disable() end
+        end
+    end
+end
+
+local function DrawHeader()
+    if selected == PARTY then
+        local n = #GroupNames()
+        win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
+        win.sub:SetText(ns.API.InGroup() and "Enter sends to your party (raid when you're in one)."
+            or "|cff888888You're not in a group.|r")
+        win.to:SetText("Party:")
+        return
+    end
+    if not selected then
+        win.title:SetText("Conversations")
+        win.sub:SetText("")
+        win.to:SetText("")
+        return
+    end
+    local c = Convo(selected)
+    local key, label, r, g, b = nil, nil, 1, 1, 1
+    if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(selected) end
+    local stage = key and string.format("  |cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255),
+        math.floor(b * 255), label) or ""
+    win.title:SetText(ns.ClassColored(selected, c and c.class) .. stage)
+    local wants = ns.TradeBuyer and (ns.TradeBuyer(selected)) or {}
+    local names = {}
+    for _, w in ipairs(wants) do names[#names + 1] = ns.EnchantLabel and ns.EnchantLabel(w) or w end
+    local regular = ns.RegularLine and ns.RegularLine(selected)
+    win.sub:SetText((#names > 0 and ("Asked for: |cffffd100" .. table.concat(names, ", ") .. "|r")
+        or "|cff888888No enchant named yet.|r") .. (regular and ("   |cff888888" .. regular .. "|r") or ""))
+    win.to:SetText("To " .. Short(selected) .. ":")
+end
+
+local function DrawList()
+    local list = People()
+    local sig = {}
+    for _, p in ipairs(list) do sig[#sig + 1] = p.key end
+    sig = table.concat(sig, ",")
+    if sig ~= orderSig then orderSig, reorderAt = sig, GetTime() end
+    local visible = math.max(1, math.floor((win.listArea:GetHeight() or 0) / ROW_H))
+    listOffset = math.max(0, math.min(listOffset, #list - visible))
+    for i = 1, visible do
+        local row = win.rows[i]
+        if not row then
+            row = win.MakeRow(i)
+            win.rows[i] = row
+        end
+        local p = list[i + listOffset]
+        row.person = p
+        if not p then
+            row:Hide()
+        else
+            local r, g, b, label = 0.6, 0.6, 0.6, nil
+            local preview
+            if p.party then
+                r, g, b = 0.67, 0.67, 1
+                row.name:SetText("|cffaaaaffParty|r" .. (p.unread > 0 and ("  |cff00ff00(" .. p.unread .. ")|r") or ""))
+                local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
+                local e = plog[#plog]
+                preview = type(e) == "table" and ((e.own and "You" or Short(e.name)) .. ": " .. tostring(e.text)) or "Party and raid chat"
+            else
+                local key
+                if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(p.name) end
+                if not key then r, g, b = 0.6, 0.6, 0.6 end
+                row.name:SetText(ns.ClassColored(Short(p.name), p.class)
+                    .. (p.unread > 0 and ("  |cff00ff00(" .. p.unread .. ")|r") or ""))
+                local lines = Lines(p.name)
+                local l = lines[#lines]
+                preview = l and ((l.out and "You: " or "") .. l.text) or "|cff888888no messages yet|r"
+            end
+            row.age:SetText((label and string.format("|cff%02x%02x%02x%s|r  ", math.floor(r * 255),
+                math.floor(g * 255), math.floor(b * 255), label) or "") .. (p.t > 0 and Age(p.t) or ""))
+            row.preview:SetText(preview)
+            row.bar:SetVertexColor(r, g, b, 1)
+            local sel = p.key == selected
+            row.bg:SetVertexColor(r, g, b, sel and 0.32 or 0.10)
+            row.edge:SetShown(sel)
+            row:Show()
+        end
+    end
+    for i = visible + 1, #win.rows do win.rows[i]:Hide(); win.rows[i].person = nil end
+    local below = #list - visible - listOffset
+    win.more:SetText(below > 0 and ("|cff888888" .. below .. " more (scroll)|r") or "")
+    -- Filter buttons.
+    local f = Settings().chatsFilter or "all"
+    for key, b in pairs(win.filters) do ns.Skin.SetSelected(b, key == f) end
+end
+
+Refresh = function()
+    if not win or not win:IsShown() or not ns.db then return end
+    if selected and selected ~= PARTY then
+        local c = Convo(selected)
+        if c then c.n = nil end
+    elseif selected == PARTY then
+        partyUnread = 0
+    end
+    DrawList()
+    DrawHeader()
+    DrawButtons()
+    DrawMessages()
+    win.keep:SetChecked(Keeping())
+    win.rowClick:SetChecked(Settings().chatsRowClick ~= false)
+end
+
+-- Shows `key` (a name or PARTY). The Recipe sender, when it's open with
+-- this window, follows (it says who it's sending to).
+local function Select(key, focus)
+    if key ~= selected then shownSig = nil end
+    selected = key
+    if key and key ~= PARTY and ns.RecipeSenderWith and ns.RecipeSenderWith(win) and ns.OpenRecipeBasket then
+        ns.OpenRecipeBasket(key, win, true)
+    end
+    Refresh()
+    if ns.RefreshTradePanel then ns.RefreshTradePanel() end
+    if focus and key then win.edit:SetFocus() end
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+local function Tip(frame, title, text)
+    frame:SetScript("OnEnter", function(self)
+        local t = type(text) == "function" and text(self) or text
+        if not t then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if title then GameTooltip:AddLine(title, 1, 0.82, 0) end
+        GameTooltip:AddLine(t, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function Btn(parent, text, w, h, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, h or 22)
+    if b.SetNormalFontObject then
+        b:SetNormalFontObject("GameFontHighlight")
+        if b.SetHighlightFontObject then b:SetHighlightFontObject("GameFontHighlight") end
+        if b.SetDisabledFontObject then b:SetDisabledFontObject("GameFontDisable") end
+    end
+    b:SetText(text)
+    b:SetScript("OnClick", ns.Safe(onClick))
+    ns.Skin.Button(b)
+    return b
+end
+
+local function Send()
+    local text = strtrim(win.edit:GetText() or "")
+    if text == "" then
+        win.edit:ClearFocus()
+        return
+    end
+    if text:sub(1, 1) == "/" then
+        ns.Print("this box only sends plain messages, not /commands.")
+        return
+    end
+    local ok, err
+    if selected == PARTY then
+        if not ns.API.InGroup() then
+            ns.Print("you're not in a group, so there's no party to talk to.")
+            return
+        end
+        ok, err = pcall(ns.API.SendChat, text, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+    elseif selected then
+        ok, err = pcall(ns.API.SendChat, text, "WHISPER", nil, selected)
+    else
+        ns.Print("pick someone on the left first.")
+        return
+    end
+    if not ok then
+        ns.Print("couldn't send that: " .. tostring(err))
+        return
+    end
+    win.edit:SetText("")
+    win.edit:ClearFocus()   -- your keys go back to the game
+end
+
+local function RunButton(b)
+    if not selected or selected == PARTY then return end
+    local key = ButtonAction(b)
+    local guard = key .. ":" .. selected
+    local now = GetTime()
+    if lastClick[guard] and now - lastClick[guard] < CLICK_GAP then return end
+    lastClick[guard] = now
+    if b.def.key == "recipes" then
+        -- Right-click, or nothing named: the Recipe sender, with this window.
+        if b.lastButton == "RightButton" or not ns.TradeAction("recipes", selected) then
+            GameTooltip:Hide()
+            if ns.OpenRecipeBasket then ns.OpenRecipeBasket(selected, win) end
+            return
+        end
+    end
+    -- No quick reply set: Got you would open a whisper box; this window
+    -- has its own, so it just gets your keys.
+    if key == "gotyou" and ns.TradeSettings and strtrim(ns.TradeSettings().reply or "") == "" then
+        win.edit:SetFocus()
+        return
+    end
+    ns.TradeRun(key, selected)
+    RefreshSoon()
+end
+
+local function SavePos(self)
+    local point, _, relPoint, x, y = self:GetPoint()
+    Settings().chatsWindow = { point, relPoint, x, y }
+end
+
+local function Build()
+    win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
+    win:SetSize(660, 420)
+    win:SetFrameStrata("DIALOG")
+    if win.SetToplevel then win:SetToplevel(true) end
+    win:SetClampedToScreen(true)
+    win:SetMovable(true)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePos(self) end)
+    win:Hide()
+    if win.TitleText then win.TitleText:SetText("Conversations") end
+    table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
+    ns.Skin.MakeResizable(win, 600, 320, "chatsSize", SavePos)
+
+    -- Left: filters, then the people.
+    win.filters = {}
+    local defs = {
+        { "all", "All", 52, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
+        { "unanswered", "Waiting", 64, "Only people whose last line is theirs: they're waiting on you." },
+        { "party", "Party", 56, "Your party chat and the people in your group." },
+    }
+    local prev
+    for _, d in ipairs(defs) do
+        local b = Btn(win, d[2], d[3], 20, function()
+            Settings().chatsFilter = d[1]
+            listOffset = 0
+            Refresh()
+        end)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("TOPLEFT", 10, -28) end
+        prev = b
+        Tip(b, d[2], d[4])
+        win.filters[d[1]] = b
+    end
+
+    win.listArea = CreateFrame("Frame", nil, win)
+    win.listArea:SetPoint("TOPLEFT", 8, -52)
+    win.listArea:SetPoint("BOTTOMLEFT", 8, 52)
+    win.listArea:SetWidth(LIST_W)
+    win.listArea:EnableMouseWheel(true)
+    win.listArea:SetScript("OnMouseWheel", ns.Safe(function(_, delta)
+        listOffset = math.max(0, listOffset - delta)
+        DrawList()
+    end))
+    win.listArea:SetScript("OnSizeChanged", ns.Safe(function() if win:IsShown() then DrawList() end end))
+    local listBg = ns.Skin.DarkBg(win.listArea)
+    listBg:SetVertexColor(0.08, 0.08, 0.10, 0.9)
+    win.more = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
+
+    win.rows = {}
+    function win.MakeRow(i)
+        local row = CreateFrame("Button", nil, win.listArea)
+        row:SetHeight(ROW_H - 2)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+        row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
+        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        row.bg = row:CreateTexture(nil, "BACKGROUND")
+        row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.bg:SetAllPoints()
+        row.bar = row:CreateTexture(nil, "ARTWORK")
+        row.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.bar:SetWidth(3)
+        row.bar:SetPoint("TOPLEFT")
+        row.bar:SetPoint("BOTTOMLEFT")
+        row.edge = row:CreateTexture(nil, "ARTWORK")
+        row.edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.edge:SetVertexColor(1, 0.82, 0, 0.9)
+        row.edge:SetHeight(1)
+        row.edge:SetPoint("BOTTOMLEFT")
+        row.edge:SetPoint("BOTTOMRIGHT")
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", 8, -3)
+        row.name:SetJustifyH("LEFT")
+        row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.age:SetPoint("TOPRIGHT", -4, -4)
+        row.age:SetJustifyH("RIGHT")
+        row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
+        row.preview = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.preview:SetPoint("BOTTOMLEFT", 8, 3)
+        row.preview:SetPoint("BOTTOMRIGHT", -4, 3)
+        row.preview:SetJustifyH("LEFT")
+        row.preview:SetTextColor(0.75, 0.75, 0.75)
+        for _, fs in ipairs({ row.name, row.age, row.preview }) do
+            if fs.SetWordWrap then fs:SetWordWrap(false) end
+            ns.Skin.Font(fs)
+        end
+        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp") end
+        row:SetScript("OnClick", ns.Safe(function(self)
+            local p = self.person
+            if not p or GetTime() - reorderAt < 0.4 then return end   -- the list just moved
+            if IsAltKeyDown and IsAltKeyDown() and not p.party then
+                local log = Log()
+                if log then log[p.key] = nil end
+                if selected == p.key then selected = nil; shownSig = nil end
+                Refresh()
+                return
+            end
+            Select(p.key, true)
+        end))
+        row:SetScript("OnEnter", function(self)
+            local p = self.person
+            if not p then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if p.party then
+                GameTooltip:AddLine("Party", 0.67, 0.67, 1)
+                GameTooltip:AddLine("Your party and raid chat (since your last /reload). Click to read it and "
+                    .. "type to your party.", 1, 1, 1, true)
+            else
+                GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+                local key, label, r, g, b, tip
+                if ns.TradeStageOf then key, label, r, g, b, tip = ns.TradeStageOf(p.name) end
+                if key then GameTooltip:AddLine(label .. ": " .. (tip or ""), r, g, b, true) end
+                GameTooltip:AddLine("Click to open the conversation (the reply box gets your keys; Escape gives them back).",
+                    0.5, 0.8, 1, true)
+                GameTooltip:AddLine("Alt-click to forget this conversation (an open request still shows here).",
+                    0.5, 0.8, 1, true)
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        return row
+    end
+
+    -- Settings under the list.
+    local function Check(label, tip, get, set)
+        local cb = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
+        cb:SetSize(22, 22)
+        cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cb.text:SetPoint("LEFT", cb, "RIGHT", 1, 0)
+        cb.text:SetText(label)
+        cb:SetScript("OnClick", ns.Safe(function(self) set(self:GetChecked() and true or false); Refresh() end))
+        Tip(cb, label, tip)
+        cb:SetChecked(get())
+        ns.Skin.Check(cb)
+        ns.Skin.Font(cb.text)
+        return cb
+    end
+    win.keep = Check("Keep history", "Save your whispers on this character (last " .. MAX_LINES .. " lines with up to "
+        .. MAX_PEOPLE .. " people, kept " .. KEEP_DAYS .. " days) so they're here after a /reload or next login. "
+        .. "Untick to stop saving and forget what's saved here.",
+        Keeping, function(on)
+            -- Forgetting needs a second click within 4 seconds.
+            if not on then
+                local armed = win.keepArmed and GetTime() - win.keepArmed < 4
+                if not armed then
+                    win.keepArmed = GetTime()
+                    ns.Print("click Keep history again within 4 seconds to stop saving whispers "
+                        .. "and forget the ones saved on this character.")
+                    return
+                end
+                win.keepArmed = nil
+            end
+            Settings().chatsLog = on and nil or false
+            if not on then
+                local c = ns.CurrentChar()
+                c.chats = nil
+                selected = (selected == PARTY) and PARTY or nil
+                shownSig = nil
+            end
+        end)
+    win.keep:SetPoint("BOTTOMLEFT", 8, 26)
+    win.rowClick = Check("Board click opens here", "On: clicking a row or party member on the Trade board opens "
+        .. "their conversation here. Off: it opens the small quick chat bar instead, as before.",
+        function() return Settings().chatsRowClick ~= false end,
+        function(on) Settings().chatsRowClick = on and nil or false end)
+    win.rowClick:SetPoint("BOTTOMLEFT", 8, 6)
+
+    -- Right: header, buttons, the chat, the reply box.
+    local right = CreateFrame("Frame", nil, win)
+    right:SetPoint("TOPLEFT", win.listArea, "TOPRIGHT", 8, 24)
+    right:SetPoint("BOTTOMRIGHT", -10, 8)
+    win.right = right
+    win.title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    win.title:SetPoint("TOPLEFT", 2, 0)
+    win.title:SetPoint("TOPRIGHT", -2, 0)
+    win.title:SetJustifyH("LEFT")
+    win.sub = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.sub:SetPoint("TOPLEFT", win.title, "BOTTOMLEFT", 0, -3)
+    win.sub:SetPoint("TOPRIGHT", win.title, "BOTTOMRIGHT", 0, -3)
+    win.sub:SetJustifyH("LEFT")
+    win.sub:SetHeight(14)    -- the buttons below keep their spot when it's empty
+    for _, fs in ipairs({ win.title, win.sub }) do
+        if fs.SetWordWrap then fs:SetWordWrap(false) end
+        ns.Skin.Font(fs)
+    end
+
+    -- Buttons in fixed slots near the top (they never move).
+    win.buttons = {}
+    local prevB
+    for _, def in ipairs(BUTTONS) do
+        local b = Btn(right, def.text, def.w, 24, function(self) RunButton(self) end)
+        b.def = def
+        if b.RegisterForClicks and def.key == "recipes" then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        b:SetScript("PreClick", function(self, button) self.lastButton = button end)
+        if prevB then b:SetPoint("LEFT", prevB, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
+        prevB = b
+        if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+        Tip(b, nil, function(self)
+            if not selected or selected == PARTY then return nil end
+            local key = ButtonAction(self)
+            local ok, _, tip = ns.TradeAction(key, selected)
+            if def.key == "recipes" then
+                local text = ok and ("Click: " .. tip)
+                    or ("Click: open the Recipe sender for " .. Short(selected) .. " (they didn't name an enchant).")
+                return text .. "\nRight-click: open the Recipe sender (check, add more, then Send)."
+            end
+            if ok then return tip end
+            local why = {
+                inv = "They're in your group but not close enough, or can't be invited right now.",
+                gotyou = "Their request is done.",
+                cru = "No Crusader message set (Trade > Setup).",
+                done = "Only for people on Requests.",
+                poor = "Only for open Requests you've answered, and before you've thanked them. "
+                    .. "Needs a no-tip message under Trade > Setup.",
+            }
+            return "Not right now. " .. (why[def.key] or "")
+        end)
+        win.buttons[#win.buttons + 1] = b
+    end
+
+    -- Reply box at the bottom.
+    win.to = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    win.to:SetPoint("BOTTOMLEFT", 2, 7)
+    ns.Skin.Font(win.to)
+    win.sendBtn = Btn(right, "Send", 54, 22, Send)
+    win.sendBtn:SetPoint("BOTTOMRIGHT", 0, 2)
+    Tip(win.sendBtn, "Send", "Sends what's in the box (same as Enter).")
+    local e = CreateFrame("EditBox", nil, right, "InputBoxTemplate")
+    win.edit = e
+    e:SetAutoFocus(false)
+    e:SetFontObject(ChatFontNormal)
+    e:SetMaxLetters(255)
+    e:SetHeight(22)
+    e:SetPoint("BOTTOMLEFT", win.to, "BOTTOMRIGHT", 8, -5)
+    e:SetPoint("RIGHT", win.sendBtn, "LEFT", -6, 0)
+    if e.SetAltArrowKeyMode then e:SetAltArrowKeyMode(false) end
+    e:SetScript("OnEnterPressed", ns.Safe(Send))
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    Tip(e, "Reply", "Type and press Enter to send it to who's selected. Shift-click an item or recipe to link it. "
+        .. "Escape gives your keys back to the game; Escape again closes the window. No /commands.")
+    ns.Skin.Edit(e)
+
+    -- The conversation.
+    local bg = right:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    bg:SetVertexColor(0.08, 0.08, 0.10, 0.9)
+    bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -6)
+    bg:SetPoint("BOTTOMRIGHT", 0, 30)
+    local smf = CreateFrame("ScrollingMessageFrame", nil, right)
+    win.smf = smf
+    smf:SetPoint("TOPLEFT", bg, "TOPLEFT", 6, -4)
+    smf:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", -6, 4)
+    smf:SetFontObject(ChatFontNormal)
+    smf:SetJustifyH("LEFT")
+    smf:SetFading(false)
+    smf:EnableMouse(true)    -- for link clicks and hovers
+    smf:SetMaxLines(200)
+    if smf.SetHyperlinksEnabled then smf:SetHyperlinksEnabled(true) end
+    smf:EnableMouseWheel(true)
+    smf:SetScript("OnMouseWheel", function(self, delta)
+        if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+    end)
+    smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
+        local who = type(link) == "string" and link:match("^player:([^:]+)")
+        if who then
+            Select(ShortName(who), true)
+        elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
+            pcall(SetItemRef, link, text, button, self)
+        end
+    end))
+    smf:SetScript("OnHyperlinkEnter", ns.Safe(function(self, link)
+        if type(link) ~= "string" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+        local who = link:match("^player:([^:]+)")
+        if who then
+            GameTooltip:AddLine("Click to open your conversation with " .. Short(who) .. ".", 1, 1, 1, true)
+        elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
+            GameTooltip:Hide()
+            return
+        end
+        GameTooltip:Show()
+    end))
+    smf:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
+
+    -- Ages and status tints stay current while it's open.
+    local elapsed = 0
+    win:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed >= 1 then
+            elapsed = 0
+            local ok, err, stack = ns.Call(Refresh)
+            if not ok and not win.reported then
+                win.reported = true    -- once a session, not every second
+                ns.ReportError("Conversations: " .. tostring(err), stack)
+            end
+        end
+    end)
+    win:SetScript("OnShow", ns.Safe(function() shownSig = nil; Prune(); Refresh() end))
+    win:SetScript("OnHide", function() if win.edit then win.edit:ClearFocus() end end)
+
+    ns.Skin.Frame(win)
+    ns.Skin.Fonts(win, 0)
+end
+
+-- First time: beside the window it was opened from; after that, where you
+-- dragged it.
+local function Place(from)
+    win:ClearAllPoints()
+    local pos = Settings().chatsWindow
+    if type(pos) == "table" and pos[1] then
+        win:SetPoint(pos[1], UIParent, pos[2], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
+        return
+    end
+    local top = from
+    while top and top.GetParent and top:GetParent() and top:GetParent() ~= UIParent do top = top:GetParent() end
+    if top and top.IsShown and top:IsShown() and top.GetRight then
+        win:SetPoint("TOPLEFT", top, "TOPRIGHT", 4, 0)
+    else
+        win:SetPoint("CENTER", UIParent, "CENTER", 200, 0)
+    end
+end
+
+-- Shift-clicked links go in the reply box while it has your keys.
+if ns.OnInsertLink then
+    ns.OnInsertLink(function(text)
+        if win and win:IsShown() and win.edit:HasFocus() then win.edit:Insert(text) end
+    end)
+end
+
+-- Opens the window on `name`. From a Board click (`fromBoard`), only when
+-- "Board click opens here" is on; returns false then, so the caller opens
+-- the quick chat bar instead. `focus`: the reply box gets your keys.
+function ns.OpenConversation(name, focus, fromBoard)
+    if not ns.db or type(name) ~= "string" or name == "" or Secret(name) then return false end
+    if fromBoard and Settings().chatsRowClick == false then return false end
+    local first = not win
+    if first then Build() end
+    if not win:IsShown() then
+        Place(ns.TradeWorkWindow and ns.TradeWorkWindow() or _G.PoogeyToolsFrame)
+        win:Show()
+    end
+    if first then shownSig = nil end
+    Select(ShortName(name) or name, focus)
+    return true
+end
+
+-- The Conversations button: opens (on whoever was last picked) or closes.
+function ns.ToggleChats(from)
+    if not ns.db then return end
+    if not win then Build() end
+    if win:IsShown() then
+        win:Hide()
+        return
+    end
+    Place(from)
+    win:Show()
+end
+
+ns.AddCommand("chats", "[name] open the Conversations window (on a player, if you name one)", function(arg)
+    arg = strtrim(arg or "")
+    if arg ~= "" then
+        ns.OpenConversation(arg:sub(1, 1):upper() .. arg:sub(2), false)
+    else
+        ns.ToggleChats()
+    end
+end)

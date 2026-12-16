@@ -172,6 +172,24 @@ characters in, or straight away from your other account once linked.
     default; change or blank it under Setup). The thank-you goes out once per
     person. **Reopen** undoes Done, silently. Someone already done who
     whispers again stays done: the message is just added to the conversation.
+  - **Conversations** (the **Conversations** button on the Requests line,
+    a click on any Board/Requests row or party member, or `/poogey chats`):
+    a chat-app style window. On the left, everyone you've whispered with
+    lately plus anyone open on Requests, newest first, tinted by their
+    status (New, Mats in, In trade...) with their last line and a green
+    unread count; **Party** (your party/raid chat) sits on top while you're
+    in a group. Filters: **All**, **Waiting** (their last line is theirs)
+    and **Party**. On the right, the whole conversation with times (their
+    Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
+    **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
+    (greyed out when they don't fit; hover for exactly what they whisper),
+    and a reply box: type, Enter to whisper (or talk to your party).
+    **Recipes** whispers what they asked for; right-click it to open the
+    Recipe sender under this window, which then follows whoever you pick.
+    **Keep history** saves your whispers on that character (50 lines with
+    up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
+    **Board click opens here** to get the old quick chat bar on row clicks.
+    Alt-click someone to forget their conversation.
   - **Status pill:** every Requests row has a coloured status, and the
     list is sorted by it, what needs you first:
     **In trade** (blue: the trade window is open with them now),
@@ -948,6 +966,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
+| `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey recipe [name]` | Open the Recipe sender for that player (no name: for your target; with no player targeted it just opens) |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
@@ -1002,11 +1021,19 @@ has new ones; it never deletes anything from BugSack.
   names and whispers: check before pasting them somewhere public.
 - Opening your chat box: on this client an addon that opens the game's chat
   box (to start a whisper, or /p) breaks it later in dungeons, with "Secret
-  values" errors. So clicking a name to whisper (or the Party chat box for
-  /p) opens a small chat bar of the addon's own under your chat window
+  values" errors. So clicking a name on the Trade board opens the
+  Conversations window, which has its own reply box, and clicking a name
+  elsewhere (or the Party chat box for /p) opens a small chat bar of the
+  addon's own under your chat window
   instead: type, press Enter to send, Escape to close. It has no /commands,
   name autocomplete or chat history; shift-clicked recipe and item links do
   work.
+- Conversations: only whispers from when the addon is loaded are recorded
+  (and only on the character that got them, not your other account).
+  Battle.net whispers aren't included. Party chat in it isn't saved: a
+  /reload clears it. Saved whispers end up in your SavedVariables file
+  (and in OneDrive if you use PC sync); untick **Keep history** if you'd
+  rather not keep them.
 - Group tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
   read on this client (no achievements). Group Finder listings only show

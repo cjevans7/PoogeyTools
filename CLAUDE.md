@@ -167,6 +167,7 @@ written in plain language and must stay accurate.
 | `Notify.lua` | cooldown alerts |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
+| `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
 | `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |

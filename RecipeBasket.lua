@@ -1030,6 +1030,12 @@ function ns.RecipeSenderSync(from)
     ns.OpenRecipeBasket(nil, from, true)
 end
 
+-- Chats.lua: is the sender open and sitting with window `top`? (Only
+-- then does picking another conversation change who it's for.)
+function ns.RecipeSenderWith(top)
+    return f ~= nil and f:IsShown() and top ~= nil and f.anchor == top
+end
+
 -- Trade.lua, on the Ad and Setup views: steps aside (stays "open", so it
 -- comes back on the Board).
 function ns.RecipeSenderAway()

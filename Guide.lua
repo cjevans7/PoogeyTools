@@ -32,7 +32,7 @@ local SECTIONS = {
         tips = {
             "Pick a topic on the left. Every button in the addon has a tooltip: hover it to see exactly what it does.",
             "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
-            "Clicking a name to whisper opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. Shift-click a recipe or item to link it, like the normal chat box. No /commands.",
+            "Clicking a name on the Trade board opens your conversation with them (see *Conversations*). Anywhere else, or with that switched off, clicking a name opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. Shift-click a recipe or item to link it, like the normal chat box. No /commands.",
         },
         commands = {
             { "/poogey", "open or close this window" },
@@ -151,7 +151,7 @@ local SECTIONS = {
             "Got stiffed? *Poor* (right-click menu) whispers your no-tip message instead of the thank-you, then takes them off Requests. It's there on finished rows too, so you can use it after the trade. Change or blank the message under *Setup*.",
             "On a finished (done) row, the green *Ty* button whispers your thank-you and takes them off Requests. If they whisper again later, they come back as a new request.",
             "Took someone off (*Ty*, *Poor*, the X or *Clear done*) and they whisper back just \"ty\", \"thanks\" or \"<3\" in the next 15 minutes? They stay off. Anything more (a question, an enchant, a link) puts them back on as usual. This resets when you /reload.",
-            "Click a row to whisper that player. Ctrl-click a row to invite them.",
+            "Click a row to open your conversation with that player in the *Conversations* window (see *Conversations*), with the reply box ready to type in. Ctrl-click a row to invite them.",
             "Alt-click a row to take that player off the list (same as the X).",
             "To trade someone, use their *Trade* button or right-click > *Trade*. They must be in your group (or your target) and close by. Works on finished rows too.",
             "*Recipe* button: the small scroll icon right after the main button on every Board and Requests row. Click it to whisper the recipes they asked for straight away (one whisper). If they didn't name an enchant, it opens the Recipe sender (below) instead. Right-click it to open the basket any time.",
@@ -162,7 +162,7 @@ local SECTIONS = {
             "To add a missing recipe, type in the basket's search box: part of a name (\"crus\", \"boots agi\") or a number (\"+9\", \"+9 bracer\", \"+10 to bracers\"). Numbers match the recipe's effect (\"increase Strength by 9\"), read from your Enchanting window or the saved recipe link. Click a match, or press Enter to add the top one. While the search box has the cursor, you can also Shift-click a recipe in your Enchanting book to add it.",
             "*Send* whispers the basket: one whisper per click, with as many recipe links as fit (clicking a link shows its mats). If there's more, the button says *Send next (N left)*. Sent ones turn grey, and once everything has gone out the basket and To: empty themselves, ready for the next buyer. Enter on an empty search box sends too, once you've added or taken out a recipe. Orange recipes have no link saved, so they go as their mats in plain text. It stays open with the Board, even after /reload, until you close it (its X or *Recipes* again); Escape only lets go of the keyboard. Until they're all sent, the recipes you added yourself are kept, even after /reload (*Clear* empties the basket). Drag it by its background to move it anywhere; it remembers the spot. Drop it on (or right next to) your Enchanting window to dock it there: it then moves with that window while it's open (drag it off to undock). Right-click its background to put it back under the window.",
             "The basket learns: if you searched the buyer's own words (\"+10 bracers\") to add a recipe, Send remembers those words for it, so next time a post saying that is tagged by itself (it shows what it learned). Taking out a wrong guess forgets the name behind it. `/poogey aliases` lists what it learned.",
-            "The *Party* panel (at the top of the Board view while you're in a group, above Requests, so it never moves) shows who's in your group as big buttons that stretch to fill the row: class icon, name in class colour and level, tinted by their Requests status (orange = mats in, and so on). Each has a *Trade* button. Click a name to whisper, Shift-click to whisper them your Enchanting link, right-click for *Trade*, *Got you*, *Send recipes*, *Pick recipes to send...*, *Enchanting link* and, if you lead, *Remove from group* (asks first).",
+            "The *Party* panel (at the top of the Board view while you're in a group, above Requests, so it never moves) shows who's in your group as big buttons that stretch to fill the row: class icon, name in class colour and level, tinted by their Requests status (orange = mats in, and so on). Each has a *Trade* button. Click a name to open your conversation with them, Shift-click to whisper them your Enchanting link, right-click for *Trade*, *Got you*, *Send recipes*, *Pick recipes to send...*, *Enchanting link* and, if you lead, *Remove from group* (asks first).",
             "Once your group has 4 or more, a green *Heads-up* button shows next to the Party header: one click posts your heads-up to party chat (thanks for waiting, get your mats ready). It stays while the group is that big, so you can send it again when it's busy. While working, a chat line reminds you when the group fills up. Change or blank the message under *Setup*, or type `/poogey ready`.",
             "*Book* (right of the Party header, next to *Leave*) posts your Enchanting link to party chat (raid chat in a raid), so everyone can click it and browse all your enchants. Open your Enchanting window once on this character first so it's saved.",
             "*Leave* (far right of the Party header) leaves your group, after a Yes/No box. Members keep their spot in the order they joined, so nobody moves when a trade ends; a gap left by someone leaving closes once your mouse is off the members. In a raid the rest show as \"+N more\" (hover for names).",
@@ -183,6 +183,30 @@ local SECTIONS = {
             { "/poogey cru [name]", "whisper your Crusader price (no name: your target)" },
             { "/poogey recipe [name]", "open the Recipe sender (no name: for your target, or just open it)" },
             { "/poogey aliases", "list the recipe names the basket learned ('clear' forgets all, 'clear <name>' one)" },
+        },
+    },
+    {
+        id = "chats", title = "Conversations",
+        button = { "Open Conversations", "chats" },
+        summary = "Every whisper conversation in one window, like a chat app: who's waiting, the whole chat, your party, and the trade buttons.",
+        steps = {
+            "Open it with the *Conversations* button on the Trade board (next to *Clear done* on the Requests line), by clicking a row or party member on the board, or with `/poogey chats`.",
+            "Left side: everyone you've whispered with lately, newest first, plus anyone open on Requests. Each row is tinted by their status (green *New*, orange *Mats in*, blue *In trade*...) and shows their last line. A green (2) means lines you haven't read.",
+            "*Party* sits at the top while you're in a group: your party and raid chat. Pick it and type to talk to your party.",
+            "The buttons on top filter the list: *All*, *Waiting* (their last line is theirs, so they're waiting on you) and *Party* (your group).",
+            "Click someone to see the whole conversation on the right, with times. Their Board post shows too, in grey.",
+            "Type in the box at the bottom and press Enter (or *Send*) to whisper them. Shift-click an item or recipe to link it. After sending, your keys go back to the game; Escape does that too, and Escape again closes the window.",
+            "The buttons above the chat always sit in the same spots: *Invite* (it turns into *Trade* once they're in your group), *Got you*, *Cru*, *Recipes*, *Done* (it turns into *Ty* after the trade) and *No tip*. Greyed out means it doesn't fit right now; hover any of them to see exactly what it whispers.",
+            "*Recipes*: click to whisper the recipes they asked for. Right-click (or click when they didn't name an enchant) to open the Recipe sender under this window. While it's open there, picking another person makes them the one it sends to.",
+        },
+        tips = {
+            "*Keep history* (bottom left) saves your whispers on this character: the last 50 lines with up to 30 people, for 7 days, so they're still there after a /reload. Untick it (click twice) to stop saving and forget them.",
+            "*Board click opens here*: untick it to have board clicks open the small quick chat bar again, as before.",
+            "Party chat isn't saved: a /reload clears it.",
+            "Alt-click someone in the list to forget that conversation.",
+        },
+        commands = {
+            { "/poogey chats [name]", "open or close Conversations (on a player, if you name one)" },
         },
     },
     {

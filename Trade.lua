@@ -1650,7 +1650,7 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to whisper them your Enchanting link. "
+            .. "Click a name to open your conversation with them (Conversations window); Shift-click a name to whisper them your Enchanting link. "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1719,7 +1719,7 @@ local function CreatePartyStrip(parent)
             if IsShiftKeyDown and IsShiftKeyDown() then
                 SendBook(who)
             else
-                ns.API.OpenWhisper(who)
+                ns.TradeTalk(who)
             end
         elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
             -- (Shift-click would paste the link into the chat box, which
@@ -1740,7 +1740,7 @@ local function CreatePartyStrip(parent)
                 local st = STAGES[key]
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
-            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (type it in the box that opens).", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine("Click: open your conversation with " .. who .. " (type your reply at its bottom).", 0.8, 0.8, 0.8, true)
             GameTooltip:AddLine(ShiftClickLine(who, nil, "party"), 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
@@ -1908,7 +1908,7 @@ local function RowTooltip(row)
             end
         end
     end
-    GameTooltip:AddLine("Click to whisper " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Click to open your conversation with " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
     GameTooltip:AddLine(ShiftClickLine(e.name, e, row.kind), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Alt-click to remove them from the list (same as the X).", 0.5, 0.8, 1)
     GameTooltip:AddLine("Right-click for everything else: Trade, Got you, Done, Poor, Block...",
@@ -2359,6 +2359,100 @@ local function PrimaryFor(e, kind)
     return "inv"
 end
 
+-- For the Conversations window (Chats.lua). Only ns.* functions here and
+-- locals inside the do block: Trade.lua is close to Lua's 200 top-level
+-- locals. Chats keeps its own longer log; req.msgs (12 lines) stays the
+-- source for the row tooltips and the Recipe sender, untouched by Chats.
+do
+    -- Actions that need nothing but a name (for someone on neither list).
+    local LOOSE = { inv = true, gotyou = true, cru = true, cruAny = true, link = true }
+
+    -- What an action works on for `name`: their request, else their Board
+    -- post, else a stand-in that only the LOOSE actions accept.
+    local function Target(name)
+        local req = FindRequest(name)
+        if req then return req, "requests" end
+        if type(board[name]) == "table" then return board[name], "board" end
+        return { name = name }, "loose"
+    end
+
+    -- ok, label, tip for action `key` on `name` right now.
+    function ns.TradeAction(key, name)
+        local a = ACTIONS[key]
+        if not a or type(name) ~= "string" or name == "" or not ns.db then return false end
+        local e, kind = Target(name)
+        if kind == "loose" and not LOOSE[key] then return false end
+        local k = kind == "loose" and "board" or kind
+        if not a.ok(e, k) then return false end
+        return true, a.label(e, k), a.tip(e, k, true)
+    end
+
+    -- Runs it (from a click in Chats only). Chats has its own double-click
+    -- guard, so the Board's re-sort pause (Settled) doesn't eat its clicks.
+    function ns.TradeRun(key, name)
+        if not ns.TradeAction(key, name) then return false end
+        local e, kind = Target(name)
+        ACTIONS[key].run(e, kind == "loose" and "board" or kind)
+        GameTooltip:Hide()
+        Changed()
+        return true
+    end
+
+    -- Their status: key, label, r, g, b, tip; nil if on neither list.
+    function ns.TradeStageOf(name)
+        if type(name) ~= "string" or not ns.db then return nil end
+        local req = FindRequest(name)
+        if req then
+            local key, n = Stage(req)
+            local st = STAGES[key]
+            if st then return key, StageLabel(key, n), st[2], st[3], st[4], st[6] end
+        end
+        if type(board[name]) == "table" then
+            return "board", "On Board", 0.8, 0.8, 0.8, "Their post is on the Board; you haven't whispered them yet."
+        end
+    end
+
+    -- The request's own saved lines ({ time, text, outgoing }), or nil.
+    function ns.TradeRequestLines(name)
+        local req = type(name) == "string" and ns.db and FindRequest(name)
+        return req and type(req.msgs) == "table" and req.msgs or nil
+    end
+
+    -- Their Board post: text, channel, time (nil if none).
+    function ns.TradeBoardPost(name)
+        local p = type(name) == "string" and board[name]
+        if type(p) ~= "table" or p.party or type(p.text) ~= "string" then return nil end
+        return p.text, p.channel, p.time
+    end
+
+    -- Open requests: { name, time, class }.
+    function ns.TradeOpenRequests()
+        local out = {}
+        if not ns.db then return out end
+        for k, r in pairs(Requests()) do
+            if type(k) == "string" and type(r) == "table" and r.status ~= "done" then
+                out[#out + 1] = { name = k, time = tonumber(r.time) or 0, class = r.class }
+            end
+        end
+        return out
+    end
+
+    function ns.TradeIsDone(name)
+        local req = type(name) == "string" and ns.db and FindRequest(name)
+        return req and req.status == "done" or false
+    end
+
+    -- Party and raid chat lines (memory only, see the party chat strip).
+    function ns.TradePartyLog() return partyLog end
+end
+
+-- Board/Requests row and party clicks open Conversations on that person
+-- (Chats.lua), or the quick chat bar when that's switched off there.
+function ns.TradeTalk(name)
+    if ns.OpenConversation and ns.OpenConversation(name, true, true) then return end
+    ns.API.OpenWhisper(name)
+end
+
 -- The right-click menu: built once, filled per click with the actions that
 -- apply. Closes on a pick, a click anywhere else, Escape, or when the
 -- Trade panel hides. Not a Blizzard dropdown (those differ between
@@ -2615,7 +2709,7 @@ local function CreateRow(parent, i)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             SendBook(e.name)
         else
-            ns.API.OpenWhisper(e.name)
+            ns.TradeTalk(e.name)
         end
     end))
     row:SetScript("OnEnter", RowTooltip)
@@ -2653,7 +2747,7 @@ local function ChipTooltip(chip)
     end
     local regular = ns.RegularLine and ns.RegularLine(m.name)
     if regular then GameTooltip:AddLine(regular, 1, 0.82, 0, true) end
-    GameTooltip:AddLine("Click to whisper. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to open your conversation with them. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Right-click for more (Trade, Got you"
         .. (ns.API.IsGroupLeader() and ", Remove from group" or "") .. ").", 0.5, 0.8, 1, true)
     GameTooltip:Show()
@@ -2692,7 +2786,7 @@ local function CreateChip(parent)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             if Settled() and m.online then SendBook(m.name) end
         else
-            ns.API.OpenWhisper(m.name)
+            ns.TradeTalk(m.name)
         end
     end))
     chip:SetScript("OnEnter", ChipTooltip)
@@ -2999,7 +3093,7 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     req.clear:SetPoint("TOPRIGHT", -4, top)
     req.head:ClearAllPoints()
     req.head:SetPoint("TOPLEFT", 8, top)
-    req.head:SetPoint("BOTTOMRIGHT", req.clear, "BOTTOMLEFT", -8, 0)
+    req.head:SetPoint("BOTTOMRIGHT", req.chats or req.clear, "BOTTOMLEFT", -8, 0)
     req.scroll:ClearAllPoints()
     if shown > 0 then
         req.scroll:SetPoint("TOPLEFT", 4, top - HEAD_H)
@@ -3667,8 +3761,21 @@ local function BuildPanel()
         end
     end)
     panel.req.clear:SetPoint("TOPRIGHT", -4, CONTENT_TOP)
+    -- Conversations (Chats.lua): left of Clear, with how many have unread lines.
+    local chats = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    chats:SetSize(96, 18)
+    chats:SetPoint("RIGHT", panel.req.clear, "LEFT", -4, 0)
+    chats:SetText("Conversations")
+    chats:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleChats then ns.ToggleChats(panel) end
+    end))
+    TipOn(chats, "Conversations: everyone you're whispering with in one window, with the whole chat, "
+        .. "your party chat, a reply box, and buttons for Invite, Got you, Cru, Recipes, Done and No tip. "
+        .. "Clicking a row on this Board opens it on that person.")
+    ns.Skin.Button(chats)
+    panel.req.chats = chats
     panel.req.head:SetPoint("TOPLEFT", 8, CONTENT_TOP)
-    panel.req.head:SetPoint("BOTTOMRIGHT", panel.req.clear, "BOTTOMLEFT", -8, 0)
+    panel.req.head:SetPoint("BOTTOMRIGHT", chats, "BOTTOMLEFT", -8, 0)
 
     panel.board = Section("PoogeyToolsTradeScroll", "Clear",
         "Remove every post from the Board (players come back if they post again).",
@@ -3968,6 +4075,13 @@ function ns.RefreshTradePanel()
     -- The Recipe sender comes back with the Board if you left it open.
     if onBoard and ns.RecipeSenderSync and panel:IsVisible() then ns.RecipeSenderSync(panel) end
     if not onBoard and ns.RecipeSenderAway then ns.RecipeSenderAway() end
+    if panel.req.chats then
+        local unread = ns.ChatsUnread and ns.ChatsUnread() or 0
+        panel.req.chats:SetText(unread > 0 and ("|cff00ff00Conversations (" .. unread .. ")|r") or "Conversations")
+        local tw = panel.req.chats.GetTextWidth and panel.req.chats:GetTextWidth()
+        panel.req.chats:SetWidth(math.max(96, (tw or 0) + 16))
+        panel.req.chats:SetShown(onBoard)
+    end
     for _, sec in ipairs({ panel.req, panel.board }) do
         sec.head:SetShown(onBoard)
         if not onBoard then

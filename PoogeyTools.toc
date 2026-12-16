@@ -24,6 +24,7 @@ RecipeBook.lua
 Brb.lua
 TradeMats.lua
 RecipeBasket.lua
+Chats.lua
 TradeDemand.lua
 Sales.lua
 Regulars.lua
