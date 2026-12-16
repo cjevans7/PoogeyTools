@@ -2423,7 +2423,7 @@ do
             if type(e) == "table" and e.status == "done" and e.thanked then
                 local last = type(e.msgs) == "table" and e.msgs[#e.msgs]
                 local t = math.max(tonumber(e.doneAt) or 0, type(last) == "table" and tonumber(last[1]) or 0)
-                if not tonumber(e.doneAt) then t = now end   -- older rows: never swept on the first tick
+                if not tonumber(e.doneAt) then e.doneAt = now; t = now end   -- older rows: start their quiet clock now
                 if now - t > QUIET then
                     reqs[name] = nil
                     Closed.Note(name)
