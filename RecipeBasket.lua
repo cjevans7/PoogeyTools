@@ -1105,3 +1105,10 @@ ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forg
     ns.Print(#list .. " learned recipe name" .. (#list > 1 and "s" or "") .. ":")
     for _, a in ipairs(list) do ns.Print("  \"" .. a[1] .. "\" = " .. Label(a[2])) end
 end)
+
+-- Chats.lua: the sender's bottom edge while it sits in `area` (so the
+-- "Your group" box below it can stop short of it), else nil.
+function ns.RecipeSenderBottom(area)
+    if not f or host ~= area or not f:IsShown() then return nil end
+    return f:GetBottom()
+end

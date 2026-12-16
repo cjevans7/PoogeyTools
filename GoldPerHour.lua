@@ -184,9 +184,10 @@ local function WindowWanted()
 end
 
 -- It also steps aside while the Trade panel is on screen, which shows the
--- same things (Trade.lua calls ns.GphRefreshWindow as it shows and hides).
+-- same things, and while Conversations is (both call ns.GphRefreshWindow as
+-- they show and hide).
 local function ShowWindow()
-    if not WindowWanted() or (ns.TradeShown and ns.TradeShown()) then
+    if not WindowWanted() or (ns.TradeShown and ns.TradeShown()) or (ns.ChatsShown and ns.ChatsShown()) then
         if win then win:Hide() end
         return
     end

@@ -2447,6 +2447,47 @@ do
 
     -- Party and raid chat lines (memory only, see the party chat strip).
     function ns.TradePartyLog() return partyLog end
+
+    -- The Board's posts for Conversations' Board filter: { name, time,
+    -- text, channel, class, party, unseen }, newest first. Old ones expire
+    -- first, as on the Board view.
+    function ns.TradeBoardList()
+        local out = {}
+        if not ns.db then return out end
+        Expire()
+        for name, p in pairs(board) do
+            if type(name) == "string" and type(p) == "table" then
+                out[#out + 1] = { name = name, time = tonumber(p.time) or 0, text = p.text, channel = p.channel,
+                    class = p.class, party = p.party, unseen = not boardSeen[name] }
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.time ~= b.time then return a.time > b.time end
+            return a.name < b.name
+        end)
+        return out
+    end
+
+    -- Conversations' Board filter is on screen: every post counts as seen.
+    function ns.TradeBoardMarkSeen()
+        for name in pairs(board) do boardSeen[name] = true end
+    end
+
+    -- Alt-click on a Board post in Conversations: the post only, never
+    -- their request.
+    function ns.TradeBoardRemove(name)
+        if type(name) == "string" and board[name] then
+            board[name], boardSeen[name] = nil, nil
+            Changed()
+        end
+    end
+
+    -- The Clock in / Clock out button (Conversations' toolbar). Unlike the
+    -- Trade board's, it doesn't pop the Trade window out.
+    function ns.TradeToggleWork()
+        if ns.GphToggle then ns.GphToggle() end
+        Changed()
+    end
 end
 
 -- Board/Requests row and party clicks open Conversations on that person
@@ -2822,6 +2863,7 @@ local partySlot = {}
 
 -- True while the mouse is over the member chips or a member's menu is open.
 local function PartyHeld()
+    if ns.chatsGroupHeld then return true end   -- aiming at Conversations' group box
     if menu and menu:IsShown() and menu.kind == "party" then return true end
     local a = panel and panel.party and panel.party.area
     if not a or not a:IsVisible() or not a.IsMouseOver then return false end
@@ -2865,6 +2907,13 @@ local function SortedParty()
     for _, m in ipairs(list) do m.slot = partySlot[m.name] end
     table.sort(list, function(a, b) return a.slot < b.slot end)
     return list
+end
+
+-- Conversations' group box: the same members in the same fixed spots, and
+-- its Trade button (a click only).
+function ns.TradeGroupList() return SortedParty() end
+function ns.TradeWithPlayer(name)
+    if type(name) == "string" and name ~= "" then TradeWith(name) end
 end
 
 local function ChipsPerRow(width)
@@ -3925,7 +3974,7 @@ end
 
 ToggleWork = function()
     ns.GphToggle()
-    if Working() and Popped() then PopOut() end
+    if Working() then if ns.ShowChats then ns.ShowChats() elseif Popped() then PopOut() end end   -- the work window
 end
 
 -- Open Trade wherever it lives (used by /poogey trade and the floating window).
@@ -3939,6 +3988,7 @@ end
 -- /poogey in or /poogey trade brings it back in its own window.
 function ns.TradeClockedOut()
     if Popped() and tradeWin then tradeWin:Hide() end
+    if ns.HideChats then ns.HideChats() end   -- the Conversations work window too
 end
 
 -- Opens Trade on one view ("board", "ad" or "setup").
@@ -3979,7 +4029,7 @@ end
 ns.On("PLAYER_LOGIN", function()
     C_Timer.After(2, function()
         local ok, err = pcall(function()
-            if Working() and Popped() then PopOut() end
+            if Working() then if ns.ShowChats then ns.ShowChats() elseif Popped() then PopOut() end end
         end)
         if not ok then ns.ReportError(err) end
     end)
@@ -4131,25 +4181,23 @@ end
 ns.AddCommand("work", "clock in or out of working trade (gold per hour + chat watching)", function()
     ToggleWork()
 end)
-ns.AddCommand("in", "clock in and open just the Trade board in its own window", function()
+-- Conversations (Chats.lua) is the work window now: /poogey in opens it.
+ns.AddCommand("in", "clock in and open the Conversations window (your work window)", function()
     if ns.GphActive() then
         if ns.GphPaused() then ns.GphPause() else ns.Print("already clocked in.") end   -- on break: back to work
     else
         ns.GphStart()
     end
-    if not Popped() then
-        ns.Print("Trade is now in its own window; press Dock to put it back in the main window.")
-    end
-    ns.db.settings.tradePopped = true
-    ns.ShowTrade()
+    if ns.ShowChats then ns.ShowChats() else ns.ShowTrade() end
 end)
-ns.AddCommand("out", "clock out and close the Trade window", function()
+ns.AddCommand("out", "clock out and close the Conversations and Trade windows", function()
     if ns.GphActive() then
         ns.GphStop()   -- closes the pop-out too (ns.TradeClockedOut)
     else
         ns.Print("not clocked in.")
         ns.TradeClockedOut()
     end
+    if ns.HideChats then ns.HideChats() end
 end)
 ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
     ns.ShowTrade()

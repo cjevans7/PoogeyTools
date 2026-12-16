@@ -109,10 +109,11 @@ characters in, or straight away from your other account once linked.
   that). It hides during combat. The Characters tab name and its Cooldowns button turn green while
   anything is ready. Turn the box off in `/poogey config`.
 - **Trade tab (working trade / enchanting):** press **Clock in** (or
-  `/poogey work`) when you sit down to sell enchants. Quicker: `/poogey in`
-  clocks in and opens just the Board in its own window (popped out), without
+  `/poogey work`) when you sit down to sell enchants. Clocking in opens the
+  **Conversations** window (see below), with the Board as its Board filter. Quicker: `/poogey in`
+  clocks in and opens Conversations, without
   the main window; `/poogey out` clocks out and closes it. Clocking out any
-  way closes the popped-out Trade window (`/poogey trade` brings it back).
+  way closes Conversations (`/poogey chats` brings it back).
   Until you clock out:
   - **Gold per hour** runs for the character you're playing: time, net and
     gold per hour in the window's title bar, plus a small floating window
@@ -178,8 +179,14 @@ characters in, or straight away from your other account once linked.
     lately plus anyone open on Requests, newest first, tinted by their
     status (New, Mats in, In trade...) with their last line and a green
     unread count; **Party** (your party/raid chat) sits on top while you're
-    in a group. Filters: **All**, **Waiting** (their last line is theirs)
-    and **Party**. On the right, the whole conversation with times (their
+    in a group. Filters: **All**, **Waiting** (their last line is theirs),
+    **Board** (the trade-chat posts the Board caught, newest first: click one
+    to start a chat, Alt-click to remove it) and **Party**. Across the top:
+    **Clock in**/**Clock out**, **Lunch break**, **BRB**, **Post ad**,
+    **Setup** and **Edit ad**; clocking in opens this window and clocking
+    out closes it, so it is your main trade window. **Your group** (bottom
+    right, while grouped) lists your party with their status and a
+    **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
     **Ask**, **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
     (greyed out when they don't fit; hover for exactly what they whisper),
@@ -963,8 +970,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey gold` | Print gold on every character |
 | `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, and where to get them), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
-| `/poogey in` | Clock in and open just the Trade Board in its own window (no main window) |
-| `/poogey out` | Clock out and close the popped-out Trade window |
+| `/poogey in` | Clock in and open the Conversations window (the Board is its Board filter) |
+| `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
 | `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
