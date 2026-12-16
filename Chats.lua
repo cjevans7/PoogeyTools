@@ -704,8 +704,9 @@ local function DrawHistory()
     h:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, top - aTop - 6)
     h:SetHeight(height)
     h:Show()
-    local entries, total = {}, nil
-    if ns.LedgerFor then entries, total = ns.LedgerFor(selected) end
+    local entries, total, gotGold = {}, nil, 0
+    if ns.LedgerFor then entries, total, gotGold = ns.LedgerFor(selected) end
+    gotGold = tonumber(gotGold) or 0
     -- Time, with the date when it isn't today.
     local today = date("%Y%m%d")
     local function Stamp(t)
@@ -729,6 +730,21 @@ local function DrawHistory()
             local t = tonumber(m[1]) or 0
             if t < firstTrade - 5 then
                 local what = Plain(m[2]):gsub("^%(trade completed:?%s*", ""):gsub("%)$", "")
+                -- Their gold, as clear as the new lines: "5g", not "5g 0s 0c".
+                local function Coins(word, copper)
+                    if word == "got" then gotGold = gotGold + copper end
+                    return (word ~= "" and (word .. " ") or "") .. (ns.LedgerGold and ns.LedgerGold(copper) or "")
+                end
+                local function N(v) return tonumber((tostring(v):gsub(",", ""))) or 0 end
+                what = what:gsub("(%a*)%s*([%d,]+)g (%d+)s (%d+)c", function(word, g, s, c)
+                    return Coins(word, N(g) * 10000 + N(s) * 100 + N(c))
+                end)
+                what = what:gsub("(%a*)%s*(%d+)s (%d+)c", function(word, s, c)
+                    return Coins(word, N(s) * 100 + N(c))
+                end)
+                what = what:gsub("(%a*)%s+(%d+)c%f[%A]", function(word, c)
+                    return Coins(word, N(c))
+                end)
                 items[#items + 1] = { t = t, Stamp(t) .. (what ~= "" and what or "traded") }
                 older = older + 1
             end
@@ -742,7 +758,8 @@ local function DrawHistory()
     if older > 0 then
         total = (total and (total .. "; ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
     end
-    h.head:SetText("Trades with " .. Short(selected))
+    h.head:SetText("Trades with " .. Short(selected)
+        .. (gotGold > 0 and ns.LedgerGold and ("   |cffffffffgot|r " .. ns.LedgerGold(gotGold)) or ""))
     h.total:SetText(total or "|cff888888No trades yet.|r")
     local sig = selected .. "\001" .. table.concat(rows, "\001")
     if sig == h.sig then return end

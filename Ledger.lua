@@ -144,7 +144,17 @@ function ns.LedgerRecipes(name, labels)
     Add(name, { recipes = table.concat(labels, ", ") })
 end
 
-local function Gold(c) return ns.FormatMoney and ns.FormatMoney(c) or (math.floor(c / 10000) .. "g") end
+-- Gold, easy to spot: "5g" (not "5g 0s 0c"), "5g 30s", "75s", in coin colours.
+local function Gold(c)
+    c = math.floor(tonumber(c) or 0)
+    local g, s, cp = math.floor(c / 10000), math.floor((c % 10000) / 100), c % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = "|cffffd100" .. g .. "g|r" end
+    if s > 0 then parts[#parts + 1] = "|cffd8d8d8" .. s .. "s|r" end
+    if cp > 0 or #parts == 0 then parts[#parts + 1] = "|cffeda55f" .. cp .. "c|r" end
+    return table.concat(parts, " ")
+end
+ns.LedgerGold = Gold
 
 -- One side as text: "4g 50s, 2x Large Brilliant Shard, enchant Crusader".
 local function Side(side)
@@ -199,5 +209,5 @@ function ns.LedgerFor(name)
             .. (#you > 0 and (", you gave " .. table.concat(you, " + ")) or "")
     end
     if recipes > 0 then bits[#bits + 1] = "recipes sent " .. recipes .. "x" end
-    return out, #bits > 0 and table.concat(bits, "; ") or nil
+    return out, #bits > 0 and table.concat(bits, "; ") or nil, gotGold, gaveGold
 end
