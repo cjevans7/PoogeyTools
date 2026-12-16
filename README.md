@@ -184,8 +184,11 @@ characters in, or straight away from your other account once linked.
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
     to start a chat, Alt-click to remove it), **Party** and **Archive**
-    (everyone you finished with: Thanks, Poor, Alt-click or taken off Requests;
-    their whole chat and trades stay there for 30 days. **Restore** brings
+    (everyone you finished with: Thanks, Poor, Alt-click, taken off Requests,
+    or a week quiet; kept for good with their trades, and after 30 days with
+    their last 5 chat lines. A **search box** on top finds people by name,
+    something they said, an item or enchant you traded, or a recipe you
+    sent. **Restore** brings
     someone back, and so does a new whisper or trade from them; Alt-click
     twice in the Archive forgets them for good; a "ty" back after your
     thanks doesn't bring them back). Across the top:
@@ -208,13 +211,13 @@ characters in, or straight away from your other account once linked.
     gold, items, the enchant, one per line when there are several, with a thin line between
     trades; recipe links you sent show as small grey notes), with a one-line
     total (trades, gold, items, enchants),
-    kept 30 days per character.
+    kept for good per character (the last 10 trades each; past a year, the last 5).
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
     the Board filter. Right-click a name, in the list or in the chat, for
     the same right-click menu as everywhere else (Invite, Got you, Cru...).
     **Keep history** saves your whispers on that character (50 lines with
-    up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
+    up to 30 people; after a quiet week they move to the Archive); untick it (two clicks) to stop and forget them. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.
     Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
     Alt-click (remove: forgets the conversation and takes them off Requests

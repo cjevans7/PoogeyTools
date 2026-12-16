@@ -9,8 +9,8 @@
 --   * Records every whisper in and out on this character (working or not),
 --     saved per character as chars[key].chats = { [name] = { t = last time,
 --     n = unread count, class, msgs = { { time, text, outgoing } } } },
---     at most MAX_PEOPLE people x MAX_LINES lines, people quiet for
---     KEEP_DAYS dropped. The "Keep history" box turns saving off (and
+--     at most MAX_PEOPLE active people x MAX_LINES lines; people quiet for
+--     KEEP_DAYS move to the Archive (c.arch), kept for good (Prune). The "Keep history" box turns saving off (and
 --     forgets it). Not synced (Sync.lua only sends named fields).
 --   * Trade.lua's own 12 lines per request (req.msgs) are left alone; they
 --     still feed the row tooltips. They're shown here for anyone recorded
@@ -38,6 +38,8 @@ local partyUnread = 0
 local lastParty                -- the newest party line already counted
 local shownSig                 -- what the message pane holds (see DrawMessages)
 local listOffset = 0           -- rows scrolled past in the people list
+local archiveQuery = ""        -- the Archive search box (lowercased)
+local searchCache = {}         -- the last ledger search: q, n (trades then), hits
 local orderSig, reorderAt = "", 0
 local lastClick = {}           -- action key .. name -> GetTime()
 
@@ -99,47 +101,58 @@ local function Convo(name, create)
     return c
 end
 
--- Drops people quiet for KEEP_DAYS, then the oldest over MAX_PEOPLE
--- (never the one on screen). The Archive keeps longer: ARCHIVE_DAYS after
--- they were archived, at most ARCHIVE_MAX people.
-local ARCHIVE_DAYS, ARCHIVE_MAX = 30, 60
+-- People quiet for KEEP_DAYS, or the oldest over MAX_PEOPLE, move to the
+-- Archive (never the one on screen). The Archive keeps everyone: after
+-- ARCHIVE_TRIM_DAYS their chat is cut to the last ARCHIVE_LINES lines
+-- (their trades stay whole in the ledger), and only past ARCHIVE_MAX people
+-- does the longest-archived one go, so the saved file stays small.
+local ARCHIVE_TRIM_DAYS, ARCHIVE_LINES, ARCHIVE_MAX = 30, 5, 2000
 local function Prune()
     local log = Log()
     if not log then return end
     local now = time()
-    local cutoff, n, na = now - KEEP_DAYS * 86400, 0, 0
+    local cutoff, trimAt, n, na = now - KEEP_DAYS * 86400, now - ARCHIVE_TRIM_DAYS * 86400, 0, 0
     for k, c in pairs(log) do
         if type(c) ~= "table" or type(k) ~= "string" then
             log[k] = nil
         else
             local arch = tonumber(c.arch)
-            local old = arch and arch < now - ARCHIVE_DAYS * 86400 or (not arch and (tonumber(c.t) or 0) < cutoff)
-            if old and k ~= selected then
-                log[k] = nil
-            elseif arch then
+            if not arch and (tonumber(c.t) or 0) < cutoff and k ~= selected then
+                arch = tonumber(c.t) or now   -- quiet for a week: into the Archive
+                c.arch, c.n = arch, nil
+            end
+            if arch then
                 na = na + 1
+                if arch < trimAt and type(c.msgs) == "table" then
+                    while #c.msgs > ARCHIVE_LINES do table.remove(c.msgs, 1) end
+                end
             else
                 n = n + 1
             end
         end
     end
-    -- The oldest over the limit, active and archived counted apart.
-    local function Trim(archived, count, max)
-        while count > max do
-            local oldK, oldT
-            for k, c in pairs(log) do
-                if (tonumber(c.arch) ~= nil) == archived and k ~= selected then
-                    local t = tonumber(archived and c.arch or c.t) or 0
-                    if not oldT or t < oldT then oldK, oldT = k, t end
-                end
+    -- Too many active: the quietest move to the Archive.
+    while n > MAX_PEOPLE do
+        local oldK, oldT
+        for k, c in pairs(log) do
+            if not tonumber(c.arch) and k ~= selected then
+                local t = tonumber(c.t) or 0
+                if not oldT or t < oldT then oldK, oldT = k, t end
             end
-            if not oldK then break end
-            log[oldK] = nil
-            count = count - 1
         end
+        if not oldK then break end
+        log[oldK].arch, log[oldK].n = now, nil
+        n, na = n - 1, na + 1
     end
-    Trim(false, n, MAX_PEOPLE)
-    Trim(true, na, ARCHIVE_MAX)
+    -- A very full Archive: the longest-archived go (one sort, not a scan each).
+    if na > ARCHIVE_MAX then
+        local keys = {}
+        for k, c in pairs(log) do
+            if tonumber(c.arch) and k ~= selected then keys[#keys + 1] = k end
+        end
+        table.sort(keys, function(a, b) return (tonumber(log[a].arch) or 0) < (tonumber(log[b].arch) or 0) end)
+        for i = 1, math.min(#keys, na - ARCHIVE_MAX) do log[keys[i]] = nil end
+    end
 end
 
 local Refresh   -- below
@@ -332,6 +345,25 @@ end
 
 -- { key, name, t, unread } for the list, newest first; the Party entry on top.
 local function People()
+    local q = Settings().chatsFilter == "archive" and archiveQuery or ""
+    -- The ledger search, once per query (redone when the query or a trade changes).
+    if q ~= searchCache.q or (ns.LedgerCount and ns.LedgerCount() ~= searchCache.n) then
+        searchCache.q, searchCache.n = q, ns.LedgerCount and ns.LedgerCount()
+        searchCache.hits = q ~= "" and ns.LedgerSearch and ns.LedgerSearch(q) or {}
+    end
+    local ledHits = searchCache.hits
+    local function Found(name, c)   -- the search: name, any chat line, any trade or recipe
+        if q == "" then return true end
+        if name:lower():find(q, 1, true) or ledHits[(name:lower():gsub("[%s%-]", ""))]
+            or ledHits[(name:match("^[^%s%-]+") or name):lower()] then return true end
+        for _, m in ipairs(c and type(c.msgs) == "table" and c.msgs or {}) do
+            if type(m) == "table" and type(m[2]) == "string"
+                and (m[2]:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")):lower():find(q, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
     local list, seen = {}, {}
     local filter = Settings().chatsFilter or "all"
     -- Board: the posts from chat, newest first (the Board view's list).
@@ -358,7 +390,7 @@ local function People()
         local c = Convo(name)
         local ok = true
         local arch = c and tonumber(c.arch)
-        if filter == "archive" then ok = arch and true or false
+        if filter == "archive" then ok = arch and Found(name, c) or false
         elseif arch then ok = false
         elseif filter == "party" then ok = party[name] or false
         elseif filter == "unanswered" then ok = Unanswered(name) end
@@ -573,6 +605,12 @@ local function NewTag(n)
 end
 
 local function DrawList()
+    -- The Archive has a search box over the list; the list starts under it.
+    local arch = (Settings().chatsFilter or "all") == "archive"
+    if win.search then
+        win.search:SetShown(arch)
+        win.listArea:SetPoint("TOPLEFT", 8, arch and -104 or -78)
+    end
     local list = People()
     local sig = {}
     for _, p in ipairs(list) do sig[#sig + 1] = p.key end
@@ -1146,13 +1184,13 @@ local function Build()
     -- Left: filters, then the people.
     win.filters = {}
     local defs = {
-        { "all", "All", 40, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
+        { "all", "All", 40, "Everyone you've whispered with lately, plus open Requests. After " .. KEEP_DAYS .. " quiet days they move to the Archive." },
         { "unanswered", "Waiting", 60, "Only people whose last line is theirs: they're waiting on you." },
         { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in: the Trade board's list. Green means new posts. Click one to see the post and talk to them." },
         { "party", "Party", 48, "Your party chat and the people in your group." },
-        { "archive", "Archive", 56, "People you finished with (Ty, Poor, Alt-click, taken off Requests), with their whole chat and trades. "
-            .. "Pick one and press Restore to bring them back; Alt-click here forgets them for good." },
+        { "archive", "Archive", 56, "Everyone you finished with (Thanks, Poor, Alt-click, taken off Requests, or a week quiet), kept for good with their trades. Search it with the box on top. "
+            .. "Pick one and press Restore to bring them back; Alt-click twice here forgets them for good." },
     }
     local prev
     for _, d in ipairs(defs) do
@@ -1166,6 +1204,38 @@ local function Build()
         Tip(b, d[2], d[4])
         win.filters[d[1]] = b
     end
+
+    -- Archive search: names, chat lines, items and enchants traded, recipes.
+    local sb = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
+    win.search = sb
+    sb:SetAutoFocus(false)
+    sb:SetFontObject(ChatFontNormal)
+    sb:SetMaxLetters(40)
+    sb:SetHeight(20)
+    sb:SetPoint("TOPLEFT", 16, -79)
+    sb:SetWidth(LIST_W - 12)
+    sb.hint = sb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sb.hint:SetPoint("LEFT", 2, 0)
+    sb.hint:SetText("Search the Archive...")
+    sb:SetScript("OnTextChanged", ns.Safe(function(self)
+        local text = strtrim(self:GetText() or "")
+        self.hint:SetShown(text == "" and not self:HasFocus())
+        if text:lower() ~= archiveQuery then
+            archiveQuery = text:lower()
+            listOffset = 0
+            Refresh()
+        end
+    end))
+    sb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+    sb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(strtrim(self:GetText() or "") == "") end)
+    sb:SetScript("OnEscapePressed", function(self)
+        if strtrim(self:GetText() or "") ~= "" then self:SetText("") else self:ClearFocus() end
+    end)
+    sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    Tip(sb, "Search the Archive", "Type part of a name, something they said, an item or enchant you traded, "
+        .. "or a recipe you sent. Escape clears it.")
+    ns.Skin.Edit(sb)
+    sb:Hide()
 
     win.listArea = CreateFrame("Frame", nil, win)
     win.listArea:SetPoint("TOPLEFT", 8, -78)
@@ -1422,8 +1492,8 @@ local function Build()
         return cb
     end
     win.keep = Check("Keep history", "Save your whispers on this character (last " .. MAX_LINES .. " lines with up to "
-        .. MAX_PEOPLE .. " people, kept " .. KEEP_DAYS .. " days) so they're here after a /reload or next login. "
-        .. "Untick to stop saving and forget what's saved here.",
+        .. MAX_PEOPLE .. " people; after " .. KEEP_DAYS .. " quiet days they move to the Archive) so they're here after a /reload or next login. "
+        .. "Untick to stop saving and forget what's saved here, the whole Archive included (your trades list stays).",
         Keeping, function(on)
             -- Forgetting needs a second click within 4 seconds.
             if not on then
@@ -1431,7 +1501,7 @@ local function Build()
                 if not armed then
                     win.keepArmed = GetTime()
                     ns.Print("click Keep history again within 4 seconds to stop saving whispers "
-                        .. "and forget the ones saved on this character.")
+                        .. "and forget the ones saved on this character, the whole Archive included.")
                     return
                 end
                 win.keepArmed = nil

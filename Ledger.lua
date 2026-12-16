@@ -10,14 +10,16 @@ local _, ns = ...
 -- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
-local MAX_PEOPLE = 120
-local MAX_ENTRIES = 20
-local KEEP_DAYS = 30   -- the Archive in Conversations keeps 30 days too
+local MAX_PEOPLE = 2000   -- the Archive in Conversations keeps everyone; trades are small
+local MAX_ENTRIES = 10   -- per person, newest kept (keeps the saved file small)
+local MAX_ENTRIES_OLD = 5   -- past a year: only their last 5 trades
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
 local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
 local accepted   -- the contents at the latest accept (kept even if the game resets the accepts as it completes)
 local reads, last = 0, nil   -- for /poogey tradelog: what the last trade captured
+local revision = 0   -- goes up with every trade or recipe saved (ns.LedgerCount)
+function ns.LedgerCount() return revision end
 
 local function Ledger(create)
     local c = ns.CurrentChar and ns.CurrentChar()
@@ -90,16 +92,19 @@ local function Note()
 end
 
 local function Prune(led)
-    local cutoff = time() - KEEP_DAYS * 86400
+    local yearAgo = time() - 365 * 86400   -- kept for good; older than a year, fewer
     local names = {}
     for name, list in pairs(led) do
         if type(name) ~= "string" or type(list) ~= "table" then
             led[name] = nil
         else
             for i = #list, 1, -1 do
-                if type(list[i]) ~= "table" or Num(list[i].t) < cutoff then table.remove(list, i) end
+                if type(list[i]) ~= "table" then table.remove(list, i) end
             end
             while #list > MAX_ENTRIES do table.remove(list, 1) end
+            if #list > MAX_ENTRIES_OLD and Num(list[#list].t) < yearAgo then
+                while #list > MAX_ENTRIES_OLD do table.remove(list, 1) end
+            end
             if #list == 0 then led[name] = nil else names[#names + 1] = name end
         end
     end
@@ -117,6 +122,7 @@ local function Add(name, entry)
     led[name] = list
     entry.t = time()
     list[#list + 1] = entry
+    revision = revision + 1   -- the Archive search looks again
     if ns.ChatsUnarchive and not (ns.TradeClosedRecently and ns.TradeClosedRecently(name)) then
         ns.ChatsUnarchive(name)   -- trading again: back from the Archive
     end
@@ -272,4 +278,38 @@ function ns.LedgerFor(name)
     if enchants > 0 then bits[#bits + 1] = Plural(enchants, "enchant") end
     if recipes > 0 then bits[#bits + 1] = Plural(recipes, "recipe") .. " sent" end
     return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
+end
+
+-- For the Archive search (Chats.lua): the people (names lowercased, spaces
+-- and dashes removed) with a trade or recipe whose text has `query` in it.
+function ns.LedgerSearch(query)
+    local found = {}
+    local led = Ledger(false)
+    if not led or type(query) ~= "string" or query == "" then return found end
+    query = query:lower()
+    local function Has(s)
+        if type(s) ~= "string" then return false end
+        s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+        return s:lower():find(query, 1, true) ~= nil
+    end
+    local function SideHas(side)
+        if type(side) ~= "table" then return false end
+        if Has(side.enchant) or Has(side.on) then return true end
+        for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
+            if Has(it) then return true end
+        end
+        return false
+    end
+    for name, list in pairs(led) do
+        if type(name) == "string" and type(list) == "table" then
+            for _, e in ipairs(list) do
+                if type(e) == "table" and (Has(e.recipes) or SideHas(e.got) or SideHas(e.gave)) then
+                    found[(name:lower():gsub("[%s%-]", ""))] = true
+                    found[(name:match("^[^%s%-]+") or name):lower()] = true   -- "Name" alone too
+                    break
+                end
+            end
+        end
+    end
+    return found
 end
