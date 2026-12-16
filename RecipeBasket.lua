@@ -33,9 +33,11 @@ local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
 local Place                     -- where it sits (defined below Build)
+local host                      -- set while it sits inside the Conversations window (Chats.lua)
 local Layout                    -- stacks the parts and sizes the window (in Build)
 local items = {}                -- { r = recipe, guess = true|nil, query = "..."|nil, sent = true|nil }
 local target, plain = nil, ""   -- who it's for; their words, lowercased
+local PARTY_T = "\001party"         -- target: your party (or raid) chat, not a whisper
 local saidLines = {}
 local armed = false             -- Enter on an empty box may send (you changed the basket)
 local lastSend = 0
@@ -43,7 +45,12 @@ local picking = false           -- the result rows list people (the "To:" box is
 local lastTo, lastSent = nil, {}  -- who the last full send went to, and what (not re-guessed)
 
 local function Label(r) return ns.EnchantLabel and ns.EnchantLabel(r) or r end
-local function Short(name) return name:match("^[^%-]+") or name end
+local function Short(name)
+    if name == PARTY_T then return "your party" end
+    return name:match("^[^%-]+") or name
+end
+-- What To: shows for the current target.
+local function ToText() return target == PARTY_T and "Party" or target or "" end
 
 -- Message text as it reads in chat: colour and link codes out.
 local function Visible(text)
@@ -192,7 +199,18 @@ local function Send()
         return
     end
     lastSend = now
-    if not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
+    if target == PARTY_T then
+        -- Your group's chat (raid chat in a raid), from this click only.
+        if not ns.API.InGroup() then
+            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
+            return
+        end
+        local okS = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
+        if not okS then
+            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
+            return
+        end
+    elseif not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
         SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
         return
     end
@@ -209,6 +227,7 @@ local function Send()
     -- After a send, Enter on an empty box does nothing until you change
     -- the basket again (a stray Enter mustn't send the rest).
     armed = false
+    if target ~= PARTY_T and ns.LedgerRecipes then ns.LedgerRecipes(target, labels) end
     local text = "Sent " .. table.concat(labels, ", ") .. " to " .. Short(target) .. "."
     local rest = Unsent()
     if #rest > 0 then
@@ -249,6 +268,18 @@ local function People(typed)
         end
     end
     for _, p in ipairs(rest) do exact[#exact + 1] = p end
+    -- Your party's chat: last while nothing is typed, first once you type
+    -- "part", "party" or "raid" (so a few letters of a name like Ragnar
+    -- never picks it).
+    if ns.API.InGroup() then
+        local row = { name = PARTY_T, party = true }
+        if (#low >= 4 and ("party"):sub(1, #low) == low) or low == "raid" then
+            table.insert(exact, 1, row)
+            low = PARTY_T   -- no "as typed" row for it
+        elseif low == "" then
+            table.insert(exact, math.min(#exact + 1, RESULT_ROWS), row)
+        end
+    end
     local out = {}
     for i = 1, math.min(#exact, RESULT_ROWS) do out[i] = exact[i] end
     if typed ~= "" and not (exact[1] and (exact[1].name:lower() == low or Short(exact[1].name):lower() == low)) then
@@ -267,7 +298,9 @@ local function FillPeople()
         b.recipe, b.person = nil, p
         if p then
             local text
-            if p.typed then
+            if p.party then
+                text = "|cffaaaaffYour party|r  |cff999999(party chat; raid chat in a raid)|r"
+            elseif p.typed then
                 text = "|cffffd100" .. p.name .. "|r  |cff999999(as typed: not on your lists)|r"
             else
                 local tags = {}
@@ -339,7 +372,7 @@ function Draw()
     -- What they wrote: the newest line (all of it in the tooltip).
     local last = saidLines[#saidLines]
     f.said:SetText(last and ("|cff999999Said:|r " .. Visible(last)) or "|cff999999Said: nothing saved|r")
-    if not picking and not f.to:HasFocus() then f.to:SetText(target or "") end
+    if not picking and not f.to:HasFocus() then f.to:SetText(ToText()) end
     FillResults()
 end
 
@@ -354,7 +387,7 @@ end
 local function SetTarget(name)
     target, armed, lastSend = name, false, 0
     local wants, lines = {}, {}
-    if ns.TradeBuyer then wants, lines = ns.TradeBuyer(name) end
+    if ns.TradeBuyer and name ~= PARTY_T then wants, lines = ns.TradeBuyer(name) end
     saidLines = lines or {}
     local words = {}
     for _, line in ipairs(saidLines) do
@@ -405,7 +438,7 @@ local function PickPerson(p)
     end
     local dropped = SetTarget(name)
     picking = false
-    f.to:SetText(name)
+    f.to:SetText(ToText())
     f.edit:SetFocus()
     local msg = "Sending to " .. Short(name) .. (p.typed and " (if they're online)" or "") .. ". Check the list, then Send."
     if dropped > 0 then msg = msg .. " " .. dropped .. " of their guesses didn't fit." end
@@ -482,7 +515,7 @@ local function Build()
     -- the window.
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStart", function(self) if not host then self:StartMoving() end end)
     f:SetScript("OnDragStop", ns.Safe(function(self)
         self:StopMovingOrSizing()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
@@ -505,7 +538,7 @@ local function Build()
         end
     end))
     f:SetScript("OnMouseUp", ns.Safe(function(self, button)
-        if button ~= "RightButton" then return end
+        if button ~= "RightButton" or host then return end
         local s = Settings()
         if s then s.senderPos, s.senderDock = nil, nil end
         Place(self.anchor, self.from)
@@ -539,6 +572,7 @@ local function Build()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", -3, -3)
+    f.close = close
     close:SetScript("OnClick", function() SetOpen(false); f:Hide() end)
     Tip(close, "Close the Recipe sender (it stays closed until you press Recipes again). Nothing is sent; your stacked recipes are kept.")
     ns.Skin.Close(close)
@@ -567,7 +601,7 @@ local function Build()
     to:SetScript("OnTabPressed", function() f.edit:SetFocus() end)
     to:SetScript("OnEscapePressed", ns.Safe(function(self)
         picking = false
-        self:SetText(target or "")
+        self:SetText(ToText())
         self:ClearFocus()
         FillResults()
     end))
@@ -586,7 +620,7 @@ local function Build()
     saidHit:EnableMouse(true)
     saidHit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(target and ("What " .. target .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
+        GameTooltip:AddLine(target and ("What " .. Short(target) .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
         if #saidLines == 0 then GameTooltip:AddLine("Nothing saved.", 0.8, 0.8, 0.8) end
         for _, line in ipairs(saidLines) do GameTooltip:AddLine(Visible(line), 1, 1, 1, true) end
         GameTooltip:Show()
@@ -666,7 +700,7 @@ local function Build()
     e:SetScript("OnEditFocusGained", ns.Safe(function()
         if picking then
             picking = false
-            f.to:SetText(target or "")
+            f.to:SetText(ToText())
             FillResults()
         end
     end))
@@ -702,7 +736,7 @@ local function Build()
         end))
         Tip(b, function(self)
             if self.person then
-                return "Send the basket to " .. self.person.name .. (self.person.typed and " (as typed)" or "")
+                return "Send the basket to " .. Short(self.person.name) .. (self.person.typed and " (as typed)" or "")
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
@@ -716,7 +750,9 @@ local function Build()
     local send = Btn("Send", W - 2 * PAD, function() Send() end)
     Tip(send, function()
         if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
-        return "Whisper " .. target .. " the recipes in the basket right now: one whisper per click, "
+        local how = target == PARTY_T and "Say the recipes in the basket in party chat (raid chat in a raid) right now: one line per click, "
+            or ("Whisper " .. target .. " the recipes in the basket right now: one whisper per click, ")
+        return how
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
     end)
     f.send = send
@@ -818,7 +854,7 @@ local function Build()
         if ns.TradeRecipesButton then ns.TradeRecipesButton:UnlockHighlight() end
     end)
     f:SetScript("OnShow", function()
-        if ns.TradeRecipesButton then ns.TradeRecipesButton:LockHighlight() end
+        if ns.TradeRecipesButton and not host then ns.TradeRecipesButton:LockHighlight() end
     end)
     f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
 end
@@ -940,14 +976,18 @@ ns.On("CRAFT_SHOW", OnProfession)
 -- If you dragged it somewhere, it goes back there instead.
 Place = function(top, from)
     f:ClearAllPoints()
+    if host then                -- inside Conversations: its top-right corner
+        f:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+        return
+    end
     f.anchor, f.from = top, from
     if from and from ~= top and from.HookScript and not hooked[from] then
         hooked[from] = true
-        from:HookScript("OnHide", function(self) if f and f.from == self then f:Hide() end end)
+        from:HookScript("OnHide", function(self) if f and not host and f.from == self then f:Hide() end end)
     end
     if top and top.IsShown and top:IsShown() and top.HookScript and not hooked[top] then
         hooked[top] = true
-        top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
+        top:HookScript("OnHide", function(self) if f and not host and f.anchor == self then f:Hide() end end)
     end
     HookDocks()
     local dock, dx, dy = DockTarget()
@@ -997,11 +1037,11 @@ function ns.OpenRecipeBasket(name, from, quiet)
                 .. " Check the list, then Send.", 0.8, 0.8, 0.8)
         end
         picking = false
-        f.to:SetText(target or "")
+        f.to:SetText(ToText())
     elseif not f:IsShown() and not quiet then
         SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
     end
-    if not quiet then SetOpen(true) end
+    if not quiet and not host then SetOpen(true) end
     f.title:SetText("Recipe sender")
     if not quiet then f.edit:SetText("") end
     Draw()
@@ -1014,6 +1054,10 @@ end
 -- The Recipes button on the Trade toolbar: opens it (and keeps it open),
 -- or closes it for good.
 function ns.ToggleRecipeSender(from)
+    if host then
+        ns.Print("the Recipe sender is inside your Conversations window right now.")
+        return
+    end
     if f and f:IsShown() then
         SetOpen(false)
         f:Hide()
@@ -1024,15 +1068,52 @@ end
 
 -- Trade.lua, whenever the Board view is on screen: brings the Recipe
 -- sender back if you left it open (it hides with the Trade window).
+-- Not while it sits inside Conversations.
 function ns.RecipeSenderSync(from)
     local s = Settings()
-    if not (s and s.senderOpen) or (f and f:IsShown()) then return end
+    if host or not (s and s.senderOpen) or (f and f:IsShown()) then return end
     ns.OpenRecipeBasket(nil, from, true)
 end
 
+-- Chats.lua: the Recipe sender lives inside the Conversations window while
+-- that's open, in the frame `area` (top-right corner), for whoever is
+-- picked there. It can't be dragged or closed there; Release puts it back
+-- to normal when Conversations closes (and the Trade board brings it back
+-- if you had it open). `name` (optional) becomes who it's for.
+function ns.RecipeSenderEmbed(area, name)
+    if type(area) ~= "table" or not area.GetFrameLevel then return end
+    if not f then Build() end
+    host = area
+    f.anchor, f.from = nil, nil   -- the Trade window's OnHide hooks must not hide it here
+    f:StopMovingOrSizing()
+    f:SetParent(area)
+    f:SetFrameStrata(area:GetFrameStrata())
+    f:SetFrameLevel(area:GetFrameLevel() + 5)
+    if f.close then f.close:Hide() end
+    ns.OpenRecipeBasket(name, area, true)
+end
+
+function ns.RecipeSenderRelease()
+    if not host then return end
+    host = nil
+    if not f then return end
+    f:Hide()
+    f:SetParent(UIParent)
+    f:SetFrameStrata("FULLSCREEN")
+    if f.close then f.close:Show() end
+    f.anchor, f.from = nil, nil
+    if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
+end
+
+-- Chats.lua: is the sender sitting with window `top`?
+function ns.RecipeSenderWith(top)
+    return f ~= nil and f:IsShown() and top ~= nil and (f.anchor == top or host == top)
+end
+
 -- Trade.lua, on the Ad and Setup views: steps aside (stays "open", so it
--- comes back on the Board).
+-- comes back on the Board). Inside Conversations it stays put.
 function ns.RecipeSenderAway()
+    if host then return end
     if f and f:IsShown() then f:Hide() end
 end
 
@@ -1058,3 +1139,10 @@ ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forg
     ns.Print(#list .. " learned recipe name" .. (#list > 1 and "s" or "") .. ":")
     for _, a in ipairs(list) do ns.Print("  \"" .. a[1] .. "\" = " .. Label(a[2])) end
 end)
+
+-- Chats.lua: the sender's bottom edge while it sits in `area` (so the
+-- "Your group" box below it can stop short of it), else nil.
+function ns.RecipeSenderBottom(area)
+    if not f or host ~= area or not f:IsShown() then return nil end
+    return f:GetBottom()
+end

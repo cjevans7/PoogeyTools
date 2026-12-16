@@ -591,7 +591,7 @@ function api.TradeTargetItem(slot)
     if type(link) ~= "string" or api.IsSecret(link) or not link:find("|H") then link = nil end
     local id = LinkID(link)
     if type(name) ~= "string" or name == "" then
-        return id and "loading" or nil
+        return id and "loading" or nil, nil, nil, link   -- the link still works while the name loads
     end
     return id, name, tonumber(qty) or 1, link
 end

@@ -79,7 +79,10 @@ local function S()
     -- Regulars.lua: the thank-you for returning customers (blank = normal one).
     if t.regThanks == nil and ns.RegularsDefaultThanks then t.regThanks = ns.RegularsDefaultThanks end
     if t.noTip == nil then t.noTip = "All good, broke days happen to the best of us. GL!" end
+    -- TradeMats.lua: the Tip? button on the enchant popup (blank = no button).
+    if t.tipAsk == nil then t.tipAsk = "No pressure, but tips are appreciated if you can spare a little :)" end
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
+    if t.price == nil then t.price = "Just your mats + a tip!" end
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
@@ -897,6 +900,7 @@ ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
     local now = GetTime()
     if not declinedAt[name] or now - declinedAt[name] >= AUTO_GAP then
         declinedAt[name] = now
+        if ns.ChatsPing then ns.ChatsPing(name, req.class) end   -- top of Conversations, marked new (once a while)
         ns.Print("declined a group invite from " .. name .. " (you're working; they're on Requests).")
     end
     Alert()
@@ -932,6 +936,7 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
     ReopenForInvite(req)
     req.invited = time()   -- they reached out: the row offers Ask (AskAfterInvite)
     AddLine(req, line, false)
+    if ns.ChatsPing then ns.ChatsPing(name, req.class) end
     Alert()
     Changed()
 end)
@@ -1406,6 +1411,20 @@ local function SendReady()
     return true
 end
 
+-- For Conversations' "Your group" box (Chats.lua): the heads-up button.
+-- ns.TradeReady() -> shown, tooltip; ns.TradeSendReady() posts it (a click).
+function ns.TradeReady()
+    local last = ""
+    if readyAt > 0 then
+        local s = math.floor(GetTime() - readyAt)
+        last = s < 60 and "\nSent just now." or ("\nLast sent " .. math.floor(s / 60) .. " min ago.")
+    end
+    return ReadyOffered(), "Post to party chat right now:\n\"" .. ReadyMessage() .. "\"" .. last .. "\n(Change it under Setup.)"
+end
+function ns.TradeSendReady()
+    if SendReady() then Changed() end
+end
+
 local function ReadyRoster()
     if not ns.db then return end
     local n = GroupSize()
@@ -1650,7 +1669,7 @@ local function CreatePartyStrip(parent)
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
         GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to whisper them your Enchanting link. "
+            .. "Click a name to open your conversation with them (Conversations window); Shift-click a name to whisper them your Enchanting link. "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1719,7 +1738,7 @@ local function CreatePartyStrip(parent)
             if IsShiftKeyDown and IsShiftKeyDown() then
                 SendBook(who)
             else
-                ns.API.OpenWhisper(who)
+                ns.TradeTalk(who)
             end
         elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
             -- (Shift-click would paste the link into the chat box, which
@@ -1740,7 +1759,7 @@ local function CreatePartyStrip(parent)
                 local st = STAGES[key]
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
-            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (type it in the box that opens).", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine("Click: open your conversation with " .. who .. " (type your reply at its bottom).", 0.8, 0.8, 0.8, true)
             GameTooltip:AddLine(ShiftClickLine(who, nil, "party"), 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
@@ -1908,7 +1927,7 @@ local function RowTooltip(row)
             end
         end
     end
-    GameTooltip:AddLine("Click to whisper " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Click to open your conversation with " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
     GameTooltip:AddLine(ShiftClickLine(e.name, e, row.kind), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Alt-click to remove them from the list (same as the X).", 0.5, 0.8, 1)
     GameTooltip:AddLine("Right-click for everything else: Trade, Got you, Done, Poor, Block...",
@@ -2008,7 +2027,8 @@ function ns.TradeBuyer(name)
     local req = FindRequest(name)
     if type(req) == "table" and type(req.msgs) == "table" then
         for _, m in ipairs(req.msgs) do
-            if type(m) == "table" and not m[3] and type(m[2]) == "string" then
+            -- Not the addon's own notes ("(trade completed: ...)", "(auto-invited)").
+            if type(m) == "table" and not m[3] and type(m[2]) == "string" and not m[2]:find("^|cff%x%x%x%x%x%x%(") then
                 local dup = false
                 for _, s in ipairs(said) do if s.text == m[2] then dup = true; break end end
                 if not dup then said[#said + 1] = { t = tonumber(m[1]) or 0, text = m[2] } end
@@ -2104,6 +2124,25 @@ local ACTIONS = {
         end,
         run = function(e) Ask(e.name) end,
         tip = function(e) return "Whisper " .. e.name .. " right now:\n\"" .. strtrim(S().ask or "") .. "\"" end,
+    },
+    -- Mats + tip: your price message (Setup), for anyone asking what an enchant costs.
+    price = {
+        label = function() return "|cffffd100Mats + tip|r" end,
+        ok = function(e, kind)
+            if strtrim(S().price or "") == "" then return false end
+            if kind == "party" then return e.online end
+            return kind == "board" or e.status ~= "done"
+        end,
+        run = function(e)
+            local msg = strtrim(S().price or "")
+            local now = GetTime()
+            if msg == "" or (lastAsk["price:" .. e.name] and now - lastAsk["price:" .. e.name] < 3) then return end
+            lastAsk["price:" .. e.name] = now
+            Whisper(msg, e.name)
+        end,
+        tip = function(e)
+            return "Whisper " .. e.name .. " your price right now:\n\"" .. strtrim(S().price or "") .. "\"\n(Change it under Setup.)"
+        end,
     },
     -- Cru: your Crusader price message, for people asking for Crusader.
     cru = {
@@ -2259,7 +2298,7 @@ local ACTIONS = {
     },
     remove = {
         label = function() return "Remove" end,
-        ok = function(_, kind) return kind ~= "party" end,
+        ok = function(_, kind) return kind == "board" or kind == "requests" end,
         run = RemoveEntry,
         tip = function(e, kind)
             if kind == "board" then
@@ -2315,16 +2354,38 @@ ACTIONS.cruAny = {
     tip = ACTIONS.cru.tip,
 }
 
+-- "Tip": a friendly tip reminder (the enchant popup's Tip? message), for
+-- mid-trade. Any time, with a short double-click guard.
+ACTIONS.tip = {
+    label = function() return "|cff40c0ffTip|r" end,
+    ok = function(e, kind)
+        if strtrim(S().tipAsk or "") == "" then return false end
+        if kind == "party" then return e.online end
+        return kind ~= "board"   -- not to strangers who only posted in chat
+    end,
+    run = function(e)
+        local msg = strtrim(S().tipAsk or "")
+        local now = GetTime()
+        if msg == "" or (lastAsk["tip:" .. e.name] and now - lastAsk["tip:" .. e.name] < 3) then return end
+        lastAsk["tip:" .. e.name] = now
+        Whisper(msg, e.name)
+    end,
+    tip = function(e)
+        return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it under Setup.)"
+    end,
+}
+
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "tip", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
 local function Lookup(name, kind)
     if type(name) ~= "string" then return nil end
+    if kind == "loose" then return { name = name } end   -- someone on neither list (Chats.lua)
     if kind == "board" then return board[name] end
     if kind == "party" then return ns.API.InGroupWith(name) and partyByName[name] or nil end
-    return Requests()[name]
+    return Requests()[name] or FindRequest(name)
 end
 
 -- Runs one action on `name`, if it still applies. Every action ends the
@@ -2357,6 +2418,147 @@ local function PrimaryFor(e, kind)
     if AskAfterInvite(e) and Can("ask") then return "ask" end
     if Traded(e) and Stage(e) ~= "partial" then return "done" end
     return "inv"
+end
+
+-- For the Conversations window (Chats.lua). Only ns.* functions here and
+-- locals inside the do block: Trade.lua is close to Lua's 200 top-level
+-- locals. Chats keeps its own longer log; req.msgs (12 lines) stays the
+-- source for the row tooltips and the Recipe sender, untouched by Chats.
+do
+    -- Actions that need nothing but a name (for someone on neither list).
+    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true }
+
+    -- What an action works on for `name`: their request, else their Board
+    -- post, else a stand-in that only the LOOSE actions accept.
+    local function Target(name)
+        local req = FindRequest(name)
+        if req then return req, "requests" end
+        if type(board[name]) == "table" then return board[name], "board" end
+        return { name = name }, "loose"
+    end
+
+    -- ok, label, tip for action `key` on `name` right now.
+    function ns.TradeAction(key, name)
+        local a = ACTIONS[key]
+        if not a or type(name) ~= "string" or name == "" or not ns.db then return false end
+        local e, kind = Target(name)
+        if kind == "loose" and not LOOSE[key] then return false end
+        local k = kind == "loose" and "board" or kind
+        if not a.ok(e, k) then return false end
+        return true, a.label(e, k), a.tip(e, k, true)
+    end
+
+    -- Runs it (from a click in Chats only). Chats has its own double-click
+    -- guard, so the Board's re-sort pause (Settled) doesn't eat its clicks.
+    function ns.TradeRun(key, name)
+        if not ns.TradeAction(key, name) then return false end
+        local e, kind = Target(name)
+        ACTIONS[key].run(e, kind == "loose" and "board" or kind)
+        GameTooltip:Hide()
+        Changed()
+        return true
+    end
+
+    -- Their status: key, label, r, g, b, tip; nil if on neither list.
+    function ns.TradeStageOf(name)
+        if type(name) ~= "string" or not ns.db then return nil end
+        local req = FindRequest(name)
+        if req then
+            local key, n = Stage(req)
+            local st = STAGES[key]
+            if st then return key, StageLabel(key, n), st[2], st[3], st[4], st[6] end
+        end
+        if type(board[name]) == "table" then
+            return "board", "On Board", 0.8, 0.8, 0.8, "Their post is on the Board; you haven't whispered them yet."
+        end
+    end
+
+    -- The request's own saved lines ({ time, text, outgoing }), or nil.
+    function ns.TradeRequestLines(name)
+        local req = type(name) == "string" and ns.db and FindRequest(name)
+        return req and type(req.msgs) == "table" and req.msgs or nil
+    end
+
+    -- Their Board post: text, channel, time (nil if none).
+    function ns.TradeBoardPost(name)
+        local p = type(name) == "string" and board[name]
+        if type(p) ~= "table" or p.party or type(p.text) ~= "string" then return nil end
+        return p.text, p.channel, p.time
+    end
+
+    -- Open requests: { name, time, class }.
+    function ns.TradeOpenRequests()
+        local out = {}
+        if not ns.db then return out end
+        for k, r in pairs(Requests()) do
+            if type(k) == "string" and type(r) == "table" and r.status ~= "done" then
+                out[#out + 1] = { name = k, time = tonumber(r.time) or 0, class = r.class }
+            end
+        end
+        return out
+    end
+
+    function ns.TradeIsDone(name)
+        local req = type(name) == "string" and ns.db and FindRequest(name)
+        return req and req.status == "done" or false
+    end
+
+    -- Party and raid chat lines (memory only, see the party chat strip).
+    function ns.TradePartyLog() return partyLog end
+
+    -- The Board's posts for Conversations' Board filter: { name, time,
+    -- text, channel, class, party, unseen }, newest first. Old ones expire
+    -- first, as on the Board view.
+    function ns.TradeBoardList()
+        local out = {}
+        if not ns.db then return out end
+        Expire()
+        for name, p in pairs(board) do
+            if type(name) == "string" and type(p) == "table" then
+                out[#out + 1] = { name = name, time = tonumber(p.time) or 0, text = p.text, channel = p.channel,
+                    class = p.class, party = p.party, unseen = not boardSeen[name] }
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.time ~= b.time then return a.time > b.time end
+            return a.name < b.name
+        end)
+        return out
+    end
+
+    -- Conversations' Board filter is on screen: every post counts as seen.
+    function ns.TradeBoardMarkSeen(names)
+        if type(names) == "table" then   -- just these (the ones on screen)
+            for _, name in ipairs(names) do
+                if type(name) == "string" and board[name] then boardSeen[name] = true end
+            end
+            return
+        end
+        for name in pairs(board) do boardSeen[name] = true end
+    end
+
+    -- Alt-click on a Board post in Conversations: the post only, never
+    -- their request.
+    function ns.TradeBoardRemove(name)
+        if type(name) == "string" and board[name] then
+            board[name], boardSeen[name] = nil, nil
+            Changed()
+        end
+    end
+
+    -- The Clock in / Clock out button (Conversations' toolbar). Unlike the
+    -- Trade board's, it doesn't pop the Trade window out.
+    function ns.TradeToggleWork()
+        if ns.GphToggle then ns.GphToggle() end
+        Changed()
+    end
+end
+
+-- Board/Requests row and party clicks open Conversations on that person
+-- (Chats.lua), or the quick chat bar when that's switched off there.
+function ns.TradeTalk(name)
+    if ns.OpenConversation and ns.OpenConversation(name, true, true) then return end
+    ns.API.OpenWhisper(name)
 end
 
 -- The right-click menu: built once, filled per click with the actions that
@@ -2478,6 +2680,17 @@ local function OpenMenu(row)
     if canKeys and pcall(menu.SetPropagateKeyboardInput, menu, true) then
         menu:EnableKeyboard(true)
     end
+end
+
+-- The same right-click menu for a name anywhere else (Chats.lua): on their
+-- request, else their Board post, else just the name (only the actions
+-- that need nothing more are listed then).
+function ns.TradeMenu(name)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) or not ns.db then return end
+    local e, kind = FindRequest(name), "requests"
+    if not e then e, kind = board[name], "board" end
+    if type(e) ~= "table" then e, kind = { name = name }, "loose" end
+    OpenMenu({ entry = e, kind = kind })
 end
 
 local function CreateRow(parent, i)
@@ -2615,7 +2828,7 @@ local function CreateRow(parent, i)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             SendBook(e.name)
         else
-            ns.API.OpenWhisper(e.name)
+            ns.TradeTalk(e.name)
         end
     end))
     row:SetScript("OnEnter", RowTooltip)
@@ -2653,7 +2866,7 @@ local function ChipTooltip(chip)
     end
     local regular = ns.RegularLine and ns.RegularLine(m.name)
     if regular then GameTooltip:AddLine(regular, 1, 0.82, 0, true) end
-    GameTooltip:AddLine("Click to whisper. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to open your conversation with them. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Right-click for more (Trade, Got you"
         .. (ns.API.IsGroupLeader() and ", Remove from group" or "") .. ").", 0.5, 0.8, 1, true)
     GameTooltip:Show()
@@ -2692,7 +2905,7 @@ local function CreateChip(parent)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             if Settled() and m.online then SendBook(m.name) end
         else
-            ns.API.OpenWhisper(m.name)
+            ns.TradeTalk(m.name)
         end
     end))
     chip:SetScript("OnEnter", ChipTooltip)
@@ -2714,6 +2927,7 @@ local partySlot = {}
 
 -- True while the mouse is over the member chips or a member's menu is open.
 local function PartyHeld()
+    if ns.chatsGroupHeld then return true end   -- aiming at Conversations' group box
     if menu and menu:IsShown() and menu.kind == "party" then return true end
     local a = panel and panel.party and panel.party.area
     if not a or not a:IsVisible() or not a.IsMouseOver then return false end
@@ -2757,6 +2971,28 @@ local function SortedParty()
     for _, m in ipairs(list) do m.slot = partySlot[m.name] end
     table.sort(list, function(a, b) return a.slot < b.slot end)
     return list
+end
+
+-- Conversations' group box: the same members in the same fixed spots, and
+-- its Trade button (a click only).
+function ns.TradeGroupList() return SortedParty() end
+function ns.TradeWithPlayer(name)
+    if type(name) == "string" and name ~= "" then TradeWith(name) end
+end
+
+-- Conversations: the Board's Ctrl- and Shift-click shortcuts, for a click
+-- on a name there (Alt-click is handled by Conversations itself). True if
+-- a modifier was held and it did something.
+function ns.TradeModClick(name)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return false end
+    if IsControlKeyDown and IsControlKeyDown() then
+        Invite(name)
+        return true
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
+        SendBook(name)
+        return true
+    end
+    return false
 end
 
 local function ChipsPerRow(width)
@@ -2999,7 +3235,7 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     req.clear:SetPoint("TOPRIGHT", -4, top)
     req.head:ClearAllPoints()
     req.head:SetPoint("TOPLEFT", 8, top)
-    req.head:SetPoint("BOTTOMRIGHT", req.clear, "BOTTOMLEFT", -8, 0)
+    req.head:SetPoint("BOTTOMRIGHT", req.chats or req.clear, "BOTTOMLEFT", -8, 0)
     req.scroll:ClearAllPoints()
     if shown > 0 then
         req.scroll:SetPoint("TOPLEFT", 4, top - HEAD_H)
@@ -3420,8 +3656,12 @@ local function CreateSetup(parent)
     Box("brbMsg", BOX_W)
     Label("Back message, posted to party/raid when you press Back (blank = none)")
     Box("backMsg", BOX_W)
+    Label("Price message, sent by the Mats + tip button in Conversations when they ask what it costs (blank = none)")
+    Box("price", BOX_W)
     Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB auto-reply below",
         function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
+    Label("Tip nudge, sent by the Tip? button on the enchant popup during a trade (blank = none, and hides the button)")
+    Box("tipAsk", BOX_W)
     Label("BRB auto-reply to whispers (blank = the BRB message; {time} = server time you're back)")
     Box("brbReply", BOX_W)
     Label("BRB: minutes until you're back (for {time})")
@@ -3510,7 +3750,9 @@ end
 local dock, tradeWin                 -- the main window's Trade tab, and the pop-out
 local PopOut, Dock, ToggleWork       -- defined after the panel is built
 
-local function Popped() return ns.db.settings.tradePopped == true end
+-- Conversations is the trade window now: the old pop-out only comes back
+-- with /poogey oldboard (ns.tradeOldBoard, this session only).
+local function Popped() return ns.tradeOldBoard == true and ns.db.settings.tradePopped == true end
 
 -- The panel is built once and moved between the dock and the pop-out.
 local function BuildPanel()
@@ -3585,7 +3827,7 @@ local function BuildPanel()
     panel.views = {}
     local names = { { "board", "Board", 64 }, { "ad", "Ad", 44 }, { "setup", "Setup", 54 } }
     local viewTips = {
-        board = "Whispers (Requests) on top, matching chat posts (Board) below.",
+        board = "Open Conversations: your trade window, with every whisper, the Board and your group.",
         ad = "Edit your trade ad and pick which enchants it lists.",
         setup = "Watch words, filters, replies and other Trade settings.",
     }
@@ -3597,7 +3839,11 @@ local function BuildPanel()
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("TOPLEFT", 4, 0) end
         prev = b
         b.label = v[2]
-        b:SetScript("OnClick", function() view = v[1]; ns.RefreshTradePanel() end)
+        b:SetScript("OnClick", function()
+            if v[1] == "board" and not ns.tradeOldBoard and ns.ShowChats then ns.ShowChats() return end   -- the board is Conversations now
+            view = v[1]
+            ns.RefreshTradePanel()
+        end)
         TipOn(b, viewTips[v[1]])
         panel.views[v[1]] = b
     end
@@ -3667,8 +3913,21 @@ local function BuildPanel()
         end
     end)
     panel.req.clear:SetPoint("TOPRIGHT", -4, CONTENT_TOP)
+    -- Conversations (Chats.lua): left of Clear, with how many have unread lines.
+    local chats = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    chats:SetSize(96, 18)
+    chats:SetPoint("RIGHT", panel.req.clear, "LEFT", -4, 0)
+    chats:SetText("Conversations")
+    chats:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleChats then ns.ToggleChats(panel) end
+    end))
+    TipOn(chats, "Conversations: everyone you're whispering with in one window, with the whole chat, "
+        .. "your party chat, a reply box, and buttons for Invite, Got you, Cru, Recipes, Done and No tip. "
+        .. "Clicking a row on this Board opens it on that person.")
+    ns.Skin.Button(chats)
+    panel.req.chats = chats
     panel.req.head:SetPoint("TOPLEFT", 8, CONTENT_TOP)
-    panel.req.head:SetPoint("BOTTOMRIGHT", panel.req.clear, "BOTTOMLEFT", -8, 0)
+    panel.req.head:SetPoint("BOTTOMRIGHT", chats, "BOTTOMLEFT", -8, 0)
 
     panel.board = Section("PoogeyToolsTradeScroll", "Clear",
         "Remove every post from the Board (players come back if they post again).",
@@ -3774,6 +4033,7 @@ end
 -- The Working trade pop-out while it's on screen, else nil. The enchant
 -- popup (TradeMats.lua) sits beside it.
 function ns.TradeWorkWindow()
+    if not ns.tradeOldBoard then return ns.ChatsFrame and ns.ChatsFrame() or nil end   -- Conversations
     if tradeWin and tradeWin:IsVisible() then return tradeWin end
     return nil
 end
@@ -3802,11 +4062,12 @@ end
 
 ToggleWork = function()
     ns.GphToggle()
-    if Working() and Popped() then PopOut() end
+    if Working() then if ns.ShowChats then ns.ShowChats() elseif Popped() then PopOut() end end   -- the work window
 end
 
 -- Open Trade wherever it lives (used by /poogey trade and the floating window).
 function ns.ShowTrade()
+    if not ns.tradeOldBoard and ns.ShowChats then ns.ShowChats() return end   -- Conversations is the trade board
     view = "board"
     if Popped() then PopOut() else ns.ShowTab("trade") end
 end
@@ -3816,13 +4077,17 @@ end
 -- /poogey in or /poogey trade brings it back in its own window.
 function ns.TradeClockedOut()
     if Popped() and tradeWin then tradeWin:Hide() end
+    if ns.HideChats then ns.HideChats() end   -- the Conversations work window too
 end
 
 -- Opens Trade on one view ("board", "ad" or "setup").
 function ns.ShowTradeView(v)
-    ns.ShowTrade()
+    if v == "board" or (v ~= "ad" and v ~= "setup") then ns.ShowTrade() return end
     view = v
+    if Popped() then PopOut() else ns.ShowTab("trade") end
     ns.RefreshTradePanel()
+    local main = _G.PoogeyToolsFrame   -- in front of Conversations
+    if main and main.Raise and main:IsShown() then main:Raise() end
 end
 
 -- The main window's Trade tab. Holds the panel, or a note when it's popped out.
@@ -3856,7 +4121,7 @@ end
 ns.On("PLAYER_LOGIN", function()
     C_Timer.After(2, function()
         local ok, err = pcall(function()
-            if Working() and Popped() then PopOut() end
+            if Working() then if ns.ShowChats then ns.ShowChats() elseif Popped() then PopOut() end end
         end)
         if not ok then ns.ReportError(err) end
     end)
@@ -3927,6 +4192,7 @@ function ns.RefreshTradePanel()
     local st = ns.GphState()
     local popped = Popped()
     panel.pop:SetText(popped and "Dock" or "Pop out")
+    panel.pop:SetShown(ns.tradeOldBoard == true)   -- the old pop-out: /poogey oldboard only
     panel.views.setup:SetShown(not popped)
     if popped and view == "setup" then view = "board" end
 
@@ -3951,10 +4217,11 @@ function ns.RefreshTradePanel()
     Expire()
     if view == "ad" and not panel.adScroll then view = "board" end
     if view ~= "ad" and view ~= "setup" then view = "board" end
+    if not ns.tradeOldBoard and view == "board" then view = "setup" end   -- the board is Conversations now
     for key, b in pairs(panel.views) do
         local n = (key == "board" and view ~= "board") and ns.TradeBadge() or 0
         local p = (key == "board" and view ~= "board" and PartyOn()) and partyNew or 0
-        b:SetText(b.label .. (n > 0 and (" |cff00ff00(" .. n .. ")|r") or "")
+        b:SetText(((key == "board" and not ns.tradeOldBoard) and "Conversations" or b.label) .. (n > 0 and (" |cff00ff00(" .. n .. ")|r") or "")
             .. (p > 0 and (" |cffaaaaff+" .. p .. "|r") or ""))
         -- Grow to fit a count like "Board (12) +3"; back to size after.
         local tw = b.GetTextWidth and b:GetTextWidth()
@@ -3968,6 +4235,13 @@ function ns.RefreshTradePanel()
     -- The Recipe sender comes back with the Board if you left it open.
     if onBoard and ns.RecipeSenderSync and panel:IsVisible() then ns.RecipeSenderSync(panel) end
     if not onBoard and ns.RecipeSenderAway then ns.RecipeSenderAway() end
+    if panel.req.chats then
+        local unread = ns.ChatsUnread and ns.ChatsUnread() or 0
+        panel.req.chats:SetText(unread > 0 and ("|cff00ff00Conversations (" .. unread .. ")|r") or "Conversations")
+        local tw = panel.req.chats.GetTextWidth and panel.req.chats:GetTextWidth()
+        panel.req.chats:SetWidth(math.max(96, (tw or 0) + 16))
+        panel.req.chats:SetShown(onBoard)
+    end
     for _, sec in ipairs({ panel.req, panel.board }) do
         sec.head:SetShown(onBoard)
         if not onBoard then
@@ -4001,28 +4275,35 @@ end
 ns.AddCommand("work", "clock in or out of working trade (gold per hour + chat watching)", function()
     ToggleWork()
 end)
-ns.AddCommand("in", "clock in and open just the Trade board in its own window", function()
+-- Conversations (Chats.lua) is the work window now: /poogey in opens it.
+ns.AddCommand("in", "clock in and open the Conversations window (your work window)", function()
     if ns.GphActive() then
         if ns.GphPaused() then ns.GphPause() else ns.Print("already clocked in.") end   -- on break: back to work
     else
         ns.GphStart()
     end
-    if not Popped() then
-        ns.Print("Trade is now in its own window; press Dock to put it back in the main window.")
-    end
-    ns.db.settings.tradePopped = true
-    ns.ShowTrade()
+    if ns.ShowChats then ns.ShowChats() else ns.ShowTrade() end
 end)
-ns.AddCommand("out", "clock out and close the Trade window", function()
+ns.AddCommand("out", "clock out and close the Conversations and Trade windows", function()
     if ns.GphActive() then
         ns.GphStop()   -- closes the pop-out too (ns.TradeClockedOut)
     else
         ns.Print("not clocked in.")
         ns.TradeClockedOut()
     end
+    if ns.HideChats then ns.HideChats() end
 end)
-ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
+ns.AddCommand("trade", "open Conversations, your trade window (same as /poogey chats)", function()
     ns.ShowTrade()
+end)
+-- The old Trade board (Requests and Board lists, party strip, pop-out),
+-- for this session only, while Conversations takes over. Temporary.
+ns.AddCommand("oldboard", "open the old Trade board for this session (temporary; Conversations replaces it)", function()
+    ns.tradeOldBoard = true
+    view = "board"
+    if Popped() then PopOut() else ns.ShowTab("trade") end
+    ns.RefreshTradePanel()
+    ns.Print("old Trade board on until you /reload. Conversations is the trade window now.")
 end)
 ns.AddCommand("ready", "post your party heads-up (get your mats ready) to party chat", function()
     if SendReady() then ns.Print("heads-up sent to your group.") end
@@ -4049,7 +4330,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
 end)
-ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your target)", function(arg)
+ns.AddCommand("recipe", "[name] open Conversations on a player (or your target), with the Recipe sender", function(arg)
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then
@@ -4061,6 +4342,8 @@ ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your ta
         if ns.OpenRecipeBasket then ns.OpenRecipeBasket(nil, panel) end
         return
     end
+    -- Conversations on them, with the Recipe sender built in.
+    if not ns.tradeOldBoard and ns.OpenConversation and ns.OpenConversation(name) then return end
     OpenRecipePicker(name, panel)
 end)
 ns.AddCommand("block", "<name> hide a player from the Trade board (no name: list)", function(arg)
