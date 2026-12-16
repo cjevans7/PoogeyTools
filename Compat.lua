@@ -719,7 +719,9 @@ end
 -- wins; a match without the realm counts only if it's the only one.
 function api.UnitForName(name)
     if type(name) ~= "string" or name == "" or not UnitName then return nil end
-    local want = name:match("^[^%-]+") or name
+    -- "Name", "Name-Realm" or, on some servers, "Name Realm": all the same player.
+    local function Norm(s) return (s:lower():gsub("[%s%-]", "")) end
+    local want, whole = (name:match("^[^%-%s]+") or name):lower(), Norm(name)
     local units = { "target" }
     for i = 1, 40 do units[#units + 1] = "raid" .. i end
     for i = 1, 4 do units[#units + 1] = "party" .. i end
@@ -736,8 +738,9 @@ function api.UnitForName(name)
                 local okP, isP = pcall(UnitIsPlayer, "target")
                 player = okP and not api.IsSecret(isP) and isP and true or false
             end
-            if player and full == name then return unit end
-            if player and (n:match("^[^%-]+") or n) == want and loose ~= unit then
+            if player and (full == name or Norm(full) == whole) then return unit end
+            -- Without the realm only when one side has none (two realms, same name: not a match).
+            if player and (want == whole or full == n) and (n:match("^[^%-%s]+") or n):lower() == want and loose ~= unit then
                 -- The same player can show as both target and a raid unit.
                 local same = false
                 if loose and UnitGUID then
