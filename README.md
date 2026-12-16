@@ -60,13 +60,20 @@ characters in, or straight away from your other account once linked.
   **Missing** / **Have** / **All** / **Hidden** (top right) pick what's listed,
   lowest skill first: the recipe, the skill it needs, and where to get it
   (trainer, vendor, reputation, drop, quest, world event), with the vendor or mob and
-  the zone or dungeon. Hover a row for the details. Green = you have it; grey with an
+  the zone or dungeon. A blue **AH** in front means the formula can be traded,
+  so it can be on the auction house (with Auctionator: its price from your
+  last scan); an orange **BoP** means it binds when picked up. Hover a row for the details. Green = you have it; grey with an
   orange skill = your skill is too low yet. **Search** matches recipe names
-  and sources ("bracer", "Stratholme"). Tiles: have, missing, and missing
+  and sources ("bracer", "Stratholme"; "ah" or "tradeable" for the ones you
+  can buy, "bop" for the ones you can't). Tiles: have, missing, and missing
   trainer recipes your skill already allows. With several enchanters, their
-  name buttons sit right of the search box. Right-click a recipe to hide it
+  name buttons sit right of the search box (it opens on the character you're
+  on; with more than four, click the last button again for the next one).
+  Shift-click a recipe to put its name in the chat box you're typing in.
+  Right-click a recipe to hide it
   (one that doesn't exist on your server, or you don't want); **Hidden** lists
-  them, right-click there to bring one back. `/poogey book [search]` opens it.
+  them, right-click there to bring one back. `/poogey book [search]` opens it
+  (without a search word it clears the search).
 - **Bank view** (Characters tab, **Bank** button): what's in every character's bank and bags, on both
   accounts, in one list. Bags are saved by themselves; a bank is saved
   when you open it, so open the bank once on each character. One row per
@@ -185,12 +192,13 @@ characters in, or straight away from your other account once linked.
     **Board** (the trade-chat posts the Board caught, newest first: click one
     to start a chat, Alt-click to remove it), **Party** and **Archive**
     (everyone you finished with: Thanks, Poor, Alt-click, taken off Requests,
-    or a week quiet; kept for good with their trades, and after 30 days with
+    or a week quiet; kept with their trades, up to 2000 people, and after 30 days with
     their last 5 chat lines. A **search box** on top finds people by name,
     something they said, an item or enchant you traded, or a recipe you
     sent. **Restore** brings
     someone back, and so does a new whisper or trade from them; Alt-click
-    twice in the Archive forgets them for good; a "ty" back after your
+    someone already archived twice to forget them for good, chat and trades
+    list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Lunch break**, **BRB**, **Post ad**,
     **Setup** and **Edit ad**; clocking in opens this window and clocking
@@ -213,17 +221,20 @@ characters in, or straight away from your other account once linked.
     gold, items, the enchant, one per line when there are several, with a thin line between
     trades; recipe links you sent show as small grey notes), with a one-line
     total (trades, gold, items, enchants),
-    kept for good per character (the last 10 trades each; past a year, the last 5).
+    kept per character (the last 10 trades each; past a year, the last 5). It
+    shows that exact person only: two customers who share a first name stay apart.
+    While you're clocked in, Escape minimizes the window to its small bar
+    instead of closing it (the X closes it).
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
     the Board filter. Right-click a name, in the list or in the chat, for
     the same right-click menu as everywhere else (Invite, Got you, Cru...).
     **Keep history** saves your whispers on that character (50 lines with
-    up to 30 people; after a quiet week they move to the Archive); untick it (two clicks) to stop and forget them. Untick
+    up to 30 people; after a quiet week they move to the Archive); untick it (two clicks) to stop and forget them, on the character you're on only. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.
     Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
-    Alt-click (remove: forgets the conversation and takes them off Requests
-    and the Board) work on every name: the list, Board posts, Your group and
+    Alt-click (remove: takes them off Requests and the Board and moves the
+    conversation to the Archive) work on every name: the list, Board posts, Your group and
     names in the chat (on a Board post, Alt-click takes off just the post).
     Shift-click a link in the chat while typing to put it in your reply.
   - **Status pill:** every Requests row has a coloured status, and the
@@ -352,7 +363,11 @@ characters in, or straight away from your other account once linked.
     to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
     screen), never beside it, so your Enchanting book stays clear. Under **To:**
     is the last thing they wrote (hover for all of it), then the **Basket**
-    with the recipes the addon spotted: click one to take it out. It is
+    with the recipes the addon spotted (typos and split words are fine:
+    "spell blsting" is Spellblasting): click one to take it out. If they
+    ask for a recipe this character doesn't have, the status line says so
+    in orange with where it comes from and whether it can be bought (also
+    once in chat; hover what they wrote for all of them). It is
     only as tall as what it shows. Add a missing one with the search
     box: part of a name ("crus", "boots agi") or a number ("+9", "+9
     bracer", "+10 to bracers"; numbers match the recipe's effect text,
@@ -747,15 +762,24 @@ characters in, or straight away from your other account once linked.
   - Click **Disenchant next** to disenchant the top item. Click again for the
     next. The game allows one disenchant per click or key press, so no addon
     can do a whole bag from one click. Bind a key under Key Bindings >
-    AddOns > Poogey Tools > **Disenchant next item** and just tap it.
+    AddOns > Poogey Tools > **Disenchant next item** and just tap it. The key
+    only works while the window is open.
+  - **Protected items** (tagged **(Shift)**, listed under the others): epics,
+    enchanted gear, and items worth more than the mats they should give
+    (untick **Protect value** to drop that last one; it only applies when the
+    mats have real auction prices). They never go on a plain click or a key
+    press: hold Shift and click the button with the mouse. While Shift is
+    held the button names the item it would take.
   - The lower tiles add up the run: items done, what the **mats** you got are
     worth (AH price, else vendor) and your **profit** or loss. Hover them for
     the full list. **New run** prints the totals in chat and starts again.
   - Items in an equipment set are left out automatically: the game's own
     sets, ItemRack and Outfitter. Hover "left out" to see which.
-  - Right-click a row to never disenchant that item (Show ignored to undo).
-    Epics need Shift held. An item the game refuses (skill too low) is
-    skipped and greyed; right-click it to try again.
+  - Left-click a row to skip that item for now (until New run or a reload;
+    left-click again to put it back). Right-click a row to never disenchant
+    that item: every copy of it, on all your characters (Show ignored to undo).
+    An item the game refuses (skill too low, or the same refusal twice) is
+    skipped and greyed; left-click it to try again.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead. A grey ? means some mats
     had no AH price, so there's no fair comparison yet.
@@ -978,7 +1002,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
-| `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, and where to get them), optionally searching |
+| `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey in` | Clock in and open the Conversations window (the Board is its Board filter) |
 | `/poogey out` | Clock out and close the Conversations window |
@@ -996,7 +1020,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
-| `/poogey thanks [name]` | Thanks for the person picked in Conversations (or named): thank-you whisper, done, into the Archive; also a key binding |
+| `/poogey thanks [name]` (or `ty`) | Thanks for the person picked in Conversations (or named): thank-you whisper (once per person), done, into the Archive; also a key binding |
 | `/poogey ty [name]` | Same as `/poogey thanks` |
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
@@ -1035,8 +1059,9 @@ has new ones; it never deletes anything from BugSack.
   only the main mobs, and Blizzard can move things in later patches. A
   recipe whose name differs in game shows as missing (right-click to hide it).
   English recipe names only. Only characters played on this PC/account
-  show: your other account's enchanters aren't synced. Up to 4 enchanters
-  get a name button (the one you're on always does). It only ever adds
+  show: your other account's enchanters aren't synced. Four name buttons
+  fit (the one you're on always has one; the last button cycles through the
+  rest). The AH price needs Auctionator and is from your last scan. It only ever adds
   recipes it reads; `/poogey adforget` clears a character that dropped
   Enchanting.
 - Bank view: a bank is only saved when you open it on that character, so

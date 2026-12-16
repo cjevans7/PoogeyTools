@@ -51,7 +51,7 @@ read_globals = {
     "GetBindingAction", "GetNumBindings", "GetBinding", "SetBinding", "SaveBindings",
     "LoadBindings", "GetCurrentBindingSet", "InCombatLockdown", "SettingsPanel", "KeyBindingFrame",
     "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
-    "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
+    "IsShiftKeyDown", "IsMouseButtonDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
     -- Groups and raid markers (all existence-checked in Compat.lua)
     "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
     "GetNumRaidMembers", "GetRaidTargetIndex",

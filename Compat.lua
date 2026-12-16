@@ -1329,6 +1329,13 @@ function api.BankSlotsBought()
     return n
 end
 
+-- An item quality number, or nil (old clients answer -1 for "ask GetItemInfo").
+local function Quality(q)
+    q = tonumber(q)
+    if q and q >= 0 then return q end
+    return nil
+end
+
 -- The item in a bag slot: { link, id, count, quality, locked, bound }, or
 -- nil when the slot is empty. bound is nil when the client can't tell.
 function api.BagItem(bag, slot)
@@ -1337,7 +1344,7 @@ function api.BagItem(bag, slot)
         if not ok then return nil end
         if type(info) ~= "table" or type(info.hyperlink) ~= "string" or api.IsSecret(info.hyperlink) then return nil end
         return { link = info.hyperlink, id = tonumber(info.itemID) or LinkID(info.hyperlink),
-            count = tonumber(info.stackCount) or 1, quality = tonumber(info.quality),
+            count = tonumber(info.stackCount) or 1, quality = Quality(info.quality),
             locked = info.isLocked and true or false,
             bound = (info.isBound ~= nil) and (info.isBound and true or false) or nil }
     end
@@ -1346,7 +1353,7 @@ function api.BagItem(bag, slot)
     if not okL or type(link) ~= "string" then return nil end
     local ok, _, count, locked, quality = pcall(GetContainerItemInfo, bag, slot)
     if not ok then return nil end
-    return { link = link, id = LinkID(link), count = tonumber(count) or 1, quality = tonumber(quality),
+    return { link = link, id = LinkID(link), count = tonumber(count) or 1, quality = Quality(quality),
         locked = locked and true or false }
 end
 

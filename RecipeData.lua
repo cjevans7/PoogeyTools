@@ -3,11 +3,15 @@
 -- with the skill it needs and where it comes from. Plain data: fix a name,
 -- skill or source here and nothing else needs to change.
 --
--- One line per recipe: { exact recipe name, skill, source type, details }
+-- One line per recipe:
+--   { exact recipe name, skill, source type, details, formula item id, binds }
 --   source type: T trainer, A learned with Enchanting, V vendor,
---                R reputation vendor, D drop, Q quest, E world event,
---                U not known yet
+--                R reputation vendor, D drop, Q quest, C campfire,
+--                E world event, U not known yet
 --   details:     optional; who sells or drops it and where
+--   formula id:  optional; the item that teaches it (for the auction price)
+--   binds:       optional; true = binds when picked up, false = can be
+--                traded and auctioned, left out = not known (shows nothing)
 -- Names, skills and sources come from Wowhead's WoW Forever database
 -- (Forever enchanting spells and formulas, Dec 2026): the names are the
 -- in-game spell names. Drop chances there are tiny for most mobs, so only

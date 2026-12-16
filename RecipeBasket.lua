@@ -39,6 +39,8 @@ local items = {}                -- { r = recipe, guess = true|nil, query = "..."
 local target, plain = nil, ""   -- who it's for; their words, lowercased
 local PARTY_T = "\001party"         -- target: your party (or raid) chat, not a whisper
 local saidLines = {}
+local missingAsks = {}     -- { name, source }: what they ask for that this character doesn't have
+local toldMissing = {}     -- "person|recipe" -> true: said in chat once this session
 local armed = false             -- Enter on an empty box may send (you changed the basket)
 local lastSend = 0
 local picking = false           -- the result rows list people (the "To:" box is in use)
@@ -243,7 +245,7 @@ local function Send()
         for _, it in ipairs(items) do lastSent[it.r] = true end
         items = {}
         -- ...and forgets who it was for: To: is empty for the next one.
-        target, plain, saidLines = nil, "", {}
+        target, plain, saidLines, missingAsks = nil, "", {}, {}
         text = text .. " Basket and To: cleared."
     end
     if #learned > 0 then text = text .. "\nLearned " .. table.concat(learned, ", ") .. "." end
@@ -408,12 +410,48 @@ local function SetTarget(name)
         if #items < MAX_ITEMS then items[#items + 1] = { r = r, guess = true } else dropped = dropped + 1 end
     end
     for _, r in ipairs(wants or {}) do Guess(r) end
-    if ns.EnchantsIn then
-        for _, w in ipairs(words) do
-            for _, r in ipairs(ns.EnchantsIn(w)) do Guess(r) end
+    missingAsks = {}
+    local function Slot(r) return (r:match("^Enchant (.-) %- ") or ""):lower() end
+    for _, w in ipairs(words) do
+        local found, slots = ns.EnchantsIn and ns.EnchantsIn(w) or {}, {}
+        for _, r in ipairs(found) do
+            Guess(r)
+            slots[Slot(r)] = true
+        end
+        -- A looser look over every recipe in the Book (typos, split words,
+        -- recipes outside the popular list). One you have is only added when
+        -- the tags above found nothing in that line; one you don't have is
+        -- noted, unless the tags already picked an enchant for that slot.
+        for _, a in ipairs(ns.RecipesAskedFor and ns.RecipesAskedFor(w) or {}) do
+            if a.have == true then
+                if #found == 0 then Guess(a.name) end
+            elseif a.have == false and not slots[a.slot] then
+                local seen = false
+                for _, m in ipairs(missingAsks) do if m.name == a.name then seen = true end end
+                if not seen then missingAsks[#missingAsks + 1] = a end
+            end
         end
     end
     return dropped
+end
+
+-- After a new person is picked: if they ask for something this character
+-- doesn't have, say so on the status line (and once in chat, where it
+-- stays), with where the recipe comes from. Returns true if it did.
+local function NoteMissing()
+    if #missingAsks == 0 or not target then return false end
+    local m = missingAsks[1]
+    local more = #missingAsks > 1 and (" (+" .. (#missingAsks - 1) .. " more: hover Said)") or ""
+    SetStatus("Asks for " .. Label(m.name) .. ": you don't have it" .. more .. ". " .. m.source .. ".", 1, 0.6, 0.2)
+    for _, a in ipairs(missingAsks) do
+        local key = target .. "|" .. a.name
+        if not toldMissing[key] then
+            toldMissing[key] = true
+            ns.Print(Short(target) .. " asks for " .. a.name .. ", which this character doesn't have. " .. a.source
+                .. ". (/poogey book " .. Label(a.name):lower() .. ")")
+        end
+    end
+    return true
 end
 
 -- A typed name fit to whisper: someone on your lists (any case) by their
@@ -442,7 +480,7 @@ local function PickPerson(p)
     f.edit:SetFocus()
     local msg = "Sending to " .. Short(name) .. (p.typed and " (if they're online)" or "") .. ". Check the list, then Send."
     if dropped > 0 then msg = msg .. " " .. dropped .. " of their guesses didn't fit." end
-    SetStatus(msg, 0.8, 0.8, 0.8)
+    if not NoteMissing() then SetStatus(msg, 0.8, 0.8, 0.8) end
     Draw()
 end
 
@@ -623,6 +661,11 @@ local function Build()
         GameTooltip:AddLine(target and ("What " .. Short(target) .. " wrote") or "Nobody picked yet", 1, 0.82, 0)
         if #saidLines == 0 then GameTooltip:AddLine("Nothing saved.", 0.8, 0.8, 0.8) end
         for _, line in ipairs(saidLines) do GameTooltip:AddLine(Visible(line), 1, 1, 1, true) end
+        for _, m in ipairs(missingAsks) do
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Asks for " .. m.name .. ": you don't have it.", 1, 0.6, 0.2, true)
+            GameTooltip:AddLine(m.source .. ".", 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
     end)
     saidHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1032,9 +1075,11 @@ function ns.OpenRecipeBasket(name, from, quiet)
             local dropped = SetTarget(name)
             local own = 0
             for _, it in ipairs(items) do if not it.guess then own = own + 1 end end
-            SetStatus("Sending to " .. Short(name) .. (own > 0 and "; your own picks stayed." or ".")
-                .. (dropped > 0 and (" " .. dropped .. " of their guesses didn't fit.") or "")
-                .. " Check the list, then Send.", 0.8, 0.8, 0.8)
+            if not NoteMissing() then
+                SetStatus("Sending to " .. Short(name) .. (own > 0 and "; your own picks stayed." or ".")
+                    .. (dropped > 0 and (" " .. dropped .. " of their guesses didn't fit.") or "")
+                    .. " Check the list, then Send.", 0.8, 0.8, 0.8)
+            end
         end
         picking = false
         f.to:SetText(ToText())

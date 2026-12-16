@@ -226,18 +226,43 @@ local function Side(side, sign)
     return #bits > 0 and table.concat(bits, ", ") or nil, bits
 end
 
+-- Is this the same person, however the name came: "Name", "Name-Last",
+-- "Name Last" (any case)? Two different last names are two people; a name
+-- without one matches on the first name alone.
+local function NameParts(n)
+    n = n:lower()
+    return (n:gsub("[%s%-]", "")), (n:match("^[^%s%-]+") or n), n:find("[%s%-]") ~= nil
+end
+function ns.SamePerson(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    local wa, fa, la = NameParts(a)
+    local wb, fb, lb = NameParts(b)
+    if wa == wb then return true end
+    return fa == fb and not (la and lb)
+end
+
+-- "Forget for good" in Conversations: that exact person's trades and
+-- recipes go too (never someone who only shares the first name).
+function ns.LedgerForget(name)
+    local led = Ledger(false)
+    if not led or type(name) ~= "string" then return end
+    local whole = NameParts(name)
+    for key in pairs(led) do
+        if type(key) == "string" and NameParts(key) == whole then
+            led[key] = nil
+            revision = revision + 1
+        end
+    end
+end
+
 -- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
 -- one-line total ("2 trades · +9g · 5 items · 2 enchants"), or nil.
 function ns.LedgerFor(name)
     local led = Ledger(false)
     if not led or type(name) ~= "string" then return {}, nil end
-    -- Same person however the name came: "Name", "Name-Realm", "Name Realm" (any case).
-    local function Norm(n) return (n:lower():gsub("[%s%-]", "")) end
-    local base, whole = (name:match("^[^%-]+") or name), Norm(name)
     local list = {}
     for key, l in pairs(led) do
-        if type(key) == "string" and type(l) == "table"
-                and ((key:match("^[^%-]+") or key) == base or Norm(key) == whole) then
+        if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
             for _, e in ipairs(l) do
                 if type(e) == "table" then list[#list + 1] = e end
             end
@@ -280,8 +305,11 @@ function ns.LedgerFor(name)
     return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
 end
 
--- For the Archive search (Chats.lua): the people (names lowercased, spaces
--- and dashes removed) with a trade or recipe whose text has `query` in it.
+-- For the Archive search (Chats.lua): the people with a trade or recipe
+-- whose text has `query` in it. Keys: the whole name (lowercased, spaces and
+-- dashes removed); for a name without a last name also "first:<name>" (it
+-- matches anyone with that first name); for one with a last name also
+-- "only:<first>" (it matches a conversation saved under the first name alone).
 function ns.LedgerSearch(query)
     local found = {}
     local led = Ledger(false)
@@ -304,8 +332,9 @@ function ns.LedgerSearch(query)
         if type(name) == "string" and type(list) == "table" then
             for _, e in ipairs(list) do
                 if type(e) == "table" and (Has(e.recipes) or SideHas(e.got) or SideHas(e.gave)) then
-                    found[(name:lower():gsub("[%s%-]", ""))] = true
-                    found[(name:match("^[^%s%-]+") or name):lower()] = true   -- "Name" alone too
+                    local whole, first, hasLast = NameParts(name)
+                    found[whole] = true
+                    found[(hasLast and "only:" or "first:") .. first] = true
                     break
                 end
             end
