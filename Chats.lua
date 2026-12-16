@@ -426,13 +426,14 @@ end
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
 local BUTTONS = {
-    { key = "inv", w = 60, text = "Invite" },
-    { key = "gotyou", w = 60, text = "Got you" },
-    { key = "ask", w = 44, text = "Ask" },
-    { key = "cru", w = 40, text = "|cffffd100Cru|r", alt = "cruAny" },
-    { key = "recipes", w = 64, text = "Recipes" },
-    { key = "done", w = 54, text = "|cff40ff40Done|r", alt = "ty" },
-    { key = "poor", w = 58, text = "|cffff5050No tip|r" },
+    { key = "inv", w = 52, text = "Invite" },
+    { key = "gotyou", w = 56, text = "Got you" },
+    { key = "ask", w = 38, text = "Ask" },
+    { key = "cru", w = 36, text = "|cffffd100Cru|r", alt = "cruAny" },
+    { key = "recipes", w = 58, text = "Recipes" },
+    { key = "done", w = 46, text = "|cff40ff40Done|r", alt = "ty" },
+    { key = "poor", w = 50, text = "|cffff5050No tip|r" },
+    { key = "price", w = 66, text = "|cffffd100Mats+tip|r" },   -- last, so the others keep their spots
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
@@ -458,8 +459,8 @@ local function DrawButtons()
                 label = "Recipes"
             elseif b.def.key == "cru" then
                 label = "|cffffd100Cru|r"
-            elseif b.def.key == "poor" then
-                label = "|cffff5050No tip|r"
+            elseif b.def.key == "poor" or b.def.key == "price" then
+                label = b.def.text   -- short, to fit
             end
             b:SetText(label or b.def.text)
             if ok then b:Enable() else b:Disable() end
@@ -497,6 +498,12 @@ local function DrawHeader()
     win.to:SetText("To " .. Short(selected) .. ":")
 end
 
+-- " 2 NEW" in bright red after a name, or nothing.
+local function NewTag(n)
+    n = tonumber(n) or 0
+    return n > 0 and ("  |cffff3b30" .. n .. " NEW|r") or ""
+end
+
 local function DrawList()
     local list = People()
     local sig = {}
@@ -520,7 +527,7 @@ local function DrawList()
             local preview
             if p.party then
                 r, g, b = 0.67, 0.67, 1
-                row.name:SetText("|cffaaaaffParty|r" .. (p.unread > 0 and ("  |cff00ff00(" .. p.unread .. ")|r") or ""))
+                row.name:SetText("|cffaaaaffParty|r" .. NewTag(p.unread))
                 local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
                 local e = plog[#plog]
                 preview = type(e) == "table" and ((e.own and "You" or Short(e.name)) .. ": " .. tostring(e.text)) or "Party and raid chat"
@@ -529,7 +536,7 @@ local function DrawList()
                 if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(p.name) end
                 if not key then r, g, b = 0.6, 0.6, 0.6 end
                 row.name:SetText(ns.ClassColored(Short(p.name), p.class)
-                    .. (p.unread > 0 and ("  |cff00ff00(" .. p.unread .. ")|r") or ""))
+                    .. NewTag(p.unread))
                 if p.post then
                     -- A Board post: where it was posted (green while it's new).
                     label = (p.post.unseen and "|cff40ff40" or "|cffaaaaaa")
@@ -544,6 +551,14 @@ local function DrawList()
             row.age:SetText((label and string.format("|cff%02x%02x%02x%s|r  ", math.floor(r * 255),
                 math.floor(g * 255), math.floor(b * 255), label) or "") .. (p.t > 0 and Age(p.t) or ""))
             row.preview:SetText(preview)
+            local new = (p.unread or 0) > 0
+            row.preview:SetTextColor(new and 1 or 0.75, new and 1 or 0.75, new and 1 or 0.75)
+            row.glow:SetShown(new)
+            row.newEdge:SetShown(new)
+            if row.pulse then
+                if new and not row.pulse:IsPlaying() then row.pulse:Play()
+                elseif not new and row.pulse:IsPlaying() then row.pulse:Stop() end
+            end
             row.bar:SetVertexColor(r, g, b, 1)
             local sel = p.key == selected
             row.bg:SetVertexColor(r, g, b, sel and 0.32 or 0.10)
@@ -553,10 +568,35 @@ local function DrawList()
     end
     for i = visible + 1, #win.rows do win.rows[i]:Hide(); win.rows[i].person = nil end
     local below = #list - visible - listOffset
-    win.more:SetText(below > 0 and ("|cff888888" .. below .. " more (scroll)|r") or "")
+    local hidden = 0   -- new messages from people scrolled out of view
+    for i, p in ipairs(list) do
+        if (i <= listOffset or i > listOffset + visible) and (p.unread or 0) > 0 then hidden = hidden + 1 end
+    end
+    win.more:SetText((below > 0 and ("|cff888888" .. below .. " more (scroll)|r") or "")
+        .. (hidden > 0 and ("  |cffff3b30" .. hidden .. " new out of view|r") or ""))
     -- Filter buttons.
     local f = Settings().chatsFilter or "all"
     for key, b in pairs(win.filters) do ns.Skin.SetSelected(b, key == f) end
+    -- Unread counts on the tabs, in red, so you see new messages from any view.
+    do
+        local all, waiting, grp = partyUnread, 0, partyUnread
+        local party = {}
+        for _, n in ipairs(GroupNames()) do party[n] = true end
+        for name, c in pairs(Log() or {}) do
+            local n = type(c) == "table" and tonumber(c.n) or 0
+            if n > 0 then
+                all = all + n
+                if Unanswered(name) then waiting = waiting + n end
+                if party[name] then grp = grp + n end
+            end
+        end
+        local function Label(b, text, n)
+            b:SetText(n > 0 and (text .. " |cffff3b30" .. n .. "|r") or text)
+        end
+        Label(win.filters.all, "All", all)
+        Label(win.filters.unanswered, "Waiting", waiting)
+        Label(win.filters.party, "Party", grp)
+    end
     -- Board: how many posts, green with the new ones while you look elsewhere.
     local posts = ns.TradeBoardList and ns.TradeBoardList() or {}
     if f == "board" then
@@ -719,8 +759,21 @@ local function DrawHistory()
             items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cffaaaaaaRecipes sent:|r " .. e.recipes }
         else
             firstTrade = math.min(firstTrade, e.t)
-            items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cff40ff40Got|r " .. (e.got or "nothing"),
-                "      |cffffd100Gave|r " .. (e.gave or "nothing") }
+            -- One line per thing, each way.
+            local it = { t = e.t }
+            local function Each(label, list)
+                if type(list) ~= "table" or #list == 0 then
+                    it[#it + 1] = "      " .. label .. " |cff888888nothing|r"
+                    return
+                end
+                for i, thing in ipairs(list) do
+                    it[#it + 1] = "      " .. (i == 1 and label or "        ") .. " " .. tostring(thing)
+                end
+            end
+            it[1] = Stamp(e.t) .. "|cffffffffTrade|r"
+            Each("|cff40ff40Got|r", e.gotList)
+            Each("|cffffd100Gave|r", e.gaveList)
+            items[#items + 1] = it
         end
     end
     -- Older trades, from before the ledger had them: the Requests' notes.
@@ -745,12 +798,13 @@ local function DrawHistory()
                 what = what:gsub("(%a*)%s+(%d+)c%f[%A]", function(word, c)
                     return Coins(word, N(c))
                 end)
-                items[#items + 1] = { t = t, Stamp(t) .. (what ~= "" and what or "traded") }
+                items[#items + 1] = { t = t, Stamp(t) .. (what ~= "" and what or "traded"),
+                    "      |cff888888(before the trade list: item names weren't kept)|r" }
                 older = older + 1
             end
         end
     end
-    table.sort(items, function(a, b) return a.t < b.t end)
+    table.sort(items, function(a, b) return a.t > b.t end)   -- newest first
     local rows = {}
     for _, it in ipairs(items) do
         for i = 1, #it do rows[#rows + 1] = it[i] end
@@ -763,9 +817,11 @@ local function DrawHistory()
     h.total:SetText(total or "|cff888888No trades yet.|r")
     local sig = selected .. "\001" .. table.concat(rows, "\001")
     if sig == h.sig then return end
+    if h.sig and h.sig:match("^[^\001]*") ~= selected then h.offset = 0 end   -- someone else: back to the top
     h.sig = sig
-    h.smf:Clear()
-    for _, r in ipairs(rows) do h.smf:AddMessage(r, 0.9, 0.9, 0.9) end
+    h.rows = rows
+    h.offset = math.min(h.offset or 0, math.max(0, #rows - 1))
+    h.text:SetText(#rows > 0 and table.concat(rows, "\n", h.offset + 1) or "")
 end
 
 Refresh = function()
@@ -941,7 +997,7 @@ local function Build()
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
     -- Wide enough for the list, the chat and the Recipe sender column.
-    ns.Skin.MakeResizable(win, 1000, 540, "chatsSize", SavePos)
+    ns.Skin.MakeResizable(win, 1020, 540, "chatsSize", SavePos)
 
     -- Minimize, next to the close X: a small bar instead (ns.MinimizeChats).
     win.minBtn = Btn(win, "_", 22, 18, function() if ns.MinimizeChats then ns.MinimizeChats() end end)
@@ -999,11 +1055,11 @@ local function Build()
     -- Left: filters, then the people.
     win.filters = {}
     local defs = {
-        { "all", "All", 40, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
-        { "unanswered", "Waiting", 58, "Only people whose last line is theirs: they're waiting on you." },
-        { "board", "Board", 66, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
+        { "all", "All", 52, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
+        { "unanswered", "Waiting", 74, "Only people whose last line is theirs: they're waiting on you." },
+        { "board", "Board", 62, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in: the Trade board's list. Green means new posts. Click one to see the post and talk to them." },
-        { "party", "Party", 46, "Your party chat and the people in your group." },
+        { "party", "Party", 60, "Your party chat and the people in your group." },
     }
     local prev
     for _, d in ipairs(defs) do
@@ -1163,6 +1219,28 @@ local function Build()
         row.bar:SetWidth(3)
         row.bar:SetPoint("TOPLEFT")
         row.bar:SetPoint("BOTTOMLEFT")
+        -- New messages: a bright red wash that pulses, a thick red edge and
+        -- a "N NEW" tag, so an unread row can't be missed.
+        row.glow = row:CreateTexture(nil, "BORDER")
+        row.glow:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.glow:SetAllPoints()
+        row.glow:SetVertexColor(1, 0.15, 0.1, 0.30)
+        row.glow:Hide()
+        row.newEdge = row:CreateTexture(nil, "OVERLAY")
+        row.newEdge:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.newEdge:SetVertexColor(1, 0.2, 0.15, 1)
+        row.newEdge:SetWidth(6)
+        row.newEdge:SetPoint("TOPLEFT")
+        row.newEdge:SetPoint("BOTTOMLEFT")
+        row.newEdge:Hide()
+        if row.glow.CreateAnimationGroup then
+            local ag = row.glow:CreateAnimationGroup()
+            local a = ag:CreateAnimation("Alpha")
+            if a.SetFromAlpha then a:SetFromAlpha(1); a:SetToAlpha(0.35) elseif a.SetChange then a:SetChange(-0.65) end
+            a:SetDuration(0.8)
+            if ag.SetLooping then ag:SetLooping("BOUNCE") end
+            row.pulse = ag
+        end
         row.edge = row:CreateTexture(nil, "ARTWORK")
         row.edge:SetTexture("Interface\\Buttons\\WHITE8x8")
         row.edge:SetVertexColor(1, 0.82, 0, 0.9)
@@ -1326,6 +1404,7 @@ local function Build()
                 ask = "Their request is done, or no Ask message is set (Trade > Setup).",
                 cru = "No Crusader message set (Trade > Setup).",
                 done = "Only for people on Requests.",
+                price = "No price message set (Trade > Setup), or their request is done.",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
                     .. "Needs a no-tip message under Trade > Setup.",
             }
@@ -1560,17 +1639,21 @@ local function Build()
     hist.total:SetPoint("RIGHT", -6, 0)
     hist.total:SetJustifyH("LEFT")
     for _, fs in ipairs({ hist.head, hist.total }) do ns.Skin.Font(fs) end
-    hist.smf = CreateFrame("ScrollingMessageFrame", nil, hist)
-    hist.smf:SetPoint("TOPLEFT", hist.total, "BOTTOMLEFT", 0, -4)   -- below the total, however many lines it takes
-    hist.smf:SetPoint("BOTTOMRIGHT", -6, 4)
-    hist.smf:SetFontObject("GameFontHighlightSmall")
-    hist.smf:SetJustifyH("LEFT")
-    hist.smf:SetFading(false)
-    hist.smf:SetMaxLines(120)
-    if hist.smf.SetIndentedWordWrap then hist.smf:SetIndentedWordWrap(true) end
-    hist.smf:EnableMouseWheel(true)
-    hist.smf:SetScript("OnMouseWheel", function(self, delta)
-        if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+    -- One text block that fills from the top, newest trade first; the
+    -- mouse wheel scrolls it a line at a time.
+    hist.text = hist:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hist.text:SetPoint("TOPLEFT", hist.total, "BOTTOMLEFT", 0, -6)   -- below the total, however many lines it takes
+    hist.text:SetPoint("BOTTOMRIGHT", -6, 4)
+    hist.text:SetJustifyH("LEFT")
+    hist.text:SetJustifyV("TOP")
+    if hist.text.SetWordWrap then hist.text:SetWordWrap(true) end
+    ns.Skin.Font(hist.text)
+    hist.offset = 0
+    hist:EnableMouseWheel(true)
+    hist:SetScript("OnMouseWheel", function(self, delta)
+        local rows = self.rows or {}
+        self.offset = math.max(0, math.min(#rows - 1, (self.offset or 0) - delta))
+        self.text:SetText(table.concat(rows, "\n", self.offset + 1, #rows))
     end)
 end
 

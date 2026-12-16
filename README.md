@@ -177,8 +177,9 @@ characters in, or straight away from your other account once linked.
     a click on any Board/Requests row or party member, or `/poogey chats`):
     a chat-app style window. On the left, everyone you've whispered with
     lately plus anyone open on Requests, newest first, tinted by their
-    status (New, Mats in, In trade...) with their last line and a green
-    unread count; **Party** (your party/raid chat) sits on top while you're
+    status (New, Mats in, In trade...) with their last line. Someone with new
+    messages glows red with "N NEW" by their name, and the All, Waiting and Party
+    tabs show red unread counts; **Party** (your party/raid chat) sits on top while you're
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
     to start a chat, Alt-click to remove it) and **Party**. Across the top:
@@ -188,7 +189,7 @@ characters in, or straight away from your other account once linked.
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
+    **Ask**, **Cru**, **Recipes**, **Done**/**Ty**, **No tip** and **Mats+tip** (your price message, set in Setup) in fixed spots
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
     **Recipes** whispers what they asked for in one click. The **Recipe

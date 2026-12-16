@@ -82,6 +82,7 @@ local function S()
     -- TradeMats.lua: the Tip? button on the enchant popup (blank = no button).
     if t.tipAsk == nil then t.tipAsk = "No pressure, but tips are appreciated if you can spare a little :)" end
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
+    if t.price == nil then t.price = "Just your mats + a tip!" end
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
@@ -2108,6 +2109,25 @@ local ACTIONS = {
         run = function(e) Ask(e.name) end,
         tip = function(e) return "Whisper " .. e.name .. " right now:\n\"" .. strtrim(S().ask or "") .. "\"" end,
     },
+    -- Mats + tip: your price message (Setup), for anyone asking what an enchant costs.
+    price = {
+        label = function() return "|cffffd100Mats + tip|r" end,
+        ok = function(e, kind)
+            if strtrim(S().price or "") == "" then return false end
+            if kind == "party" then return e.online end
+            return kind == "board" or e.status ~= "done"
+        end,
+        run = function(e)
+            local msg = strtrim(S().price or "")
+            local now = GetTime()
+            if msg == "" or (lastAsk["price:" .. e.name] and now - lastAsk["price:" .. e.name] < 3) then return end
+            lastAsk["price:" .. e.name] = now
+            Whisper(msg, e.name)
+        end,
+        tip = function(e)
+            return "Whisper " .. e.name .. " your price right now:\n\"" .. strtrim(S().price or "") .. "\"\n(Change it under Setup.)"
+        end,
+    },
     -- Cru: your Crusader price message, for people asking for Crusader.
     cru = {
         label = function() return "|cffffd100Cru|r" end,   -- gold
@@ -2319,7 +2339,7 @@ ACTIONS.cruAny = {
 }
 
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -2369,7 +2389,7 @@ end
 -- source for the row tooltips and the Recipe sender, untouched by Chats.
 do
     -- Actions that need nothing but a name (for someone on neither list).
-    local LOOSE = { inv = true, gotyou = true, ask = true, cru = true, cruAny = true, link = true }
+    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, cru = true, cruAny = true, link = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.

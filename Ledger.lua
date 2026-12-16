@@ -15,7 +15,7 @@ local MAX_ENTRIES = 20
 local KEEP_DAYS = 30
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
-local open, frozen, seen = false, nil, nil
+local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
 
 local function Ledger(create)
     local c = ns.CurrentChar and ns.CurrentChar()
@@ -75,6 +75,7 @@ local function Note()
     if not open then return end
     local s = Read()
     seen = s   -- an emptied trade reads empty too
+    if not Empty(s) and not frozen then full = s end   -- not while it empties out
 end
 
 local function Prune(led)
@@ -110,7 +111,7 @@ local function Add(name, entry)
 end
 
 ns.On("TRADE_SHOW", function()
-    open, frozen, seen = true, nil, nil
+    open, frozen, seen, full = true, nil, nil, nil
     Note()
 end)
 for _, ev in ipairs({ "TRADE_MONEY_CHANGED", "TRADE_UPDATE", "TRADE_TARGET_ITEM_CHANGED",
@@ -120,7 +121,14 @@ end
 ns.On("TRADE_ACCEPT_UPDATE", function(_, p, t)
     if not open then return end
     Note()
-    if p == 1 or t == 1 or p == true or t == true then frozen = seen end
+    if p == 1 or t == 1 or p == true or t == true then
+        -- The slots can empty out as it goes through: never swap a real
+        -- snapshot for an empty one.
+        if not frozen and not Empty(seen) then frozen = seen end   -- the first accept: final contents
+    else
+        if frozen then full = frozen end   -- accepts reset: the contents may still change
+        frozen = nil
+    end
 end)
 ns.On("TRADE_CLOSED", function() open = false end)
 
@@ -131,7 +139,8 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     -- The window may read empty as it goes through: use what was there at
     -- the accept.
     local s = frozen or seen
-    frozen, seen = nil, nil
+    if Empty(s) then s = full end
+    frozen, seen, full = nil, nil, nil
     if Empty(s) then return end
     local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
     if type(name) ~= "string" then return end
@@ -165,15 +174,26 @@ local function Side(side)
         if type(it) == "string" then bits[#bits + 1] = it end
     end
     if type(side.enchant) == "string" then bits[#bits + 1] = "enchant " .. side.enchant end
-    return #bits > 0 and table.concat(bits, ", ") or nil
+    return #bits > 0 and table.concat(bits, ", ") or nil, bits
 end
 
 -- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
 -- one-line total ("2 trades: they gave 9g, you gave 2 enchants"), or nil.
 function ns.LedgerFor(name)
     local led = Ledger(false)
-    local list = led and type(name) == "string" and led[name]
-    if type(list) ~= "table" or #list == 0 then return {}, nil end
+    if not led or type(name) ~= "string" then return {}, nil end
+    -- Same person with or without the realm ("Name" / "Name-Realm").
+    local base = name:match("^[^%-]+") or name
+    local list = {}
+    for key, l in pairs(led) do
+        if type(key) == "string" and type(l) == "table" and (key:match("^[^%-]+") or key) == base then
+            for _, e in ipairs(l) do
+                if type(e) == "table" then list[#list + 1] = e end
+            end
+        end
+    end
+    if #list == 0 then return {}, nil end
+    table.sort(list, function(a, b) return Num(a.t) < Num(b.t) end)
     local out, trades, gotGold, gaveGold, enchants, items, recipes = {}, 0, 0, 0, 0, 0, 0
     for _, e in ipairs(list) do
         if type(e) == "table" then
@@ -182,7 +202,8 @@ function ns.LedgerFor(name)
                 out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes), recipes = tostring(e.recipes) }
             else
                 trades = trades + 1
-                local got, gave = Side(e.got), Side(e.gave)
+                local got, gotList = Side(e.got)
+                local gave, gaveList = Side(e.gave)
                 if type(e.got) == "table" then
                     gotGold = gotGold + Num(e.got.gold)
                     items = items + (type(e.got.items) == "table" and #e.got.items or 0)
@@ -192,7 +213,8 @@ function ns.LedgerFor(name)
                     if e.gave.enchant then enchants = enchants + 1 end
                 end
                 out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
-                    .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave }
+                    .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave,
+                    gotList = gotList, gaveList = gaveList }
             end
         end
     end
