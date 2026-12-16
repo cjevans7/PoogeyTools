@@ -170,11 +170,12 @@ local function CreatePanel()
         end)
     end
     do
-        local get, set = OnByDefault("enchantPopupBeside")
         -- Indented under the popup switch: it only matters when that's on.
+        -- Off by default (nil = off).
         local cb = AddCheck("...put it next to the Working trade window (with Accept, even for mats-only trades)",
-            get, function(v)
-                set(v)
+            function() return ns.db.settings.enchantPopupBeside == true end,
+            function(v)
+                ns.db.settings.enchantPopupBeside = v and true or false
                 if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
             end)
         cb:SetPoint("TOPLEFT", 40, y + 28)

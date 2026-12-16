@@ -987,7 +987,9 @@ local ENCHANT_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "T
 local winHooked
 
 local function BesideEnabled()
-    return ns.db and type(ns.db.settings) == "table" and ns.db.settings.enchantPopupBeside ~= false
+    -- Off by default (nil = off): the popup hangs under the trade window,
+    -- which you can now drag anywhere (MoveFrames.lua).
+    return ns.db and type(ns.db.settings) == "table" and ns.db.settings.enchantPopupBeside == true
 end
 
 -- A frame's rectangle in UIParent's units: left, bottom, right, top.

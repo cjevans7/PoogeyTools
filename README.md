@@ -352,14 +352,14 @@ characters in, or straight away from your other account once linked.
     without your click. The X hides it until the next trade; turn it off in
     Interface Options (`/poogey config`). It hides during combat and comes
     back after.
-    **Where it shows:** while the **Working trade** window (the popped-out
-    Trade tab) is open, the popup sits right beside it: on its right, or on
-    its left if there's no room or the right would cover your Enchanting
-    window. That puts Got you, Trade, the enchant and Accept in one spot.
-    If neither side works, or the Working window isn't open, it goes under
-    the game's trade window as before. A second switch in `/poogey config`
-    keeps it under the trade window always.
-    **Mats-only trades:** beside the Working window the popup also shows
+    **Where it shows:** under the game's trade window. Drag the trade
+    window anywhere (see below) and the popup comes with it. Or tick the
+    second switch in `/poogey config` (off by default) to put it beside the
+    **Working trade** window (the popped-out Trade tab) while that's open:
+    on its right, or on its left if there's no room or the right would
+    cover your Enchanting window; if neither side works it stays under the
+    trade window.
+    **Mats-only trades:** with that switch on, beside the Working window the popup also shows
     when there's nothing to enchant (no item in Will not be traded, or one
     you know no enchant for), with just **Accept trade**, so you can accept
     without reaching for the game's Trade button. It accepts the trade as

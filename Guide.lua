@@ -210,14 +210,14 @@ local SECTIONS = {
             "Click a green or yellow row to put it on their item. If the glowing hand stays on your cursor, click their item yourself.",
             "Already enchanted? The game asks to replace it: click the same row again (or double-click), or click Yes on its question.",
             "Once the enchant shows on their item, click the row again or *Accept trade*. They still accept on their side.",
-            "While the *Working trade* window is open, the popup sits right beside it (on the right, or the left if there's no room or it would cover your Enchanting window), so Got you, Trade, the enchant and Accept are all in one spot. Otherwise it goes under the game's trade window.",
-            "Mats-only trade (nothing in *Will not be traded*, or an item you know no enchant for)? Beside the Working window the popup still shows, with just *Accept trade*, so you don't have to reach for the game's Trade button. Check what they put in first.",
+            "It hangs under the game's trade window. Drag the trade window anywhere (see below) and the popup comes with it.",
+            "Rather have it beside the *Working trade* window? Tick that box in `/poogey config`. It then sits right beside that window while it's open, and also shows for mats-only trades with just *Accept trade* (check what they put in first).",
             "When the trade completes, the enchant that went on their item is saved: it shows on their Requests row and counts as *given* on the Demand view (*Sales* tab). Enchants cast by hand from your Enchanting window count too.",
         },
         tips = {
             "Colours: green = you have the mats, blue = needs the mats they put in (accept, then trade again), red = missing mats, yellow = mats unknown.",
             "Works in any trade, working or not. It hides during combat.",
-            "The X hides it until the next trade. In `/poogey config` you can turn it off, or keep it under the game's trade window instead of beside the Working window.",
+            "The X hides it until the next trade. In `/poogey config` you can turn it off, or put it beside the Working window.",
             "*Move the game's windows:* drag the trade window or your Enchanting window by its top edge (out of combat) to put it anywhere, say trade window, Working board, then Enchanting side by side. It opens there from then on. `/poogey resetwindows` puts them back.",
         },
         commands = {
