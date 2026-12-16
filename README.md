@@ -203,7 +203,11 @@ characters in, or straight away from your other account once linked.
     **Keep history** saves your whispers on that character (50 lines with
     up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.
-    Alt-click someone to forget their conversation.
+    Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
+    Alt-click (remove: forgets the conversation and takes them off Requests
+    and the Board) work on every name: the list, Board posts, Your group and
+    names in the chat (on a Board post, Alt-click takes off just the post).
+    Shift-click a link in the chat while typing to put it in your reply.
   - **Status pill:** every Requests row has a coloured status, and the
     list is sorted by it, what needs you first:
     **In trade** (blue: the trade window is open with them now),

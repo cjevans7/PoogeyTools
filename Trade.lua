@@ -2922,6 +2922,21 @@ function ns.TradeWithPlayer(name)
     if type(name) == "string" and name ~= "" then TradeWith(name) end
 end
 
+-- Conversations: the Board's Ctrl- and Shift-click shortcuts, for a click
+-- on a name there (Alt-click is handled by Conversations itself). True if
+-- a modifier was held and it did something.
+function ns.TradeModClick(name)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return false end
+    if IsControlKeyDown and IsControlKeyDown() then
+        Invite(name)
+        return true
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
+        SendBook(name)
+        return true
+    end
+    return false
+end
+
 local function ChipsPerRow(width)
     return math.max(1, math.floor(((width or 0) - 12) / (CHIP_W + 4)))
 end

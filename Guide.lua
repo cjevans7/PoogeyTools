@@ -207,7 +207,8 @@ local SECTIONS = {
             "*Keep history* (bottom left) saves your whispers on this character: the last 50 lines with up to 30 people, for 7 days, so they're still there after a /reload. Untick it (click twice) to stop saving and forget them.",
             "*Board click opens here*: untick it to have board clicks open the small quick chat bar again, as before.",
             "Party chat isn't saved: a /reload clears it.",
-            "Alt-click someone in the list to remove them: it forgets the conversation and takes them off Requests and the Board.",
+            "Same shortcuts as the Board on every name here (the list, Board posts, Your group and names in the chat): *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* removes them (forgets the conversation and takes them off Requests and the Board; on a Board post, just the post).",
+            "Shift-click a link in the chat while you're typing a reply to put it in your reply.",
         },
         commands = {
             { "/poogey chats [name]", "open or close Conversations (on a player, if you name one)" },

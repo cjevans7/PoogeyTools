@@ -741,6 +741,19 @@ local function Btn(parent, text, w, h, onClick)
     return b
 end
 
+-- Alt-click on a name anywhere in Conversations (except a Board post,
+-- which only loses the post): forget the conversation and take them off
+-- Requests and the Board too, or they'd just come back.
+local function RemovePerson(name)
+    if type(name) ~= "string" or name == "" or name == PARTY then return end
+    local log = Log()
+    if log then log[name] = nil end
+    if ns.TradeAction and ns.TradeAction("remove", name) then ns.TradeRun("remove", name) end
+    if ns.TradeBoardRemove then ns.TradeBoardRemove(name) end
+    if selected == name then selected = nil; shownSig = nil end
+    Refresh()
+end
+
 local function Send()
     local text = strtrim(win.edit:GetText() or "")
     if text == "" then
@@ -962,6 +975,7 @@ local function Build()
                 board.drawn = nil
                 Refresh()
             else
+                if ns.TradeModClick and ns.TradeModClick(p.name) then return end   -- Ctrl: invite, Shift: Enchanting link
                 Select(p.name, true)
             end
         end))
@@ -973,7 +987,8 @@ local function Build()
             GameTooltip:AddLine(tostring(p.party and "Joined your group" or (p.channel or "Board"))
                 .. (p.time > 0 and (", " .. Age(p.time) .. " ago") or ""), 0.7, 0.7, 0.7)
             if not p.party and p.text then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
-            GameTooltip:AddLine("Click: talk to them here. Right-click: the menu. Alt-click: take the post off the Board.",
+            GameTooltip:AddLine("Click: talk to them here. Right-click: the menu. Alt-click: take the post off the Board. "
+                .. "Ctrl-click: invite. Shift-click: whisper your Enchanting link.",
                 0.5, 0.8, 1, true)
             GameTooltip:Show()
         end)
@@ -1032,16 +1047,9 @@ local function Build()
                 Refresh()
                 return
             end
-            if IsAltKeyDown and IsAltKeyDown() and not p.party then
-                local log = Log()
-                if log then log[p.key] = nil end
-                -- Also off Requests and the Board, or they would just come back.
-                if ns.TradeAction and ns.TradeAction("remove", p.name) then ns.TradeRun("remove", p.name) end
-                if ns.TradeBoardRemove then ns.TradeBoardRemove(p.name) end
-                if selected == p.key then selected = nil; shownSig = nil end
-                Refresh()
-                return
-            end
+            if p.party then Select(p.key, true) return end
+            if IsAltKeyDown and IsAltKeyDown() then RemovePerson(p.name) return end
+            if ns.TradeModClick and ns.TradeModClick(p.name) then return end   -- Ctrl: invite, Shift: Enchanting link
             Select(p.key, true)
         end))
         row:SetScript("OnEnter", function(self)
@@ -1065,8 +1073,9 @@ local function Build()
                     0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Right-click for everything else: Invite, Ask, Crusader price, Enchanting link, "
                     .. "Pick recipes to send..., Done, Poor, Remove...", 0.5, 0.8, 1, true)
+                GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link.", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine(p.post and "Alt-click to take this post off the Board."
-                    or "Alt-click to forget this conversation (an open request still shows here).",
+                    or "Alt-click to remove them: forgets the conversation, takes them off Requests and the Board.",
                     0.5, 0.8, 1, true)
             end
             GameTooltip:Show()
@@ -1219,11 +1228,19 @@ local function Build()
     smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
         local who = type(link) == "string" and link:match("^player:([^:]+)")
         if who then
+            local name = ShortName(who) or who
             if button == "RightButton" then
-                if ns.TradeMenu then ns.TradeMenu(ShortName(who) or who) end
+                if ns.TradeMenu then ns.TradeMenu(name) end
+            elseif IsAltKeyDown and IsAltKeyDown() then
+                RemovePerson(name)
+            elseif ns.TradeModClick and ns.TradeModClick(name) then
+                return   -- Ctrl: invite, Shift: Enchanting link
             elseif ShortName(who) ~= selected then
                 Select(ShortName(who), true)
             end
+        elseif IsShiftKeyDown and IsShiftKeyDown() and win.edit:HasFocus() and type(text) == "string" then
+            local fixed = type(_G.GetFixedLink) == "function" and select(2, pcall(_G.GetFixedLink, text)) or nil
+            win.edit:Insert(type(fixed) == "string" and fixed or text)   -- Shift-click a link in the chat: into your reply
         elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
             pcall(SetItemRef, link, text, button, self)
         end
@@ -1353,6 +1370,8 @@ local function Build()
             if button == "RightButton" then
                 if ns.TradeMenu then ns.TradeMenu(m.name) end
             else
+                if IsAltKeyDown and IsAltKeyDown() then RemovePerson(m.name) return end
+                if ns.TradeModClick and ns.TradeModClick(m.name) then return end   -- Ctrl: invite, Shift: Enchanting link
                 Select(m.name, true)
             end
         end))
@@ -1364,6 +1383,7 @@ local function Build()
             if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
             GameTooltip:AddLine("Click: open your conversation with them.", 0.5, 0.8, 1, true)
             GameTooltip:AddLine("Right-click: the menu (Trade, Got you, Done...).", 0.5, 0.8, 1, true)
+            GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link. Alt-click: remove them (conversation, Requests, Board).", 0.5, 0.8, 1, true)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
