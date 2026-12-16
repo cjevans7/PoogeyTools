@@ -34,6 +34,7 @@ Errors.lua
 Keybinds.lua
 Disenchant.lua
 Bank.lua
+MoveFrames.lua
 Options.lua
 Guide.lua
 PCSyncData.lua

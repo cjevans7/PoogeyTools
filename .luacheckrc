@@ -32,6 +32,8 @@ read_globals = {
     "GetCraftRecipeLink", "GetCraftItemLink", "GetTradeSkillRecipeLink", "GetSpellLink",
     -- Recipe effect text (recipe search): only called via api.EnchantRecipeEffects, existence-checked
     "GetCraftDescription", "GetTradeSkillDescription",
+    -- UIParent.lua's window layout (MoveFrames.lua): type-checked before use
+    "UpdateUIPanelPositions",
     -- Profession skill (Recipes view): classic APIs, only called via api.ProfessionRank, existence-checked
     "GetCraftDisplaySkillLine", "GetTradeSkillLine", "GetNumSkillLines", "GetSkillLineInfo",
 

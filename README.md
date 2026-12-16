@@ -364,6 +364,11 @@ characters in, or straight away from your other account once linked.
     you know no enchant for), with just **Accept trade**, so you can accept
     without reaching for the game's Trade button. It accepts the trade as
     it is, so check what they put in first.
+  - **Move the game's trade and Enchanting windows:** drag either one by
+    its top edge (out of combat) and drop it anywhere, for example trade
+    window on the left, the Working board next to it and Enchanting on the
+    right. It opens in that spot from then on. `/poogey resetwindows` puts
+    both back where the game normally puts them.
   - **Enchants given are recorded:** when a trade completes, the enchant
     that was waiting on their item (as the trade window showed it) is saved
     on their Requests row and counted as **given** on the Demand view. It
@@ -934,6 +939,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey out` | Clock out and close the popped-out Trade window |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
 | `/poogey trade` | Open Trade (its own window if popped out) |
+| `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
 | `/poogey adforget` | Forget this character's enchants and Recipes checklist (if you dropped Enchanting) |

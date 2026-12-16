@@ -218,6 +218,10 @@ local SECTIONS = {
             "Colours: green = you have the mats, blue = needs the mats they put in (accept, then trade again), red = missing mats, yellow = mats unknown.",
             "Works in any trade, working or not. It hides during combat.",
             "The X hides it until the next trade. In `/poogey config` you can turn it off, or keep it under the game's trade window instead of beside the Working window.",
+            "*Move the game's windows:* drag the trade window or your Enchanting window by its top edge (out of combat) to put it anywhere, say trade window, Working board, then Enchanting side by side. It opens there from then on. `/poogey resetwindows` puts them back.",
+        },
+        commands = {
+            { "/poogey resetwindows", "put the trade and Enchanting windows back in the game's spots" },
         },
     },
     {

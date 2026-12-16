@@ -174,6 +174,7 @@ written in plain language and must stay accurate.
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
+| `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
 | `Options.lua` | Interface Options panel |
 | `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |
