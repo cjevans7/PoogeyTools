@@ -367,19 +367,24 @@ local function DrawMessages(force)
         end
         -- Their name is a link: click it for nothing new, right-click for the menu.
         local theirs = "|Hplayer:" .. selected .. "|h" .. ns.ClassColored(Short(selected), (Convo(selected) or {}).class) .. "|h"
-        local lastDay
+        -- Theirs: their name, pink whisper text, at the left edge. Yours:
+        -- indented, a blue "You", pale blue text. A blank line whenever the
+        -- speaker changes, so each turn reads as a block.
+        local lastDay, lastOut
         for _, l in ipairs(lines) do
             local day = l.t > 0 and date("%a %d %b", l.t) or nil
             if day and day ~= lastDay and lastDay then
                 smf:AddMessage("|cff666666-- " .. day .. " --|r")
             end
             lastDay = day or lastDay
-            local stamp = "|cff888888" .. (l.t > 0 and date("%H:%M", l.t) or "--:--") .. "|r "
+            local out = l.out and true or false
+            if lastOut ~= nil and out ~= lastOut then smf:AddMessage(" ") end
+            lastOut = out
+            local stamp = "|cff777777" .. (l.t > 0 and date("%H:%M", l.t) or "--:--") .. "|r "
             if l.board then
                 smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. l.text, 0.85, 0.85, 0.85)
-            elseif l.out then
-                local r, g, b = Colour("WHISPER_INFORM")
-                smf:AddMessage(stamp .. "|cffaaaaaaYou:|r " .. l.text, r, g, b)
+            elseif out then
+                smf:AddMessage("          " .. stamp .. "|cff4da6ffYou:|r " .. l.text, 0.62, 0.80, 1)
             else
                 local r, g, b = Colour("WHISPER")
                 smf:AddMessage(stamp .. theirs .. ": " .. l.text, r, g, b)
@@ -702,7 +707,7 @@ local function Build()
     win.listArea:SetScript("OnSizeChanged", ns.Safe(function() if win:IsShown() then DrawList() end end))
     local listBg = ns.Skin.DarkBg(win.listArea)
     listBg:SetVertexColor(0.08, 0.08, 0.10, 1)
-    win.more = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    win.more = win.listArea:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- above the solid background
     win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
 
     win.rows = {}
@@ -980,6 +985,30 @@ local function Build()
 
     ns.Skin.Frame(win)
     ns.Skin.Fonts(win, 0)
+
+    -- Solid backgrounds, made after skinning (the skin strips the window's
+    -- own textures) and on frames of their own, under everything else, so
+    -- the game world never shows through.
+    local function Solid(r, g, b, place)
+        local fr = CreateFrame("Frame", nil, win)
+        fr:SetFrameLevel(win:GetFrameLevel())
+        place(fr)
+        local t = fr:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture("Interface\\Buttons\\WHITE8x8")
+        t:SetVertexColor(r, g, b, 1)
+        t:SetAllPoints()
+        return fr
+    end
+    Solid(0.05, 0.05, 0.07, function(fr)
+        fr:SetPoint("TOPLEFT", 3, -22)
+        fr:SetPoint("BOTTOMRIGHT", -3, 3)
+    end)
+    win.chatBg = Solid(0.09, 0.09, 0.11, function(fr)
+        fr:SetFrameLevel(win:GetFrameLevel() + 1)
+        fr:SetPoint("TOPLEFT", win.smf, "TOPLEFT", -6, 4)
+        fr:SetPoint("BOTTOMRIGHT", win.smf, "BOTTOMRIGHT", 6, -4)
+    end)
+    win.smf:SetFrameLevel(win.chatBg:GetFrameLevel() + 1)
 end
 
 -- First time: beside the window it was opened from; after that, where you
