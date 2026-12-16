@@ -32,6 +32,7 @@ local BOARD_ROWS, BOARD_ROW_H = 5, 36  -- the Board, always on under the people 
 local BOARD_H = 20 + BOARD_ROWS * BOARD_ROW_H
 
 local win                      -- the window, made on first use
+local mini                     -- the minimized bar (ns.MinimizeChats), made on first use
 local selected                 -- a player name, PARTY, or nil
 local partyUnread = 0
 local lastParty                -- the newest party line already counted
@@ -858,6 +859,12 @@ local function Build()
     -- Wide enough for the list, the chat and the Recipe sender column.
     ns.Skin.MakeResizable(win, 1000, 540, "chatsSize", SavePos)
 
+    -- Minimize, next to the close X: a small bar instead (ns.MinimizeChats).
+    win.minBtn = Btn(win, "_", 22, 18, function() if ns.MinimizeChats then ns.MinimizeChats() end end)
+    win.minBtn:SetPoint("TOPRIGHT", -32, -2)
+    Tip(win.minBtn, "Minimize", "Shrinks Conversations to a small, faint bar so you can play. You stay clocked in "
+        .. "and whispers keep coming in; the bar shows unread and new Board posts. Click the bar to bring it back.")
+
     -- The Recipe sender lives in this column while the window is open
     -- (RecipeBasket.lua, ns.RecipeSenderEmbed).
     win.basketArea = CreateFrame("Frame", nil, win)
@@ -1334,6 +1341,7 @@ local function Build()
         end
     end)
     win:SetScript("OnShow", ns.Safe(function()
+        if mini then mini:Hide() end   -- back from minimized, however it came back
         shownSig = nil
         Prune()
         -- The Recipe sender moves in, for whoever is picked here.
@@ -1494,12 +1502,96 @@ function ns.OpenConversation(name, focus, fromBoard)
     return true
 end
 
+-- Minimized: a small, faint bar instead of the window, so you can play
+-- without closing it. It still shows the working timer, unread whispers
+-- and new Board posts; click it to bring the window back. Nothing stops:
+-- you stay clocked in and whispers keep being recorded.
+
+local function MiniText()
+    if not mini then return end
+    local bits = { "|cffffd100Conversations|r" }
+    local t = ns.TradeTitle and ns.TradeTitle()
+    if t then bits[#bits + 1] = t end
+    local n = ns.ChatsUnread and ns.ChatsUnread() or 0
+    if n > 0 then bits[#bits + 1] = "|cff00ff00" .. n .. " unread|r" end
+    local new = 0
+    for _, p in ipairs(ns.TradeBoardList and ns.TradeBoardList() or {}) do if p.unseen then new = new + 1 end end
+    if new > 0 then bits[#bits + 1] = "|cff40ff40" .. new .. " new on Board|r" end
+    mini.text:SetText(table.concat(bits, "  "))
+    mini:SetWidth(math.max(160, (mini.text:GetStringWidth() or 0) + 20))
+    mini:SetAlpha((n > 0 or new > 0 or mini:IsMouseOver()) and 1 or 0.55)
+end
+
+local function Restore()
+    if mini then mini:Hide() end
+    if win and not win:IsShown() then win:Show() end
+end
+
+local function BuildMini()
+    mini = CreateFrame("Button", "PoogeyToolsChatsMini", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    mini:SetSize(200, 24)
+    mini:SetFrameStrata("MEDIUM")
+    mini:SetClampedToScreen(true)
+    mini:SetMovable(true)
+    mini:RegisterForDrag("LeftButton")
+    if mini.SetBackdrop then
+        mini:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+        mini:SetBackdropColor(0.05, 0.05, 0.07, 0.85)
+    end
+    mini.text = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mini.text:SetPoint("CENTER")
+    ns.Skin.Font(mini.text)
+    mini:SetScript("OnDragStart", mini.StartMoving)
+    mini:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint()
+        Settings().chatsMiniPos = { point, relPoint, x, y }
+    end)
+    mini:SetScript("OnClick", ns.Safe(Restore))
+    mini:SetScript("OnEnter", function(self)
+        self:SetAlpha(1)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Conversations (minimized)", 1, 0.82, 0)
+        GameTooltip:AddLine("Click to bring the window back. Drag to move this bar. "
+            .. "You're still clocked in and whispers are still recorded.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", function() GameTooltip:Hide(); ns.Call(MiniText) end)
+    local elapsed = 0
+    mini:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 1 then return end
+        elapsed = 0
+        ns.Call(MiniText)
+    end)
+    local pos = Settings().chatsMiniPos
+    if type(pos) == "table" and pos[1] then
+        mini:SetPoint(pos[1], UIParent, pos[2] or pos[1], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
+    else
+        mini:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    end
+end
+
+-- Shrinks Conversations to the bar (or brings it back).
+function ns.MinimizeChats()
+    if not ns.db then return end
+    if mini and mini:IsShown() then Restore() return end
+    if not (win and win:IsShown()) then return end
+    if not mini then BuildMini() end
+    win:Hide()
+    mini:Show()
+    MiniText()
+    if ns.GphRefreshWindow then ns.GphRefreshWindow() end   -- the bar shows the timer
+end
+
 -- Your work window (/poogey in, clocking in, a /reload while working):
 -- opens it, on the Board filter the first time.
 function ns.ShowChats()
     if not ns.db then return end
     if not win then Build() end
     if Settings().chatsFilter == nil then Settings().chatsFilter = "all" end
+    if mini then mini:Hide() end
     if not win:IsShown() then
         Place(_G.PoogeyToolsFrame)
         win:Show()
@@ -1507,17 +1599,20 @@ function ns.ShowChats()
 end
 
 function ns.HideChats()
+    if mini then mini:Hide() end
     if win and win:IsShown() then win:Hide() end
+    if ns.GphRefreshWindow then ns.GphRefreshWindow() end
 end
 
 function ns.ChatsShown()
-    return win ~= nil and win:IsShown() or false
+    return (win ~= nil and win:IsShown()) or (mini ~= nil and mini:IsShown()) or false
 end
 
 -- The Conversations button: opens (on whoever was last picked) or closes.
 function ns.ToggleChats(from)
     if not ns.db then return end
     if not win then Build() end
+    if mini and mini:IsShown() then Restore() return end
     if win:IsShown() then
         win:Hide()
         return
@@ -1526,11 +1621,14 @@ function ns.ToggleChats(from)
     win:Show()
 end
 
-ns.AddCommand("chats", "[name] open the Conversations window (on a player, if you name one)", function(arg)
+ns.AddCommand("chats", "[name|min] open the Conversations window (on a player, if you name one); min shrinks it to a small bar or brings it back", function(arg)
     arg = strtrim(arg or "")
-    if arg ~= "" then
+    if arg:lower() == "min" then
+        if ns.MinimizeChats then ns.MinimizeChats() end
+    elseif arg ~= "" then
         ns.OpenConversation(arg:sub(1, 1):upper() .. arg:sub(2), false)
     else
         ns.ToggleChats()
     end
 end)
+BINDING_NAME_POOGEYTOOLS_CHATSMIN = "Minimize / restore Conversations"

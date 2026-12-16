@@ -996,6 +996,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
+| `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
 | `/poogey recipe [name]` | Open the Recipe sender for that player (no name: for your target; with no player targeted it just opens) |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |

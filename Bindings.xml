@@ -8,6 +8,10 @@
 	<Binding name="POOGEYTOOLS_POSTAD_NOW" category="ADDONS">
 		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad now") end
 	</Binding>
+	<!-- Minimize Conversations to its small bar, or bring it back (Chats.lua sets its name). -->
+	<Binding name="POOGEYTOOLS_CHATSMIN" category="ADDONS">
+		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("chats min") end
+	</Binding>
 	<!-- BRB / back (Brb.lua, which sets its name). -->
 	<Binding name="POOGEYTOOLS_BRB" category="ADDONS">
 		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("brb") end
