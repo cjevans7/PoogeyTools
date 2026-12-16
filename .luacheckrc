@@ -17,7 +17,7 @@ globals = {
     "StaticPopupDialogs",
     "UISpecialFrames",
     -- Key Bindings screen names for Bindings.xml
-    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW",
+    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW", "BINDING_NAME_POOGEYTOOLS_BRB",
 }
 
 -- WoW API, frames and constants the addon reads.
@@ -25,15 +25,26 @@ read_globals = {
     -- Lua extensions in the WoW client
     "date", "time", "wipe", "strtrim", "geterrorhandler", "hooksecurefunc",
     "issecretvalue",   -- newer engines only; always existence-checked
+    -- Errors.lua: the error handler and !BugGrabber (BugSack), all existence-checked
+    "seterrorhandler", "debugstack", "BugGrabber", "EventRegistry",
     "GetTradeSkillListLink",   -- may not exist here; only called via api.TradeSkillListLink, existence-checked
+    -- Recipe links: may not all exist here; only called via api.EnchantRecipeLinks, existence-checked
+    "GetCraftRecipeLink", "GetCraftItemLink", "GetTradeSkillRecipeLink", "GetSpellLink",
+    -- Recipe effect text (recipe search): only called via api.EnchantRecipeEffects, existence-checked
+    "GetCraftDescription", "GetTradeSkillDescription",
+    -- UIParent.lua's window layout (MoveFrames.lua): type-checked before use
+    "UpdateUIPanelPositions",
+    -- Profession skill (Recipes view): classic APIs, only called via api.ProfessionRank, existence-checked
+    "GetCraftDisplaySkillLine", "GetTradeSkillLine", "GetNumSkillLines", "GetSkillLineInfo",
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",
     "C_Reputation", "C_Spell", "C_Timer", "C_TradeSkillUI",
+    "C_TooltipInfo",   -- newer engines only; existence-checked in Compat.lua (api.LinkEffectText)
 
     -- Functions
     "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",
-    "ChatFrame_SendTell", "CollapseFactionHeader", "CreateFrame",
+    "ChatFrame_SendTell", "ChatFrameUtil", "ChatEdit_InsertLink", "CollapseFactionHeader", "CreateFrame",
     "ExpandFactionHeader", "GetAddOnMetadata", "GetBuildInfo", "GetFactionInfo",
     "GetBindingKey", "GetBindingText",
     -- Key bindings (Keybinds.lua, existence-checked in Compat.lua)
@@ -54,7 +65,7 @@ read_globals = {
     "GetItemInfo",
     "TradeFrame", "TRADE_ENCHANT_SLOT",
     -- Opening a trade from a row click (existence-checked in Compat.lua)
-    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer",
+    "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer", "UnitIsAFK", "UnitIsDND", "GetGameTime",
     -- Enchant popup: secure click-to-cast buttons (existence-checked)
     "InCombatLockdown", "GetItemInfoInstant", "GetCVarBool",
     "DoCraft", "DoTradeSkill", "ClickTargetTradeButton", "SpellIsTargeting", "AcceptTrade", "UnitCastingInfo", "StaticPopup_Visible",
@@ -71,6 +82,8 @@ read_globals = {
     "C_EquipmentSet", "GetContainerNumSlots", "GetContainerItemLink", "GetContainerItemInfo",
     "GetContainerItemEquipmentSetInfo", "IsPlayerSpell", "IsSpellKnown", "UnitChannelInfo",
     "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetLootSourceInfo",
+    "GetContainerNumFreeSlots", "ContainerIDToInventoryID", "GetInventoryItemID", "GetNumBankSlots", "BANK_CONTAINER", "NUM_BAG_SLOTS", "NUM_BANKBAGSLOTS",
+    "HandleModifiedItemClick", "ITEM_QUALITY_COLORS",
     "UninviteUnit", "LeaveParty", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_MALE",
 
     -- Frames, mixins and tables

@@ -31,9 +31,17 @@ $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matche
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
 $files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
 
+# PCSyncData.lua is made on each PC by PCSync.ps1 and holds that PC's other
+# PCs' data: never ship it. The zip gets an empty one instead.
+$stubName = 'PCSyncData.lua'
+$stub = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
+[IO.File]::WriteAllText($stub, "local _, ns = ...`nns.pcSyncInbox = {}`n")
+
 foreach ($f in $files) {
+    if ($f -eq $stubName) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
+$tracked = @($files | Where-Object { $_ -ne $stubName })
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -61,9 +69,9 @@ if ($Publish) {
 
     Push-Location $src
     try {
-        $dirty = Get-NativeOutput 'git' (@('status', '--porcelain', '--') + $files) 'git status failed; is this folder a git repository?'
+        $dirty = Get-NativeOutput 'git' (@('status', '--porcelain', '--') + $tracked) 'git status failed; is this folder a git repository?'
         if ($dirty) { throw "These shipped files have uncommitted changes; commit them first:`n$dirty" }
-        $null = Get-NativeOutput 'git' (@('ls-files', '--error-unmatch', '--') + $files) 'A shipped file is not committed to git; add and commit it first.'
+        $null = Get-NativeOutput 'git' (@('ls-files', '--error-unmatch', '--') + $tracked) 'A shipped file is not committed to git; add and commit it first.'
         if ((Invoke-Native $gh @('auth', 'status') -Quiet) -ne 0) { throw "Not logged in to GitHub. Run: gh auth login" }
         if ((Invoke-Native $gh @('release', 'view', "v$version", '--json', 'url') -Quiet) -eq 0) { throw "Release v$version already exists. Bump ## Version: in PoogeyTools.toc first." }
     }
@@ -88,7 +96,8 @@ try {
     try {
         foreach ($f in $files) {
             $entry = 'PoogeyTools/' + ($f -replace '\\', '/')
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $src $f), $entry)
+            $from = if ($f -eq $stubName) { $stub } else { Join-Path $src $f }
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $entry)
         }
     }
     finally { $archive.Dispose() }
@@ -103,6 +112,7 @@ $releaseJson = '{"releases":[{"name":"PoogeyTools","version":"' + $version + '",
     '.zip","nolib":false,"metadata":[' + $meta + ']}]}'
 [IO.File]::WriteAllText($json, $releaseJson)
 
+Remove-Item -LiteralPath $stub -ErrorAction SilentlyContinue
 Write-Output "Built $zip ($($files.Count) files) and release.json"
 
 if ($Publish) {

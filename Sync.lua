@@ -28,6 +28,7 @@ local pinged = {}       -- character name -> time() of our last whisper to it
 local pendingLink = {}  -- lowercased name -> true while a link request is out
 local demandPeers = {}  -- character name -> true if its install shares demand (sent dHave)
 local salesPeers = {}   -- character name -> true if its install shares the Sales log (sent sHave)
+local invPeers = {}     -- character name -> true if its install shares bank and bags (sent iHave)
 ns.SyncOnline = online
 
 local function Links()
@@ -245,7 +246,10 @@ local function Unpack(p, account)
     if type(p[11]) == "table" then
         for k, cd in pairs(p[11]) do
             if type(cd) == "table" and type(cd[1]) == "string" and type(cd[2]) == "number" then
-                c.cooldowns[k] = { name = cd[1], readyAt = cd[2] }
+                local readyAt = cd[2]
+                -- An older build may send a cooldown ~50 days too long.
+                if ns.FixCooldownReadyAt then readyAt = ns.FixCooldownReadyAt(readyAt) end
+                c.cooldowns[k] = { name = cd[1], readyAt = readyAt }
             end
         end
     end
@@ -322,6 +326,9 @@ end
 --             without it get no DEMAND messages (and would ignore them).
 --   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave
 --             lists the days we already hold, same as dHave.
+--   INV       one character's bank and bags (Bank.lua). HELLO's iHave lists
+--             the snapshots we hold ({ [key] = rev }); newer ones come back.
+--             Versions without it get no INV messages.
 --   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" },
 --             plus optional p = { [name] = no-tips } (older versions ignore it).
 --             HELLO's rHave is the newest "last seen" we hold from that
@@ -346,8 +353,9 @@ local function SendHello(target, isReply, account)
     local dHave = ns.DemandHave and ns.DemandHave(online[target] or account) or nil
     local sHave = ns.SalesHave and ns.SalesHave(online[target] or account) or nil
     local rHave = ns.RegularsHave and ns.RegularsHave(online[target] or account) or nil
+    local iHave = ns.InvHave and ns.InvHave() or nil
     Send(target, { type = "HELLO", account = ns.db.accountId, reply = isReply or nil, have = have, dHave = dHave,
-        sHave = sHave, rHave = rHave, build = ns.BUILD, ver = ns.AddonVersion and ns.AddonVersion() or nil })
+        sHave = sHave, rHave = rHave, iHave = iHave, build = ns.BUILD, ver = ns.AddonVersion and ns.AddonVersion() or nil })
 end
 
 local lastLive   -- serialized current character as last sent live
@@ -418,6 +426,14 @@ handlers.HELLO = function(from, p)
             Send(from, page)
         end
     end
+    -- Bank and bags newer than what they hold (Bank.lua).
+    if type(p.iHave) == "table" and ns.InvFull then
+        invPeers[from] = true
+        for _, page in ipairs(ns.InvFull(p.iHave, p.account)) do
+            page.type, page.account = "INV", ns.db.accountId
+            Send(from, page)
+        end
+    end
 end
 
 handlers.SALES = function(from, p)
@@ -443,7 +459,7 @@ handlers.DATA = function(from, p)
 end
 
 handlers.BYE = function(from, p)
-    if IsLinked(p.account) then online[from], demandPeers[from], salesPeers[from] = nil, nil, nil end
+    if IsLinked(p.account) then online[from], demandPeers[from], salesPeers[from], invPeers[from] = nil, nil, nil, nil end
 end
 
 -- For other modules (Keybinds.lua) to add their own message types. The link
@@ -479,6 +495,7 @@ local function GoneOffline(name)
     online[name] = nil
     demandPeers[name] = nil
     salesPeers[name] = nil
+    invPeers[name] = nil
     for i = #queue, 2, -1 do
         if queue[i].target == name then table.remove(queue, i) end
     end
@@ -487,7 +504,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation and cooldowns, the Demand and Sales history, and your regular customers.",
+        .. "share every character's gold, reputation, cooldowns, bank and bags, the Demand and Sales history, and your regular customers.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)
@@ -615,6 +632,14 @@ local function LiveUpdate()
             end
         end
     end
+    -- This character's bank or bags changed (Bank.lua decides how often).
+    local inv = ns.InvLive and ns.InvLive()
+    if inv then
+        inv.account = ns.db.accountId
+        for name in pairs(online) do
+            if invPeers[name] then Send(name, inv) end
+        end
+    end
     local c, key = ns.CurrentChar()
     local rec = Pack(c)
     local out = {}
@@ -674,6 +699,7 @@ ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data
     wipe(online)
     wipe(demandPeers)
     wipe(salesPeers)
+    wipe(invPeers)
     ns.Print("unlinked. Characters already synced stay listed; delete them in /poogey config if you like.")
 end)
 

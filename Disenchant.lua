@@ -127,6 +127,8 @@ local function AHPrice(link, id)
     return nil
 end
 
+ns.AHPrice = AHPrice   -- also used by the Bank tab (Bank.lua)
+
 -- Auctionator's guess at what an item's mats sell for (newer versions only).
 local function DEPrice(link)
     local a = AuctionatorAPI()
@@ -143,6 +145,187 @@ local function MatPrice(link, id)
     local d = api.ItemDetails(link or id)
     if d.sellPrice and d.sellPrice > 0 then return d.sellPrice, "vendor" end
     return nil
+end
+
+---------------------------------------------------------------------------
+-- What an item disenchants into: every possible result with its chance and
+-- quantity, each priced, plus the expected value. Classic-era tables by item
+-- level (warcraft.wiki.gg "Disenchanting tables"). Shown in the window and on
+-- the normal item tooltips (bags, links), which the deTooltip setting turns off.
+---------------------------------------------------------------------------
+local DEOutcomes, AddDELines     -- set in the block below
+
+do
+    -- Mats (item id = fallback name, used until the game has the item cached).
+    local MAT_NAMES = {
+        [10940] = "Strange Dust", [11083] = "Soul Dust", [11137] = "Vision Dust",
+        [11176] = "Dream Dust", [16204] = "Illusion Dust",
+        [10938] = "Lesser Magic Essence", [10939] = "Greater Magic Essence",
+        [10998] = "Lesser Astral Essence", [11082] = "Greater Astral Essence",
+        [11134] = "Lesser Mystic Essence", [11135] = "Greater Mystic Essence",
+        [11174] = "Lesser Nether Essence", [11175] = "Greater Nether Essence",
+        [16202] = "Lesser Eternal Essence", [16203] = "Greater Eternal Essence",
+        [10978] = "Small Glimmering Shard", [11084] = "Large Glimmering Shard",
+        [11138] = "Small Glowing Shard", [11139] = "Large Glowing Shard",
+        [11177] = "Small Radiant Shard", [11178] = "Large Radiant Shard",
+        [14343] = "Small Brilliant Shard", [14344] = "Large Brilliant Shard",
+        [20725] = "Nexus Crystal",
+    }
+    -- Each bracket: { highest item level, { mat id, min, max, chance % }, ... }.
+    -- Brackets run from the previous one's top + 1; an item level above the
+    -- last bracket uses the last one (this realm has no later mats).
+    local GREEN_ARMOR = {
+        { 15, { 10940, 1, 2, 80 }, { 10938, 1, 2, 20 } },
+        { 20, { 10940, 2, 3, 75 }, { 10939, 1, 2, 20 }, { 10978, 1, 1, 5 } },
+        { 25, { 10940, 4, 6, 75 }, { 10998, 1, 2, 15 }, { 10978, 1, 1, 10 } },
+        { 30, { 11083, 1, 2, 75 }, { 11082, 1, 2, 20 }, { 11084, 1, 1, 5 } },
+        { 35, { 11083, 2, 5, 75 }, { 11134, 1, 2, 20 }, { 11138, 1, 1, 5 } },
+        { 40, { 11137, 1, 2, 75 }, { 11135, 1, 2, 20 }, { 11139, 1, 1, 5 } },
+        { 45, { 11137, 2, 5, 75 }, { 11174, 1, 2, 20 }, { 11177, 1, 1, 5 } },
+        { 50, { 11176, 1, 2, 75 }, { 11175, 1, 2, 20 }, { 11178, 1, 1, 5 } },
+        { 55, { 11176, 2, 5, 75 }, { 16202, 1, 2, 20 }, { 14343, 1, 1, 5 } },
+        { 60, { 16204, 1, 2, 75 }, { 16203, 1, 2, 20 }, { 14344, 1, 1, 5 } },
+        { 65, { 16204, 2, 5, 75 }, { 16203, 2, 3, 20 }, { 14344, 1, 1, 5 } },
+    }
+    local GREEN_WEAPON = {
+        { 15, { 10938, 1, 2, 80 }, { 10940, 1, 2, 20 } },
+        { 20, { 10939, 1, 2, 75 }, { 10940, 2, 3, 20 }, { 10978, 1, 1, 5 } },
+        { 25, { 10998, 1, 2, 75 }, { 10940, 4, 6, 15 }, { 10978, 1, 1, 10 } },
+        { 30, { 11082, 1, 2, 75 }, { 11083, 1, 2, 20 }, { 11084, 1, 1, 5 } },
+        { 35, { 11134, 1, 2, 75 }, { 11083, 2, 5, 20 }, { 11138, 1, 1, 5 } },
+        { 40, { 11135, 1, 2, 75 }, { 11137, 1, 2, 20 }, { 11139, 1, 1, 5 } },
+        { 45, { 11174, 1, 2, 75 }, { 11137, 2, 5, 20 }, { 11177, 1, 1, 5 } },
+        { 50, { 11175, 1, 2, 75 }, { 11176, 1, 2, 20 }, { 11178, 1, 1, 5 } },
+        { 55, { 16202, 1, 2, 75 }, { 11176, 2, 5, 22 }, { 14343, 1, 1, 3 } },
+        { 60, { 16203, 1, 2, 75 }, { 16204, 1, 2, 22 }, { 14344, 1, 1, 3 } },
+        { 65, { 16203, 2, 3, 75 }, { 16204, 2, 5, 22 }, { 14344, 1, 1, 3 } },
+    }
+    local RARE = {
+        { 25, { 10978, 1, 1, 100 } },
+        { 30, { 11084, 1, 1, 100 } },
+        { 35, { 11138, 1, 1, 100 } },
+        { 40, { 11139, 1, 1, 100 } },
+        { 45, { 11177, 1, 1, 100 } },
+        { 50, { 11178, 1, 1, 100 } },
+        { 55, { 14343, 1, 1, 100 } },
+        { 65, { 14344, 1, 1, 99.5 }, { 20725, 1, 1, 0.5 } },
+    }
+    local EPICS = {             -- epics start at item level 40
+        { 45, { 11177, 2, 4, 100 } },
+        { 50, { 11178, 2, 4, 100 } },
+        { 55, { 14343, 2, 4, 100 } },
+        { 60, { 20725, 1, 1, 100 } },
+        { 95, { 20725, 1, 2, 100 } },   -- wiki: 61-88; Naxxramas epics reach 92
+    }
+    local NOT_GEAR_DE = { [""] = true, INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_BAG = true,
+        INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true }
+
+    local function Bracket(list, ilvl)
+        for _, b in ipairs(list) do
+            if ilvl <= b[1] then return b end
+        end
+        return list[#list]
+    end
+
+    -- { rows = { { id, name, min, max, chance, price, priceFrom }... }, ev }
+    -- for an item link, or nil when it can't be disenchanted / isn't known.
+    DEOutcomes = function(link, d, quality)
+        if type(link) ~= "string" or api.IsSecret(link) then return nil end
+        d = d or api.ItemDetails(link)
+        quality = quality or d.quality
+        local ilvl = d.ilvl
+        if not quality or not ilvl or quality < 2 or quality > EPIC then return nil end
+        if d.classID ~= 2 and d.classID ~= 4 then return nil end
+        if not d.equipLoc or NOT_GEAR_DE[d.equipLoc] then return nil end
+        local list
+        if quality == 2 then list = (d.classID == 2) and GREEN_WEAPON or GREEN_ARMOR
+        elseif quality == 3 then list = RARE
+        else
+            if ilvl < 40 then return nil end
+            list = EPICS
+        end
+        -- A little past the top row is fine (same mats); much higher means
+        -- gear this table doesn't know, so show nothing rather than guess.
+        if ilvl > list[#list][1] + 5 then return nil end
+        local b = Bracket(list, ilvl)
+        local out = { rows = {}, ev = 0 }
+        for i = 2, #b do
+            local id, mn, mx, chance = b[i][1], b[i][2], b[i][3], b[i][4]
+            local price, from = MatPrice(nil, id)
+            local md = api.ItemDetails(id)
+            local name = md.name or MAT_NAMES[id] or ("item " .. id)
+            out.rows[#out.rows + 1] = { id = id, name = name, icon = md.icon, min = mn, max = mx, chance = chance,
+                price = price, priceFrom = from }
+            if price then out.ev = out.ev + chance / 100 * (mn + mx) / 2 * price end
+            -- A main mat (dust/essence) without an AH price makes the total a
+            -- low guess. A rare shard missing one barely moves it.
+            if from ~= "ah" and chance >= 15 then out.partial = true end
+        end
+        if out.ev <= 0 then out.ev = nil end
+        return out
+    end
+
+    -- The tooltip lines: "Disenchant  ~1g 20s", then one line per result.
+    AddDELines = function(tip, out)
+        local ev = GREY .. "no prices|r"
+        if out.ev then
+            ev = out.partial and (GREY .. "~" .. Money(out.ev) .. " (low guess)|r") or ("~" .. Money(out.ev))
+        end
+        tip:AddDoubleLine("Disenchant value", ev, 1, 0.82, 0, 1, 1, 1)
+        for _, r in ipairs(out.rows) do
+            local qty = (r.min == r.max) and (r.min .. "x") or (r.min .. "-" .. r.max .. "x")
+            local price = r.price and (Money(r.price) .. " ea") or " "
+            if r.priceFrom == "vendor" then price = GREY .. "vendor|r " .. price end
+            -- A small mat icon in front (|T...|t), when the game knows it.
+            local icon = (type(r.icon) == "number" or type(r.icon) == "string")
+                and ("|T" .. r.icon .. ":14:14:0:0|t ") or ""
+            tip:AddDoubleLine(string.format("  %s%s %s  %s%g%%|r", icon, r.name, qty, GREY, r.chance),
+                price, 0.85, 0.85, 0.85, 1, 1, 1)
+        end
+    end
+    ns.DEOutcomes = DEOutcomes
+
+    -- Normal item tooltips (bags, links). Only GameTooltip and ItemRefTooltip:
+    -- comparison tooltips would just repeat it. The Disenchant window's rows
+    -- draw these lines themselves (their owner is marked poogeyDERow).
+    local RefTip, Enums = _G["ItemRefTooltip"], _G["Enum"]
+    local function OnItem(tip)
+        if tip ~= GameTooltip and tip ~= RefTip then return end
+        if not ns.db or not ns.db.settings or ns.db.settings.deTooltip == false then return end
+        if tip.poogeyDEDone then return end
+        local owner = tip.GetOwner and tip:GetOwner()
+        if owner and owner.poogeyDERow then return end
+        local ok, _, link = pcall(tip.GetItem, tip)
+        if not ok or type(link) ~= "string" or api.IsSecret(link) then return end
+        local out = DEOutcomes(link)
+        if not out then return end
+        if tip.poogeyDEClears then tip.poogeyDEDone = true end
+        AddDELines(tip, out)
+        tip:Show()   -- resize to fit the new lines
+    end
+    local function Safe(tip)
+        local ok, err = pcall(OnItem, tip)
+        if not ok then ns.ReportError("disenchant tooltip: " .. tostring(err)) end
+    end
+    local function Cleared(tip) tip.poogeyDEDone = nil end
+
+    -- Hook a script only where the tooltip has it (pcall: never stop the file loading).
+    local function Hook(tip, script, fn)
+        if not (tip and tip.HookScript and tip.HasScript) then return end
+        local okHas, has = pcall(tip.HasScript, tip, script)
+        return okHas and has and pcall(tip.HookScript, tip, script, fn) or false
+    end
+    -- The "already added" mark is only safe where clearing the tooltip resets it.
+    for _, tip in ipairs({ GameTooltip, RefTip }) do
+        if Hook(tip, "OnTooltipCleared", Cleared) then tip.poogeyDEClears = true end
+    end
+    local tdp = _G["TooltipDataProcessor"]
+    if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function"
+        and type(Enums) == "table" and type(Enums.TooltipDataType) == "table" and Enums.TooltipDataType.Item then
+        pcall(tdp.AddTooltipPostCall, Enums.TooltipDataType.Item, Safe)
+    else
+        for _, tip in ipairs({ GameTooltip, RefTip }) do Hook(tip, "OnTooltipSetItem", Safe) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -227,7 +410,11 @@ local function Scan()
                     else
                         local e = { bag = bag, slot = slot, link = it.link, id = it.id, name = d.name or it.link,
                             quality = quality, icon = d.icon, bound = it.bound, locked = it.locked,
-                            vendor = d.sellPrice, ah = AHPrice(it.link, it.id), est = DEPrice(it.link) }
+                            vendor = d.sellPrice, ah = AHPrice(it.link, it.id) }
+                        -- Expected mats value: our outcome table, else Auctionator's guess.
+                        e.outcomes = DEOutcomes(it.link, d, quality)
+                        e.est = (e.outcomes and e.outcomes.ev) or DEPrice(it.link)
+                        e.estPartial = e.outcomes and e.outcomes.partial
                         -- What you'd get without disenchanting: the AH price if
                         -- it can be sold there, else what a vendor pays.
                         if e.ah and e.bound ~= true then e.worth, e.worthFrom = e.ah, "AH" else
@@ -390,8 +577,12 @@ local function RowTooltip(self)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Vendor: " .. Money(e.vendor) .. "   AH: " .. Money(e.ah)
         .. (e.bound and "  (soulbound)" or ""), 1, 1, 1, true)
-    GameTooltip:AddLine("Mats estimate: " .. Money(e.est)
-        .. (e.est and "" or (HasAuctionator() and "  (needs a newer Auctionator)" or "  (needs Auctionator)")), 1, 1, 1, true)
+    if e.outcomes then
+        AddDELines(GameTooltip, e.outcomes)
+    else
+        GameTooltip:AddLine("Mats estimate: " .. Money(e.est)
+            .. (e.est and "" or (HasAuctionator() and "  (needs a newer Auctionator)" or "  (needs Auctionator)")), 1, 1, 1, true)
+    end
     if e.state == "skipped" then
         GameTooltip:AddLine("Skipped: " .. tostring(e.reason) .. ". Right-click to try it again.", 1, 0.5, 0.5, true)
     elseif e.state == "ignored" then
@@ -423,6 +614,7 @@ local function CreateRow(parent, i)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
     r:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
     r:RegisterForClicks("RightButtonUp")
+    r.poogeyDERow = true   -- the item tooltip hook leaves these rows to RowTooltip
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(ROW_H - 4, ROW_H - 4)
@@ -555,9 +747,12 @@ local function CreateWindow()
     end)
     Tip(win.tEst, "Expected mats", function()
         local t = Totals()
-        if not HasAuctionator() then return "Needs the Auctionator addon (and a scan) to estimate." end
-        if t.estN == 0 then return "Your Auctionator version doesn't estimate disenchant value, or has no prices for these mats yet. Do a full scan at the AH." end
-        return { "Auctionator's guess at what the mats will sell for: " .. Money(t.est) .. " (" .. t.estN .. " of " .. t.n .. " items).",
+        if t.estN == 0 then
+            return HasAuctionator() and "No prices for these mats yet. Do a full scan at the AH."
+                or "Needs mat prices: install Auctionator and do a scan (vendor prices are used meanwhile)."
+        end
+        return { "What the mats should sell for on average: " .. Money(t.est) .. " (" .. t.estN .. " of " .. t.n .. " items).",
+            "Each item's possible results and their chances times your Auctionator prices. Hover a row to see them.",
             "Compare with Items worth: if the mats are worth less, sell the items instead." }
     end)
     Tip(win.tDone, "Disenchanted this run", function()
@@ -746,7 +941,9 @@ Refresh = function()
         row.worth:SetText(Money(e.worth))
         -- Green when the mats are worth more than the item, red when less.
         local est = Money(e.est)
-        if e.est and e.worth then est = (e.est >= e.worth and GREEN or RED) .. "*|r " .. est end
+        -- Not when some mats only had vendor prices: that total is a low guess.
+        if e.estPartial then est = GREY .. "?|r " .. est
+        elseif e.est and e.worth then est = (e.est >= e.worth and GREEN or RED) .. "*|r " .. est end
         row.est:SetText(est)
         row:SetAlpha(dim and 0.6 or 1)
         row:Show()

@@ -202,6 +202,35 @@ function api.CraftRecipes()
     return list
 end
 
+-- A profession's current skill (e.g. 225), by its localized name
+-- ("Enchanting"), or nil when the game doesn't tell. The open profession
+-- window is asked first (most reliable), then the character's skill list,
+-- which skips lines under a collapsed header. Every call existence-checked.
+function api.ProfessionRank(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local function Pick(ok, n, rank)
+        if ok and n == name and type(rank) == "number" and not api.IsSecret(rank) and rank > 0 then return rank end
+    end
+    for _, fn in ipairs({ GetCraftDisplaySkillLine or false, GetTradeSkillLine or false,
+        (T and T.GetTradeSkillLine) or false }) do
+        if fn then
+            local r = Pick(pcall(fn))
+            if r then return r end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        local okN, n = pcall(GetNumSkillLines)
+        for i = 1, (okN and type(n) == "number") and n or 0 do
+            local ok, lineName, isHeader, _, rank = pcall(GetSkillLineInfo, i)
+            if ok and not isHeader then
+                local r = Pick(true, lineName, rank)
+                if r then return r end
+            end
+        end
+    end
+    return nil
+end
+
 -- Item id from an item link, or nil.
 local function LinkID(link)
     if type(link) ~= "string" or api.IsSecret(link) then return nil end
@@ -310,6 +339,192 @@ function api.TradeSkillReagents()
     if T and T.GetAllRecipeIDs and T.GetRecipeInfo then return NewTradeSkillReagents() end
     if GetNumTradeSkills then return {} end
     return nil
+end
+
+-- Clickable links of the "Enchant ..." recipes in the open profession
+-- window: { [recipe name] = link } (clicking one shows the recipe and its
+-- mats). Tries the Craft window (classic Enchanting), then the TradeSkill
+-- window, then C_TradeSkillUI by recipe id. Every call is existence-checked
+-- and pcall'd; a link that is secret or not a real "|H" link is skipped.
+-- Empty table when nothing could be read; never errors.
+local function GoodRecipeLink(link)
+    return type(link) == "string" and not api.IsSecret(link) and link:find("|H", 1, true) ~= nil
+end
+
+local function FirstLink(fns, arg)
+    for _, fn in ipairs(fns) do
+        local ok, link = pcall(fn, arg)
+        if ok and GoodRecipeLink(link) then return link end
+    end
+end
+
+function api.EnchantRecipeLinks()
+    local out = {}
+    local function Want(name)
+        return type(name) == "string" and not api.IsSecret(name) and name:find("^Enchant ") ~= nil
+    end
+    -- Classic Craft window.
+    if GetNumCrafts and GetCraftInfo then
+        local fns = {}
+        if GetCraftRecipeLink then fns[#fns + 1] = GetCraftRecipeLink end
+        if GetCraftItemLink then fns[#fns + 1] = GetCraftItemLink end
+        local okN, n = pcall(GetNumCrafts)
+        if #fns > 0 and okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, _, craftType = pcall(GetCraftInfo, i)
+                if okI and craftType ~= "header" and Want(name) then
+                    out[name] = out[name] or FirstLink(fns, i)
+                end
+            end
+        end
+    end
+    -- Old TradeSkill window.
+    if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillRecipeLink then
+        local okN, n = pcall(GetNumTradeSkills)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, skillType = pcall(GetTradeSkillInfo, i)
+                if okI and skillType ~= "header" and skillType ~= "subheader" and Want(name) then
+                    out[name] = out[name] or FirstLink({ GetTradeSkillRecipeLink }, i)
+                end
+            end
+        end
+    end
+    -- Newer clients: by recipe id (the recipe id is the enchant's spell id).
+    if T and T.GetAllRecipeIDs and T.GetRecipeInfo then
+        local fns = {}
+        if T.GetRecipeLink then fns[#fns + 1] = T.GetRecipeLink end
+        if C_Spell and C_Spell.GetSpellLink then fns[#fns + 1] = C_Spell.GetSpellLink end
+        if GetSpellLink then fns[#fns + 1] = GetSpellLink end
+        local okIDs, ids = pcall(T.GetAllRecipeIDs)
+        if #fns > 0 and okIDs and type(ids) == "table" then
+            for _, recipeID in ipairs(ids) do
+                local okI, info = pcall(T.GetRecipeInfo, recipeID)
+                if okI and type(info) == "table" and Want(info.name) and info.learned ~= false then
+                    out[info.name] = out[info.name] or FirstLink(fns, recipeID)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Effect text of the "Enchant ..." recipes in the open profession window
+-- ("Permanently enchant bracers to increase Strength by 9."), for the
+-- recipe search (numbers like "+9"): { [recipe name] = text }. Same window
+-- order as api.EnchantRecipeLinks; every call existence-checked and
+-- pcall'd. Text that's secret, empty or not loaded yet is skipped. Empty
+-- table when nothing could be read; never errors.
+function api.EnchantRecipeEffects()
+    local out = {}
+    local function Good(name, text)
+        return type(name) == "string" and not api.IsSecret(name) and name:find("^Enchant ") ~= nil
+            and type(text) == "string" and not api.IsSecret(text) and text ~= ""
+    end
+    if GetNumCrafts and GetCraftInfo and GetCraftDescription then
+        local okN, n = pcall(GetNumCrafts)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, _, craftType = pcall(GetCraftInfo, i)
+                if okI and craftType ~= "header" then
+                    local okD, text = pcall(GetCraftDescription, i)
+                    if okD and Good(name, text) then out[name] = out[name] or text end
+                end
+            end
+        end
+    end
+    if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillDescription then
+        local okN, n = pcall(GetNumTradeSkills)
+        if okN and not api.IsSecret(n) then
+            for i = 1, tonumber(n) or 0 do
+                local okI, name, skillType = pcall(GetTradeSkillInfo, i)
+                if okI and skillType ~= "header" and skillType ~= "subheader" then
+                    local okD, text = pcall(GetTradeSkillDescription, i)
+                    if okD and Good(name, text) then out[name] = out[name] or text end
+                end
+            end
+        end
+    end
+    if T and T.GetAllRecipeIDs and T.GetRecipeInfo and T.GetRecipeDescription then
+        local okIDs, ids = pcall(T.GetAllRecipeIDs)
+        for _, recipeID in ipairs(okIDs and type(ids) == "table" and ids or {}) do
+            local okI, info = pcall(T.GetRecipeInfo, recipeID)
+            if okI and type(info) == "table" and info.learned ~= false then
+                local okD, text = pcall(T.GetRecipeDescription, recipeID)
+                if okD and Good(info.name, text) then out[info.name] = out[info.name] or text end
+            end
+        end
+    end
+    return out
+end
+
+
+-- The effect line of a recipe/spell link's tooltip ("Permanently enchant
+-- bracers to increase Strength by 9."), for clients whose profession
+-- window gives no description. Reads C_TooltipInfo where it exists, else a
+-- hidden tooltip of our own. The longest line that isn't the reagents or
+-- a requirement. nil when nothing could be read; never errors.
+local scanTip
+local function TipLines(link)
+    local lines = {}
+    if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
+        local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+        if ok and type(data) == "table" and type(data.lines) == "table" then
+            for _, l in ipairs(data.lines) do
+                local t = type(l) == "table" and l.leftText
+                if type(t) == "string" and not api.IsSecret(t) then lines[#lines + 1] = t end
+            end
+        end
+        if #lines > 0 then return lines end
+    end
+    if not scanTip then
+        local ok, tip = pcall(CreateFrame, "GameTooltip", "PoogeyToolsScanTip", UIParent, "GameTooltipTemplate")
+        if not ok or not tip then return lines end
+        scanTip = tip
+    end
+    scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+    scanTip:ClearLines()
+    if not pcall(scanTip.SetHyperlink, scanTip, link) then return lines end
+    -- Line by line, in order (the template's own named lines).
+    for i = 1, scanTip:NumLines() or 0 do
+        local fs = _G["PoogeyToolsScanTipTextLeft" .. i]
+        local t = fs and fs.GetText and fs:GetText()
+        if type(t) == "string" and not api.IsSecret(t) and t ~= "" then lines[#lines + 1] = t end
+    end
+    scanTip:Hide()
+    return lines
+end
+
+function api.LinkEffectText(link)
+    if type(link) ~= "string" or api.IsSecret(link) or not link:find("|H", 1, true) then return nil end
+    -- Enchant and spell links carry the spell id: its description, where
+    -- the client can give it.
+    local id = tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
+    if id and C_Spell and C_Spell.GetSpellDescription then
+        local okD, text = pcall(C_Spell.GetSpellDescription, id)
+        if okD and type(text) == "string" and not api.IsSecret(text) and text ~= "" and not text:find("$", 1, true) then
+            return text
+        end
+    end
+    local ok, lines = pcall(TipLines, link)
+    if not ok or type(lines) ~= "table" then return nil end
+    local best
+    for i, t in ipairs(lines) do
+        local low = t:lower()
+        if (i > 1 or #lines == 1) and not low:find("^reagents") and not low:find("^requires") and not low:find("^tools")
+            and not low:find("^%[") and (not best or #t > #best) then
+            best = t
+        end
+    end
+    return best
+end
+
+-- Which recipe-link calls this client has (for /poogey debug).
+function api.RecipeLinkCalls()
+    local function Has(v) return v and "yes" or "no" end
+    return "GetCraftRecipeLink=" .. Has(GetCraftRecipeLink) .. " GetCraftItemLink=" .. Has(GetCraftItemLink)
+        .. " GetTradeSkillRecipeLink=" .. Has(GetTradeSkillRecipeLink)
+        .. " C_TradeSkillUI.GetRecipeLink=" .. Has(T and T.GetRecipeLink)
 end
 
 -- Starts casting an enchant recipe by name through the open profession
@@ -854,10 +1069,11 @@ end
 -- (issecretvalue exists, like this one) that taints the chat box: later,
 -- when the game puts a hidden name or text into it (e.g. in a dungeon),
 -- its own code fails every frame ("Secret values are only allowed during
--- untainted execution", seen 2026-12-12). So on those clients the addon
--- never touches the chat box: it prints a name you can click in chat
--- instead (a click there is the game's own, untainted). Elsewhere it opens
--- the whisper as before. Returns true if it did either.
+-- untainted execution", seen 2026-12-12; ChatFrameEditBox OnUpdate reads
+-- fields our code wrote). No secure path opens it either. So on those
+-- clients the addon never touches the chat box: it opens its own small
+-- box instead (QuickChat.lua). Elsewhere it opens the whisper as before.
+-- Returns true if it did either.
 function api.ChatBoxSafe()
     return issecret == nil
 end
@@ -865,6 +1081,7 @@ end
 function api.OpenWhisper(name)
     if type(name) ~= "string" or api.IsSecret(name) or name == "" then return false end
     if not api.ChatBoxSafe() then
+        if ns.QuickChat and ns.QuickChat("WHISPER", name) then return true end
         local short = name:match("^[^%-]+") or name
         ns.Print("click to whisper: |Hplayer:" .. name .. "|h|cffffd100[" .. short .. "]|r|h")
         return true
@@ -880,10 +1097,14 @@ function api.OpenWhisper(name)
 end
 
 -- Opens the chat box on "/p " etc. Where that would taint it (see above),
--- does nothing and returns false.
+-- "/p " and "/ra " open the addon's own box instead; anything else does
+-- nothing and returns false.
+local QUICK_KIND = { ["/p "] = "PARTY", ["/ra "] = "RAID" }
 local openChatNoted
 function api.OpenChat(text)
     if not api.ChatBoxSafe() then
+        local kind = QUICK_KIND[text]
+        if kind and ns.QuickChat and ns.QuickChat(kind) then return true end
         if not openChatNoted then
             openChatNoted = true
             ns.Print("on this client addons can't open your chat box without breaking it. Press Enter and type "
@@ -1067,6 +1288,42 @@ function api.BagSlots(bag)
     local ok, n = pcall(fn, bag)
     n = ok and tonumber(n)
     return n or 0
+end
+
+-- Free slots in a bag, or nil when the client can't say. Second result:
+-- the bag's family (0 = a normal bag; anything else is a quiver, ammo
+-- pouch, soul bag or the like), or nil.
+function api.BagFreeSlots(bag)
+    local fn = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+    if not fn then return nil end
+    local ok, n, family = pcall(fn, bag)
+    n = ok and tonumber(n)
+    if not n or api.IsSecret(n) then return nil end
+    family = tonumber(family)
+    if family and api.IsSecret(family) then family = nil end
+    return n, family
+end
+
+-- The item ID of the bag sitting in bag slot `bag` (1-4 in your bags,
+-- 5-10 in the bank), or nil (empty slot, or the client can't say).
+function api.ContainerBagItemID(bag)
+    local toInv = (C_Container and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
+    if not toInv or not GetInventoryItemID then return nil end
+    local ok, slot = pcall(toInv, bag)
+    if not ok or type(slot) ~= "number" or api.IsSecret(slot) then return nil end
+    local ok2, id = pcall(GetInventoryItemID, "player", slot)
+    id = ok2 and tonumber(id)
+    if not id or api.IsSecret(id) then return nil end
+    return id
+end
+
+-- How many bank bag slots this character has bought, or nil.
+function api.BankSlotsBought()
+    if not GetNumBankSlots then return nil end
+    local ok, n = pcall(GetNumBankSlots)
+    n = ok and tonumber(n)
+    if not n or api.IsSecret(n) then return nil end
+    return n
 end
 
 -- The item in a bag slot: { link, id, count, quality, locked, bound }, or
@@ -1308,6 +1565,8 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "  C_TradeSkillUI.GetAllRecipeIDs=" .. Has("C_TradeSkillUI.GetAllRecipeIDs")
         .. "  C_TradeSkillUI.GetRecipeCooldown=" .. Has("C_TradeSkillUI.GetRecipeCooldown"))
     line("last profession scan", ns.cdScanInfo and ns.cdScanInfo.result or "?")
+    line("cooldown fixes", string.format("%d saved repaired at login, %d bad readings skipped",
+        ns.cdRepaired or 0, ns.cdBadReads or 0))
     line("reagent API", "GetCraftNumReagents=" .. Has("GetCraftNumReagents")
         .. "  GetTradeSkillNumReagents=" .. Has("GetTradeSkillNumReagents")
         .. "  C_TradeSkillUI.GetRecipeNumReagents=" .. Has("C_TradeSkillUI.GetRecipeNumReagents")
@@ -1316,6 +1575,11 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     line("profession link API", "C_TradeSkillUI.GetTradeSkillListLink=" .. Has("C_TradeSkillUI.GetTradeSkillListLink")
         .. "  GetTradeSkillListLink=" .. Has("GetTradeSkillListLink")
         .. "  Enchanting link saved: " .. ((type(saved) == "string" and saved ~= "") and "yes" or "no"))
+    line("skill API", "GetCraftDisplaySkillLine=" .. Has("GetCraftDisplaySkillLine")
+        .. "  GetTradeSkillLine=" .. Has("GetTradeSkillLine")
+        .. "  C_TradeSkillUI.GetTradeSkillLine=" .. Has("C_TradeSkillUI.GetTradeSkillLine")
+        .. "  GetSkillLineInfo=" .. Has("GetSkillLineInfo")
+        .. "  Enchanting skill: " .. tostring(api.ProfessionRank(api.SpellName(7411) or "Enchanting")))
     line("spell API", "C_Spell.GetSpellCooldown=" .. Has("C_Spell.GetSpellCooldown")
         .. "  GetSpellCooldown=" .. Has("GetSpellCooldown"))
     local okS, start, duration = pcall(api.SpellCooldown, 18560)
@@ -1350,5 +1614,9 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         for i, err in ipairs(ns.errors) do line("error " .. i, err) end
     else
         line("errors", "none this session")
+    end
+    if ns.ErrorCount then
+        line("Lua errors", ns.ErrorCount() .. " from Poogey Tools this session ("
+            .. (type(BugGrabber) == "table" and "BugSack" or "own catcher") .. "); /poogey errors to copy them")
     end
 end)

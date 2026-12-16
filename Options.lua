@@ -156,12 +156,31 @@ local function CreatePanel()
     AddCheck("Alert when a cooldown becomes ready while you're online", OnByDefault("readyAlert"))
     AddCheck("Play a sound with alerts", OnByDefault("alertSound"))
     do
+        local get, set = OnByDefault("readyBox")
+        AddCheck("Keep a \"Cooldowns ready\" box on screen until you close it", get, function(v)
+            set(v)
+            if ns.RefreshReadyBox then ns.RefreshReadyBox() end
+        end)
+    end
+    do
         local get, set = OnByDefault("enchantPopup")
         AddCheck("Trade window: show clickable enchant buttons for their item", get, function(v)
             set(v)
             if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
         end)
     end
+    do
+        -- Indented under the popup switch: it only matters when that's on.
+        -- Off by default (nil = off).
+        local cb = AddCheck("...put it next to the Working trade window (with Accept, even for mats-only trades)",
+            function() return ns.db.settings.enchantPopupBeside == true end,
+            function(v)
+                ns.db.settings.enchantPopupBeside = v and true or false
+                if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end
+            end)
+        cb:SetPoint("TOPLEFT", 40, y + 28)
+    end
+    AddCheck("Item tooltips: show what an item disenchants into, and its value", OnByDefault("deTooltip"))
     do
         local get, set = OnByDefault("updateNotice")
         AddCheck("Tell me when a newer Poogey Tools is out (chat line + title bar note)", get, function(v)

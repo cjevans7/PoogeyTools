@@ -145,6 +145,13 @@ written in plain language and must stay accurate.
 - Every `function`/`if`/`for`/`while`/`do` needs its `end` (luacheck catches
   a missing one, but not one closed in the wrong place).
 - `local` functions must be defined above the code that calls them.
+- At most 200 locals active at once per function, **including a file's top
+  level**, and 60 upvalues per function. Going over makes the whole file fail
+  to load, and luacheck does not catch it. `Trade.lua` is near the limit
+  (about 187 top-level locals in Dec 2026): put new self-contained helpers
+  inside a `do ... end` block (see the recipe picker and star marker there;
+  their locals are freed at the block's `end`), or split a section into its
+  own file like `TradeAds.lua`, instead of adding more top-level locals.
 - String patterns are Lua patterns, not regex: escape `-`, `.`, `%`, `(` with `%`.
 
 ## Files
@@ -154,6 +161,7 @@ written in plain language and must stay accurate.
 | `Core.lua` | event dispatch, saved data + migrations, character records, slash commands, shared helpers |
 | `Compat.lua` | API wrappers for different clients, `/poogey debug` |
 | `Skin.lua` | optional atrocityEssentials skinning, resize grip |
+| `QuickChat.lua` | the addon's own small whisper/party chat bar, used where opening the game's chat box would taint it |
 | `Gold.lua`, `Reputation.lua`, `Cooldowns.lua` | per-character tracking |
 | `UI.lua` | main window and tabs |
 | `Notify.lua` | cooldown alerts |
@@ -161,8 +169,12 @@ written in plain language and must stay accurate.
 | `Trade.lua` | trade/enchanting work mode: board, requests, setup |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
+| `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |
+| `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: copies saved data to a shared folder (OneDrive) and builds `PCSyncData.lua`; runs as a hidden scheduled task. Only ever reads WTF |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
+| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
+| `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
 | `Options.lua` | Interface Options panel |
 | `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |

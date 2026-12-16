@@ -3,3 +3,12 @@
 
 # Personal Claude Code settings (shared ones in .claude/ are kept)
 .claude/settings.local.json
+
+# PC sync: made on each PC, never committed (PCSync.ps1)
+PCSyncData.lua
+PCSyncData.lua.tmp
+PCSync.cfg
+PCSync.log
+
+# Auto-update log (AutoUpdate.ps1)
+AutoUpdate.log

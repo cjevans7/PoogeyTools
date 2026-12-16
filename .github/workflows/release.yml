@@ -48,6 +48,11 @@ jobs:
           [ -n "$lua" ] || { echo "No .lua files listed in the .toc"; exit 1; }
           files="PoogeyTools.toc Bindings.xml README.md migrate-from-altledger.ps1 $lua"
           for f in $files; do
+            # Made on each PC by PCSync.ps1 (gitignored): the zip gets an empty one.
+            if [ "$f" = PCSyncData.lua ]; then
+              printf 'local _, ns = ...\nns.pcSyncInbox = {}\n' > "out/PoogeyTools/$f"
+              continue
+            fi
             [ -f "$f" ] || { echo "Missing file to package: $f"; exit 1; }
             cp "$f" out/PoogeyTools/
           done

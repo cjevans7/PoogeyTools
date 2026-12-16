@@ -95,11 +95,197 @@ local function SaveReagents(scanned)
     if changed then Refresh() end
 end
 
-local function ScanCraft() SaveReagents(api.CraftReagents()) end
+---------------------------------------------------------------------------
+-- Saved recipe links (account-wide, db.enchantLinks = { [recipe] = link }):
+-- learned from the Enchanting window like the mats, so a row's Send recipes
+-- can whisper the recipes a buyer asked for with the window closed. A
+-- link is only ever replaced by a newer good one, never cleared.
+---------------------------------------------------------------------------
+local function Links()
+    if type(ns.db.enchantLinks) ~= "table" then ns.db.enchantLinks = {} end
+    return ns.db.enchantLinks
+end
+
+-- Effect text fit to save: colour and link codes out, spaces squeezed,
+-- at most 150 characters. nil when empty, or when it has unfilled "$s1"
+-- numbers (useless for number search).
+local function CleanEffect(text)
+    if type(text) ~= "string" or api.IsSecret(text) then return nil end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", "")
+    text = strtrim((text:gsub("%s+", " ")))
+    if text == "" or text:find("$", 1, true) then return nil end
+    return text:sub(1, 150)
+end
+
+local function SaveLinks()
+    if not api.EnchantRecipeLinks then return end
+    local ok, scanned = pcall(api.EnchantRecipeLinks)
+    if not ok or type(scanned) ~= "table" then return end
+    local links = Links()
+    for name, link in pairs(scanned) do
+        if type(name) == "string" and type(link) == "string" then links[name] = link end
+    end
+    -- Effect text too (db.enchantEffects = { [recipe] = text }), so the
+    -- recipe search finds "+9 bracer". Like links: only replaced by a
+    -- newer good one, never cleared. Capped in length.
+    if not api.EnchantRecipeEffects then return end
+    local okE, effects = pcall(api.EnchantRecipeEffects)
+    if not okE or type(effects) ~= "table" then return end
+    if type(ns.db.enchantEffects) ~= "table" then ns.db.enchantEffects = {} end
+    for name, text in pairs(effects) do
+        -- Colour and link codes out; text with unfilled "$s1" numbers is
+        -- useless for number search, so it's skipped.
+        if type(name) == "string" and name:find("^Enchant ") and type(text) == "string" then
+            text = CleanEffect(text)
+            if text then ns.db.enchantEffects[name] = text end
+        end
+    end
+end
+
+local function LinkFor(name)
+    local link = type(name) == "string" and ns.db and type(ns.db.enchantLinks) == "table"
+        and ns.db.enchantLinks[name]
+    if type(link) == "string" and not api.IsSecret(link) and link:find("|H", 1, true) then return link end
+end
+
+-- "Crusader: 4 Large Brilliant Shard, 2 Righteous Orb" from saved mats,
+-- for a recipe with no saved link. nil when its mats aren't known either.
+local function MatsLine(name)
+    local list = MatsFor(name)
+    if not list then return nil end
+    local parts = {}
+    for _, r in ipairs(list) do
+        if type(r) == "table" and type(r.name) == "string" then
+            parts[#parts + 1] = (tonumber(r.count) or 1) .. " " .. r.name
+        end
+    end
+    if #parts == 0 then return nil end
+    local label = ns.EnchantLabel and ns.EnchantLabel(name) or name
+    return label .. ": " .. table.concat(parts, ", ")
+end
+
+-- One whisper (at most 255 bytes) for the given recipe names: each one's
+-- saved link, or its mats as text when there's no link. Returns
+--   msg      the text to send, or nil when nothing could be put in it
+--   sent     recipe names that went in
+--   left     recipe names that didn't fit, or have neither link nor mats
+local MAX_MSG = 255
+function ns.EnchantRecipeMessage(names)
+    local pieces, sent, left = {}, {}, {}
+    local len = 0
+    for _, name in ipairs(type(names) == "table" and names or {}) do
+        local piece = LinkFor(name) or MatsLine(name)
+        if type(name) == "string" then
+            local add = piece and (#pieces > 0 and #piece + 3 or #piece)
+            if piece and len + add <= MAX_MSG then
+                pieces[#pieces + 1] = piece
+                sent[#sent + 1] = name
+                len = len + add
+            else
+                left[#left + 1] = name
+            end
+        end
+    end
+    if #pieces == 0 then return nil, sent, left end
+    return table.concat(pieces, " / "), sent, left
+end
+
+-- Recipes with a saved link but no effect text (this client's window gave
+-- none): read it from the link's tooltip, once per recipe per session.
+local effectTried = {}
+local function FillEffects()
+    if not api.LinkEffectText or not ns.db then return end
+    if type(ns.db.enchantEffects) ~= "table" then ns.db.enchantEffects = {} end
+    local eff = ns.db.enchantEffects
+    for name in pairs(type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do
+        -- Up to 3 tries a session (spell data can load a moment later).
+        local tries = effectTried[name] or 0
+        if type(name) == "string" and name:find("^Enchant ") and not eff[name] and tries < 3 then
+            effectTried[name] = tries + 1
+            local link = LinkFor(name)
+            local text = link and CleanEffect(api.LinkEffectText(link))
+            if text then eff[name] = text end
+        end
+    end
+end
+
+-- Recipes for the search box (the recipe basket): every enchant with a
+-- saved link or saved mats whose text holds all the typed words (any
+-- order, any case). Its text is the name, short label, the words buyers
+-- use for it (TradeAds catalogue keys and learned names) and its effect
+-- ("...increase Strength by 9."). A number ("+9", "9", "9%") must match a
+-- whole number there, so "+9 bracer" finds the +9 bracer enchants and
+-- "+10" doesn't find "+100". A word ending in "s" also matches without it
+-- ("bracers"). Short labels starting with the first word come first, then
+-- A-Z by label. At most `max`.
+function ns.EnchantRecipeSearch(query, max)
+    FillEffects()
+    local words, numbers = {}, {}
+    -- Little words people type ("+10 to bracers") are skipped.
+    local filler = { to = true, ["for"] = true, on = true, the = true, a = true, an = true, of = true, ["in"] = true }
+    for w in tostring(query or ""):lower():gmatch("%S+") do
+        local n = w:match("^%+?(%d+)%%?$")
+        if n then numbers[#numbers + 1] = tostring(tonumber(n))
+        elseif not filler[w] then words[#words + 1] = w end
+    end
+    local effects = ns.db and type(ns.db.enchantEffects) == "table" and ns.db.enchantEffects or {}
+    local seen, found = {}, {}
+    local function Consider(name)
+        if type(name) ~= "string" or seen[name] or not name:find("^Enchant ") then return end
+        seen[name] = true
+        local label = ns.EnchantLabel and ns.EnchantLabel(name) or name
+        local extra = ns.EnchantSearchWords and ns.EnchantSearchWords(name) or ""
+        local effect = type(effects[name]) == "string" and effects[name] or ""
+        local hay = (name .. " " .. label .. " " .. extra .. " " .. effect):lower()
+        for _, w in ipairs(words) do
+            if not hay:find(w, 1, true) and not (#w > 3 and w:sub(-1) == "s" and hay:find(w:sub(1, -2), 1, true)) then
+                return
+            end
+        end
+        if #numbers > 0 then
+            local have = {}
+            for d in hay:gmatch("%d+") do have[tostring(tonumber(d))] = true end
+            for _, n in ipairs(numbers) do
+                if not have[n] then return end
+            end
+        end
+        local starts = words[1] and label:lower():sub(1, #words[1]) == words[1]
+        found[#found + 1] = { name = name, label = label:lower(), starts = starts and 0 or 1 }
+    end
+    if ns.db then
+        for name in pairs(type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do Consider(name) end
+        for name in pairs(Mats()) do Consider(name) end
+    end
+    table.sort(found, function(a, b)
+        if a.starts ~= b.starts then return a.starts < b.starts end
+        if a.label ~= b.label then return a.label < b.label end
+        return a.name < b.name
+    end)
+    local out = {}
+    for i = 1, math.min(#found, max or 8) do out[i] = found[i].name end
+    return out
+end
+
+-- True when a recipe's link is saved (the search box marks the others
+-- "mats as text").
+function ns.EnchantHasLink(name) return LinkFor(name) ~= nil end
+
+-- How many recipe links are saved (for /poogey debug).
+function ns.EnchantLinkCount()
+    local n = 0
+    for _ in pairs(ns.db and type(ns.db.enchantLinks) == "table" and ns.db.enchantLinks or {}) do n = n + 1 end
+    return n
+end
+
+local function ScanCraft()
+    SaveReagents(api.CraftReagents())
+    SaveLinks()
+end
 local function ScanTradeSkill()
     local linked = (C_TradeSkillUI and C_TradeSkillUI.IsTradeSkillLinked) or IsTradeSkillLinked
     if linked and linked() then return end
     SaveReagents(api.TradeSkillReagents())
+    SaveLinks()
 end
 -- Reagent info can arrive a moment after the window opens.
 ns.On("CRAFT_SHOW", function()
@@ -742,6 +928,12 @@ local function CreatePopup()
     f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -ROWS_TOP - POPUP_ROWS * ROW_H)
     f.more:SetPoint("RIGHT", f, "RIGHT", -10, 0)
     f.more:SetJustifyH("LEFT")
+    -- The short form's one line (no item to enchant, or none you know).
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.note:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -ROWS_TOP)
+    f.note:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+    f.note:SetJustifyH("LEFT")
+    f.note:Hide()
 
     -- Accept trade: only from your click, never from an event or a row.
     local accept = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -755,6 +947,9 @@ local function CreatePopup()
             .. "They still have to accept on theirs.", 1, 1, 1, true)
         if not self:IsEnabled() then
             GameTooltip:AddLine("Put an enchant on their item first.", 1, 0.82, 0, true)
+        elseif f.short then
+            GameTooltip:AddLine("Check what they put in first: this accepts the trade as it is.",
+                1, 0.82, 0, true)
         end
         GameTooltip:Show()
     end)
@@ -785,6 +980,73 @@ local function HidePopup()
 end
 
 local POPUP_W = 250
+local BESIDE_W = 320                -- beside the Working window: room for long names
+local GAP = 4
+local SHORT_H = ROWS_TOP + 16 + 10 + 28     -- title, one line, Accept
+local ENCHANT_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "TradeFrame" }
+local winHooked
+
+local function BesideEnabled()
+    -- Off by default (nil = off): the popup hangs under the trade window,
+    -- which you can now drag anywhere (MoveFrames.lua).
+    return ns.db and type(ns.db.settings) == "table" and ns.db.settings.enchantPopupBeside == true
+end
+
+-- A frame's rectangle in UIParent's units: left, bottom, right, top.
+local function Rect(fr)
+    local l, b, w, h = fr:GetRect()
+    if not (l and b and w and h) then return nil end
+    local s = fr:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return l * s, b * s, (l + w) * s, (b + h) * s
+end
+
+-- True when the box would cover your open Enchanting window, or the
+-- game's trade window (you check their slots there).
+local function CoversEnchanting(l, b, r, t)
+    for _, name in ipairs(ENCHANT_FRAMES) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+            local l2, b2, r2, t2 = Rect(fr)
+            if l2 and l < r2 and r > l2 and b < t2 and t > b2 then return true end
+        end
+    end
+    return false
+end
+
+-- Which side of the Working window a popup `h` tall fits on (on screen,
+-- off the Enchanting window): "right", "left", or nil for neither.
+local function BesideSide(win, h)
+    local l, _, r, t = Rect(win)
+    if not l then return nil end
+    local sw = UIParent:GetWidth()
+    local b = t - h
+    -- Running off the bottom would get it pushed up, maybe onto a window.
+    if b < 0 then return nil end
+    if r + GAP + BESIDE_W <= sw and not CoversEnchanting(r + GAP, b, r + GAP + BESIDE_W, t) then
+        return "right"
+    end
+    if l - GAP - BESIDE_W >= 0 and not CoversEnchanting(l - GAP - BESIDE_W, b, l - GAP, t) then
+        return "left"
+    end
+    return nil
+end
+
+-- The Working window while the popup may sit beside it, else nil. Moving,
+-- resizing, hiding or showing it places the popup again.
+local function WorkWindow()
+    local win = BesideEnabled() and ns.TradeWorkWindow and ns.TradeWorkWindow()
+    if not win then return nil end
+    if not winHooked and win.HookScript then
+        winHooked = true
+        local function Again()
+            if popup and TradeFrame and TradeFrame:IsShown() then UpdatePopup() end
+        end
+        for _, s in ipairs({ "OnDragStop", "OnSizeChanged", "OnHide", "OnShow" }) do
+            win:HookScript(s, ns.Safe(Again))
+        end
+    end
+    return win
+end
 
 -- The mats panel goes under the trade window, as wide as it, or under the
 -- enchant popup when that's showing. Not clamped: if a tall stack runs off
@@ -797,9 +1059,26 @@ PlacePanel = function()
     panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
 end
 
--- Under the trade window, as wide as it (the Enchanting window opens to
--- the side). Positions are converted to UIParent's scale.
-local function PlacePopup()
+-- Beside the Working window (`side` from BesideSide), else under the trade
+-- window, as wide as it (the Enchanting window opens to the side). Always
+-- placed by numbers on UIParent, never anchored to another frame: the mats
+-- panel (part of the game's trade window) hangs from the popup, and the
+-- game refuses to anchor the popup to anything else then, so it never
+-- showed. Beside the Working window it's placed again when you let go of
+-- that window after a drag or resize.
+local function PlacePopup(win, side)
+    if win and side then
+        local l, _, r, t = Rect(win)
+        if l then
+            local x = (side == "right") and (r + GAP) or (l - GAP - BESIDE_W)
+            local ok = pcall(function()
+                popup:SetWidth(BESIDE_W)
+                popup:ClearAllPoints()
+                popup:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, t)
+            end)
+            if ok then return true end
+        end
+    end
     local x, y = TradeFrame:GetLeft(), TradeFrame:GetBottom()
     if not x or not y then return false end
     local s = TradeFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -822,15 +1101,33 @@ UpdatePopup = function()
     local wants = (panel and panel.target and ns.TradeWantsFor and ns.TradeWantsFor(panel.target)) or {}
     local got = panel and panel.target and ns.TradeGotten and ns.TradeGotten(panel.target) or nil
     local list = itemLink and SlotEnchants(itemLink, offered, wants, got)
-    if not list or #list == 0 then
+    local full = list and #list > 0
+    local shown = full and math.min(#list, POPUP_ROWS) or 0
+    local extra = full and (#list - shown) or 0
+    local h = full and (ROWS_TOP + shown * ROW_H + (extra > 0 and 14 or 0) + 10 + 28) or SHORT_H
+    -- Beside the Working window when it's up and a side is free.
+    local win = WorkWindow()
+    local side = win and BesideSide(win, h)
+    -- Nothing to enchant: the short form (just Accept) shows only beside
+    -- the Working window, where the game's own Trade button is far away.
+    if not full and not side then
         HidePopup()
         return
     end
     popup.itemLink = itemLink
-    popup.title:SetText("Enchant " .. itemLink)
-    local shown = math.min(#list, POPUP_ROWS)
+    popup.short = not full
+    if full then
+        popup.title:SetText("Enchant " .. itemLink)
+        popup.note:Hide()
+    else
+        local who = panel and panel.target
+        popup.title:SetText(who and ("Trade with " .. who) or "Trade")
+        popup.note:SetText(itemLink and "No enchants you know for their item."
+            or "No item to enchant (mats or gold only).")
+        popup.note:Show()
+    end
     for i, row in ipairs(popup.rows) do
-        local e = list[i]
+        local e = full and list[i] or nil
         row.entry = e
         if e then
             row.text:SetText(RowText(e))
@@ -839,22 +1136,22 @@ UpdatePopup = function()
             row:Hide()
         end
     end
-    local extra = #list - shown
     popup.more:SetText(extra > 0 and ("+" .. extra .. " more in your Enchanting window") or "")
-    if not PlacePopup() then
+    if not PlacePopup(win, side) then
         HidePopup()
         return
     end
-    -- Accept is live once an enchant is waiting on their item.
+    -- With an item, Accept is live once an enchant is waiting on it. With
+    -- nothing to enchant, it's live straight away (still only your click).
     local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
-    if api.TradeTargetEnchant(slot) then
+    if not full or api.TradeTargetEnchant(slot) then
         popup.accept:SetText("Accept trade")
         popup.accept:Enable()
     else
         popup.accept:SetText("Accept trade (enchant first)")
         popup.accept:Disable()
     end
-    popup:SetHeight(ROWS_TOP + shown * ROW_H + (extra > 0 and 14 or 0) + 10 + 28)
+    popup:SetHeight(h)
     popup:Show()
     -- A tooltip open on a row that just changed shows the new enchant.
     local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
@@ -1019,7 +1316,9 @@ function ns.MatsDebugInfo()
     end
     local T = C_TradeSkillUI
     local function Has(k) return (T and T[k]) and "yes" or "no" end
-    return n .. " enchants with known mats; open window now: craft " .. Scan(api.CraftReagents)
+    return n .. " enchants with known mats, " .. ns.EnchantLinkCount() .. " recipe links saved ("
+        .. (api.RecipeLinkCalls and api.RecipeLinkCalls() or "?") .. ")"
+        .. "; open window now: craft " .. Scan(api.CraftReagents)
         .. ", tradeskill " .. Scan(api.TradeSkillReagents)
         .. "; C_TradeSkillUI GetRecipeSchematic=" .. Has("GetRecipeSchematic")
         .. " GetRecipeNumReagents=" .. Has("GetRecipeNumReagents")

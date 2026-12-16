@@ -1,13 +1,14 @@
 -- PoogeyTools: Trade
 -- The "I'm working trade" tab, for selling enchants (or any service).
--- Press Start working and, until you stop:
+-- Press Clock in and, until you clock out:
 --   * gold per hour runs (GoldPerHour.lua does the counting)
 -- The Board view shows two lists, one above the other:
 --   * Requests (top): everyone who whispers you, and everyone you whisper
 --     from the board, with the conversation, until you mark them done
 --   * Board (below): posts in any chat channel you're in, /say or /yell
 --     that contain one of your watch words, newest first, one per player
--- Clicking a row opens a blank whisper; you press Enter yourself. Got you
+-- Clicking a row opens a blank whisper (on this client the addon's own
+-- quick chat box, QuickChat.lua); you press Enter yourself. Got you
 -- (quick reply), Ask, Done's thank-you and Post ad (TradeAds.lua) send
 -- straight from a click.
 
@@ -68,7 +69,12 @@ local function S()
     if t.repeatFilter == nil then t.repeatFilter = true end
     if t.repeatMax == nil then t.repeatMax = 4 end
     if type(t.blocked) ~= "table" then t.blocked = {} end
-    if t.reply == nil then t.reply = "" end
+    -- Got you used to start blank, so it only opened a whisper. Fill the
+    -- untouched blank once; a reply you clear yourself after that stays blank.
+    if t.reply == nil or (t.reply == "" and not t.replyFilled) then
+        t.reply = "Got you! I'll be with you in just a moment :)"
+    end
+    t.replyFilled = true
     if t.thanks == nil then t.thanks = "Thanks king and GL!" end
     -- Regulars.lua: the thank-you for returning customers (blank = normal one).
     if t.regThanks == nil and ns.RegularsDefaultThanks then t.regThanks = ns.RegularsDefaultThanks end
@@ -81,6 +87,18 @@ local function S()
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
             .. "the enchant train is leaving the station :)"
     end
+    -- Brb.lua: the BRB / Back messages (blank = don't post).
+    if t.brbMsg == nil then t.brbMsg = "Quick bio break / snack run, back in a few minutes! Nobody touch my mats ;)" end
+    if t.backMsg == nil then t.backMsg = "Back! Snack acquired, who's next? :)" end
+    -- Whisper auto-replies ({time} = when you're back, server clock).
+    if t.brbReply == nil then
+        t.brbReply = "Quick bio break / snack run, back around {time} server time. Whisper away, I'll see it!"
+    end
+    if t.brbMinutes == nil then t.brbMinutes = 5 end
+    if t.lunchReply == nil then
+        t.lunchReply = "On lunch break from enchanting, back around {time} server time. Whisper anyway, I'll get to you!"
+    end
+    if t.lunchMinutes == nil then t.lunchMinutes = 30 end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
     if t.ad == nil then t.ad = DEFAULT_AD end
@@ -106,6 +124,12 @@ local function Working()
     return ns.GphActive and ns.GphActive()
 end
 ns.TradeWorking = Working
+
+-- Working but paused (the Lunch break button): auto-decline and auto-invite
+-- stand down; everything else keeps going.
+local function Paused()
+    return ns.GphPaused and ns.GphPaused() or false
+end
 
 local function Split(str)
     local list = {}
@@ -224,6 +248,10 @@ local lastGotYou = {}
 local function GotYou(name)
     local reply = strtrim(S().reply or "")
     if reply == "" then
+        if not lastGotYou[0] then   -- once a session (names are strings, never 0)
+            lastGotYou[0] = true
+            ns.Print("no quick reply set (Trade > Setup), so Got you only opens a whisper.")
+        end
         ns.API.OpenWhisper(name)
         return
     end
@@ -271,7 +299,7 @@ local function SendBook(name)
             ns.Print("this game client can't make profession links, so there's no Enchanting link to send.")
         else
             ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, "
-                .. "then Shift-click again.")
+                .. "then try again.")
         end
         return
     end
@@ -315,7 +343,9 @@ end
 local function Expire()
     local cutoff = time() - (tonumber(S().expire) or 15) * 60
     for name, p in pairs(board) do
-        if p.time < cutoff then board[name] = nil; boardSeen[name] = nil end
+        -- Someone who joined your group stays while they're still in it.
+        local staying = p.party and ns.API.InGroupWith(name)
+        if p.time < cutoff and not staying then board[name] = nil; boardSeen[name] = nil end
     end
     local logCutoff = time() - REPEAT_WINDOW
     for name, log in pairs(postLog) do
@@ -425,6 +455,63 @@ local function StillWanted(req)
     return left, #wants
 end
 
+-- The recipes a buyer asked for (their enchant tags): the ones still to do,
+-- or all of them when none are left (a finished request). Party members
+-- and names clicked in party chat use their request, if they have one.
+local function RecipeWants(name, e, kind)
+    local src = e
+    if kind == "party" or type(src) ~= "table" then src = FindRequest(name) end
+    if type(src) ~= "table" then return {} end
+    local left = StillWanted(src)
+    if #left == 0 then
+        left = {}
+        for _, w in ipairs(Wants(src) or {}) do
+            if type(w) == "string" then left[#left + 1] = w end
+        end
+    end
+    return left
+end
+
+local function RecipeLabels(names)
+    local out = {}
+    for _, r in ipairs(names) do out[#out + 1] = ns.EnchantLabel and ns.EnchantLabel(r) or r end
+    return table.concat(out, ", ")
+end
+
+-- "Send recipes" in a row's menu (and the Recipe icon): ONE whisper with
+-- the links of the recipes they asked for (clicking a link shows its
+-- mats), saved when you open your Enchanting window. A recipe with no
+-- saved link goes as its mats in plain text. With no enchant asked for,
+-- or nothing saved yet, it sends your Enchanting link instead. Same
+-- double-click guard as the others. Only ever called from a click.
+local lastRecipes = {}
+local function SendRecipes(name, e, kind)
+    if type(name) ~= "string" or name == "" then return end
+    local wants = RecipeWants(name, e, kind)
+    if #wants == 0 then SendBook(name) return end
+    local msg, _, left
+    if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+    if not msg then
+        ns.Print("no recipe links saved yet for " .. RecipeLabels(wants)
+            .. ": open your Enchanting window once. Sending your Enchanting link instead.")
+        SendBook(name)
+        return
+    end
+    local now = GetTime()
+    if lastRecipes[name] and now - lastRecipes[name] < 3 then return end
+    lastRecipes[name] = now
+    if Whisper(msg, name) and type(left) == "table" and #left > 0 then
+        ns.Print("didn't send " .. RecipeLabels(left) .. " to " .. name
+            .. " (too long for one whisper, or not saved yet): use Send recipes again, or link it by hand.")
+    end
+end
+
+-- The Shift-click line for a row's tooltip: it whispers your Enchanting
+-- link (SendBook), whatever they asked for.
+local function ShiftClickLine()
+    return "Shift-click to whisper them your Enchanting link right now (lets them browse all your recipes)."
+end
+
 -- { [recipe] = true } for every want that's done: given, or another
 -- choice for a slot that already got one. nil when nothing given yet.
 local function DoneWants(req)
@@ -496,7 +583,8 @@ local function AddPostLine(req, text)
 end
 
 ---------------------------------------------------------------------------
--- Auto-invite and auto-decline (while working; each has a Setup switch)
+-- Auto-invite and auto-decline (while working and not paused; each has a
+-- Setup switch)
 ---------------------------------------------------------------------------
 -- You asked for these to happen without a click. Each is limited to once
 -- per player per minute, and auto-invite stops for the session if the game
@@ -545,7 +633,7 @@ end
 -- Called from the whisper event, never in a loop. `sender` is the full
 -- name from the event (it can carry a realm); `name` is the request key.
 local function AutoInvite(name, sender, req)
-    if S().autoInvite == false or inviteBlocked then return end
+    if S().autoInvite == false or inviteBlocked or Paused() then return end
     if name == UnitName("player") or ns.API.InGroupWith(name)
         or ns.API.InGroupWith(sender) then return end
     local now = GetTime()
@@ -679,6 +767,71 @@ ns.On("CHAT_MSG_YELL", function(_, text, sender, ...)
     OnPublic("Yell", text, sender, select(10, ...))
 end)
 
+-- Taking someone off Requests (Ty, Poor, Remove, Clear done) is
+-- remembered for this session only (never saved): if they whisper back
+-- just "ty"/"thanks"/"<3" within Closed.GAP seconds, they aren't put back
+-- on. Anything else (a question, an enchant, an item link) still is.
+-- One table, so Trade.lua's top-level local count barely moves.
+local Closed = { GAP = 15 * 60, at = {} }
+do
+    -- Every word of the whisper must be one of these...
+    local SOFT = {}
+    for w in ([[ty tyvm tyty tysm thx thnx thnks thanks thank thanx tks tx
+        cheers np yw appreciate appreciated appreciates gl glhf bye cya later
+        laters o7 welcome you u ya yah ye so soo much very again it that this
+        for the and a too also all lot lots man bro dude mate sir buddy fam
+        friend homie love xd xo have fun good great nice awesome perfect
+        sweet amazing lovely cool day night luck see enjoy wow lol haha
+        enchant enchants ench chant chants help work job service tip m8
+        ty4 danke merci gracias obrigado re d p]]):gmatch("%a+%d*") do
+        SOFT[w] = true
+    end
+    -- ...and at least one of these (so "enchant?" alone still counts).
+    local CORE = {}
+    for w in ([[ty tyvm tyty tysm thx thnx thnks thanks thank thanx tks tx
+        cheers np yw appreciate appreciated appreciates gl glhf bye cya later
+        laters o7 welcome ty4 danke merci gracias obrigado]]):gmatch("%a+%d*") do
+        CORE[w] = true
+    end
+
+    function Closed.Note(name)
+        if type(name) == "string" then Closed.at[name] = GetTime() end
+    end
+
+    -- True if `text` from `name` is only a thank-you/goodbye and they were
+    -- taken off Requests within GAP. Hearts and smileys alone count too.
+    function Closed.JustThanks(name, text)
+        local at = Closed.at[name]
+        if not at or GetTime() - at > Closed.GAP or type(text) ~= "string" then return false end
+        local plain = Plain(text)
+        local heart = plain:find("<3", 1, true)
+        plain = plain:gsub("<3+", " ")
+        -- An item link, or letters outside a-z (another language): a real ask.
+        if plain:find("[%[%]\128-\255]") then return false end
+        local words, core, smiley = 0, false, plain:find("[%(%)]")
+        for w in plain:gsub("[^%w]+", " "):gmatch("%S+") do
+            -- "tyyy", "thanksss": drop a repeated last letter until it's known.
+            while not SOFT[w] do
+                local s = w:gsub("(%a)%1$", "%1")
+                if s == w then break end
+                w = s
+            end
+            if not SOFT[w] then return false end
+            if w == "d" or w == "p" or w == "xd" then
+                smiley = true   -- ":D", ":P", "xD"
+            else
+                words = words + 1
+                if words > 12 then return false end
+                if CORE[w] then core = true end
+            end
+        end
+        -- "ty, u good?" is a question, not a thank-you.
+        if words > 0 and plain:find("?", 1, true) then return false end
+        -- No words at all: only a heart or a smiley counts ("?" doesn't).
+        return core or (words == 0 and (heart or smiley) and true) or false
+    end
+end
+
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if not Working() or AnySecret(text, sender, (select(10, ...))) then return end
     local name = ShortName(sender)
@@ -688,6 +841,8 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if ns.GroupContact and ns.GroupContact(sender) then return end
     local reqs = Requests()
     local req = reqs[name]
+    -- You just took them off Requests and they only said thanks back.
+    if not req and Closed.JustThanks(name, text) then return end
     -- A new conversation (no request, or the last one was finished): a past
     -- customer gets "Back!" on their row (Regulars.lua).
     if (not req or req.status == "done") and ns.RegularWelcome then ns.RegularWelcome(name) end
@@ -718,9 +873,10 @@ end)
 
 -- Someone invites you while you're working: turn it down and put them on
 -- Requests, so you can whisper or invite them yourself. Your own
--- characters (either account) are let through.
+-- characters (either account) are let through. While paused, invites get
+-- the game's normal popup and aren't added to Requests.
 ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
-    if not Working() or S().autoDecline == false then return end
+    if not Working() or Paused() or S().autoDecline == false then return end
     if type(inviter) ~= "string" or AnySecret(inviter) then return end
     local name = ShortName(inviter)
     if not name or IsOwnChar(name) then return end
@@ -789,6 +945,10 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
+    -- You whispered them again after taking them off (not the Ty/Poor
+    -- whisper itself, which arrives a moment after): their reply counts.
+    local closedAt = Closed.at[name]
+    if closedAt and GetTime() - closedAt > 10 then Closed.at[name] = nil end
     -- Your whisper from the Group tab isn't about enchanting.
     if ns.GroupContact and ns.GroupContact(target) then return end
     local post = board[name]
@@ -809,7 +969,7 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
     if post then
-        AddPostLine(req, post.text)
+        if not post.party then AddPostLine(req, post.text) end
         MergeWants(req, post.wants)
         -- A post made after you marked them done is a new job: reopen it.
         -- (An older post doesn't, so your Done thank-you can't undo Done.)
@@ -938,7 +1098,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
         req = { name = name, msgs = {}, status = "done", time = time(), doneAt = time(),
             class = post and post.class or nil, fromTrade = true, realmChecked = true }
         if post then
-            AddPostLine(req, post.text)
+            if not post.party then AddPostLine(req, post.text) end
             MergeWants(req, post.wants)
             board[name], boardSeen[name] = nil, nil
             boardShiftAt = GetTime()
@@ -1010,6 +1170,9 @@ end)
 -- or after you invite someone (button, Ctrl-click, /invite, right-click
 -- menu), one chat line reminds you to press it (Setup switch, on by
 -- default). Never a loop: once per group.
+-- do ... end: keeps these out of the file's top level (Lua 5.1's 200-locals
+-- limit, see the recipe picker below).
+do
 local STAR_BUTTON = "PoogeyToolsStarButton"
 local wasInGroup
 local settling       -- just logged in: group info may still be arriving
@@ -1103,6 +1266,7 @@ end)
 ns.On("GROUP_ROSTER_UPDATE", CheckGroup)
 ns.On("PARTY_MEMBERS_CHANGED", CheckGroup)   -- older clients
 ns.On("RAID_ROSTER_UPDATE", CheckGroup)
+end -- do (star marker)
 
 -- Rows say Trade instead of Invite for buyers in your group: redraw when
 -- the group changes, at most once a second and only while it's on screen.
@@ -1119,6 +1283,81 @@ ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
 ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
 ns.On("UNIT_CONNECTION", RosterChanged)   -- Party panel: offline / back online
+
+-- Party joiners on the Board: while you're clocked in, whoever joins your
+-- group gets a Board row ("joined your group"), unless they're already on
+-- the Board or Requests, blocked, or one of your own characters. The row
+-- stays while they're in the group and goes when they leave (unless they
+-- posted in chat meanwhile, which makes it a normal post). Never sends
+-- anything. do ... end: keeps these off the file's top level.
+do
+local known = {}       -- ShortName -> true: who was in the group last time
+local joinSettling     -- just logged in: the roster may still be arriving
+local entered          -- the first loading screen (login or /reload) is past
+local recheck          -- a second look is pending for a party that just formed
+local PartyJoined
+local function Seed()
+    wipe(known)
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        local n = ShortName(m.name)
+        if n then known[n] = true end
+    end
+end
+PartyJoined = function()
+    if not ns.db then return end
+    -- Only people joining a party you lead: joining someone else's group
+    -- (or a raid) would otherwise list everyone already in it.
+    local inRaid = IsInRaid and IsInRaid()
+    local hosting = ns.API.IsGroupLeader() and not inRaid
+    -- A party that just formed: the leader flag can arrive a moment after
+    -- the first member, so look once more before counting them as seen.
+    if not hosting and not inRaid and not next(known) and not recheck then
+        recheck = true
+        C_Timer.After(1, ns.Safe(PartyJoined))
+        return
+    end
+    recheck = nil
+    local here, added = {}, false
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        local name = ShortName(m.name)
+        if name then
+            here[name] = true
+            if not known[name] and hosting and not joinSettling and Working() and not board[name]
+                and not (ns.GroupContact and ns.GroupContact(m.name))
+                and not S().blocked[name] and not IsOwnChar(name) and not FindRequest(name) then
+                board[name] = { name = name, text = "joined your group", channel = "Party",
+                    time = time(), word = "joined", class = m.class, party = true }
+                boardSeen[name] = nil
+                added = true
+            end
+        end
+    end
+    -- Gone from the group: their join row goes too.
+    for name in pairs(known) do
+        if not here[name] and board[name] and board[name].party then
+            board[name], boardSeen[name] = nil, nil
+            added = true
+        end
+    end
+    known = here
+    if added then Changed() end
+end
+-- Only after login or /reload: later loading screens (instances, boats)
+-- don't change who's in the group.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if entered then return end
+    entered = true
+    joinSettling = true
+    Seed()
+    C_Timer.After(5, ns.Safe(function()
+        joinSettling = false
+        Seed()
+    end))
+end)
+ns.On("GROUP_ROSTER_UPDATE", PartyJoined)
+ns.On("PARTY_MEMBERS_CHANGED", PartyJoined)
+ns.On("RAID_ROSTER_UPDATE", PartyJoined)
+end -- do (party joiners)
 
 -- Party heads-up: once your group reaches READY_AT (you included), the
 -- Party panel offers a Heads-up button that posts your message (Setup) to
@@ -1410,8 +1649,8 @@ local function CreatePartyStrip(parent)
         GameTooltip:AddLine("Who's in your group, with their class, and a Trade button each. "
             .. "Tinted by their Requests status. Everyone keeps their spot in the order they joined, "
             .. "so nobody moves when a trade ends. Right-click someone for more.", 1, 1, 1, true)
-        GameTooltip:AddLine("Below that, your party and raid chat, newest at the bottom. Mouse wheel scrolls back. "
-            .. "Click a name to whisper them; Shift-click a name to whisper your Enchanting link. "
+        GameTooltip:AddLine("Your party and raid chat is in the box at the bottom, newest last. Mouse wheel scrolls back. "
+            .. "Click a name to whisper them; Shift-click a name to whisper them your Enchanting link. "
             .. "Click this header or empty space in the chat box to type in /p. "
             .. "Not saved: a /reload clears it. Turn the chat box off under Setup.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -1501,8 +1740,8 @@ local function CreatePartyStrip(parent)
                 local st = STAGES[key]
                 if st then GameTooltip:AddLine("On Requests: " .. StageLabel(key, n), st[2], st[3], st[4]) end
             end
-            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (on this client: click their name in chat).", 0.8, 0.8, 0.8, true)
-            GameTooltip:AddLine("Shift-click: whisper " .. who .. " your Enchanting link.", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine("Click: start a whisper to " .. who .. " (type it in the box that opens).", 0.8, 0.8, 0.8, true)
+            GameTooltip:AddLine(ShiftClickLine(who, nil, "party"), 0.8, 0.8, 0.8, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
             return
@@ -1522,6 +1761,7 @@ local function HidePartyStrip(pc)
     pc.head:Hide(); pc.headHit:Hide(); pc.bg:Hide(); pc.smf:Hide(); pc.area:Hide()
     if pc.leave then pc.leave:Hide() end
     if pc.ready then pc.ready:Hide() end
+    if pc.book then pc.book:Hide() end
 end
 
 -- A labelled row button with its own tooltip. `tip` is a string, or a
@@ -1653,7 +1893,10 @@ local function RowTooltip(row)
         end
     end
     TagTooltip(Wants(e))
-    if row.kind == "board" then
+    if row.kind == "board" and e.party then
+        GameTooltip:AddLine("Joined your group " .. Age(e.time) .. (Age(e.time) == "now" and "" or " ago")
+            .. " (not from chat).", 0.7, 0.7, 0.7, true)
+    elseif row.kind == "board" then
         GameTooltip:AddLine(e.channel .. ", " .. Age(e.time) .. " ago  (matched \"" .. e.word .. "\")", 0.7, 0.7, 0.7)
         GameTooltip:AddLine(e.text, 1, 1, 1, true)
     else
@@ -1666,8 +1909,7 @@ local function RowTooltip(row)
         end
     end
     GameTooltip:AddLine("Click to whisper " .. e.name .. ", Ctrl-click to invite.", 0.5, 0.8, 1)
-    GameTooltip:AddLine("Shift-click to whisper them your Enchanting link"
-        .. (row.kind == "board" and " (moves them to Requests)." or "."), 0.5, 0.8, 1)
+    GameTooltip:AddLine(ShiftClickLine(e.name, e, row.kind), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Alt-click to remove them from the list (same as the X).", 0.5, 0.8, 1)
     GameTooltip:AddLine("Right-click for everything else: Trade, Got you, Done, Poor, Block...",
         0.5, 0.8, 1, true)
@@ -1732,12 +1974,110 @@ end
 -- main button, the right-click menu and the Alt-click shortcut all go
 -- through these, so they behave the same everywhere.
 local function RemoveEntry(e, kind)
-    if kind == "board" then board[e.name] = nil else Requests()[e.name] = nil end
+    if kind == "board" then board[e.name] = nil else Requests()[e.name] = nil; Closed.Note(e.name) end
 end
 
 local function MarkDone(e)
     e.status, e.tagsRestarted, e.doneAt = "done", nil, time()
 end
+
+-- The Recipe sender (RecipeBasket.lua): pick every recipe a buyer asked
+-- for, then send them all with one click. Opened from the Recipes toolbar button,
+-- its right-click menu ("Pick recipes to send..."), the Recipe icon's
+-- right-click and /poogey recipe. It sits under the window you opened it
+-- from, so it never covers your Enchanting book.
+local menu     -- the row right-click menu (built further down)
+local OpenRecipePicker
+do
+local function TopWindow(frame)
+    local f = frame
+    while f and f.GetParent and f:GetParent() and f:GetParent() ~= UIParent do f = f:GetParent() end
+    return f
+end
+
+-- What the basket needs about a buyer: the recipes already tagged (still
+-- to do first) and what they wrote, oldest first: their Board post and the
+-- whispers on their request (yours left out), at most 6.
+function ns.TradeBuyer(name)
+    if type(name) ~= "string" or not ns.db then return {}, {} end
+    local said = {}
+    local post = board[name]
+    if type(post) == "table" and type(post.text) == "string" and not post.party then
+        said[#said + 1] = { t = tonumber(post.time) or 0, text = post.text }
+    end
+    local req = FindRequest(name)
+    if type(req) == "table" and type(req.msgs) == "table" then
+        for _, m in ipairs(req.msgs) do
+            if type(m) == "table" and not m[3] and type(m[2]) == "string" then
+                local dup = false
+                for _, s in ipairs(said) do if s.text == m[2] then dup = true; break end end
+                if not dup then said[#said + 1] = { t = tonumber(m[1]) or 0, text = m[2] } end
+            end
+        end
+    end
+    table.sort(said, function(a, b) return a.t < b.t end)
+    local lines = {}
+    for i = math.max(1, #said - 5), #said do lines[#lines + 1] = said[i].text end
+    local wants = RecipeWants(name, nil, "party")
+    for _, w in ipairs(Wants(board[name]) or {}) do
+        local have = false
+        for _, x in ipairs(wants) do if x == w then have = true; break end end
+        if not have and type(w) == "string" then wants[#wants + 1] = w end
+    end
+    return wants, lines
+end
+
+-- For the recipe sender's "To:" list: everyone on your lists, as
+-- { name =, where = "Requests"|"Board"|"Party", wants = {recipes} }:
+-- open requests, then Board posts, newest first, then party members not
+-- already listed.
+function ns.TradePeople()
+    local out, seen = {}, {}
+    if not ns.db then return out end
+    local function Take(list, where)
+        table.sort(list, function(a, b) return (tonumber(a.time) or 0) > (tonumber(b.time) or 0) end)
+        for _, e in ipairs(list) do
+            if not seen[e.name] then
+                seen[e.name] = true
+                out[#out + 1] = { name = e.name, where = where, wants = (ns.TradeBuyer(e.name)) }
+            end
+        end
+    end
+    local reqs, posts, members = {}, {}, {}
+    for k, r in pairs(Requests()) do
+        if type(k) == "string" and type(r) == "table" and r.status ~= "done" then
+            reqs[#reqs + 1] = { name = k, time = r.time }
+        end
+    end
+    for k, p in pairs(board) do
+        if type(k) == "string" and type(p) == "table" then posts[#posts + 1] = { name = k, time = p.time } end
+    end
+    for k in pairs(partyByName) do
+        if type(k) == "string" then members[#members + 1] = { name = k, time = 0 } end
+    end
+    Take(reqs, "Requests")
+    Take(posts, "Board")
+    Take(members, "Party")
+    return out
+end
+
+-- For the basket: send one whisper (true if sent) and refresh the lists.
+function ns.TradeWhisper(msg, name)
+    local ok = Whisper(msg, name)
+    if ok then Changed() end
+    return ok
+end
+ns.TradePlain = Plain
+
+-- Opens the basket for `name`, under the window `from` belongs to.
+function OpenRecipePicker(name, from)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
+    if ns.OpenRecipeBasket then
+        GameTooltip:Hide()
+        ns.OpenRecipeBasket(name, panel or (from and TopWindow(from)))
+    end
+end
+end -- do (Recipe sender hooks)
 
 local ACTIONS = {
     -- Invite, or Trade once they're in your group. Decided again at click
@@ -1797,7 +2137,47 @@ local ACTIONS = {
         ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e) SendBook(e.name) end,
         tip = function(e)
-            return "Whisper " .. e.name .. " your Enchanting link right now. (Shift-click the row does the same.)"
+            return "Whisper " .. e.name .. " your Enchanting link right now (lets them browse all your recipes)."
+        end,
+    },
+    -- Send recipes: one whisper with the recipe links for what they asked
+    -- for (see SendRecipes). The Recipe icon click does the same.
+    recipes = {
+        label = function(e, kind)
+            local wants = RecipeWants(e.name, e, kind)
+            if #wants == 1 then return "Recipe: " .. RecipeLabels(wants) end
+            return "Send recipes (" .. #wants .. ")"
+        end,
+        ok = function(e, kind)
+            if kind == "party" and not e.online then return false end
+            return #RecipeWants(e.name, e, kind) > 0
+        end,
+        run = function(e, kind) SendRecipes(e.name, e, kind) end,
+        tip = function(e, kind, noShiftHint)
+            local wants = RecipeWants(e.name, e, kind)
+            local msg, _, left
+            if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+            if not msg then
+                return "No recipe links saved yet for " .. RecipeLabels(wants)
+                    .. ": open your Enchanting window once. Until then this whispers your Enchanting link."
+            end
+            local tip = "Whisper " .. e.name .. " the recipe links for what they asked for, right now: "
+                .. RecipeLabels(wants) .. ". Clicking a link shows its mats."
+            if type(left) == "table" and #left > 0 then
+                tip = tip .. "\nWon't fit or not saved: " .. RecipeLabels(left) .. "."
+            end
+            if noShiftHint then return tip end
+            return tip .. "\n(To check them or add more first: Pick recipes to send...)"
+        end,
+    },
+    -- The Recipe sender (RecipeBasket.lua) for this player.
+    findRecipe = {
+        label = function() return "Pick recipes to send..." end,
+        ok = function(e, kind) return kind ~= "party" or e.online end,
+        run = function(e) OpenRecipePicker(e.name, menu and menu.row) end,
+        tip = function(e)
+            return "Open the Recipe sender for " .. e.name .. ": what they wrote, the recipes spotted in it, and a "
+                .. "search (names or numbers) to add more. Sends nothing until you press Send there."
         end,
     },
     -- Done marks a request finished and sends your thank-you (Setup; blank
@@ -1836,6 +2216,7 @@ local ACTIONS = {
             if Whisper(Thanks(e.name), e.name) then
                 e.thanked = true
                 Requests()[e.name] = nil
+                Closed.Note(e.name)
             end
         end,
         tip = function(e)
@@ -1856,6 +2237,7 @@ local ACTIONS = {
             if Whisper(strtrim(S().noTip or ""), e.name) then
                 e.thanked = true
                 Requests()[e.name] = nil
+                Closed.Note(e.name)
                 if ns.SalesNotePoor then ns.SalesNotePoor(e.name) end   -- counted on the Sales tab
                 if ns.RegularsNotePoor then ns.RegularsNotePoor(e.name) end   -- "no tip" on their row
             end
@@ -1919,8 +2301,22 @@ ACTIONS.kick = {
     tip = function(e) return "Kick " .. e.name .. " out of your group (asks you to confirm first)." end,
 }
 
+-- "Crusader price" in the right-click menu: the Cru whisper for anyone,
+-- whenever the gold Cru button isn't showing (their post didn't name
+-- Crusader, they already had it, a finished request, a party member).
+ACTIONS.cruAny = {
+    label = function() return "|cffffd100Crusader price|r" end,   -- gold, like Cru
+    ok = function(e, kind)
+        if strtrim(S().crusader or "") == "" then return false end
+        if kind == "party" and not e.online then return false end
+        return not ACTIONS.cru.ok(e, kind)
+    end,
+    run = function(e) SendCrusader(e.name) end,
+    tip = ACTIONS.cru.tip,
+}
+
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "cru", "gotyou", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -1968,7 +2364,6 @@ end
 -- Trade panel hides. Not a Blizzard dropdown (those differ between
 -- clients and can taint).
 local MENU_W, MENU_ITEM_H = 170, 20
-local menu
 local function HideMenu() if menu then menu:Hide() end end
 
 local function BuildMenu()
@@ -2057,7 +2452,7 @@ local function OpenMenu(row)
     local e = row.entry
     if not e then return end
     if not menu then BuildMenu() end
-    menu.name, menu.kind = e.name, row.kind
+    menu.name, menu.kind, menu.row = e.name, row.kind, row
     menu.title:SetText(ns.ClassColored(e.name, e.class))
     local n = 0
     for _, key in ipairs(MENU_ORDER) do
@@ -2065,7 +2460,7 @@ local function OpenMenu(row)
             n = n + 1
             local b = menu.items[n]
             b.key = key
-            b.text:SetText(ACTIONS[key].label(e))
+            b.text:SetText(ACTIONS[key].label(e, row.kind))
             b:Show()
         end
     end
@@ -2127,9 +2522,53 @@ local function CreateRow(parent, i)
     row.x:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.Skin.Close(row.x)
 
+    -- Recipe: a small scroll icon in a fixed spot left of the X, on every
+    -- row (so it never moves). Click whispers the recipes they asked for
+    -- (instantly); with nothing specific asked for it opens the recipe
+    -- basket instead. Right-click always opens the basket (RecipeBasket.lua).
+    row.recipe = CreateFrame("Button", nil, row)
+    row.recipe:SetSize(20, 20)
+    -- Buttons sit in fixed slots on the left, right after the status pill
+    -- (Got you, main, recipe), so the mouse barely moves from the names and
+    -- a button never shifts. A hidden one just leaves its slot empty.
+    row.recipe:SetPoint("LEFT", row, "LEFT", 382, 0)
+    row.recipe:SetNormalTexture("Interface\\Icons\\INV_Scroll_03")
+    row.recipe:SetPushedTexture("Interface\\Icons\\INV_Scroll_03")
+    for _, t in ipairs({ row.recipe:GetNormalTexture(), row.recipe:GetPushedTexture() }) do
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    row.recipe:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    if row.recipe.RegisterForClicks then row.recipe:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    row.recipe:SetScript("OnClick", ns.Safe(function(_, button)
+        local e = row.entry
+        if not e or not Settled() then return end
+        local wants = RecipeWants(e.name, e, row.kind)
+        if button == "RightButton" or #wants == 0 then
+            GameTooltip:Hide()
+            OpenRecipePicker(e.name, row)
+        else
+            RunAction("recipes", e.name, row.kind)
+        end
+    end))
+    row.recipe:SetScript("OnEnter", function(self)
+        local e = row.entry
+        if not e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Recipe", 1, 0.82, 0)
+        if #RecipeWants(e.name, e, row.kind) > 0 then
+            GameTooltip:AddLine("Click: " .. ACTIONS.recipes.tip(e, row.kind, true), 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Click: open the Recipe sender to pick recipes for " .. e.name
+                .. " (they didn't name an enchant).", 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("Right-click: open the Recipe sender (check, add more, then Send).", 0.5, 0.8, 1, true)
+        GameTooltip:Show()
+    end)
+    row.recipe:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     -- The main button: one action that fits the moment (PrimaryFor), chosen
     -- when the row is drawn. A click does exactly what the label says, and
-    -- only if it still applies. A gap keeps it clear of the X.
+    -- only if it still applies. The Recipe icon sits just right of it.
     row.main = SmallButton(row, "", 64, ns.Safe(function()
         if row.entry and row.primary then RunAction(row.primary, row.entry.name, row.kind) end
     end), function()
@@ -2137,25 +2576,27 @@ local function CreateRow(parent, i)
         if not a or not row.entry then return nil end
         return a.tip(row.entry, row.kind) .. "\n|cff80ccffRight-click the row for more.|r"
     end)
-    row.main:SetPoint("RIGHT", row.x, "LEFT", -10, 0)
+    row.main:SetPoint("LEFT", row, "LEFT", 315, 0)
 
-    -- Got you stays a button of its own (used a lot): left of the main
-    -- button, on Board rows and open requests.
+    -- Got you stays a button of its own (used a lot): first slot, left of
+    -- the main button, on Board rows and open requests.
     row.gotyou = SmallButton(row, "Got you", 66, ns.Safe(function()
         if row.entry then RunAction("gotyou", row.entry.name, row.kind) end
     end), function()
         if not row.entry then return nil end
         return ACTIONS.gotyou.tip(row.entry, row.kind)
     end)
+    row.gotyou:SetPoint("LEFT", row, "LEFT", 246, 0)
     row.gotyou:Hide()
 
-    -- Message text fills whatever room the buttons leave.
-    row.text = FS(246)
-    row.text:SetPoint("RIGHT", row.main, "LEFT", -6, 0)
+    -- Message text fills the room between the buttons and the X.
+    row.text = FS(408)
+    row.text:SetPoint("RIGHT", row.x, "LEFT", -6, 0)
 
     -- Clicking the row (not its buttons) opens a blank whisper to them;
     -- nothing is sent until you type and press Enter. Ctrl-click invites;
-    -- Shift-click whispers your Enchanting link. Alt-click removes
+    -- Shift-click whispers your Enchanting link (SendBook). Alt-click
+    -- removes
     -- them, like the X. Right-click opens the menu of everything else.
     -- (Middle click stays free.)
     if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
@@ -2187,7 +2628,9 @@ end
 -- Party panel members: one "chip" per player in your group, with their
 -- class icon and colour, a tint for their Requests status, and a Trade
 -- button. Built once into a pool and re-filled on each refresh.
-local CHIP_W, CHIP_H = 150, 24
+-- CHIP_W is the narrowest a chip gets: DrawParty stretches the chips to
+-- fill their row, so they're as big (and easy to click) as the room allows.
+local CHIP_W, CHIP_H = 150, 30
 local CHIP_MAX = 16          -- more than this (raids) shows as "+N more"
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 
@@ -2210,7 +2653,7 @@ local function ChipTooltip(chip)
     end
     local regular = ns.RegularLine and ns.RegularLine(m.name)
     if regular then GameTooltip:AddLine(regular, 1, 0.82, 0, true) end
-    GameTooltip:AddLine("Click to whisper, Shift-click to whisper your Enchanting link.", 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to whisper. " .. ShiftClickLine(m.name, m, "party"), 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Right-click for more (Trade, Got you"
         .. (ns.API.IsGroupLeader() and ", Remove from group" or "") .. ").", 0.5, 0.8, 1, true)
     GameTooltip:Show()
@@ -2225,17 +2668,17 @@ local function CreateChip(parent)
     chip.bg:SetAllPoints()
     chip:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     chip.icon = chip:CreateTexture(nil, "ARTWORK")
-    chip.icon:SetSize(16, 16)
+    chip.icon:SetSize(22, 22)
     chip.icon:SetPoint("LEFT", 4, 0)
-    chip.trade = SmallButton(chip, "|cff4dccffTrade|r", 46, ns.Safe(function()
+    chip.trade = SmallButton(chip, "|cff4dccffTrade|r", 52, ns.Safe(function()
         if chip.entry and Settled() then TradeWith(chip.entry.name) end
     end), function()
         if not chip.entry then return nil end
         return "Open a trade with " .. chip.entry.name .. " (they must be close by)."
     end)
-    chip.trade:SetHeight(20)
-    chip.trade:SetPoint("RIGHT", -2, 0)
-    chip.name = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chip.trade:SetHeight(24)
+    chip.trade:SetPoint("RIGHT", -3, 0)
+    chip.name = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     chip.name:SetPoint("LEFT", chip.icon, "RIGHT", 4, 0)
     chip.name:SetPoint("RIGHT", chip.trade, "LEFT", -4, 0)
     chip.name:SetJustifyH("LEFT")
@@ -2247,7 +2690,7 @@ local function CreateChip(parent)
         if button == "RightButton" then
             OpenMenu(self)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            if Settled() then SendBook(m.name) end
+            if Settled() and m.online then SendBook(m.name) end
         else
             ns.API.OpenWhisper(m.name)
         end
@@ -2328,6 +2771,8 @@ local function DrawParty(pc, list, rows)
     local w = pc.area:GetWidth()
     if not w or w < 10 then w = (panel:GetWidth() or 0) - 16 end
     local perRow = ChipsPerRow(w)
+    -- Stretch the chips across the row (no wider than 260 each).
+    local chipW = math.min(260, math.max(CHIP_W, math.floor((w - 12) / perRow) - 4))
     local room = math.min(perRow * rows, CHIP_MAX)
     local last = 0
     for _, m in ipairs(list) do if m.slot > last then last = m.slot end end
@@ -2345,7 +2790,8 @@ local function DrawParty(pc, list, rows)
             chip.entry = m
             local col, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
             chip:ClearAllPoints()
-            chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4), -r * (CHIP_H + 2))
+            chip:SetWidth(chipW)
+            chip:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (chipW + 4), -r * (CHIP_H + 2))
             local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
             if coords then
                 chip.icon:SetTexture(CLASS_ICONS)
@@ -2380,7 +2826,7 @@ local function DrawParty(pc, list, rows)
     if #names > 0 then
         local col, r = room % perRow, math.floor(room / perRow)
         pc.more:ClearAllPoints()
-        pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (CHIP_W + 4) + 6, -r * (CHIP_H + 2) - 6)
+        pc.more:SetPoint("TOPLEFT", pc.area, "TOPLEFT", col * (chipW + 4) + 6, -r * (CHIP_H + 2) - 9)
         pc.more:SetText("+" .. #names .. " more")
         pc.moreList = table.concat(names, ", ")
         pc.more:Show()
@@ -2442,27 +2888,20 @@ local function DrawRows(sec, list, kind)
             if gave then text = "|cff40ff40Gave: " .. gave .. "|r  |cff888888-|r " .. text end
             row.text:SetText(badge .. text)
         end
-        -- One main button (or none) plus the X; the text takes the rest.
+        -- Buttons keep their fixed slots (set in CreateRow); only what
+        -- applies is shown.
         row.primary = PrimaryFor(e, kind)
-        row.text:ClearAllPoints()
-        row.text:SetPoint("LEFT", 246, 0)
-        local left = row.x
         if row.primary then
             row.main:SetText(ACTIONS[row.primary].label(e))
             row.main:Show()
-            left = row.main
         else
             row.main:Hide()
         end
-        row.gotyou:ClearAllPoints()
         if ACTIONS.gotyou.ok(e, kind) then
-            row.gotyou:SetPoint("RIGHT", left, "LEFT", left == row.x and -10 or -3, 0)
             row.gotyou:Show()
-            left = row.gotyou
         else
             row.gotyou:Hide()
         end
-        row.text:SetPoint("RIGHT", left, "LEFT", -6, 0)
         row:Show()
     end
     for i = #list + 1, #rows do rows[i]:Hide() end
@@ -2488,15 +2927,15 @@ end
 local HEAD_H = 20      -- a section's header line (title + Clear)
 local SECTION_GAP = 6
 local CONTENT_TOP = -28   -- below the toolbar; every view starts here
-local HINT_H = 60         -- the "Press Start working" hint under an empty Board
+local HINT_H = 60         -- the "Press Clock in" hint under an empty Board
 
--- Stacks the Board view top-down, each part only as tall as what's in it:
+-- Stacks the Board view top-down, each part only as tall as what's in it.
+-- In a group the Party header and members come first, at the very top (up
+-- to 2 rows of chips, 1 in a short window), so they never move; then
 -- Requests (its rows, at most half the room), then Board (its posts, up to
--- what's left), then the Party panel: a header, who's in your group (up to
--- 2 rows of chips) and the party chat box. Solo with no chat yet, the
--- Party panel sits right under the Board; in a group, or once there's chat,
--- it sits at the bottom (so it doesn't move as posts come and go) with 3 to
--- 8 lines of chat.
+-- what's left), and the party chat box (3 to 8 lines) at the bottom.
+-- Solo, the Party header sits under the Board with nobody talking, or at
+-- the bottom over the chat box once there's chat.
 -- Leftover room stays blank on the dark backdrop. Only re-anchors when
 -- something changed.
 local MEMBER_ROWS = 2
@@ -2508,11 +2947,12 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     local avail = h + top - 4 - HEAD_H * 2 - SECTION_GAP
     local pc = panel.party
     local chatOn = PartyOn()
-    -- In a group the panel always sits at the bottom with its chat box
-    -- (empty until someone talks), so the members don't move as Requests
-    -- and Board rows come and go.
+    -- In a group the members sit at the top and the chat box (empty until
+    -- someone talks) at the bottom, so neither moves as Requests and Board
+    -- rows come and go.
     local quiet = #partyLog == 0 and nParty == 0
     local bottom = nParty > 0 or (chatOn and not quiet)
+    local onTop = nParty > 0 and pc ~= nil   -- members at the top
     local perRow = ChipsPerRow((panel:GetWidth() or 0) - 16)
     -- Member rows are kept for a full party (4 others) or, in a raid, for
     -- MEMBER_ROWS rows, so the panel doesn't change height as people
@@ -2520,19 +2960,24 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     local memberRows = 0
     if nParty > 0 then
         local cap = nParty > 4 and CHIP_MAX or 4
-        memberRows = math.min(MEMBER_ROWS, math.ceil(cap / perRow))
+        -- A short window keeps one row of members ("+N more" for the rest).
+        local maxRows = h < 380 and 1 or MEMBER_ROWS
+        memberRows = math.min(maxRows, math.ceil(cap / perRow))
     end
     if pc then pc.memberRows = memberRows end
     local chipsH = memberRows > 0 and (memberRows * (CHIP_H + 2) + 2) or 0
     local partyLines = 0
+    local topH = onTop and (HEAD_H + chipsH + SECTION_GAP) or 0
     if pc then
         if chatOn and not quiet then
             partyLines = math.min(8, math.floor(math.max(avail - chipsH, 0) * 0.3 / PARTY_LINE_H))
             if partyLines < 3 then partyLines = 0 end
         end
-        local stripH = 6 + HEAD_H + chipsH + (partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0)
+        local chatH = partyLines > 0 and (partyLines * PARTY_LINE_H + 4) or 0
+        local stripH = onTop and (topH + chatH) or (6 + HEAD_H + chipsH + chatH)
         avail = avail - stripH - SECTION_GAP
     end
+    top = top - topH   -- Requests start under the members
     local cap = 3
     if avail > 0 then cap = math.max(1, math.floor(avail * 0.5 / ROW_H)) end
     local shown = math.min(nReq, cap)
@@ -2545,11 +2990,16 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
     end
     local key = table.concat({ shown, math.floor(h), boardH, nBoard > 0 and 1 or 0,
         chatOn and (quiet and "q" or partyLines) or "off", bottom and "b" or "t", perRow, memberRows, nParty > 0 and 1 or 0,
-        panel.readyShown and 1 or 0 }, ":")
+        panel.readyShown and 1 or 0, topH }, ":")
     if panel.layoutKey == key then return end
     panel.layoutKey = key
 
     local req, bd = panel.req, panel.board
+    req.clear:ClearAllPoints()
+    req.clear:SetPoint("TOPRIGHT", -4, top)
+    req.head:ClearAllPoints()
+    req.head:SetPoint("TOPLEFT", 8, top)
+    req.head:SetPoint("BOTTOMRIGHT", req.clear, "BOTTOMLEFT", -8, 0)
     req.scroll:ClearAllPoints()
     if shown > 0 then
         req.scroll:SetPoint("TOPLEFT", 4, top - HEAD_H)
@@ -2583,12 +3033,12 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         smf:ClearAllPoints()
         area:ClearAllPoints()
         pc.head:ClearAllPoints()
-        local headRight = nParty > 0 and -70 or -8   -- room for Leave
+        local headRight = nParty > 0 and -126 or -8   -- room for Book and Leave
         local ready = nParty > 0 and panel.readyShown
         if ready then headRight = headRight - 84 end   -- and Heads-up
         if bottom then
-            -- In a group or chat going: the whole panel sits at the bottom,
-            -- built upwards.
+            -- In a group or chat going: the chat box sits at the bottom; the
+            -- members go on top in a group, else over the chat box.
             local y = 8
             if partyLines > 0 then
                 smf:SetPoint("BOTTOMLEFT", 10, y)
@@ -2605,12 +3055,21 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
                 pc.bg:Hide()
                 y = 6
             end
-            area:SetPoint("BOTTOMLEFT", 8, y)
-            area:SetPoint("BOTTOMRIGHT", -8, y)
-            area:SetHeight(math.max(chipsH, 1))
-            y = y + chipsH
-            pc.head:SetPoint("BOTTOMLEFT", 8, y)
-            pc.head:SetPoint("BOTTOMRIGHT", headRight, y)
+            if onTop then
+                -- In a group: header and members at the very top.
+                pc.head:SetPoint("TOPLEFT", 8, CONTENT_TOP)
+                pc.head:SetPoint("TOPRIGHT", headRight, CONTENT_TOP)
+                area:SetPoint("TOPLEFT", 8, CONTENT_TOP - HEAD_H)
+                area:SetPoint("TOPRIGHT", -8, CONTENT_TOP - HEAD_H)
+                area:SetHeight(math.max(chipsH, 1))
+            else
+                area:SetPoint("BOTTOMLEFT", 8, y)
+                area:SetPoint("BOTTOMRIGHT", -8, y)
+                area:SetHeight(math.max(chipsH, 1))
+                y = y + chipsH
+                pc.head:SetPoint("BOTTOMLEFT", 8, y)
+                pc.head:SetPoint("BOTTOMRIGHT", headRight, y)
+            end
         else
             -- Nobody's talking: header and members right under the Board.
             local y = bTop - HEAD_H - boardH - SECTION_GAP
@@ -2625,19 +3084,30 @@ local function LayoutLists(nReq, nBoard, hint, nParty)
         pc.head:Show()
         pc.headHit:Show()
         area:SetShown(memberRows > 0)
-        if pc.leave then
-            pc.leave:ClearAllPoints()
-            pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
-            pc.leave:SetShown(nParty > 0)
-        end
+        -- Left to right: [Heads-up] Book Leave. Book and Leave keep their
+        -- spots when Heads-up comes and goes (the header gives way).
         if pc.ready then
             pc.ready:ClearAllPoints()
             pc.ready:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
             pc.ready:SetShown(ready and true or false)
-            if ready and pc.leave then
-                pc.leave:ClearAllPoints()
-                pc.leave:SetPoint("LEFT", pc.ready, "RIGHT", 6, 0)
+        end
+        if pc.book then
+            pc.book:ClearAllPoints()
+            if ready and pc.ready then
+                pc.book:SetPoint("LEFT", pc.ready, "RIGHT", 6, 0)
+            else
+                pc.book:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
             end
+            pc.book:SetShown(nParty > 0)
+        end
+        if pc.leave then
+            pc.leave:ClearAllPoints()
+            if pc.book then
+                pc.leave:SetPoint("LEFT", pc.book, "RIGHT", 6, 0)
+            else
+                pc.leave:SetPoint("LEFT", pc.head, "RIGHT", 8, 0)
+            end
+            pc.leave:SetShown(nParty > 0)
         end
     end
 
@@ -2695,6 +3165,45 @@ local function DrawLists()
         end)
         pc.ready:SetHeight(18)
         pc.ready:Hide()
+        -- Posts your saved Enchanting link (your "book") to party chat, so
+        -- the group can browse your recipes. Only from this click; a second
+        -- click within 10 seconds is ignored (no double posts).
+        pc.book = SmallButton(panel, "Book", 50, ns.Safe(function(self)
+            if not Settled() or not ns.API.InGroup() then return end
+            GameTooltip:Hide()
+            local link = ns.EnchantLink and ns.EnchantLink()
+            if not link then
+                if not ns.API.CanLinkTradeSkill() or (ns.EnchantLinkMissing and ns.EnchantLinkMissing()) then
+                    ns.Print("this game client can't make profession links, so there's no Enchanting link to send.")
+                else
+                    ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, "
+                        .. "then press Book again.")
+                end
+                return
+            end
+            if self.sentAt and GetTime() - self.sentAt < 10 then return end
+            local inRaid = IsInRaid and IsInRaid()
+            local ok, err = pcall(ns.API.SendChat, link, inRaid and "RAID" or "PARTY")
+            if not ok then
+                ns.ReportError("send book: " .. tostring(err))
+                return
+            end
+            self.sentAt = GetTime()
+        end), function(self)
+            if not (ns.EnchantLink and ns.EnchantLink()) then
+                return "Post your Enchanting link (your book) to " .. ((IsInRaid and IsInRaid()) and "raid" or "party") .. " chat.\n"
+                    .. "None saved yet: open your Enchanting window once on this character."
+            end
+            local last = ""
+            if self.sentAt then
+                local ago = Age(time() - math.floor(GetTime() - self.sentAt))
+                last = ago == "now" and "\nSent just now." or ("\nLast sent " .. ago .. " ago.")
+            end
+            return "Post your Enchanting link (your book) to " .. ((IsInRaid and IsInRaid()) and "raid" or "party") .. " chat, so the group can "
+                .. "click it and see every enchant you know." .. last
+        end)
+        pc.book:SetHeight(18)
+        pc.book:Hide()
     end
     panel.readyShown = #party > 0 and ReadyOffered()
     LayoutLists(#reqs, #posts, hint, #party)
@@ -2740,7 +3249,7 @@ local function DrawLists()
         bd.head:SetText("Board  |cff888888- not watching chat|r")
     end
     if hint then
-        bd.empty:SetText("Press |cffffd100Start working|r to watch trade chat and track whispers.\n\n"
+        bd.empty:SetText("Press |cffffd100Clock in|r to watch trade chat and track whispers.\n\n"
             .. "While you work, gold per hour runs and posts mentioning your\n"
             .. "watch words show here. Change the words under Setup.")
         bd.empty:Show()
@@ -2903,10 +3412,24 @@ local function CreateSetup(parent)
     Box("noTip", BOX_W)
     Label("Ask message, sent straight away when you click Ask on a Board post or request")
     Box("ask", BOX_W)
-    Label("Crusader price, sent by Cru or /poogey cru (blank = none, hides the button)")
+    Label("Crusader price, sent by Cru, the right-click menu or /poogey cru (blank = none)")
     Box("crusader", BOX_W)
     Label("Party heads-up, sent to party chat by the Heads-up button once your group has 4+ (blank = none)")
     Box("partyReady", BOX_W)
+    Label("BRB message, posted to party/raid by the BRB button (blank = none; {time} = when you're back)")
+    Box("brbMsg", BOX_W)
+    Label("Back message, posted to party/raid when you press Back (blank = none)")
+    Box("backMsg", BOX_W)
+    Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB auto-reply below",
+        function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
+    Label("BRB auto-reply to whispers (blank = the BRB message; {time} = server time you're back)")
+    Box("brbReply", BOX_W)
+    Label("BRB: minutes until you're back (for {time})")
+    Box("brbMinutes", 40, true)
+    Label("Lunch break auto-reply: Lunch break sets /dnd with this so the game answers whispers (blank = none)")
+    Box("lunchReply", BOX_W)
+    Label("Lunch break: minutes until you're back (for {time})")
+    Box("lunchMinutes", 40, true)
 
     -- Misc
     Gap()
@@ -2926,9 +3449,9 @@ local function CreateSetup(parent)
         function() return S().sound end, function(v) S().sound = v end)
     Check("Remind me to put on the star marker when I invite someone, or a group forms while working",
         function() return S().starSelf ~= false end, function(v) S().starSelf = v end)
-    Check("While working, auto-invite players who whisper just \"inv\" or \"invite\"",
+    Check("While working (not paused), auto-invite players who whisper just \"inv\" or \"invite\"",
         function() return S().autoInvite ~= false end, function(v) S().autoInvite = v end)
-    Check("While working, decline group invites and add the inviter to Requests",
+    Check("While working (not paused), decline group invites and add the inviter to Requests",
         function() return S().autoDecline ~= false end, function(v) S().autoDecline = v end)
     Check("Show the party chat box in the Party panel (party and raid lines, not saved)",
         function() return S().partyChat ~= false end, function(v)
@@ -2955,11 +3478,11 @@ local function CreateSetup(parent)
     note:SetText("Watches every chat channel you've joined (Trade, LFG, World...) plus /say "
         .. "and /yell, only while you're working. Whispers always reach Requests, even "
         .. "from blocked players. A finished trade marks that request done. "
-        .. "Auto-invite and auto-decline only act while you're working. "
+        .. "Auto-invite and auto-decline only act while you're working and not paused. "
         .. "Your trade ad is edited in the Ad view. "
         .. "Post ad sends one message per click; the timer only stops double posts, and "
         .. "posting the same ad too often can still get you reported for spam.")
-    y = y - 66
+    y = y - 78
     f:SetHeight(-y + 10)
 
     -- Live bits (checkboxes, auto-hidden list); safe to call every second.
@@ -3031,24 +3554,31 @@ local function BuildPanel()
     end
 
     panel.pause = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.pause:SetSize(64, 22)
+    panel.pause:SetSize(92, 22)
     panel.pause:SetPoint("RIGHT", rightOf, "LEFT", -4, 0)
     panel.pause:SetScript("OnClick", function() ns.GphPause() end)
     TipOn(panel.pause, function()
         local st = ns.GphState()
-        if not st then return "Pause the gold-per-hour clock (start working first)." end
-        return st.running and "Pause the gold-per-hour clock (chat watching keeps going)."
-            or "Start the gold-per-hour clock again."
+        if not st then return "Lunch break: pauses the gold-per-hour clock (clock in first)." end
+        return st.running and ("Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling."
+                .. (strtrim(S().lunchReply or "") ~= "" and " Also sets /dnd with your lunch auto-reply (Setup), so the game answers whispers." or ""))
+            or "Back to work: the gold count, auto-decline and auto-invite start again."
     end)
 
     panel.work = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.work:SetSize(100, 22)
+    panel.work:SetSize(72, 22)
     panel.work:SetPoint("RIGHT", panel.pause, "LEFT", -4, 0)
     panel.work:SetScript("OnClick", function() ToggleWork() end)
     TipOn(panel.work, function()
-        return ns.GphState() and "Stop working: ends the gold-per-hour session and stops watching chat."
-            or "Start working: runs gold per hour, watches trade chat and tracks whispers."
+        return ns.GphState() and "Clock out: ends the gold-per-hour session and stops watching chat."
+            or "Clock in: runs gold per hour, watches trade chat and tracks whispers."
     end)
+
+    -- BRB / Back (Brb.lua): a quick break that tells people.
+    if ns.CreateBrbButton then
+        panel.brb = ns.CreateBrbButton(panel, 52, 22)
+        panel.brb:SetPoint("RIGHT", panel.work, "LEFT", -4, 0)
+    end
 
     -- View switcher. Buttons are chained, so one that grows for its count
     -- (Board) pushes the others along.
@@ -3071,6 +3601,21 @@ local function BuildPanel()
         TipOn(b, viewTips[v[1]])
         panel.views[v[1]] = b
     end
+
+    -- Recipe sender (RecipeBasket.lua): opens or closes it under the window.
+    panel.recipes = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.recipes:SetSize(62, 22)
+    panel.recipes:SetPoint("LEFT", prev, "RIGHT", 3, 0)
+    panel.recipes:SetText("Recipes")
+    panel.recipes:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleRecipeSender then ns.ToggleRecipeSender(panel) end
+    end))
+    TipOn(panel.recipes, "Recipe sender: opens under this window (or where you dragged it). Search and stack recipes, "
+        .. "pick who gets them (from Requests, the Board and your party, or type any name), then Send. "
+        .. "It stays open with the Board (also after /reload) until you click this again or its X. "
+        .. "Drag it by its background to move it; drop it on or next to your Enchanting window to dock it there; right-click its background to put it back under this window.")
+    ns.Skin.Button(panel.recipes)
+    ns.TradeRecipesButton = panel.recipes
 
     -- Board view: two sections, each a header line with a Clear button and
     -- a named scroll list (named so the skin can find its scroll bar).
@@ -3107,11 +3652,12 @@ local function BuildPanel()
     end, function(self)
         local reqs, any = Requests(), false
         for name, r in pairs(reqs) do
-            if r.status == "done" then reqs[name] = nil; any = true end
+            if r.status == "done" then reqs[name] = nil; Closed.Note(name); any = true end
         end
         if any then return end
         -- Nothing finished: clearing everything needs a second click.
         if self.armed and GetTime() - self.armed < 4 then
+            for name in pairs(reqs) do Closed.Note(name) end
             wipe(reqs)
             self.armed = nil
         else
@@ -3225,6 +3771,13 @@ local function CreateTradeWindow()
     ns.Skin.Fonts(tradeWin, 0)
 end
 
+-- The Working trade pop-out while it's on screen, else nil. The enchant
+-- popup (TradeMats.lua) sits beside it.
+function ns.TradeWorkWindow()
+    if tradeWin and tradeWin:IsVisible() then return tradeWin end
+    return nil
+end
+
 PopOut = function()
     ns.db.settings.tradePopped = true
     if not panel then BuildPanel() end
@@ -3256,6 +3809,13 @@ end
 function ns.ShowTrade()
     view = "board"
     if Popped() then PopOut() else ns.ShowTab("trade") end
+end
+
+-- Clocking out (any way: button, /poogey out, work, gph, the floating
+-- window's X) closes the popped-out Trade window. It stays "popped", so
+-- /poogey in or /poogey trade brings it back in its own window.
+function ns.TradeClockedOut()
+    if Popped() and tradeWin then tradeWin:Hide() end
 end
 
 -- Opens Trade on one view ("board", "ad" or "setup").
@@ -3302,12 +3862,29 @@ ns.On("PLAYER_LOGIN", function()
     end)
 end)
 
+-- For the chat line when you pause or resume (GoldPerHour.lua): what else
+-- that switches, counting only the auto switches that are on. nil if none.
+function ns.TradePauseNote(paused)
+    if not ns.db then return nil end
+    local s = S()
+    local decline, invite = s.autoDecline ~= false, s.autoInvite ~= false
+    if not decline and not invite then return nil end
+    local what = (decline and invite) and "auto-decline and auto-invite"
+        or (decline and "auto-decline") or "auto-invite"
+    local verb = (decline and invite) and " are" or " is"
+    if paused then
+        return what .. verb .. " off until you're back to work"
+            .. (decline and " (group invites get the normal popup)" or "")
+    end
+    return what .. verb .. " back on"
+end
+
 -- The working timer for a window title: "working 8:38 - net 1g - 3g / hour"
--- (or "paused ..."). nil when you're not working.
+-- (or "on break ..."). nil when you're not working.
 function ns.TradeTitle()
     local st = ns.GphState and ns.GphState()
     if not st then return nil end
-    return (st.running and "|cff00ff00working|r " or "|cffffd100paused|r ") .. st.elapsed
+    return (st.running and "|cff00ff00working|r " or "|cffffd100on break|r ") .. st.elapsed
         .. "  |cff888888-|r  net " .. st.net .. "  |cff888888-|r  "
         .. (st.perHour and (st.perHour .. " / hour") or "|cffaaaaaarate after 1 minute|r")
 end
@@ -3353,14 +3930,15 @@ function ns.RefreshTradePanel()
     panel.views.setup:SetShown(not popped)
     if popped and view == "setup" then view = "board" end
 
-    panel.work:SetText(st and "Stop working" or "Start working")
+    panel.work:SetText(st and "Clock out" or "Clock in")
     if panel.ad and ns.RefreshAdButton then ns.RefreshAdButton(panel.ad) end
+    if panel.brb and ns.RefreshBrbButton then ns.RefreshBrbButton(panel.brb) end
     if st then
         panel.pause:Enable()
-        panel.pause:SetText(st.running and "Pause" or "Resume")
+        panel.pause:SetText(st.running and "Lunch break" or "Back to work")
     else
         panel.pause:Disable()
-        panel.pause:SetText("Pause")
+        panel.pause:SetText("Lunch break")
     end
     -- The pop-out's title carries the working timer (docked, UI.lua puts
     -- it in the main window's title).
@@ -3385,6 +3963,11 @@ function ns.RefreshTradePanel()
     end
 
     local onBoard = view == "board"
+    -- Recipes only on the Board view (the Board button grows on the others).
+    if panel.recipes then panel.recipes:SetShown(onBoard) end
+    -- The Recipe sender comes back with the Board if you left it open.
+    if onBoard and ns.RecipeSenderSync and panel:IsVisible() then ns.RecipeSenderSync(panel) end
+    if not onBoard and ns.RecipeSenderAway then ns.RecipeSenderAway() end
     for _, sec in ipairs({ panel.req, panel.board }) do
         sec.head:SetShown(onBoard)
         if not onBoard then
@@ -3399,13 +3982,15 @@ function ns.RefreshTradePanel()
     end
     if panel.adScroll then panel.adScroll:SetShown(view == "ad") end
     if view == "ad" then
-        if not popped then panel.setupScroll:Hide() end
+        -- Setup sits in the main window's tab while popped out; if that tab was
+        -- never built (/poogey in), it's still in the panel and must hide.
+        if panel.setupScroll:GetParent() == panel then panel.setupScroll:Hide() end
         panel.adEdit.Refresh()
     elseif view == "setup" then
         panel.setupScroll:Show()
         panel.setup.Refresh()
     else
-        if not popped then panel.setupScroll:Hide() end
+        if panel.setupScroll:GetParent() == panel then panel.setupScroll:Hide() end
         DrawLists()
     end
 end
@@ -3413,8 +3998,28 @@ end
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
-ns.AddCommand("work", "start or stop working trade (gold per hour + chat watching)", function()
+ns.AddCommand("work", "clock in or out of working trade (gold per hour + chat watching)", function()
     ToggleWork()
+end)
+ns.AddCommand("in", "clock in and open just the Trade board in its own window", function()
+    if ns.GphActive() then
+        if ns.GphPaused() then ns.GphPause() else ns.Print("already clocked in.") end   -- on break: back to work
+    else
+        ns.GphStart()
+    end
+    if not Popped() then
+        ns.Print("Trade is now in its own window; press Dock to put it back in the main window.")
+    end
+    ns.db.settings.tradePopped = true
+    ns.ShowTrade()
+end)
+ns.AddCommand("out", "clock out and close the Trade window", function()
+    if ns.GphActive() then
+        ns.GphStop()   -- closes the pop-out too (ns.TradeClockedOut)
+    else
+        ns.Print("not clocked in.")
+        ns.TradeClockedOut()
+    end
 end)
 ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
     ns.ShowTrade()
@@ -3443,6 +4048,20 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
         return
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
+end)
+ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your target)", function(arg)
+    local name = strtrim(arg or "")
+    if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
+        and not UnitIsUnit("target", "player") then
+        local n, realm = UnitName("target")
+        if n then name = (realm and realm ~= "") and (n .. "-" .. realm) or n end
+    end
+    if name == "" then
+        -- No name and no player targeted: just open it as you left it.
+        if ns.OpenRecipeBasket then ns.OpenRecipeBasket(nil, panel) end
+        return
+    end
+    OpenRecipePicker(name, panel)
 end)
 ns.AddCommand("block", "<name> hide a player from the Trade board (no name: list)", function(arg)
     arg = strtrim(arg or "")

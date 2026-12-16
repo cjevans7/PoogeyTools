@@ -4,7 +4,7 @@
 -- Survives /reload and relogging (offline time isn't counted).
 --
 --   /poogey gph          turn on / off
---   /poogey gph pause    pause or resume
+--   /poogey gph pause    pause or resume (resume: only resumes)
 --   /poogey gph reset    start the count again
 -- This is the "working" session behind the Trade tab (Trade.lua): Start
 -- working there starts it, and chat watching runs only while it's on.
@@ -55,13 +55,13 @@ local function Refresh()
     local s = Session()
     if not win or not s then return end
     local perHour = PerHour(s)
-    win.time:SetText((s.segStart and "" or "|cffffd100paused|r  ") .. FormatDuration(Elapsed(s)))
+    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s)))
     win.earned:SetText("Earned: " .. ns.FormatMoney(s.earned))
     win.spent:SetText("Spent: " .. ns.FormatMoney(s.spent))
     win.net:SetText("Net: " .. SignedMoney(s.earned - s.spent))
     win.rate:SetText(perHour and (SignedMoney(perHour) .. " |cffaaaaaa/ hour|r")
         or "|cffaaaaaarate after 1 minute|r")
-    win.pause:SetText(s.segStart and "Pause" or "Resume")
+    win.pause:SetText(s.segStart and "Lunch break" or "Back to work")
     if ns.TradeSummary then win.trade.text:SetText(ns.TradeSummary()) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
 end
@@ -135,15 +135,30 @@ local function CreateWindow()
     end
 
     win.pause = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.pause:SetSize(80, 20)
+    win.pause:SetSize(92, 20)
     win.pause:SetPoint("BOTTOMLEFT", 8, 7)
     win.pause:SetScript("OnClick", function() ns.GphPause() end)
+    win.pause:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(ns.GphPaused() and "Back to work: the gold count, auto-decline and auto-invite start again."
+            or "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling. Also sets /dnd with your lunch auto-reply, if you have one (Trade > Setup).",
+            1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    win.pause:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local reset = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
     reset:SetSize(80, 20)
     reset:SetPoint("BOTTOMRIGHT", -8, 7)
     reset:SetText("Reset")
     reset:SetScript("OnClick", function() ns.GphReset() end)
+    reset:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Reset: start the gold count over from zero (stays on break if you were on one).",
+            1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     ns.Skin.Panel(win)
@@ -225,41 +240,84 @@ end
 function ns.GphStart()
     ns.CurrentChar().gph = NewSession()
     ShowWindow()
-    ns.Print("working: counting gold per hour and watching chat. /poogey work to stop.")
+    ns.Print("clocked in: counting gold per hour and watching chat. /poogey out to clock out.")
     Changed()
+end
+
+-- The lunch break's whisper auto-reply (Brb.lua): /dnd goes on with the
+-- pause and off with the resume or clock-out; s.dnd holds its text while
+-- it's ours.
+local function ReplyOff(s)
+    if s.dnd and ns.LunchReplyOff then ns.LunchReplyOff() end
+    s.dnd = nil
 end
 
 function ns.GphStop()
     local s = Session()
     if not s then return end
     local perHour = PerHour(s)
-    ns.Print(string.format("stopped working after %s: net %s%s",
+    ns.Print(string.format("clocked out after %s: net %s%s",
         FormatDuration(Elapsed(s)), SignedMoney(s.earned - s.spent),
         perHour and (" (" .. SignedMoney(perHour) .. " / hour)") or ""))
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
+    ReplyOff(s)
     ns.CurrentChar().gph = nil
     if win then win:Hide() end
     Changed()
+    -- Every way of clocking out also closes the popped-out Trade window.
+    if ns.TradeClockedOut then ns.TradeClockedOut() end
 end
 
-function ns.GphPause()
+-- Pause also pauses Trade's auto-decline and auto-invite (Trade.lua asks
+-- ns.GphPaused), so the chat line says which of those are on.
+local function SayPaused(paused, replied)
+    local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
+    ns.Print((paused and "on lunch break: the gold count is paused" or "back to work: the gold count is running again")
+        .. (extra and ("; " .. extra) or "")
+        .. (replied and "; whispers get your lunch auto-reply (/dnd; change or blank it in Trade > Setup)" or "") .. ".")
+end
+
+-- noReply: BRB pausing under its own /afk reply.
+function ns.GphPause(noReply)
     local s = Session()
     if not s then return end
     if s.segStart then
         s.accum = s.accum + (time() - s.segStart)
         s.segStart = nil
+        if not noReply and ns.LunchReplyOn then s.dnd = ns.LunchReplyOn() end
     else
         s.segStart = time()
         s.lastMoney = GetMoney()   -- money moved while paused doesn't count
+        ReplyOff(s)
     end
+    SayPaused(s.segStart == nil, s.segStart == nil and s.dnd)
     Changed()
 end
 
+-- The lunch break's /dnd text while it's ours, else nil (Brb.lua's Back
+-- puts it back on after a BRB taken during the lunch break).
+function ns.GphLunchReplied()
+    local s = Session()
+    return s ~= nil and type(s.dnd) == "string" and s.dnd ~= "" and s.dnd or nil
+end
+
+-- True while working but paused. A running session is briefly segStart-less
+-- across a /reload (PLAYER_LOGOUT to PLAYER_LOGIN, flagged by resume); that
+-- doesn't count as paused.
+function ns.GphPaused()
+    local s = Session()
+    return s ~= nil and s.segStart == nil and not s.resume
+end
+
+-- Starting the count over keeps a paused session paused.
 function ns.GphReset()
     local s = Session()
     if not s then return end
+    local paused = s.segStart == nil and not s.resume
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
-    ns.CurrentChar().gph = NewSession()
+    local new = NewSession()
+    if paused then new.segStart = nil; new.dnd = s.dnd end
+    ns.CurrentChar().gph = new
     Changed()
 end
 
@@ -306,10 +364,18 @@ ns.On("PLAYER_LOGIN", function()
     ShowWindow()
 end)
 
-ns.AddCommand("gph", "[pause|reset] gold per hour tracker: turn on/off, pause, reset", function(arg)
+ns.AddCommand("gph", "[pause|resume|reset] gold per hour tracker: turn on/off, pause, reset", function(arg)
     arg = (arg or ""):lower()
     if arg == "pause" or arg == "resume" then
-        if Session() then ns.GphPause() else ns.Print("tracker is off. Type /poogey gph to start.") end
+        -- "pause" toggles (key bindings and old habits use it); "resume"
+        -- only resumes.
+        if not Session() then
+            ns.Print("tracker is off. Type /poogey gph to start.")
+        elseif arg == "resume" and not ns.GphPaused() then
+            ns.Print("the gold count is already running.")
+        else
+            ns.GphPause()
+        end
     elseif arg == "reset" then
         if Session() then ns.GphReset() else ns.Print("tracker is off. Type /poogey gph to start.") end
     else
