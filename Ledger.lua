@@ -221,7 +221,7 @@ local function Side(side, sign)
 end
 
 -- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
--- one-line total ("2 trades: they gave 9g, you gave 2 enchants"), or nil.
+-- one-line total ("2 trades · +9g · 5 items · 2 enchants"), or nil.
 function ns.LedgerFor(name)
     local led = Ledger(false)
     if not led or type(name) ~= "string" then return {}, nil end
@@ -263,18 +263,13 @@ function ns.LedgerFor(name)
             end
         end
     end
-    local bits = {}
-    if trades > 0 then
-        local they = {}
-        if gotGold > 0 then they[#they + 1] = Gold(gotGold) end
-        if items > 0 then they[#they + 1] = items .. " item" .. (items > 1 and "s" or "") end
-        local you = {}
-        if enchants > 0 then you[#you + 1] = enchants .. " enchant" .. (enchants > 1 and "s" or "") end
-        if gaveGold > 0 then you[#you + 1] = Gold(gaveGold) end
-        bits[#bits + 1] = trades .. " trade" .. (trades > 1 and "s" or "")
-            .. (#they > 0 and (": they gave " .. table.concat(they, " + ")) or "")
-            .. (#you > 0 and (", you gave " .. table.concat(you, " + ")) or "")
-    end
-    if recipes > 0 then bits[#bits + 1] = "recipes sent " .. recipes .. "x" end
-    return out, #bits > 0 and table.concat(bits, "; ") or nil, gotGold, gaveGold
+    -- One short line: "2 trades · +3g · 5 items · 1 enchant · 1 recipe".
+    local bits, Plural = {}, function(n, word) return n .. " " .. word .. (n > 1 and "s" or "") end
+    if trades > 0 then bits[#bits + 1] = Plural(trades, "trade") end
+    if gotGold > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(gotGold) end
+    if gaveGold > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gaveGold) end
+    if items > 0 then bits[#bits + 1] = Plural(items, "item") end
+    if enchants > 0 then bits[#bits + 1] = Plural(enchants, "enchant") end
+    if recipes > 0 then bits[#bits + 1] = Plural(recipes, "recipe") .. " sent" end
+    return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
 end

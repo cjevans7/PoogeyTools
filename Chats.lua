@@ -835,19 +835,22 @@ local function DrawHistory()
     local items, tradeTimes = {}, {}
     for _, e in ipairs(entries or {}) do
         if e.recipes then
-            items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cffaaaaaaRecipes sent:|r " .. e.recipes }
+            items[#items + 1] = { t = e.t, note = true,   -- a small grey note, not a trade
+                "|cff777777" .. (Stamp(e.t):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) .. "recipes sent: " .. Plain(e.recipes) .. "|r" }
         else
             tradeTimes[#tradeTimes + 1] = e.t
-            -- One line per thing, each way.
+            -- One line per thing, each way: a single thing sits on the Got/Gave
+            -- line, several go on their own lines under it, lined up. A side
+            -- with nothing on it is left out.
             local it = { t = e.t }
             local function Each(label, list)
-                if type(list) ~= "table" or #list == 0 then
-                    it[#it + 1] = "      " .. label .. " |cff888888nothing|r"
+                if type(list) ~= "table" or #list == 0 then return end
+                if #list == 1 then
+                    it[#it + 1] = "      " .. label .. " " .. tostring(list[1])
                     return
                 end
-                for i, thing in ipairs(list) do
-                    it[#it + 1] = "      " .. (i == 1 and label or "        ") .. " " .. tostring(thing)
-                end
+                it[#it + 1] = "      " .. label
+                for _, thing in ipairs(list) do it[#it + 1] = "         " .. tostring(thing) end
             end
             it[1] = Stamp(e.t) .. "|cffffffffTrade|r"
             Each("|cff40ff40Got|r", e.gotList)
@@ -888,11 +891,13 @@ local function DrawHistory()
     end
     table.sort(items, function(a, b) return a.t > b.t end)   -- newest first
     local rows = {}
-    for _, it in ipairs(items) do
+    for idx, it in ipairs(items) do
+        -- A thin dim rule between trades, so each one stands apart.
+        if #rows > 0 and not (it.note and items[idx - 1] and items[idx - 1].note) then rows[#rows + 1] = "|cff3a3a3a" .. string.rep("_", 34) .. "|r" end
         for i = 1, #it do rows[#rows + 1] = it[i] end
     end
     if older > 0 then
-        total = (total and (total .. "; ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
+        total = (total and (total .. " |cff666666·|r ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
     end
     h.head:SetText("Trades with " .. Short(selected)
         .. (gotGold > 0 and ns.LedgerGold and ("   |cff40ff40got +|r" .. ns.LedgerGold(gotGold)) or ""))
@@ -1773,6 +1778,7 @@ local function Build()
     hist.text:SetJustifyH("LEFT")
     hist.text:SetJustifyV("TOP")
     if hist.text.SetWordWrap then hist.text:SetWordWrap(true) end
+    if hist.text.SetSpacing then hist.text:SetSpacing(2) end   -- a little air between lines
     ns.Skin.Font(hist.text)
     hist.offset = 0
     hist:EnableMouseWheel(true)

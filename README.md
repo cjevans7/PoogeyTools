@@ -205,7 +205,9 @@ characters in, or straight away from your other account once linked.
     Conversations. The **Board** is always shown under the list: the newest
     posts, each with its own **Invite**/**Trade** and **Got you** button. A
     **Trades with ...** box on the right lists your trades with whoever you picked (what you got and gave:
-    gold, items, the enchant; plus recipe links you sent), with a total,
+    gold, items, the enchant, one per line when there are several, with a thin line between
+    trades; recipe links you sent show as small grey notes), with a one-line
+    total (trades, gold, items, enchants),
     kept 30 days per character.
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
