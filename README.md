@@ -572,15 +572,20 @@ characters in, or straight away from your other account once linked.
   - Untick **Celebrate regulars** under Setup to turn off the "Back!" tags
     and cheers; the counting and stars carry on. Linked accounts share
     their customers and no-tips, so visits on both accounts add up.
-- **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** while you're working
-  trade, the addon counts what people want, so you can see which enchants
+- **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** the addon counts
+  what people really asked you for and what you gave them, so you can see which enchants
   sell and tune your ad. Open it with the **Demand** button on the Sales tab or `/poogey demand`.
-  - **What counts:** every buyer post that reaches your Board (with or
-    without a named enchant; reposts from people you're already talking to
-    count too), and every whisper that names an enchant.
+  - **What counts:** only what really happened between you and a buyer:
+    every whisper to you that names an enchant (working or not), and every
+    enchant you put on someone's item in a completed trade (that counts as
+    them asking for it too). Your **Conversations** log, Archive included,
+    is read back a couple of seconds after you log in, so whispers from
+    before still count (only what Conversations still keeps, and nothing
+    with its **Keep history** off). Board posts in trade chat are guesses,
+    so they don't count (they're still saved, just not counted).
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
-    however often they ask or repost.
+    however often they ask.
   - **Which weeks:** the bar under the tiles picks them, the same bar
     as on the Sales view (one pick for both): **This wk**, **Last wk**,
     **4 wk** (the default), **12 wk** or **All** (26 weeks are kept).
@@ -593,13 +598,13 @@ characters in, or straight away from your other account once linked.
     finished a trade with you while working) and **Per hour** (asks per
     hour worked, or given per hour when **Given** is ticked; "-" until
     10 minutes are worked). Hover a tile for more:
-    the Asks tile shows **vague** asks (a Board post naming no enchant), the
-    Per hour tile shows **hours worked** (time working trade, not paused).
+    the Per hour tile shows **hours worked** (time working trade, not paused).
+    Whispers count whenever they came, so Per hour is a rough guide.
   - **Given** is real, not guessed: it's read from the trade window when a
     trade completes, working or not (as long as **Record** is ticked). Each
     enchant counts, so Crusader on two weapons is 2 (before this build it
-    counted people, so older weeks may look a little lower). Someone you enchanted without
-    them asking doesn't count as asking. Enchants you give also move up
+    counted people, so older weeks may look a little lower). Someone you enchanted counts
+    as asking for that enchant. Enchants you give also move up
     your ad's "most wanted" order.
   - The table lists **every** enchant asked for or given in the weeks
     picked, in one list, named with their slot ("Weapon: Crusader",
@@ -626,7 +631,8 @@ characters in, or straight away from your other account once linked.
   - Tick **Per hour** to chart asks per hour worked, so a week you worked
     less doesn't look like a quiet week.
   - Tick **Given** to chart the enchants you gave instead of the asks.
-  - Untick **Record** to stop counting (the history is kept). **Reset**
+  - Untick **Record** to stop counting (the history is kept; whispers that
+    come while it's off never count, even after you tick it again). **Reset**
     erases every week (click twice), as does `/poogey demand reset` typed
     twice. Up to 26 weeks are kept.
   - **Two accounts:** linked accounts (see below) share their demand
@@ -691,8 +697,8 @@ characters in, or straight away from your other account once linked.
   - **Customers** lists your repeat customers (see Regulars above).
   - **Top sellers** puts every enchant, plus Portals, Food & water and
     Other, in **one list**: **Sold** (jobs), **Gold**, **Avg** per job,
-    **Asked** (people who asked for it on the Demand view in the same
-    weeks) and **No pay** (the share of jobs where they paid nothing; red
+    **Asked** (people who whispered you for it or got it from you, from
+    the Demand view, in the same weeks) and **No pay** (the share of jobs where they paid nothing; red
     at 25% or more). Most sold first; **click a column title** to sort by
     it and again to flip it, so least sold, best average or most asked are
     one click away. Enchants people asked for but you never sold show with
@@ -710,9 +716,9 @@ characters in, or straight away from your other account once linked.
     the character picked. Sessions has a **Poor** column too (clicks
     while that session was open).
   - **Demand per session:** Sessions has an **Asks** column: how many
-    different people asked for an enchant while that session was running
-    (Board posts and whispers naming an enchant, the same asks the Demand
-    view counts). Hover a session to see which enchants they asked for and
+    different people whispered you naming an enchant, or got one from
+    you, while that session was running (sessions from before 16 Dec 2026
+    also counted Board posts). Hover a session to see which enchants they asked for and
     how many people asked for each (top 10; up to 15 enchants are kept per
     session). It counts even with the Demand view's Record unticked, as
     long as the Sales tab's Record is on. Sessions from before this
@@ -1133,8 +1139,8 @@ has new ones; it never deletes anything from BugSack.
 - A buyer who wants the same enchant twice (Crusader on two weapons) is
   marked done after the first trade, because their tags can't say "two".
   Click **Reopen** to keep them open; the Demand view still counts both.
-- Demand only counts asks while you're working trade (enchants given count
-  any time). Given enchants are matched to enchant recipe names in English
+- Demand counts whispers and enchants given any time, but hours only while
+  you're working trade. Given enchants are matched to enchant recipe names in English
   ("Enchant Boots - ..."); only ones that match count on the Demand view,
   anything else is just shown on the Requests row. Ad ranking learns from
   given enchants even with Record unticked. An older version on your other account
