@@ -24,11 +24,19 @@
 #   PCSync.ps1 -Install      sync every 5 minutes in the background, and now
 #   PCSync.ps1 -Uninstall    stop the background sync
 #   PCSync.ps1 -Folder <dir> use <dir> as the shared folder from now on
+#   PCSync.ps1 -Watch        keep running and sync the moment WoW starts (before
+#                            you pick a character, which is when WoW reads the
+#                            file) and again as soon as it closes. -Install
+#                            starts it at every Windows sign-in.
+#   PCSync.ps1 -Starting     sync once even though WoW has just started (the
+#                            watcher uses this; only within 20 s of its start)
 
 param(
     [switch]$Quiet,
     [switch]$Install,
     [switch]$Uninstall,
+    [switch]$Watch,
+    [switch]$Starting,
     [string]$Folder = ''
 )
 
@@ -40,6 +48,8 @@ $cfgFile = Join-Path $addon 'PCSync.cfg'
 $logFile = Join-Path $addon 'PCSync.log'
 $dataFile = Join-Path $addon 'PCSyncData.lua'
 $taskName = 'PoogeyTools PC Sync'
+$watchTask = 'PoogeyTools PC Sync Watcher'
+$startWindow = 20   # seconds after WoW starts that -Starting may still sync
 $pc = ($env:COMPUTERNAME -replace '[^A-Za-z0-9_.-]', '_')
 $latin1 = [Text.Encoding]::GetEncoding(28591)   # one char per byte, both ways
 $backupRoot = Join-Path $forever 'PoogeyTools Backups'
@@ -73,11 +83,26 @@ function Get-ShareFolder {
     return (Join-Path $od 'PoogeyTools PC Sync')
 }
 
-function Test-WowRunning {
-    return [bool](Get-Process -ErrorAction SilentlyContinue |
+function Get-WowProcess {
+    # Only names with "wow" in them get their path read (reading every
+    # process's path costs real CPU when the watcher polls).
+    return @(Get-Process -ErrorAction SilentlyContinue |
         Where-Object { $_.ProcessName -match '^Wow(Classic|ClassicT|ClassicB|T|B|-64)?$' -or
-            ($_.Path -and $_.Path.StartsWith($wowRoot, [StringComparison]::OrdinalIgnoreCase) -and
+            ($_.ProcessName -match 'wow' -and $_.Path -and $_.Path.StartsWith($wowRoot, [StringComparison]::OrdinalIgnoreCase) -and
              $_.ProcessName -notmatch 'Launcher|Error|Crash') })   # the launcher can stay open: not the game
+}
+
+# WoW reads Poogey Tools' file only when you enter the world with a
+# character, so with -Starting a game started in the last 20 seconds (still
+# on the login or character screen) doesn't count.
+function Test-WowRunning {
+    foreach ($p in Get-WowProcess) {
+        if (-not $Starting) { return $true }
+        $t0 = $null
+        try { $t0 = $p.StartTime } catch { }
+        if (-not $t0 -or $t0 -lt (Get-Date).AddSeconds(-$startWindow)) { return $true }
+    }
+    return $false
 }
 
 # Writes bytes to $path through a temp file, so a reader never sees half a
@@ -269,7 +294,29 @@ function Sync-Account([string]$acct, [string]$svDir, [string]$saved, $state) {
     }
 }
 
+# The shared folder is in OneDrive but OneDrive isn't running: nothing would
+# reach the other PC. Start it (in the background) and say so.
+function Start-OneDriveIfNeeded([string]$share) {
+    $od = $env:OneDrive
+    if (-not $od) { $od = $env:OneDriveConsumer }
+    if (-not $od -or -not $share.StartsWith($od, [StringComparison]::OrdinalIgnoreCase)) { return }
+    if (Get-Process -Name 'OneDrive' -ErrorAction SilentlyContinue) { return }
+    $exe = @((Join-Path $env:LOCALAPPDATA 'Microsoft\OneDrive\OneDrive.exe'),
+        (Join-Path $env:ProgramFiles 'Microsoft OneDrive\OneDrive.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft OneDrive\OneDrive.exe')) |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ($exe) {
+        try {
+            Start-Process -FilePath $exe -ArgumentList '/background'
+            Write-Log 'OneDrive was not running, so your data could not reach your other PC: started it.'
+            return
+        } catch { }
+    }
+    Write-Log 'OneDrive is not running, so your data cannot reach your other PC. Start OneDrive (and let it start with Windows).'
+}
+
 function Invoke-Sync([string]$share) {
+    Start-OneDriveIfNeeded $share
     if (Test-WowRunning) {
         Write-Log 'WoW is running: syncing once it closes.'
         return
@@ -345,27 +392,118 @@ function Install-Task {
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($every, $logon) -Settings $settings `
         -Principal $principal -Description 'Keeps Poogey Tools saved data the same on your PCs (PCSync.ps1 in the addon folder).' -Force | Out-Null
-    Write-Log "Background sync is on: every 5 minutes, and when you sign in to Windows."
+    # The watcher: runs all the time you're signed in, so starting WoW from
+    # Battle.net (or anywhere) syncs first.
+    $wAction = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('//B //Nologo "' + $vbs + '" -Watch')
+    $wSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $watchTask -Action $wAction -Trigger @($logon) -Settings $wSettings `
+        -Principal $principal -Description 'Syncs Poogey Tools saved data the moment WoW starts and when it closes (PCSync.ps1 -Watch).' -Force | Out-Null
+    Start-ScheduledTask -TaskName $watchTask
+    Write-Log "Background sync is on: when WoW starts and closes, every 5 minutes, and when you sign in to Windows."
+}
+
+# Runs one sync in its own process and waits for it (at most a minute).
+function Invoke-Child([string[]]$extra) {
+    $args2 = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+        '-File', ('"' + (Join-Path $addon 'PCSync.ps1') + '"'), '-Quiet') + $extra
+    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $args2 -WindowStyle Hidden -PassThru
+    if (-not $p.WaitForExit(60000)) { Write-Log 'A sync took over a minute; carrying on.' }
+}
+
+# Polls for WoW every 2 seconds. Only the moments it starts and closes
+# count: a game already running when the watcher starts is left alone.
+# Stops when PC sync is turned off, and restarts itself when this script is
+# updated.
+function Invoke-Watch {
+    $one = New-Object Threading.Mutex($false, 'Local\PoogeyToolsPCSyncWatch')
+    $got = $false
+    try { $got = $one.WaitOne(0) } catch [Threading.AbandonedMutexException] { $got = $true }
+    if (-not $got) { return }   # a watcher is running already
+    $me = Join-Path $addon 'PCSync.ps1'
+    $myTime = (Get-Item -LiteralPath $me).LastWriteTimeUtc
+    Write-Log 'Watching for WoW: syncs when it starts and when it closes.'
+    $was = (Get-WowProcess).Count -gt 0
+    $tick = 0
+    while ($true) {
+        Start-Sleep -Seconds 2
+        try {
+            $now = (Get-WowProcess).Count -gt 0
+            if ($now -and -not $was) {
+                Invoke-Child @('-Starting')
+                # Also bring the addon up to date, if auto-update is set up here.
+                $au = Join-Path $addon 'AutoUpdate.ps1'
+                if ((Test-Path -LiteralPath $au) -and (Get-ScheduledTask -TaskName 'PoogeyTools Auto Update' -ErrorAction SilentlyContinue)) {
+                    Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive',
+                        '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $au + '"'), '-Quiet') | Out-Null
+                }
+            } elseif ($was -and -not $now) {
+                Start-Sleep -Seconds 5   # let WoW finish writing its files
+                if ((Get-WowProcess).Count -eq 0) { Invoke-Child @() } else { $now = $true }
+            }
+            $was = $now
+            $tick++
+            if (-not $now -and $tick % 30 -eq 0) {
+                if (-not (Get-ScheduledTask -TaskName $watchTask -ErrorAction SilentlyContinue)) {
+                    Write-Log 'PC sync was turned off: the watcher stops.'
+                    return
+                }
+                if ((Get-Item -LiteralPath $me).LastWriteTimeUtc -ne $myTime) {
+                    $one.ReleaseMutex()
+                    Start-Process -FilePath 'wscript.exe' -ArgumentList @('//B', '//Nologo', ('"' + (Join-Path $addon 'PCSync.vbs') + '"'), '-Watch')
+                    Write-Log 'PC sync was updated: the watcher restarts.'
+                    return
+                }
+            }
+        } catch {
+            Write-Log ('Watcher: ' + $_.Exception.Message)
+        }
+    }
+}
+
+# Stops a running watcher (turning PC sync off).
+function Stop-Watcher {
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*PCSync.ps1*-Watch*' -and $_.ProcessId -ne $PID } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
 try {
     if ($Uninstall) {
-        if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+        $any = $false
+        foreach ($n in @($watchTask, $taskName)) {
+            if (Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) {
+                Unregister-ScheduledTask -TaskName $n -Confirm:$false
+                $any = $true
+            }
+        }
+        Stop-Watcher
+        if ($any) {
             Write-Log 'Background sync is off. Your data and the shared folder are left as they are.'
         } else {
             Write-Log 'Background sync was not on.'
         }
         exit 0
     }
-    # One run at a time (the task, the Play WoW shortcut and the .bat can overlap).
+    if ($Watch) { Invoke-Watch; exit 0 }
+    # One run at a time (the task, the watcher, the Play WoW shortcut and the
+    # .bat can overlap). The sync at WoW's start waits only a few seconds:
+    # after that it would be too late to change the file safely.
     $mutex = New-Object Threading.Mutex($false, 'Local\PoogeyToolsPCSync')
-    if (-not $mutex.WaitOne(0)) { Write-Log 'Another PC sync is running; skipped this one.'; exit 0 }
-    $share = Get-ShareFolder
-    if (-not (Test-Path -LiteralPath $share)) { New-Item -ItemType Directory -Path $share | Out-Null }
-    if ($Install) { Install-Task }
-    Invoke-Sync $share
-    Invoke-Import
+    $wait = 0
+    if ($Starting) { $wait = 6000 }
+    $got = $false
+    try { $got = $mutex.WaitOne($wait) } catch [Threading.AbandonedMutexException] { $got = $true }
+    if (-not $got) { Write-Log 'Another PC sync is running; skipped this one.'; exit 0 }
+    try {
+        $share = Get-ShareFolder
+        if (-not (Test-Path -LiteralPath $share)) { New-Item -ItemType Directory -Path $share | Out-Null }
+        if ($Install) { Install-Task }
+        Invoke-Sync $share
+        Invoke-Import
+    } finally {
+        $mutex.ReleaseMutex()
+    }
     exit 0
 }
 catch {

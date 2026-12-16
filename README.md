@@ -893,21 +893,22 @@ folder to be a git checkout updated with `Update-PoogeyTools.bat` (or at
 least to have `PCSync.ps1`, `PCSync.vbs` and `Set-Up-PC-Sync.bat` in it).
 
 1. On each PC, double-click `Set-Up-PC-Sync.bat` in the PoogeyTools folder
-   and pick **1**. It turns on a hidden background job (every 5 minutes and
-   when you sign in to Windows) and syncs once right away.
+   and pick **1**. It turns on a hidden background job that syncs the moment
+   WoW starts (however you start it, Battle.net included) and as soon as it
+   closes, plus every 5 minutes. It also starts OneDrive if it isn't running.
 2. Also run `Set-Up-Auto-Update.bat` and pick **1** on each PC, so the addon
-   itself stays on the newest build too. Its **Play WoW** desktop shortcut
-   updates the addon and takes your newest data before it opens Battle.net
-   (if OneDrive has already downloaded it).
+   itself stays on the newest build too (it also updates when WoW starts).
 3. The first time, fully restart WoW (a /reload can't load the new files).
 
-How it works, for each WoW account folder, only while WoW is closed:
+How it works, for each WoW account folder, only while WoW is closed or has
+just started (WoW reads the file when you enter the world with a character,
+not before):
 
 - After you quit WoW, the job sends that PC's saved data to the shared
-  folder within 5 minutes, so leave the PC on that long (or double-click
-  the .bat and pick **2** to send it now).
-- On the other PC, the job takes it in before you next start WoW (use the
-  Play WoW shortcut, or give it 5 minutes after the PC wakes up).
+  folder right away. Leave the PC on a minute so OneDrive can upload it.
+- On the other PC, starting WoW takes the newest data in first, as long as
+  OneDrive there has downloaded it (give OneDrive a moment after the PC wakes
+  up). Wait on the login screen a few seconds before picking a character.
 - The first sync on a PC takes the shared data (from the PC that synced
   first), and the addon merges that PC's older data in when you next log in
   there (within 14 days): its own characters come back whole (chats, ledger, gold history,

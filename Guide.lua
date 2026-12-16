@@ -209,7 +209,7 @@ local SECTIONS = {
             "The character you're logged in to is never overwritten by the other account.",
             "Keep both accounts on the same version: some sharing needs both updated.",
             "*Keybinds*: on the account whose keys you like, type `/poogey kb send` and accept on the other. `/poogey kb undo` puts the old keys back.",
-            "*PC sync*: PCs never in game at the same time? Double-click *Set-Up-PC-Sync.bat* on each and pick 1. All your Poogey Tools data then follows you through OneDrive, sent after you quit WoW and taken before you start it (use the *Play WoW* shortcut). `/poogey pcsync` shows its status.",
+            "*PC sync*: PCs never in game at the same time? Double-click *Set-Up-PC-Sync.bat* on each and pick 1. All your Poogey Tools data then follows you through OneDrive, sent when you quit WoW and taken when you start it, from Battle.net too (wait a few seconds on the character screen). `/poogey pcsync` shows its status.",
             "If the updater says *restart WoW*, quit the game fully and start it again.",
             "The .bat files need the addon folder to be a git checkout, which yours are.",
         },

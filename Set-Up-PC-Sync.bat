@@ -9,7 +9,7 @@ set "PS=powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0PCSync.ps1
 
 echo Poogey Tools PC sync
 echo.
-echo  1  Turn on background sync (every 5 minutes) and sync now
+echo  1  Turn on background sync (when WoW starts and closes, every 5 minutes) and sync now
 echo  2  Sync now only
 echo  3  Use a different shared folder (instead of OneDrive)
 echo  4  Turn off background sync
