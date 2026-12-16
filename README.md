@@ -184,8 +184,11 @@ characters in, or straight away from your other account once linked.
     **Cru**, **Recipes**, **Done**/**Ty** and **No tip** in fixed spots
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
-    **Recipes** whispers what they asked for; right-click it to open the
-    Recipe sender under this window, which then follows whoever you pick.
+    **Recipes** whispers what they asked for in one click. The **Recipe
+    sender** is built into the right side of the window and always sends
+    to whoever you picked (it goes back to its own window when you close
+    Conversations). Right-click a name, in the list or in the chat, for
+    the same menu as on the Trade board.
     **Keep history** saves your whispers on that character (50 lines with
     up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.

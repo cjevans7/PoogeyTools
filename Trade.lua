@@ -2261,7 +2261,7 @@ local ACTIONS = {
     },
     remove = {
         label = function() return "Remove" end,
-        ok = function(_, kind) return kind ~= "party" end,
+        ok = function(_, kind) return kind == "board" or kind == "requests" end,
         run = RemoveEntry,
         tip = function(e, kind)
             if kind == "board" then
@@ -2324,9 +2324,10 @@ local MENU_ORDER = { "inv", "ask", "cru", "cruAny", "gotyou", "recipes", "findRe
 -- show someone else, or they may be gone.
 local function Lookup(name, kind)
     if type(name) ~= "string" then return nil end
+    if kind == "loose" then return { name = name } end   -- someone on neither list (Chats.lua)
     if kind == "board" then return board[name] end
     if kind == "party" then return ns.API.InGroupWith(name) and partyByName[name] or nil end
-    return Requests()[name]
+    return Requests()[name] or FindRequest(name)
 end
 
 -- Runs one action on `name`, if it still applies. Every action ends the
@@ -2574,6 +2575,17 @@ local function OpenMenu(row)
     if canKeys and pcall(menu.SetPropagateKeyboardInput, menu, true) then
         menu:EnableKeyboard(true)
     end
+end
+
+-- The same right-click menu for a name anywhere else (Chats.lua): on their
+-- request, else their Board post, else just the name (only the actions
+-- that need nothing more are listed then).
+function ns.TradeMenu(name)
+    if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) or not ns.db then return end
+    local e, kind = FindRequest(name), "requests"
+    if not e then e, kind = board[name], "board" end
+    if type(e) ~= "table" then e, kind = { name = name }, "loose" end
+    OpenMenu({ entry = e, kind = kind })
 end
 
 local function CreateRow(parent, i)

@@ -365,7 +365,8 @@ local function DrawMessages(force)
             smf:AddMessage("|cff888888Nothing said yet. Type below and press Enter to whisper "
                 .. Short(selected) .. ".|r")
         end
-        local theirs = ns.ClassColored(Short(selected), (Convo(selected) or {}).class)
+        -- Their name is a link: click it for nothing new, right-click for the menu.
+        local theirs = "|Hplayer:" .. selected .. "|h" .. ns.ClassColored(Short(selected), (Convo(selected) or {}).class) .. "|h"
         local lastDay
         for _, l in ipairs(lines) do
             local day = l.t > 0 and date("%a %d %b", l.t) or nil
@@ -539,8 +540,8 @@ end
 local function Select(key, focus)
     if key ~= selected then shownSig = nil end
     selected = key
-    if key and key ~= PARTY and ns.RecipeSenderWith and ns.RecipeSenderWith(win) and ns.OpenRecipeBasket then
-        ns.OpenRecipeBasket(key, win, true)
+    if key and key ~= PARTY and ns.RecipeSenderWith and ns.RecipeSenderWith(win.basketArea) and ns.OpenRecipeBasket then
+        ns.OpenRecipeBasket(key, win.basketArea, true)
     end
     Refresh()
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end
@@ -618,7 +619,7 @@ local function RunButton(b)
         -- Right-click, or nothing named: the Recipe sender, with this window.
         if b.lastButton == "RightButton" or not ns.TradeAction("recipes", selected) then
             GameTooltip:Hide()
-            if ns.OpenRecipeBasket then ns.OpenRecipeBasket(selected, win) end
+            if ns.OpenRecipeBasket then ns.OpenRecipeBasket(selected, win.basketArea) end
             return
         end
     end
@@ -639,7 +640,7 @@ end
 
 local function Build()
     win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
-    win:SetSize(660, 420)
+    win:SetSize(980, 460)
     win:SetFrameStrata("DIALOG")
     if win.SetToplevel then win:SetToplevel(true) end
     win:SetClampedToScreen(true)
@@ -650,8 +651,23 @@ local function Build()
     win:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePos(self) end)
     win:Hide()
     if win.TitleText then win.TitleText:SetText("Conversations") end
+    -- Solid, so the game world never shows through (top of the background layer,
+    -- inside the frame edge and title bar).
+    local solid = win:CreateTexture(nil, "BACKGROUND", nil, 7)
+    solid:SetTexture("Interface\\Buttons\\WHITE8x8")
+    solid:SetVertexColor(0.05, 0.05, 0.07, 1)
+    solid:SetPoint("TOPLEFT", 3, -22)
+    solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
-    ns.Skin.MakeResizable(win, 600, 320, "chatsSize", SavePos)
+    -- Wide enough for the list, the chat and the Recipe sender column.
+    ns.Skin.MakeResizable(win, 900, 440, "chatsSize", SavePos)
+
+    -- The Recipe sender lives in this column while the window is open
+    -- (RecipeBasket.lua, ns.RecipeSenderEmbed).
+    win.basketArea = CreateFrame("Frame", nil, win)
+    win.basketArea:SetPoint("TOPRIGHT", -10, -28)
+    win.basketArea:SetPoint("BOTTOMRIGHT", -10, 8)
+    win.basketArea:SetWidth(300)
 
     -- Left: filters, then the people.
     win.filters = {}
@@ -684,7 +700,7 @@ local function Build()
     end))
     win.listArea:SetScript("OnSizeChanged", ns.Safe(function() if win:IsShown() then DrawList() end end))
     local listBg = ns.Skin.DarkBg(win.listArea)
-    listBg:SetVertexColor(0.08, 0.08, 0.10, 0.9)
+    listBg:SetVertexColor(0.08, 0.08, 0.10, 1)
     win.more = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
 
@@ -725,10 +741,14 @@ local function Build()
             if fs.SetWordWrap then fs:SetWordWrap(false) end
             ns.Skin.Font(fs)
         end
-        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp") end
-        row:SetScript("OnClick", ns.Safe(function(self)
+        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        row:SetScript("OnClick", ns.Safe(function(self, button)
             local p = self.person
             if not p or GetTime() - reorderAt < 0.4 then return end   -- the list just moved
+            if button == "RightButton" then
+                if not p.party and ns.TradeMenu then ns.TradeMenu(p.name) end
+                return
+            end
             if IsAltKeyDown and IsAltKeyDown() and not p.party then
                 local log = Log()
                 if log then log[p.key] = nil end
@@ -753,6 +773,8 @@ local function Build()
                 if key then GameTooltip:AddLine(label .. ": " .. (tip or ""), r, g, b, true) end
                 GameTooltip:AddLine("Click to open the conversation (the reply box gets your keys; Escape gives them back).",
                     0.5, 0.8, 1, true)
+                GameTooltip:AddLine("Right-click for everything else: Invite, Ask, Crusader price, Enchanting link, "
+                    .. "Pick recipes to send..., Done, Poor, Remove...", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Alt-click to forget this conversation (an open request still shows here).",
                     0.5, 0.8, 1, true)
             end
@@ -809,7 +831,7 @@ local function Build()
     -- Right: header, buttons, the chat, the reply box.
     local right = CreateFrame("Frame", nil, win)
     right:SetPoint("TOPLEFT", win.listArea, "TOPRIGHT", 8, 24)
-    right:SetPoint("BOTTOMRIGHT", -10, 8)
+    right:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMLEFT", -10, 0)
     win.right = right
     win.title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     win.title:SetPoint("TOPLEFT", 2, 0)
@@ -842,8 +864,8 @@ local function Build()
             local ok, _, tip = ns.TradeAction(key, selected)
             if def.key == "recipes" then
                 local text = ok and ("Click: " .. tip)
-                    or ("Click: open the Recipe sender for " .. Short(selected) .. " (they didn't name an enchant).")
-                return text .. "\nRight-click: open the Recipe sender (check, add more, then Send)."
+                    or ("They didn't name an enchant: click to search for one in the Recipe sender on the right.")
+                return text .. "\nRight-click: search in the Recipe sender on the right (check, add more, then Send there)."
             end
             if ok then return tip end
             local why = {
@@ -884,7 +906,7 @@ local function Build()
     -- The conversation.
     local bg = right:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetVertexColor(0.08, 0.08, 0.10, 0.9)
+    bg:SetVertexColor(0.08, 0.08, 0.10, 1)
     bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -6)
     bg:SetPoint("BOTTOMRIGHT", 0, 30)
     local smf = CreateFrame("ScrollingMessageFrame", nil, right)
@@ -904,7 +926,11 @@ local function Build()
     smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
         local who = type(link) == "string" and link:match("^player:([^:]+)")
         if who then
-            Select(ShortName(who), true)
+            if button == "RightButton" then
+                if ns.TradeMenu then ns.TradeMenu(ShortName(who) or who) end
+            elseif ShortName(who) ~= selected then
+                Select(ShortName(who), true)
+            end
         elseif SetItemRef and (ns.API.ChatBoxSafe() or not (IsShiftKeyDown and IsShiftKeyDown())) then
             pcall(SetItemRef, link, text, button, self)
         end
@@ -936,8 +962,19 @@ local function Build()
             end
         end
     end)
-    win:SetScript("OnShow", ns.Safe(function() shownSig = nil; Prune(); Refresh() end))
-    win:SetScript("OnHide", function() if win.edit then win.edit:ClearFocus() end end)
+    win:SetScript("OnShow", ns.Safe(function()
+        shownSig = nil
+        Prune()
+        -- The Recipe sender moves in, for whoever is picked here.
+        if ns.RecipeSenderEmbed then
+            ns.RecipeSenderEmbed(win.basketArea, (selected and selected ~= PARTY) and selected or nil)
+        end
+        Refresh()
+    end))
+    win:SetScript("OnHide", ns.Safe(function()
+        if win.edit then win.edit:ClearFocus() end
+        if ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
+    end))
 
     ns.Skin.Frame(win)
     ns.Skin.Fonts(win, 0)

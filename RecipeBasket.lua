@@ -33,6 +33,7 @@ local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
 local Place                     -- where it sits (defined below Build)
+local host                      -- set while it sits inside the Conversations window (Chats.lua)
 local Layout                    -- stacks the parts and sizes the window (in Build)
 local items = {}                -- { r = recipe, guess = true|nil, query = "..."|nil, sent = true|nil }
 local target, plain = nil, ""   -- who it's for; their words, lowercased
@@ -482,7 +483,7 @@ local function Build()
     -- the window.
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStart", function(self) if not host then self:StartMoving() end end)
     f:SetScript("OnDragStop", ns.Safe(function(self)
         self:StopMovingOrSizing()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
@@ -505,7 +506,7 @@ local function Build()
         end
     end))
     f:SetScript("OnMouseUp", ns.Safe(function(self, button)
-        if button ~= "RightButton" then return end
+        if button ~= "RightButton" or host then return end
         local s = Settings()
         if s then s.senderPos, s.senderDock = nil, nil end
         Place(self.anchor, self.from)
@@ -539,6 +540,7 @@ local function Build()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", -3, -3)
+    f.close = close
     close:SetScript("OnClick", function() SetOpen(false); f:Hide() end)
     Tip(close, "Close the Recipe sender (it stays closed until you press Recipes again). Nothing is sent; your stacked recipes are kept.")
     ns.Skin.Close(close)
@@ -818,7 +820,7 @@ local function Build()
         if ns.TradeRecipesButton then ns.TradeRecipesButton:UnlockHighlight() end
     end)
     f:SetScript("OnShow", function()
-        if ns.TradeRecipesButton then ns.TradeRecipesButton:LockHighlight() end
+        if ns.TradeRecipesButton and not host then ns.TradeRecipesButton:LockHighlight() end
     end)
     f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
 end
@@ -940,14 +942,18 @@ ns.On("CRAFT_SHOW", OnProfession)
 -- If you dragged it somewhere, it goes back there instead.
 Place = function(top, from)
     f:ClearAllPoints()
+    if host then                -- inside Conversations: its top-right corner
+        f:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+        return
+    end
     f.anchor, f.from = top, from
     if from and from ~= top and from.HookScript and not hooked[from] then
         hooked[from] = true
-        from:HookScript("OnHide", function(self) if f and f.from == self then f:Hide() end end)
+        from:HookScript("OnHide", function(self) if f and not host and f.from == self then f:Hide() end end)
     end
     if top and top.IsShown and top:IsShown() and top.HookScript and not hooked[top] then
         hooked[top] = true
-        top:HookScript("OnHide", function(self) if f and f.anchor == self then f:Hide() end end)
+        top:HookScript("OnHide", function(self) if f and not host and f.anchor == self then f:Hide() end end)
     end
     HookDocks()
     local dock, dx, dy = DockTarget()
@@ -1001,7 +1007,7 @@ function ns.OpenRecipeBasket(name, from, quiet)
     elseif not f:IsShown() and not quiet then
         SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
     end
-    if not quiet then SetOpen(true) end
+    if not quiet and not host then SetOpen(true) end
     f.title:SetText("Recipe sender")
     if not quiet then f.edit:SetText("") end
     Draw()
@@ -1014,6 +1020,10 @@ end
 -- The Recipes button on the Trade toolbar: opens it (and keeps it open),
 -- or closes it for good.
 function ns.ToggleRecipeSender(from)
+    if host then
+        ns.Print("the Recipe sender is inside your Conversations window right now.")
+        return
+    end
     if f and f:IsShown() then
         SetOpen(false)
         f:Hide()
@@ -1024,21 +1034,52 @@ end
 
 -- Trade.lua, whenever the Board view is on screen: brings the Recipe
 -- sender back if you left it open (it hides with the Trade window).
+-- Not while it sits inside Conversations.
 function ns.RecipeSenderSync(from)
     local s = Settings()
-    if not (s and s.senderOpen) or (f and f:IsShown()) then return end
+    if host or not (s and s.senderOpen) or (f and f:IsShown()) then return end
     ns.OpenRecipeBasket(nil, from, true)
 end
 
--- Chats.lua: is the sender open and sitting with window `top`? (Only
--- then does picking another conversation change who it's for.)
+-- Chats.lua: the Recipe sender lives inside the Conversations window while
+-- that's open, in the frame `area` (top-right corner), for whoever is
+-- picked there. It can't be dragged or closed there; Release puts it back
+-- to normal when Conversations closes (and the Trade board brings it back
+-- if you had it open). `name` (optional) becomes who it's for.
+function ns.RecipeSenderEmbed(area, name)
+    if type(area) ~= "table" or not area.GetFrameLevel then return end
+    if not f then Build() end
+    host = area
+    f.anchor, f.from = nil, nil   -- the Trade window's OnHide hooks must not hide it here
+    f:StopMovingOrSizing()
+    f:SetParent(area)
+    f:SetFrameStrata(area:GetFrameStrata())
+    f:SetFrameLevel(area:GetFrameLevel() + 5)
+    if f.close then f.close:Hide() end
+    ns.OpenRecipeBasket(name, area, true)
+end
+
+function ns.RecipeSenderRelease()
+    if not host then return end
+    host = nil
+    if not f then return end
+    f:Hide()
+    f:SetParent(UIParent)
+    f:SetFrameStrata("FULLSCREEN")
+    if f.close then f.close:Show() end
+    f.anchor, f.from = nil, nil
+    if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
+end
+
+-- Chats.lua: is the sender sitting with window `top`?
 function ns.RecipeSenderWith(top)
-    return f ~= nil and f:IsShown() and top ~= nil and f.anchor == top
+    return f ~= nil and f:IsShown() and top ~= nil and (f.anchor == top or host == top)
 end
 
 -- Trade.lua, on the Ad and Setup views: steps aside (stays "open", so it
--- comes back on the Board).
+-- comes back on the Board). Inside Conversations it stays put.
 function ns.RecipeSenderAway()
+    if host then return end
     if f and f:IsShown() then f:Hide() end
 end
 
