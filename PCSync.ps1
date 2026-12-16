@@ -83,6 +83,17 @@ function Get-ShareFolder {
     return (Join-Path $od 'PoogeyTools PC Sync')
 }
 
+# A network share answers (port 445 within 3 s) and the folder is there.
+function Test-ShareUp([string]$share) {
+    $hostName = $share.TrimStart('\').Split('\')[0]
+    $c = New-Object Net.Sockets.TcpClient
+    try {
+        $r = $c.BeginConnect($hostName, 445, $null, $null)
+        if (-not $r.AsyncWaitHandle.WaitOne(3000) -or -not $c.Connected) { return $false }
+    } catch { return $false } finally { $c.Close() }
+    return (Test-Path -LiteralPath $share)
+}
+
 function Get-WowProcess {
     # Only names with "wow" in them get their path read (reading every
     # process's path costs real CPU when the watcher polls).
@@ -111,7 +122,13 @@ function Write-Atomic([string]$path, [byte[]]$bytes) {
     $tmp = $path + '.' + $PID + '.tmp'
     [IO.File]::WriteAllBytes($tmp, $bytes)
     if (Test-Path -LiteralPath $path) {
-        [IO.File]::Replace($tmp, $path, [NullString]::Value)
+        try {
+            [IO.File]::Replace($tmp, $path, [NullString]::Value)
+        } catch {
+            # Some network shares (a Mac's) can't do that: overwrite instead.
+            [IO.File]::Copy($tmp, $path, $true)
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
     } else {
         Move-Item -LiteralPath $tmp -Destination $path -Force
     }
@@ -216,8 +233,9 @@ function Send-File([string]$local, [string]$remote, [string[]]$hist) {
 # Takes the shared copy. Its file time becomes the time it was saved on the
 # other PC (not now), so a later clash compares real play times.
 function Get-File([string]$remote, [string]$local, $at) {
+    $bytes = [IO.File]::ReadAllBytes($remote)   # read first: a slow share can't delay the write past the check
     if (Test-WowRunning) { throw 'WoW started while syncing' }
-    Write-Atomic $local ([IO.File]::ReadAllBytes($remote))
+    Write-Atomic $local $bytes
     if ($at) { (Get-Item -LiteralPath $local).LastWriteTimeUtc = $at }
 }
 
@@ -497,6 +515,12 @@ try {
     if (-not $got) { Write-Log 'Another PC sync is running; skipped this one.'; exit 0 }
     try {
         $share = Get-ShareFolder
+        if ($share.StartsWith('\\') -and -not (Test-ShareUp $share)) {
+            # A network folder (the Mac mini): asleep, off or not signed in.
+            if ($Install) { Install-Task }
+            Write-Log "Can't reach the shared folder $share (is that computer asleep or off, or has Windows not saved its password? Open it once in File Explorer). Nothing synced; trying again later." 
+            exit 0
+        }
         if (-not (Test-Path -LiteralPath $share)) { New-Item -ItemType Directory -Path $share | Out-Null }
         if ($Install) { Install-Task }
         Invoke-Sync $share

@@ -924,9 +924,12 @@ not before):
   `_forever_\PoogeyTools Backups\<account>` first. Everyday updates keep
   the last 30; first-sync and clash backups stay in `Kept` for good.
 - It only ever touches Poogey Tools' own file (`SavedVariables\PoogeyTools.lua`).
-- Not OneDrive? Pick **3** and type a folder both PCs can reach (Dropbox,
-  Google Drive, a network share). Use the same folder on both PCs. Pick
-  **4** to turn the background job off.
+- Not OneDrive? Pick **3** and type a folder both PCs can reach: a shared
+  folder on another computer at home (such as `\\10.0.0.192\PoogeyTools Sync`
+  on a Mac mini; open it once in File Explorer and tick *Remember my
+  credentials*), Dropbox or Google Drive. Use the same folder on both PCs.
+  When that computer is asleep or off, syncing waits and tries again later.
+  Pick **4** to turn the background job off.
 - `/poogey pcsync` shows what was merged in and any problem.
 
 ### Same keybinds on both accounts
