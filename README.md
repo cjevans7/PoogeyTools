@@ -200,7 +200,9 @@ characters in, or straight away from your other account once linked.
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
     **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
-    and a reply box: type, Enter to whisper (or talk to your party).
+    and a reply box: type, Enter to whisper (or talk to your party). /commands
+    work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
+    except ones the game blocks for addons (casting, targeting, using items).
     The **Recipe
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
@@ -995,6 +997,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
 | `/poogey thanks [name]` | Thanks for the person picked in Conversations (or named): thank-you whisper, done, into the Archive; also a key binding |
+| `/poogey ty [name]` | Same as `/poogey thanks` |
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |

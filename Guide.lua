@@ -183,7 +183,7 @@ local SECTIONS = {
             "Across the top: *Clock in* / *Clock out*, *Lunch break*, *BRB*, *Post ad*, and on the right *Setup* and *Edit ad*. Clocking in (or `/poogey in`) opens this window; clocking out closes it.",
             "*Your group* (bottom right, while you're in a group): who's in it, each with their status and a *Trade* button. Click a name to open their chat, right-click for the menu. People keep their spot, so nothing moves under your mouse.",
             "Click someone to see the whole conversation on the right, with times: their lines in pink, yours with a blue *You:* in pale blue, with a gap each time the speaker changes. Their Board post shows too, in grey.",
-            "Type in the box at the bottom and press Enter (or *Send*) to whisper them. Shift-click an item or recipe to link it. After sending, your keys go back to the game; Escape does that too, and Escape again closes the window.",
+            "Type in the box at the bottom and press Enter (or *Send*) to whisper them. Shift-click an item or recipe to link it. /commands work there too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, emotes), except casting, targeting and using items, which the game blocks for addons. After sending, your keys go back to the game; Escape does that too, and Escape again closes the window.",
             "The buttons above the chat always sit in the same spots, in two groups. First, talking to them: *Invite* (it turns into *Trade* once they're in your group), *Got you* and *Ask* (whispers your 'what enchant are you looking for?' message). Then the canned whispers: *Cru*, *Mats+tip* (your price message, 'Just your mats + a tip!'), *Tip* (a friendly tip reminder for mid-trade), *Thanks* (thank-you, done and into the Archive) and *Poor* (the no-tip thank-you). Change the wording under Setup; recipes go through the Recipe sender on the right. Greyed out means it doesn't fit right now; hover any of them to see exactly what it whispers.",
             "The *Recipe sender* is built into the right side of the window and always sends to whoever you picked: it starts with the recipes they asked for, you can search and add more, then *Send*. Pick *Party* on the left and it sends to your party chat instead (raid chat in a raid); you can also pick *Your party* in its To: list. It moves back to its own window when you close Conversations.",
             "Right-click a name (in the list, or their name in the chat) for the same menu as on the Trade board: *Invite*, *Ask*, *Crusader price*, *Enchanting link*, *Pick recipes to send...*, *Done*, *Poor*, *Tip*, *Remove* and so on. Only what fits that person is listed.",
@@ -199,6 +199,7 @@ local SECTIONS = {
             { "/poogey chats [name]", "open or close Conversations (on a player, if you name one)" },
             { "/poogey chats min", "shrink Conversations to a small bar, or bring it back" },
             { "/poogey thanks [name]", "thank the person picked (thank-you, done, into the Archive)" },
+            { "/poogey ty [name]", "same as /poogey thanks" },
         },
     },
     {

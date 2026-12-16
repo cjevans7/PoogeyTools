@@ -1053,6 +1053,75 @@ local function RemovePerson(name)
     Refresh()
 end
 
+-- /commands typed in the reply box: chat ones (/s, /p, /ra, /g, /w Name
+-- ...), any game or addon slash command (/pt ty, /reload, /invite, /who...)
+-- and emotes (/dance). Casting, targeting and using items (/cast, /target,
+-- /use) are blocked for addons by the game: those need the game's chat box.
+local CHAT_TYPES = { s = "SAY", say = "SAY", y = "YELL", yell = "YELL", p = "PARTY", party = "PARTY",
+    e = "EMOTE", em = "EMOTE", me = "EMOTE", emote = "EMOTE", o = "OFFICER", officer = "OFFICER", rw = "RAID_WARNING",
+    ra = "RAID", raid = "RAID", g = "GUILD", guild = "GUILD" }
+local TELL = { w = true, whisper = true, t = true, tell = true }
+local function RunSlash(text)
+    local cmd, rest = text:match("^/(%S+)%s*(.-)%s*$")
+    if not cmd then return false end
+    local want = "/" .. cmd:lower()
+    local chatType = CHAT_TYPES[cmd:lower()]
+    if chatType then
+        if rest == "" then ns.Print("type " .. want .. " and then your message.") return false end
+        local ok, err = pcall(ns.API.SendChat, rest, chatType)
+        if not ok then ns.Print("couldn't send that: " .. tostring(err)) end
+        return ok
+    end
+    if TELL[cmd:lower()] then
+        local who, msg = rest:match("^(%S+)%s+(.+)$")
+        if not who then ns.Print("type " .. want .. " Name message.") return false end
+        local ok, err = pcall(ns.API.SendChat, msg, "WHISPER", nil, who)
+        if not ok then ns.Print("couldn't send that: " .. tostring(err)) end
+        return ok
+    end
+    -- Secure commands (cast, target, use items...) are the game's alone: calling
+    -- them from an addon gets it blocked, so never even try.
+    local secure = _G.SecureCmdList
+    local okSec, isSecure = pcall(_G.IsSecureCmd or function() return false end, want)
+    if okSec and isSecure then
+        ns.Print(want .. " only works from the game's own chat box (casting, targeting and using items are blocked for addons).")
+        return false
+    end
+    -- Any registered slash command: the game's own and every addon's.
+    for key, fn in pairs(SlashCmdList or {}) do
+        if type(key) == "string" and type(fn) == "function" and not (type(secure) == "table" and secure[key]) then
+            for i = 1, 20 do
+                local s = _G["SLASH_" .. key .. i]
+                if type(s) ~= "string" then break end
+                if s:lower() == want then
+                    local ok, err = pcall(fn, rest, win.edit)
+                    if not ok then ns.Print(want .. " didn't work from here: " .. tostring(err)) end
+                    return true
+                end
+            end
+        end
+    end
+    -- Emotes.
+    local DoEmote = _G.DoEmote
+    if DoEmote then
+        for i = 1, 800 do
+            local token = _G["EMOTE" .. i .. "_TOKEN"]
+            if type(token) == "string" then
+                for j = 1, 10 do
+                    local c = _G["EMOTE" .. i .. "_CMD" .. j]
+                    if type(c) ~= "string" then break end
+                    if c:lower() == want then
+                        pcall(DoEmote, token, rest ~= "" and rest or nil)
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    ns.Print("this box doesn't know " .. want .. ": try the game's own chat box.")
+    return false
+end
+
 local function Send()
     local text = strtrim(win.edit:GetText() or "")
     if text == "" then
@@ -1060,7 +1129,10 @@ local function Send()
         return
     end
     if text:sub(1, 1) == "/" then
-        ns.Print("this box only sends plain messages, not /commands.")
+        if RunSlash(text) then
+            win.edit:SetText("")
+            win.edit:ClearFocus()
+        end
         return
     end
     local ok, err
@@ -1598,7 +1670,7 @@ local function Build()
     e:SetScript("OnEnterPressed", ns.Safe(Send))
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     Tip(e, "Reply", "Type and press Enter to send it to who's selected. Shift-click an item or recipe to link it. "
-        .. "Escape gives your keys back to the game; Escape again closes the window. No /commands.")
+        .. "Escape gives your keys back to the game; Escape again closes the window. /commands work too (/pt ty, /p hi, /w Name hi, /invite, /dance...), except casting, targeting and using items.")
     ns.Skin.Edit(e)
 
     -- The conversation.
@@ -2034,7 +2106,7 @@ BINDING_NAME_POOGEYTOOLS_CHATSMIN = "Minimize / restore Conversations"
 
 -- Thanks (key binding or /poogey thanks): the Thanks button for whoever
 -- is picked in Conversations (or the name given). From your key press only.
-ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or named): thank-you whisper, done, into the Archive", function(arg)
+local function ThanksCommand(arg)
     arg = strtrim(arg or "")
     local open = (win and win:IsShown()) or (mini and mini:IsShown())   -- not a stale pick from a closed window
     local name = arg ~= "" and (arg:sub(1, 1):upper() .. arg:sub(2)) or (open and selected ~= PARTY and selected) or nil
@@ -2050,7 +2122,9 @@ ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or nam
     else
         ns.Print("thanked " .. Short(name) .. " (now in the Archive).")
     end
-end)
+end
+ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or named): thank-you whisper, done, into the Archive", ThanksCommand)
+ns.AddCommand("ty", "[name] same as /poogey thanks", ThanksCommand)
 BINDING_NAME_POOGEYTOOLS_THANKS = "Thanks (the person picked in Conversations)"
 
 -- You invited someone (any button, the Board, /invite, the game's menus):
