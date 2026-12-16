@@ -196,9 +196,14 @@ characters in, or straight away from your other account once linked.
     to whoever you picked, or to your party chat when **Party** is picked
     (or **Your party** in its To: list; raid chat in a raid). It goes back to its own window when you close
     Conversations. The **Board** is always shown under the list: the newest
-    posts, one line each (click to chat, right-click for the menu, Alt-click
+    posts, each with its own **Invite**/**Trade** and **Got you** button. Your
+    trades show in their chat (what they gave you and what you gave them:
+    gold, items, the enchant; plus recipe links you sent), with a total under
+    their name, kept 30 days per character. When a trade opens while
+    Conversations is up, the trade window goes into its right column.
+    Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
-    the Board filter). Right-click a name, in the list or in the chat, for
+    the Board filter. Right-click a name, in the list or in the chat, for
     the same menu as on the Trade board.
     **Keep history** saves your whispers on that character (50 lines with
     up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
@@ -992,6 +997,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
+| `/poogey tradedock` | Turn on or off putting the trade window inside Conversations (on at first) |
 | `/poogey recipe [name]` | Open the Recipe sender for that player (no name: for your target; with no player targeted it just opens) |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |

@@ -24,11 +24,11 @@ local _, ns = ...
 local MAX_PEOPLE = 30
 local MAX_LINES = 50
 local KEEP_DAYS = 7
-local LIST_W = 220
+local LIST_W = 250
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
-local BOARD_ROWS, BOARD_ROW_H = 6, 20  -- the Board, always on under the people list
+local BOARD_ROWS, BOARD_ROW_H = 5, 36  -- the Board, always on under the people list
 local BOARD_H = 20 + BOARD_ROWS * BOARD_ROW_H
 
 local win                      -- the window, made on first use
@@ -165,6 +165,9 @@ local function RefreshSoon()
     end))
 end
 
+-- Ledger.lua: a trade finished or recipes went out.
+function ns.ChatsRefresh() RefreshSoon() end
+
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     local guid = select(10, ...)
     if not ns.db or Secret(text, sender, guid) or type(text) ~= "string" then return end
@@ -251,6 +254,10 @@ local function Lines(name)
     if ns.TradeBoardPost then post, channel, pt = ns.TradeBoardPost(name) end
     local posted = false   -- Trade also copies the post into the request, at another time
     for _, l in ipairs(out) do if not l.out and l.text == post then posted = true; break end end
+    -- Trades with them and recipes you sent (Ledger.lua).
+    for _, e in ipairs(ns.LedgerFor and (ns.LedgerFor(name)) or {}) do
+        out[#out + 1] = { t = e.t, text = e.text, trade = true, i = #out }
+    end
     if post and not posted then
         out[#out + 1] = { t = tonumber(pt) or 0, text = post, board = channel or "Board", i = #out }
     end
@@ -398,7 +405,9 @@ local function DrawMessages(force)
             if lastOut ~= nil and out ~= lastOut then smf:AddMessage(" ") end
             lastOut = out
             local stamp = "|cff777777" .. (l.t > 0 and date("%H:%M", l.t) or "--:--") .. "|r "
-            if l.board then
+            if l.trade then
+                smf:AddMessage(stamp .. "|cffffd100" .. l.text .. "|r", 1, 0.82, 0)
+            elseif l.board then
                 smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. l.text, 0.85, 0.85, 0.85)
             elseif out then
                 smf:AddMessage(stamp .. "|cff4da6ffYou:|r " .. l.text, 0.62, 0.80, 1)
@@ -482,6 +491,9 @@ local function DrawHeader()
     local names = {}
     for _, w in ipairs(wants) do names[#names + 1] = ns.EnchantLabel and ns.EnchantLabel(w) or w end
     local regular = ns.RegularLine and ns.RegularLine(selected)
+    local _, traded = nil, nil
+    if ns.LedgerFor then _, traded = ns.LedgerFor(selected) end
+    if traded then regular = (regular and (regular .. "   ") or "") .. traded end
     win.sub:SetText((#names > 0 and ("Asked for: |cffffd100" .. table.concat(names, ", ") .. "|r")
         or "|cff888888No enchant named yet.|r") .. (regular and ("   |cff888888" .. regular .. "|r") or ""))
     win.to:SetText("To " .. Short(selected) .. ":")
@@ -594,8 +606,15 @@ local function DrawBoard()
         row.post = p
         if p then
             local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
-            row.text:SetText(ns.ClassColored(Short(p.name), p.class) .. "  |cffcccccc" .. text .. "|r")
+            row.name:SetText(ns.ClassColored(Short(p.name), p.class))
+            row.text:SetText("|cffcccccc" .. text .. "|r")
             row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
+            for _, b in ipairs(row.acts) do
+                local ok, label = false, nil
+                if ns.TradeAction then ok, label = ns.TradeAction(b.key, p.name) end
+                b:SetText(label or (b.key == "inv" and "Invite" or "Got you"))
+                if ok then b:Enable() else b:Disable() end
+            end
             row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
             row:Show()
         else
@@ -817,7 +836,7 @@ end
 
 local function Build()
     win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
-    win:SetSize(990, 490)
+    win:SetSize(1020, 600)
     win:SetFrameStrata("DIALOG")
     if win.SetToplevel then win:SetToplevel(true) end
     win:SetClampedToScreen(true)
@@ -837,7 +856,7 @@ local function Build()
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
     -- Wide enough for the list, the chat and the Recipe sender column.
-    ns.Skin.MakeResizable(win, 970, 470, "chatsSize", SavePos)
+    ns.Skin.MakeResizable(win, 1000, 540, "chatsSize", SavePos)
 
     -- The Recipe sender lives in this column while the window is open
     -- (RecipeBasket.lua, ns.RecipeSenderEmbed).
@@ -956,14 +975,56 @@ local function Build()
         row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         row.bg:SetAllPoints()
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        -- Got you and Invite on every post, in the same spot on each row.
+        row.acts = {}
+        local prevA
+        for _, a in ipairs({ { "inv", "Invite", 50 }, { "gotyou", "Got you", 56 } }) do
+            local key = a[1]
+            local b = Btn(row, a[2], a[3], 22, function()
+                local p = row.post
+                if not p then return end
+                local now = GetTime()
+                if now - (lastClick[key .. p.name] or 0) < CLICK_GAP then return end   -- a double-click sends once
+                lastClick[key .. p.name] = now
+                -- No quick reply set: Got you opens their chat with the reply box ready, as above.
+                if key == "gotyou" and ns.TradeSettings and strtrim(ns.TradeSettings().reply or "") == "" then
+                    Select(p.name, true)
+                    return
+                end
+                if ns.TradeRun then ns.TradeRun(key, p.name) end
+                -- Only this row's buttons update: the rows hold still under your mouse.
+                for _, ab in ipairs(row.acts) do
+                    local ok, label = false, nil
+                    if ns.TradeAction then ok, label = ns.TradeAction(ab.key, p.name) end
+                    ab:SetText(label or (ab.key == "inv" and "Invite" or "Got you"))
+                    if ok then ab:Enable() else ab:Disable() end
+                end
+            end)
+            if prevA then b:SetPoint("RIGHT", prevA, "LEFT", -3, 0) else b:SetPoint("RIGHT", -3, 0) end
+            prevA = b
+            b.key = key
+            if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+            Tip(b, nil, function()
+                local p = row.post
+                if not p or not ns.TradeAction then return nil end
+                local ok, _, tip = ns.TradeAction(key, p.name)
+                return ok and tip or "Not right now (their request may be done, or no message is set in Setup)."
+            end)
+            row.acts[#row.acts + 1] = b
+        end
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", 4, -3)
         row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.age:SetPoint("RIGHT", -4, 0)
+        row.age:SetPoint("TOPRIGHT", prevA, "TOPLEFT", -4, 6)
+        row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.text:SetPoint("LEFT", 4, 0)
-        row.text:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
-        row.text:SetJustifyH("LEFT")
-        if row.text.SetWordWrap then row.text:SetWordWrap(false) end
-        for _, fs in ipairs({ row.text, row.age }) do ns.Skin.Font(fs) end
+        row.text:SetPoint("BOTTOMLEFT", 4, 3)
+        row.text:SetPoint("RIGHT", prevA, "LEFT", -4, 0)
+        for _, fs in ipairs({ row.name, row.text, row.age }) do
+            fs:SetJustifyH("LEFT")
+            if fs.SetWordWrap then fs:SetWordWrap(false) end
+            ns.Skin.Font(fs)
+        end
         if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         row:SetScript("OnClick", ns.Safe(function(self, button)
             local p = self.post
@@ -1472,4 +1533,25 @@ ns.AddCommand("chats", "[name] open the Conversations window (on a player, if yo
     else
         ns.ToggleChats()
     end
+end)
+
+-- MoveFrames.lua: while Conversations is open, the game's trade window goes
+-- in its right column, under the Recipe sender (over Your group). Returns
+-- its top-left corner in UIParent units and this window's frame level; nil
+-- when Conversations is closed or "Trade window here" is off.
+function ns.ChatsTradeSpot()
+    if not (win and win:IsShown() and ns.db) or Settings().chatsTradeDock == false then return nil end
+    local area = win.basketArea
+    local l = area:GetLeft()
+    local top = (ns.RecipeSenderBottom and ns.RecipeSenderBottom(area)) or area:GetTop()
+    if not (l and top) then return nil end
+    local s = area:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return l * s, (top - 6) * s, win:GetFrameLevel()
+end
+
+ns.AddCommand("tradedock", "turn on/off putting the trade window inside Conversations", function()
+    if not ns.db then return end
+    local off = Settings().chatsTradeDock ~= false
+    Settings().chatsTradeDock = off and false or nil
+    ns.Print("the trade window " .. (off and "now opens in its usual spot." or "now goes inside Conversations while it's open."))
 end)

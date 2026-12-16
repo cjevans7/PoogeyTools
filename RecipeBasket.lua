@@ -227,6 +227,7 @@ local function Send()
     -- After a send, Enter on an empty box does nothing until you change
     -- the basket again (a stray Enter mustn't send the rest).
     armed = false
+    if target ~= PARTY_T and ns.LedgerRecipes then ns.LedgerRecipes(target, labels) end
     local text = "Sent " .. table.concat(labels, ", ") .. " to " .. Short(target) .. "."
     local rest = Unsent()
     if #rest > 0 then

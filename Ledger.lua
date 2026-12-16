@@ -1,0 +1,203 @@
+local _, ns = ...
+
+---------------------------------------------------------------------------
+-- Trade ledger: what each player gave you and what you gave them, one
+-- entry per finished trade (gold, items, the enchant you put on), plus the
+-- recipe links you sent them. Conversations shows it in their chat.
+--
+-- Saved per character in chars[key].ledger = { [name] = { entries } }, each
+-- entry { t = time, got = { gold, items = { "2x Name", ... } },
+-- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
+-- New optional data: no migration, not synced.
+---------------------------------------------------------------------------
+local MAX_PEOPLE = 60
+local MAX_ENTRIES = 20
+local KEEP_DAYS = 30
+local SLOTS = 6                 -- slot 7 is "will not be traded"
+
+local open, frozen, seen = false, nil, nil
+
+local function Ledger(create)
+    local c = ns.CurrentChar and ns.CurrentChar()
+    if type(c) ~= "table" then return nil end
+    if type(c.ledger) ~= "table" then
+        if not create then return nil end
+        c.ledger = {}
+    end
+    return c.ledger
+end
+
+local function Num(v) return tonumber(v) or 0 end
+
+-- What's on the trade window right now.
+local function Read()
+    local s = { got = { gold = 0, items = {} }, gave = { gold = 0, items = {} } }
+    local api = ns.API
+    if api.TradeMoney then
+        local t, p = api.TradeMoney()
+        s.got.gold, s.gave.gold = Num(t), Num(p)
+    end
+    for slot = 1, SLOTS do
+        if api.TradeTargetItem then
+            local id, name, qty = api.TradeTargetItem(slot)
+            if type(name) == "string" then
+                s.got.items[#s.got.items + 1] = (Num(qty) > 1 and (qty .. "x ") or "") .. name
+            elseif id == "loading" then
+                s.got.items[#s.got.items + 1] = "an item"
+            end
+        end
+        if api.TradePlayerItem then
+            local _, name = api.TradePlayerItem(slot)
+            if type(name) == "string" then
+                local qty
+                if GetTradePlayerItemInfo then
+                    local ok, _, _, q = pcall(GetTradePlayerItemInfo, slot)
+                    if ok and not api.IsSecret(q) then qty = tonumber(q) end
+                end
+                s.gave.items[#s.gave.items + 1] = ((qty or 1) > 1 and (qty .. "x ") or "") .. name
+            end
+        end
+    end
+    if ns.TradeGivenEnchant then
+        local _, shown = ns.TradeGivenEnchant()
+        if type(shown) == "string" and shown ~= "" then s.gave.enchant = shown end
+    end
+    s.name = ns.TradePartnerName and ns.TradePartnerName() or nil
+    return s
+end
+
+local function Empty(s)
+    return not s or (s.got.gold == 0 and s.gave.gold == 0 and #s.got.items == 0 and #s.gave.items == 0
+        and not s.gave.enchant)
+end
+
+local function Note()
+    if not open then return end
+    local s = Read()
+    seen = s   -- an emptied trade reads empty too
+end
+
+local function Prune(led)
+    local cutoff = time() - KEEP_DAYS * 86400
+    local names = {}
+    for name, list in pairs(led) do
+        if type(name) ~= "string" or type(list) ~= "table" then
+            led[name] = nil
+        else
+            for i = #list, 1, -1 do
+                if type(list[i]) ~= "table" or Num(list[i].t) < cutoff then table.remove(list, i) end
+            end
+            while #list > MAX_ENTRIES do table.remove(list, 1) end
+            if #list == 0 then led[name] = nil else names[#names + 1] = name end
+        end
+    end
+    if #names > MAX_PEOPLE then
+        local function Last(n) local l = led[n]; return Num(l[#l].t) end
+        table.sort(names, function(a, b) return Last(a) > Last(b) end)
+        for i = MAX_PEOPLE + 1, #names do led[names[i]] = nil end
+    end
+end
+
+local function Add(name, entry)
+    local led = Ledger(true)
+    if not led or type(name) ~= "string" or name == "" then return end
+    local list = type(led[name]) == "table" and led[name] or {}
+    led[name] = list
+    entry.t = time()
+    list[#list + 1] = entry
+    Prune(led)
+    if ns.ChatsRefresh then ns.ChatsRefresh() end
+end
+
+ns.On("TRADE_SHOW", function()
+    open, frozen, seen = true, nil, nil
+    Note()
+end)
+for _, ev in ipairs({ "TRADE_MONEY_CHANGED", "TRADE_UPDATE", "TRADE_TARGET_ITEM_CHANGED",
+        "TRADE_PLAYER_ITEM_CHANGED" }) do
+    ns.On(ev, Note)
+end
+ns.On("TRADE_ACCEPT_UPDATE", function(_, p, t)
+    if not open then return end
+    Note()
+    if p == 1 or t == 1 or p == true or t == true then frozen = seen end
+end)
+ns.On("TRADE_CLOSED", function() open = false end)
+
+ns.On("UI_INFO_MESSAGE", function(_, a, b)
+    if ns.API.IsSecret(a) or ns.API.IsSecret(b) or not ns.db then return end
+    local msg = type(b) == "string" and b or a
+    if msg ~= ERR_TRADE_COMPLETE then return end
+    -- The window may read empty as it goes through: use what was there at
+    -- the accept.
+    local s = frozen or seen
+    frozen, seen = nil, nil
+    if Empty(s) then return end
+    local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
+    if type(name) ~= "string" then return end
+    Add(name, { got = s.got, gave = s.gave })
+end)
+
+-- RecipeBasket.lua: recipe links whispered to someone.
+function ns.LedgerRecipes(name, labels)
+    if not ns.db or type(name) ~= "string" or type(labels) ~= "table" or #labels == 0 then return end
+    Add(name, { recipes = table.concat(labels, ", ") })
+end
+
+local function Gold(c) return ns.FormatMoney and ns.FormatMoney(c) or (math.floor(c / 10000) .. "g") end
+
+-- One side as text: "4g 50s, 2x Large Brilliant Shard, enchant Crusader".
+local function Side(side)
+    if type(side) ~= "table" then return nil end
+    local bits = {}
+    if Num(side.gold) > 0 then bits[#bits + 1] = Gold(Num(side.gold)) end
+    for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
+        if type(it) == "string" then bits[#bits + 1] = it end
+    end
+    if type(side.enchant) == "string" then bits[#bits + 1] = "enchant " .. side.enchant end
+    return #bits > 0 and table.concat(bits, ", ") or nil
+end
+
+-- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
+-- one-line total ("2 trades: they gave 9g, you gave 2 enchants"), or nil.
+function ns.LedgerFor(name)
+    local led = Ledger(false)
+    local list = led and type(name) == "string" and led[name]
+    if type(list) ~= "table" or #list == 0 then return {}, nil end
+    local out, trades, gotGold, gaveGold, enchants, items, recipes = {}, 0, 0, 0, 0, 0, 0
+    for _, e in ipairs(list) do
+        if type(e) == "table" then
+            if e.recipes then
+                recipes = recipes + 1
+                out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes) }
+            else
+                trades = trades + 1
+                local got, gave = Side(e.got), Side(e.gave)
+                if type(e.got) == "table" then
+                    gotGold = gotGold + Num(e.got.gold)
+                    items = items + (type(e.got.items) == "table" and #e.got.items or 0)
+                end
+                if type(e.gave) == "table" then
+                    gaveGold = gaveGold + Num(e.gave.gold)
+                    if e.gave.enchant then enchants = enchants + 1 end
+                end
+                out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
+                    .. ";  you gave " .. (gave or "nothing") }
+            end
+        end
+    end
+    local bits = {}
+    if trades > 0 then
+        local they = {}
+        if gotGold > 0 then they[#they + 1] = Gold(gotGold) end
+        if items > 0 then they[#they + 1] = items .. " item" .. (items > 1 and "s" or "") end
+        local you = {}
+        if enchants > 0 then you[#you + 1] = enchants .. " enchant" .. (enchants > 1 and "s" or "") end
+        if gaveGold > 0 then you[#you + 1] = Gold(gaveGold) end
+        bits[#bits + 1] = trades .. " trade" .. (trades > 1 and "s" or "")
+            .. (#they > 0 and (": they gave " .. table.concat(they, " + ")) or "")
+            .. (#you > 0 and (", you gave " .. table.concat(you, " + ")) or "")
+    end
+    if recipes > 0 then bits[#bits + 1] = "recipes sent " .. recipes .. "x" end
+    return out, #bits > 0 and table.concat(bits, "; ") or nil
+end
