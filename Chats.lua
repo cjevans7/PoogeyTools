@@ -323,7 +323,7 @@ function ns.ChatsRefresh() RefreshSoon() end
 -- itself comes from their request).
 function ns.ChatsPing(name, class)
     if type(name) ~= "string" or name == "" or not Keeping() then return end
-    local c = Convo(name, true)
+    local c = Convo(name, true, class)
     if not c then return end
     c.t, c.arch = time(), nil   -- reaching out again: back from the Archive
     if class then c.class = class end

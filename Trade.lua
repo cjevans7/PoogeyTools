@@ -204,7 +204,10 @@ end
 ---------------------------------------------------------------------------
 local function ShortName(name)
     if not name or name == "" then return nil end
-    if Ambiguate then return Ambiguate(name, "none") end
+    if Ambiguate then
+        local ok, n = pcall(Ambiguate, name, "none")
+        if ok and type(n) == "string" and n ~= "" then return n end
+    end
     return (name:gsub("%-.*$", ""))
 end
 
@@ -417,7 +420,7 @@ end
 -- players as just "Name" in places (invites, group events): that matches a
 -- "Name Realm" row too when there's exactly one, and the row keeps the
 -- fuller name. Returns the request and the key it's under.
-local function FindRequest(name)
+local function FindRequest(name, class)
     local reqs = Requests()
     if reqs[name] then return reqs[name], name end
     local want = Squash(name)
@@ -427,7 +430,8 @@ local function FindRequest(name)
     for k, r in pairs(reqs) do
         if type(k) == "string" and type(r) == "table" then
             if Squash(k) == want then return r, k end
-            if (k:match("^[^%s%-]+") or k):lower() == base and (not realm or not k:find("[%s%-]")) then
+            if (k:match("^[^%s%-]+") or k):lower() == base and (not realm or not k:find("[%s%-]"))
+                    and not (type(class) == "string" and type(r.class) == "string" and class ~= r.class) then
                 loose, looseKey, n = r, k, n + 1
             end
         end
@@ -848,7 +852,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     -- group, not an enchant (Group.lua handles it, invite included).
     if ns.GroupContact and ns.GroupContact(sender) then return end
     local reqs = Requests()
-    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    local req, key = FindRequest(name, ClassFromGUID((select(10, ...))))   -- "Name" or "Name Realm": the same row
     if req and key then name = key end
     -- You just took them off Requests and they only said thanks back.
     if not req and Closed.JustThanks(name, text) then return end
@@ -927,13 +931,21 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
     local kind, who, guid = ns.API.PendingJoinRequest()
     local line = kind and JOIN_LINES[kind]
     if not line then return end
+    -- The game can give just the first name here; the character's ID gives
+    -- the full one ("Name Realm"), so it lands on the same row as their whispers.
+    if guid and GetPlayerInfoByGUID then
+        local ok, _, _, _, _, _, n, realm = pcall(GetPlayerInfoByGUID, guid)
+        if ok and type(n) == "string" and n ~= "" and not ns.API.IsSecret(n) and not ns.API.IsSecret(realm) then
+            who = (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm) or n
+        end
+    end
     local name = ShortName(who)
     if not name or name == UnitName("player") or IsOwnChar(name) then return end
     local now = GetTime()
     if joinAt[name] and now - joinAt[name] < AUTO_GAP then return end
     joinAt[name] = now
     local reqs = Requests()
-    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    local req, key = FindRequest(name, ClassFromGUID(guid))   -- "Name" or "Name Realm": the same row
     if req and key then name = key end
     if not req then
         req = { name = name, msgs = {}, status = "new", time = time() }
