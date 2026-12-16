@@ -958,7 +958,7 @@ local function CreatePopup()
     f.accept = accept
 
     -- Tip?: whispers your tip nudge (Trade > Setup) to who you're trading.
-    -- Only from your click, once per trade; a blank message hides it.
+    -- Only from your click, once per person per 10 min; a blank message hides it.
     local TIP_W = 62
     local function TipMsg()
         local s = ns.TradeSettings and ns.TradeSettings()
