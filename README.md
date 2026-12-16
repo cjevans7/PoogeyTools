@@ -27,18 +27,22 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Five tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes), **Trade**,
-  **Sales** (Sales and Demand), **Group** and **Guide**. A tab that holds
+  Five tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
+  **Sales** (Sales and Demand), **Group**, **Guide** and **Settings**
+  (Settings and Trade ad). Selling enchants happens in its own window,
+  **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
   switch between them, and remembers which one you used last.
   Every tab has the same solid dark background and a row of stat tiles at
   the top (hover a tile for the details). Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
-- **Guide tab:** a short how-to for every feature, one topic at a time: pick
-  a topic on the left to see what it's for, how to use it, tips and its
-  commands. "Commands & keys" lists every command and shows which keys
-  you've bound. `/poogey guide <topic>` (e.g. `/poogey guide popup`) opens it
-  on a topic.
+- **Guide tab:** a short walk-through in nine topics: pick a topic on the
+  left for what it's for and at most six steps. **More details** under the
+  steps unfolds the shortcuts, limits and less common bits. "Help &
+  commands" lists the everyday commands and your key bindings; More details
+  there lists every command. `/poogey guide <topic>` (e.g.
+  `/poogey guide selling`) opens it on a topic; the old topic names still
+  work.
 - **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** / **Recipes** buttons at
   the top right (in the tab row) switch between its five views, and the window remembers
   which you used last.
@@ -117,47 +121,45 @@ characters in, or straight away from your other account once linked.
   using a cooldown removes its line by itself. Right-click a line to stop
   showing a cooldown you don't do any more (`/poogey cdbox unhide` undoes
   that). It hides during combat. The Characters tab name and its Cooldowns button turn green while
-  anything is ready. Turn the box off in `/poogey config`.
-- **Trade tab (working trade / enchanting):** press **Clock in** (or
-  `/poogey work`) when you sit down to sell enchants. Clocking in opens the
-  **Conversations** window (see below), with the Board as its Board filter. Quicker: `/poogey in`
-  clocks in and opens Conversations, without
-  the main window; `/poogey out` clocks out and closes it. Clocking out any
+  anything is ready. Turn the box off on the Settings tab.
+- **Selling enchants (working trade):** type `/poogey in` (or press
+  **Clock in** in Conversations) when you sit down to sell enchants. It
+  clocks you in and opens the **Conversations** window (see below), your
+  trade window; `/poogey out` clocks out and closes it. Clocking out any
   way closes Conversations (`/poogey chats` brings it back).
   Until you clock out:
   - **Gold per hour** runs for the character you're playing: time, net and
-    gold per hour in the window's title bar, plus a small floating window
-    (which steps aside while Trade is on screen). Every money
-    change counts (tips, mats bought, repairs), so take a **Lunch break** for errands. It
+    gold per hour in the Conversations title bar, plus a small floating
+    window (which steps aside while Conversations is on screen). Every money
+    change counts (tips, mats bought, repairs), so take a **Break** for errands. It
     survives `/reload` and relogs without counting offline time.
-  - **Lunch break** also pauses auto-decline and auto-invite (below): while paused,
-    group invites get the game's normal popup and "inv" whispers aren't
-    auto-invited, so you can join a friend's group or run a dungeon. The
-    Board and Requests keep filling. **Back to work** turns them back on, and
-    chat says which ones paused or came back. Lunch break also sets /dnd with
-    your **lunch auto-reply**, so the game answers anyone who whispers you
-    ("On lunch break from enchanting, back around 3:45 server time...");
-    Back to work or clocking out turns it off. Edit it (blank = no
-    auto-reply) and its minutes under **Setup**.
-  - **BRB** is for a quick bio break or snack run. In a group, it posts your
-    BRB message to party (or raid) chat; it also goes /afk with your **BRB
-    auto-reply**, so the game itself answers anyone who whispers you; and if you're
-    clocked in it takes a Lunch break. The button then says **Back**: press
-    it when you return to clear /afk, post your back message and go back to
-    work (only if BRB was what paused it; if you were already on a Lunch
-    break, its auto-reply comes back instead). The messages, auto-replies,
-    minutes and the /afk switch are in **Setup** (blank message = nothing
-    posted). `{time}` in a message becomes the server time you'll be back. Nothing is ever posted
-    by itself, only from the button, `/poogey brb` or its key binding.
-  - **Conversations is the trade board.** The old Trade board (the Board
-    view with its Requests, Board and Party lists, and its pop-out window)
-    is replaced by the Conversations window below: Requests rows, Board
-    posts, statuses, buttons and the right-click menu described here all
-    live there now. `/poogey trade` opens it too. The **Trade** tab keeps
-    its toolbar (**Conversations**, **Ad**, **Setup** on the left; **BRB**,
-    **Clock in**, **Lunch break**, **Post ad** on the right) for Setup and
-    the ad editor. `/poogey oldboard` brings the old board back until you
-    /reload: temporary, and it will be removed.
+  - **Break** is one button (in Conversations and on the floating window)
+    for stepping away:
+    - **Click = short break**, for a bio break or snack run. In a group it
+      posts your short-break message to party (or raid) chat; it goes /afk
+      with your auto-reply, so the game itself answers anyone who whispers
+      you; and if you're clocked in it pauses work.
+    - **Shift-click = long break** (clocked in only), for errands or a
+      dungeon with friends. It pauses work and sets /dnd with your
+      long-break auto-reply ("On lunch break from enchanting, back around
+      3:45 server time..."). Nothing is posted to your group.
+    - Either way the button then says **Back**: press it when you return.
+      One press clears /afk or /dnd, posts your back message (after a short
+      break) and goes back to work.
+    - While work is paused the gold count stops, and so do auto-decline and
+      auto-invite (below): group invites get the game's normal popup and
+      "inv" whispers aren't auto-invited. The Board and your list keep
+      filling. Chat says what paused or came back.
+    - The messages, auto-replies, minutes and the /afk switch are on the
+      Settings tab under **Breaks** (blank message = nothing posted).
+      `{time}` in a message becomes the server time you'll be back. Nothing
+      is ever posted by itself, only from the button, `/poogey break`
+      (`/poogey break long`) or its key binding.
+  - **Conversations is the trade window.** Requests, Board posts, statuses,
+    buttons and the right-click menu described here all live there.
+    `/poogey trade` opens it too. There is no Trade tab: the settings are on
+    the **Settings** tab and the ad editor is its **Trade ad** view (the
+    **Settings** and **Edit ad** buttons in Conversations open them).
   - **Board** (the box under the Conversations list) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
@@ -174,13 +176,11 @@ characters in, or straight away from your other account once linked.
     working the post just goes away). If they keep reposting within 15
     minutes of your last whisper to them, the reposts stay on Requests
     instead of coming back to the Board. A new post
-    from someone you already marked done reopens them once you whisper them. **Clear
-    done** removes finished ones; when none are finished it becomes **Clear
-    all**, which needs a second click within a few seconds. They go new → replied
-    → done; a finished trade with them marks them done, or click **Done**,
-    which also whispers them your thank-you ("Thanks king and GL!" by
-    default; change or blank it under Setup). The thank-you goes out once per
-    person. **Reopen** undoes Done, silently. Someone already done who
+    from someone you already finished reopens them once you whisper them. They go new → replied
+    → done; a finished trade with them marks them done, and **Thanks**
+    finishes them and whispers your thank-you ("Thanks king and GL!" by
+    default; change or blank it on the Settings tab). The thank-you goes out once per
+    person. **Reopen** (right-click menu) puts a finished request back, silently. Someone already done who
     whispers again stays done: the message is just added to the conversation.
   - **Conversations** (clocking in, `/poogey chats` or `/poogey trade`,
     or a click on a name in chat):
@@ -203,13 +203,13 @@ characters in, or straight away from your other account once linked.
     someone already archived twice to forget them for good, chat and trades
     list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
-    **Clock in**/**Clock out**, **Lunch break**, **BRB**, **Post ad**,
-    **Setup** and **Edit ad**; clocking in opens this window and clocking
+    **Clock in**/**Clock out**, **Break**, **Post ad**, and on the right
+    **Edit ad** and **Settings**; clocking in opens this window and clocking
     out closes it, so it is your main trade window. **Your group** (bottom
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
+    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set on the Settings tab; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party). /commands
     work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
@@ -217,8 +217,7 @@ characters in, or straight away from your other account once linked.
     The **Recipe
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
-    (or **Your party** in its To: list; raid chat in a raid). It goes back to its own window when you close
-    Conversations. The **Board** is always shown under the list: the newest
+    (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
     posts, each with its own **Invite**/**Trade** and **Got you** button. A
     **Trades with ...** box on the right lists your trades with whoever you picked (what you got and gave:
     gold, items, the enchant, one per line when there are several, with a thin line between
@@ -231,10 +230,11 @@ characters in, or straight away from your other account once linked.
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
     the Board filter. Right-click a name, in the list or in the chat, for
-    the same right-click menu as everywhere else (Invite, Got you, Cru...).
-    **Keep history** saves your whispers on that character (50 lines with
-    up to 30 people; after a quiet week they move to the Archive); untick it (two clicks) to stop and forget them, on the character you're on only. Untick
-    **Board click opens here** to get the old quick chat bar on row clicks.
+    the same right-click menu as everywhere else (Invite, Send recipes, Thanks...).
+    Your whispers are saved per character (50 lines with up to 30 people;
+    after a quiet week they move to the Archive). **Keep whisper history**
+    on the Settings tab turns that off for the character you're on and
+    forgets what's saved there (it asks first).
     Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
     Alt-click (remove: takes them off Requests and the Board and moves the
     conversation to the Archive) work on every name: the list, Board posts, Your group and
@@ -255,7 +255,7 @@ characters in, or straight away from your other account once linked.
     someone not on Requests yet (they're added: with mats, as Mats in).
     The row starts with what you gave them ("Gave: Crusader"), the
     conversation gets a "(trade completed: gave Crusader, got 2 stacks)"
-    line, and the Requests header counts who's at Mats in and Enchanted.
+    line.
     A trade with no enchant no longer marks someone done (older builds
     did), and people marked done in older builds without an enchant
     recorded now show as Done rather than traded.
@@ -268,26 +268,16 @@ characters in, or straight away from your other account once linked.
     they're marked traded as usual. Asking for alternatives for the same
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
-  - **Got you, a main button, Recipe and a red X.** The buttons sit on the
-    left of each row, right after the name and status, always in the same
-    spots so your mouse barely moves: **Got you** (Board rows and open
-    requests), then one main button for what fits right now, then a small
-    scroll icon (**Recipe**). The message fills the rest, and the X at the
-    far right takes them off the list. **Recipe** sits in the same spot on every row: click it to
-    whisper the recipes they asked for straight away (one whisper);
-    if they didn't name an enchant it opens the Recipe sender for them
-    instead. Right-click it to open the Recipe sender any time. On the
-    Board it's **Ask** (or gold **Cru**). On Requests it moves along as you
-    go: **Ask** until you've answered them, **Invite**, **Trade** once
-    they're in your group, **Done** once they're enchanted, then **Ty** on
-    the finished row. **Right-click** a row for everything else: Trade or
-    Invite, Ask, Cru (or Crusader price), Got you, Send recipes (right away), Pick recipes to send... (the Recipe sender), Enchanting link, Done or Reopen, Ty, Poor,
-    Block (Board rows) and Remove. Only what applies to that person is
-    listed; hover an item to see exactly what it whispers. Escape or a
-    click anywhere else closes the menu.
-  - **Poor** (right-click menu) is for buyers who didn't tip: it whispers your
+  - **Right-click** any name (the list, a Board post, Your group, the
+    chat) for what the buttons above the chat don't cover: Trade or Invite,
+    Send recipes (right away), Pick recipes to send... (the Recipe sender),
+    Enchanting link, Thanks, Poor, Reopen (a finished request), Block
+    (Board posts), Remove, and Remove from group when you lead. Only what
+    applies to that person is listed; hover an item to see exactly what it
+    does. Escape or a click anywhere else closes the menu.
+  - **Poor** (button above the chat, or the right-click menu) is for buyers who didn't tip: it whispers your
     no-tip message ("All good, broke days happen to the best of us. GL!" by
-    default; change it under Setup, or blank it to hide it) instead
+    default; change it on the Settings tab, or blank it to hide it) instead
     of the thank-you, then takes them off Requests. It still shows after a
     finished trade has marked them done, so you can click it once you've
     seen the trade. If they whisper you again later they come back as a new
@@ -300,17 +290,12 @@ characters in, or straight away from your other account once linked.
     off Requests and moves them to the **Archive**. The key works on whoever
     is picked in Conversations, so you don't have to aim mid-trade; it
     only ever whispers on your key press. **Poor** does the same with your
-    no-tip message. **Done** and **Ty** stay in the right-click menu.
-  - **Tidy up:** someone marked done who already got your thank-you (from
-    Done) and has been quiet for 10 minutes moves to the Archive by
-    itself. Nothing is sent. A new whisper brings them back.
-  - **Ty** (green) is the button on finished (done) rows that haven't had a
-    closing whisper yet: it whispers your thank-you without reopening the
-    request, since a finished trade marks them done before you get the
-    chance to click Done, then takes them off Requests like Poor does.
-    Ty and Poor aren't offered for someone who already got a thank-you from
-    Done.
-  - Once you take someone off Requests (Thanks, Ty, Poor, the X or Clear done), a
+    no-tip message. Thanks is the one way to finish someone: it also
+    covers people a finished trade already marked done.
+  - **Tidy up:** someone marked done who already got a thank-you and has
+    been quiet for 10 minutes moves to the Archive by itself. Nothing is
+    sent. A new whisper brings them back.
+  - Once you take someone off Requests (Thanks, Poor or Alt-click), a
     whisper back that's only a thank-you or goodbye ("ty", "thanks so
     much", "<3", "gl") within 15 minutes doesn't put them back on, so you
     don't have to remove them twice (or thank them twice). Anything more,
@@ -318,16 +303,16 @@ characters in, or straight away from your other account once linked.
     request as usual. If you whisper them again yourself, their next reply
     counts again too.
   - **Got you** (button on each open row, and in the right-click menu) whispers your quick reply right away
-    ("Got you! I'll be with you in just a moment :)" by default; change it under Setup, or blank it to have Got you just open a whisper). **Ask**
+    ("Got you! I'll be with you in just a moment :)" by default; change it on the Settings tab, or blank it to have Got you just open a whisper). **Ask**
     whispers your ask message right away ("Hey! What
-    enchant are you looking for?" by default; change it under Setup) for
+    enchant are you looking for?" by default; change it on the Settings tab) for
     vague posts like "LF enchanter", and moves them onto Requests. Requests
     rows offer Ask too until you whisper that player (and again after they
     invite you, if you haven't whispered them since).
   - **Cru** (gold) is the main button on rows asking for Crusader (Board rows and
     open Requests): it whispers your Crusader price right away ("Crusader is
     just your mats + a tip! Customary is 3-5g, but I'll happily take
-    whatever you feel like :)" by default; change it under Setup, or blank
+    whatever you feel like :)" by default; change it on the Settings tab, or blank
     it to hide it). It goes away once that player has had the
     message. For anyone else (a post that doesn't name Crusader, a party
     member, or to send it again), right-click their row and pick **Crusader
@@ -414,7 +399,7 @@ characters in, or straight away from your other account once linked.
     mats could make, for their item's slot when it can tell. Mats in the
     trade window can't be used until the trade is done, so for those you
     accept, then trade again to enchant. The panel only reads; it never
-    casts or trades. Turn it off under Setup.
+    casts or trades. Turn it off on the Settings tab.
   - **Enchant popup:** in any trade (working or not), when the other player
     puts an item in the **Will not be traded** slot, a popup lists every enchant you know for that item's slot (boots,
     bracer, weapon...). Ones they asked for come first with a yellow `*`.
@@ -433,30 +418,30 @@ characters in, or straight away from your other account once linked.
     their item, the popup's **Accept trade** button accepts on your side
     (same as the Trade button); they still accept on theirs. Next to it,
     **Tip?** whispers them your tip nudge ("No pressure, but tips are
-    appreciated if you can spare a little :)" by default; change it under
-    Setup, or blank it to hide the button). It only works once the enchant
+    appreciated if you can spare a little :)" by default; change it on the
+    Settings tab, or blank it to hide the button). It only works once the enchant
     is on their item and they've put no gold in, and only once per person
     (again after 10 minutes); it's never sent without your click. It's on
     the popup, so it only shows in trades where they put in an item to
     enchant. Nothing is ever cast
-    without your click. The X hides it until the next trade; turn it off in
-    Interface Options (`/poogey config`). It hides during combat and comes
+    without your click. The X hides it until the next trade; turn it off on
+    the Settings tab (Windows). It hides during combat and comes
     back after.
     **Where it shows:** under the game's trade window. Drag the trade
     window anywhere (see below) and the popup comes with it. Or tick the
-    second switch in `/poogey config` (off by default) to put it beside the
+    switch under it on the Settings tab (off by default) to put it beside the
     **Conversations** window (your trade window) while that's open:
     on its right, or on its left if there's no room or the right would
     cover your Enchanting window; if neither side works it stays under the
     trade window.
-    **Mats-only trades:** with that switch on, beside the Working window the popup also shows
+    **Mats-only trades:** with that switch on, beside Conversations the popup also shows
     when there's nothing to enchant (no item in Will not be traded, or one
     you know no enchant for), with just **Accept trade**, so you can accept
     without reaching for the game's Trade button. It accepts the trade as
     it is, so check what they put in first.
   - **Move the game's trade and Enchanting windows:** drag either one by
     its top edge (out of combat) and drop it anywhere, for example trade
-    window on the left, the Working board next to it and Enchanting on the
+    window on the left, Conversations next to it and Enchanting on the
     right. It opens in that spot from then on. `/poogey resetwindows` puts
     both back where the game normally puts them.
   - **Enchants given are recorded:** when a trade completes, the enchant
@@ -474,19 +459,19 @@ characters in, or straight away from your other account once linked.
     (Invite button, Ctrl-click, `/invite` or the right-click menu) and they
     accept within 2 minutes (or you're already in a group), and, while
     you're working, when any group forms (unless auto-decline turned their
-    invite down). Once per group. Turn the reminder off under Setup.
+    invite down). Once per group. Turn the reminder off on the Settings tab.
   - **Auto-invite:** while you're working (not paused), anyone who whispers you a short
     "inv", "inv pls" or "invite me" is invited straight away (at most once a
     minute per player), and their request shows "(auto-invited)". If your
     group is full or you aren't the leader, the request says so instead.
-    Turn it off under Setup.
+    Turn it off on the Settings tab.
   - **Auto-decline:** while you're working (not paused), a group invite is turned down
     for you and the inviter goes onto Requests with "(invited you to a
     group: declined)", so you can whisper or invite them yourself. Invites
     from your own characters (this account or the linked one) still come
     through. Their row's button goes back to **Ask**. Someone you already
     finished (Done) comes back to the top as New, since an invite means a
-    new job. The same goes for join requests. Turn it off under Setup.
+    new job. The same goes for join requests. Turn it off on the Settings tab.
   - **Join requests:** while you're working, someone who asks to join your
     group (or whom a party member suggests) goes onto Requests with "(asked
     to join your group)", a sound and an **Ask** button on their row. You still accept
@@ -500,14 +485,14 @@ characters in, or straight away from your other account once linked.
     from group when you lead, asks first). Members keep their spot in the
     order they joined. The header has **Heads-up** (once your group has 4 or
     more: one click posts your get-your-mats-ready message to party chat;
-    change it under Setup, blank hides it; `/poogey ready` does the same),
+    change it on the Settings tab, blank hides it; `/poogey ready` does the same),
     **Book** (posts your saved Enchanting link to party chat, raid chat in a
     raid; open your Enchanting window once first) and **Leave** (after a
     Yes/No box, not in combat). Nothing is posted without your click.
   - **Party chat:** pick **Party** at the top of the Conversations list for
     your party and raid chat, and type to talk to your group. While you're
     working, a short ping plays when someone else says something (turn it
-    off under Setup). Unread party lines count on the Party tab and the
+    off on the Settings tab). Unread party lines count on the Party tab and the
     minimized bar.
   - **Keeping other enchanters off the Board:**
     - **Buyer words:** by default a post only shows if it also has a buyer
@@ -519,13 +504,13 @@ characters in, or straight away from your other account once linked.
       wins over it, so "anyone selling fiery?" still shows (the buyer words
       include `anyone selling`, `who's selling` and similar). If you edited
       your buyer words before, add those phrases yourself or press
-      **Default word lists** under Setup.
+      **Default word lists** on the Settings tab.
     - **Block** on a Board row hides that player for good (`/poogey block`,
-      `/poogey unblock`, or edit the list under Setup). Their whispers still
+      `/poogey unblock`, or edit the list on the Settings tab). Their whispers still
       reach Requests.
     - **Repeat posters:** anyone posting more than 4 times in 15 minutes is
       hidden for the session (the same post in several channels at once
-      counts once). Setup shows who and has an Unhide button; turn it off or
+      counts once). the Settings tab shows who and has an Unhide button; turn it off or
       change the number there.
   - **Post ad** (in the toolbar, and on the floating window) posts your ad to
     the Trade channel: **one click, one message**. Nothing is ever posted for
@@ -557,10 +542,8 @@ characters in, or straight away from your other account once linked.
       "Post trade ad" and "Post trade ad now" (skips the timer). Pressing the
       key posts exactly like clicking the button. Or use `/poogey ad` in a
       macro on your action bar.
-  - **Setup** holds all of the above (except the ad) plus the quick reply,
-    the thank-you, tip nudge (**Tip?**) and no-tip (**Poor**) whispers, how long posts stay, and the sound and floating
-    window switches. The enchant popup's on/off switch is the one Trade
-    setting that lives in Interface Options instead (see Settings).
+  - Every switch and message above is on the **Settings** tab (see
+    Settings below); the ad has its own **Trade ad** view there.
 - **Regulars (repeat customers):** the addon remembers everyone who buys
   from you, so you can make a fuss of the ones who come back. Nothing to set up.
   - **Who counts:** anyone who, in a completed trade, pays you gold, gets an
@@ -576,20 +559,20 @@ characters in, or straight away from your other account once linked.
     after 2+ hours away, their row says "Back!" for the rest of the session
     (nothing goes to chat).
   - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
-  - **Thank-you for regulars:** from someone's 2nd visit on, **Thanks**, **Done** and
-    **Ty** whisper your regular thank-you instead of the normal one
+  - **Thank-you for regulars:** from someone's 2nd visit on, **Thanks**
+    whispers your regular thank-you instead of the normal one
     ("Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
     by default; `{n}` becomes the visit number). It's only sent from your
     click, once per person like the normal one. Hover the button to see
     exactly what goes out. Change it or blank it (everyone gets the normal
-    one) under Setup.
+    one) on the Settings tab.
   - **Customers list:** the **Customers** view on the Sales tab (or
     `/poogey regulars`): tiles for how many customers you have, how many
     came back, your top fan and gold per visit, then every customer with
     visits, gold paid, gold per visit, no tips (only shown when someone has
     one) and last seen, most visits first. Click a name to open a whisper;
     Alt-click it, or its red X, to take them off the list.
-  - Untick **Celebrate regulars** under Setup to turn off the "Back!" tags
+  - Untick **Celebrate regulars** on the Settings tab to turn off the "Back!" tags
     and cheers; the counting and stars carry on. Linked accounts share
     their customers and no-tips, so visits on both accounts add up.
 - **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** the addon counts
@@ -601,7 +584,7 @@ characters in, or straight away from your other account once linked.
     them asking for it too). Your **Conversations** log, Archive included,
     is read back a couple of seconds after you log in, so whispers from
     before still count (only what Conversations still keeps, and nothing
-    with its **Keep history** off). Board posts in trade chat are guesses,
+    with **Keep whisper history** off). Board posts in trade chat are guesses,
     so they don't count (they're still saved, just not counted).
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
@@ -761,7 +744,7 @@ characters in, or straight away from your other account once linked.
     mat with its amount and chance (e.g. "Illusion Dust 1-2x 75%"), its AH
     price from your last Auctionator scan, and the average **Disenchant
     value**. Greyed "(low guess)" means a main mat had no AH price, so the
-    value is too low. Turn it off in Interface Options > Poogey Tools.
+    value is too low. Turn it off on the Settings tab (Windows).
   - Click **Disenchant next** to disenchant the top item. Click again for the
     next. The game allows one disenchant per click or key press, so no addon
     can do a whole bag from one click. Bind a key under Key Bindings >
@@ -822,16 +805,35 @@ characters in, or straight away from your other account once linked.
     invites them (Ctrl-click the row does the same). Right-click a row to
     ask about their experience, set their role, or hide them (Alt-click).
   - When someone you sent your offer to answers with a short yes ("inv",
-    "yes pls", "sure"), they're invited once. Switch it off under **Setup**,
+    "yes pls", "sure"), they're invited once. Switch it off under **Setup** on the Group tab,
     where you can also change all three whispers. Fill-ins: {role},
     {dungeon}, {myrole}, {class}, {level}.
   - While you're working trade, people you whispered from the Group tab
     don't land on Requests, and a group you asked to join can invite you
     (auto-decline lets them through).
-- **Settings:** `/poogey config`, or Interface Options > AddOns > Poogey Tools.
-  Toggle alerts, current-realm-only view, **All factions** on the
-  Rep view, the **enchant popup** in trades, and hide or delete
-  characters.
+- **Settings:** the **Settings** tab of the main window (`/poogey config`,
+  the **Settings** button in Conversations, or Interface Options > AddOns >
+  Poogey Tools, which has a button that opens it). One page, under
+  headings:
+  - **Your messages:** what each button whispers, one row per button in the
+    order they sit in Conversations (Got you, Ask, Mats + tip, Cru, Tip,
+    Thanks, Thanks for regulars, Poor, Heads-up). Hover a name for what it
+    does and what a blank box means. Press Enter (or click away) to save;
+    Escape puts back what was saved.
+  - **Breaks:** the short and long break messages, auto-replies and minutes.
+  - **Board:** watch, buyer and ignore words, the repeat-poster filter
+    (with who's hidden and **Unhide**), blocked players, how long posts
+    stay, and **Default word lists**.
+  - **Automatic:** auto-invite, auto-decline, the star reminder and the
+    regulars cheers.
+  - **Alerts and sounds:** sounds while working, cooldown alerts, the
+    Cooldowns ready box and the update notice.
+  - **Windows:** the enchant popup and where it sits, the mats helper, the
+    floating gold-per-hour window and the disenchant tooltip lines.
+  - **Conversations:** keep whisper history on this character.
+  - **Characters:** **All factions** on the Rep view, and hide or delete
+    characters.
+  The tab's second view, **Trade ad**, is the ad editor.
 
 ## Look
 
@@ -943,7 +945,7 @@ in chat). From your linked account any newer build counts, even untested
 code from the `live` branch; from other players only a higher version
 number does. Your linked account needs this version or newer before it can
 tell you about the next one, so update it by hand once. Turn the notice
-off in `/poogey config`.
+off on the Settings tab.
 
 To update a PC whose PoogeyTools folder is a git checkout (yours are),
 double-click **Update-PoogeyTools.bat** in the addon folder
@@ -1007,11 +1009,10 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey gold` | Print gold on every character |
 | `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
-| `/poogey in` | Clock in and open the Conversations window (the Board is its Board filter) |
+| `/poogey in` | Clock in and open Conversations, your trade window |
 | `/poogey out` | Clock out and close the Conversations window |
-| `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
+| `/poogey work` | Clock in or out (same as the Clock in button) |
 | `/poogey trade` | Open Conversations, your trade window (same as `/poogey chats`) |
-| `/poogey oldboard` | Bring back the old Trade board until you /reload (temporary, will be removed) |
 | `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
@@ -1030,8 +1031,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
-| `/poogey gph pause` / `resume` / `reset` | Lunch break / back to work, like the button (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
-| `/poogey brb` | Quick break (also a key binding): tell your group, go /afk and take a lunch break; again when you're back |
+| `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
+| `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
 | `/poogey watch <faction>` / `unwatch <faction>` | Choose Rep view factions |
 | `/poogey cd` | Print every character's craft cooldowns |
@@ -1044,13 +1045,13 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
 | `/poogey pcsync [forget]` | PC sync status: what came from your other PCs (`forget`: hide their Demand and Sales) |
-| `/poogey config` | Open the settings panel |
+| `/poogey config` | Open the Settings tab |
 | `/poogey version` | Show the addon version and build |
 | `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
 | `/poogey errors` | Show Poogey Tools Lua errors as text you can copy into a bug report |
 | `/poogey tradelog` | Show what the Trades list captured on your last trade (if items are missing from it) |
-| `/poogey help` | List commands |
+| `/poogey help [all]` | List the everyday commands in chat (`all`: every command) |
 
 ## Known limits
 
@@ -1081,7 +1082,7 @@ has new ones; it never deletes anything from BugSack.
   names and whispers: check before pasting them somewhere public.
 - Opening your chat box: on this client an addon that opens the game's chat
   box (to start a whisper, or /p) breaks it later in dungeons, with "Secret
-  values" errors. So clicking a name on the Trade board opens the
+  values" errors. So clicking a name outside Conversations opens the
   Conversations window, which has its own reply box, and clicking a name
   elsewhere (or the Party chat box for /p) opens a small chat bar of the
   addon's own under your chat window
@@ -1092,7 +1093,7 @@ has new ones; it never deletes anything from BugSack.
   (and only on the character that got them, not your other account).
   Battle.net whispers aren't included. Party chat in it isn't saved: a
   /reload clears it. Saved whispers end up in your SavedVariables file
-  (and in OneDrive if you use PC sync); untick **Keep history** if you'd
+  (and in OneDrive if you use PC sync); untick **Keep whisper history** (Settings tab) if you'd
   rather not keep them.
 - Group tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
@@ -1198,16 +1199,16 @@ has new ones; it never deletes anything from BugSack.
 - The mats panel hangs below the trade window (or below the enchant popup,
   wherever that is), so on a small screen with a tall popup its bottom can
   run off the screen.
-- Beside the Working window, the popup only steers clear of your
+- Beside Conversations, the popup only steers clear of your
   Enchanting window, so it can cover other windows there (such as a docked
-  Recipe sender). Drag the Working window, or switch the popup back under
-  the trade window in `/poogey config`.
+  Recipe sender). Drag Conversations, or switch the popup back under
+  the trade window on the Settings tab.
 - The enchant popup matches recipe names in English ("Enchant Boots -
   ..."), shows at most 8 enchants, and only works for boots, bracers,
   gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand
   items. Under the trade window it's placed when the trade
   changes, so if another window pushes the trade window aside, the popup
-  catches up at the next change. Beside the Working window it jumps back
+  catches up at the next change. Beside Conversations it jumps back
   next to it when you let go after moving or resizing that window.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and

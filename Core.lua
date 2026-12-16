@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612161834
+ns.BUILD = 202612161852
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -428,27 +428,44 @@ end
 local commands = {}
 local defaultCommand
 
-function ns.AddCommand(name, help, fn, isDefault)
-    commands[name] = { help = help, fn = fn }
+-- Commands left out of the short /poogey help (and the Guide's short
+-- list): other names for the same thing, bug-report helpers, and ones a
+-- tab or button already does. They all still work; /poogey help all lists
+-- them.
+local HIDDEN = {
+    ty = true, disenchant = true, kb = true, trade = true, work = true, brb = true, gph = true, show = true,
+    debug = true, errors = true, tradelog = true, windows = true, version = true,
+    adforget = true, aliases = true, cdclear = true, cdbox = true, rescan = true, pcsync = true, delete = true,
+    unlink = true, sync = true, resetwindows = true, star = true, watch = true, unwatch = true, unblock = true,
+    bank = true, book = true, sales = true, demand = true, regulars = true, group = true,
+    gold = true, rep = true, cd = true, keybinds = true,
+}
+
+function ns.AddCommand(name, help, fn, isDefault, hidden)
+    commands[name] = { help = help, fn = fn, hidden = (hidden or HIDDEN[name]) and true or nil }
     if isDefault then defaultCommand = name end
 end
 
--- Every registered command, sorted: { { name =, help = }, ... } (read-only
--- copy, for the Guide tab's command list).
+-- Every registered command, sorted: { { name =, help =, hidden = }, ... }
+-- (read-only copy, for the Guide tab's command list). hidden: not in the
+-- short list.
 function ns.CommandList()
     local list = {}
-    for n, c in pairs(commands) do list[#list + 1] = { name = n, help = c.help } end
+    for n, c in pairs(commands) do list[#list + 1] = { name = n, help = c.help, hidden = c.hidden } end
     table.sort(list, function(a, b) return a.name < b.name end)
     return list
 end
 
-ns.AddCommand("help", "show this list", function()
-    ns.Print("commands:")
-    local names = {}
-    for n in pairs(commands) do table.insert(names, n) end
-    table.sort(names)
-    for _, n in ipairs(names) do
-        DEFAULT_CHAT_FRAME:AddMessage("  /poogey " .. n .. " - " .. commands[n].help)
+ns.AddCommand("help", "[all] the everyday commands (all: every command)", function(arg)
+    local all = strtrim((arg or ""):lower()) == "all"
+    ns.Print(all and "every command:" or "everyday commands:")
+    for _, c in ipairs(ns.CommandList()) do
+        if all or not c.hidden then
+            DEFAULT_CHAT_FRAME:AddMessage("  /poogey " .. c.name .. " - " .. c.help)
+        end
+    end
+    if not all then
+        DEFAULT_CHAT_FRAME:AddMessage("  More: /poogey help all, or the Guide tab (/poogey guide).")
     end
 end)
 

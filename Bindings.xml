@@ -16,9 +16,9 @@
 	<Binding name="POOGEYTOOLS_THANKS" category="ADDONS">
 		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("thanks") end
 	</Binding>
-	<!-- BRB / back (Brb.lua, which sets its name). -->
+	<!-- Break / back (Brb.lua, which sets its name). -->
 	<Binding name="POOGEYTOOLS_BRB" category="ADDONS">
-		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("brb") end
+		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("break") end
 	</Binding>
 	<!-- Clicks the hidden secure star button (Trade.lua): addon code can't
 	     set raid markers itself. Its name is set in Trade.lua. -->

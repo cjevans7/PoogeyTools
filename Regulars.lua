@@ -488,7 +488,7 @@ local function RowTooltip(row)
     local normal = strtrim(tostring(S().thanks or ""))
     local nextMsg = normal ~= "" and ns.RegularThanks(c.name, normal) or nil
     if nextMsg then
-        GameTooltip:AddLine("Next Done / Ty thank-you: \"" .. nextMsg .. "\"", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine("Next Thanks whisper: \"" .. nextMsg .. "\"", 0.6, 0.8, 1, true)
     end
     GameTooltip:AddLine("Click to whisper " .. c.name .. ". Alt-click (or the X) takes them off this list.",
         0.5, 0.8, 1, true)

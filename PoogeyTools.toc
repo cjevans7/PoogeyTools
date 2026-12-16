@@ -38,6 +38,7 @@ Disenchant.lua
 Bank.lua
 MoveFrames.lua
 Options.lua
+Settings.lua
 Guide.lua
 PCSyncData.lua
 PCSync.lua

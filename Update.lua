@@ -222,7 +222,7 @@ ns.AddCommand("update", "check whether a newer Poogey Tools is out, and how to u
         ns.Print("|cffffd100Update available:|r " .. Describe(s) .. ", seen on " .. (type(s.from) == "string" and s.from or "another player")
             .. " " .. ns.TimeAgo(s.at) .. ".")
         Steps()
-        if not NoticeOn() then ns.Print("  (the update notice is off in /poogey config.)") end
+        if not NoticeOn() then ns.Print("  (the update notice is off in Settings.)") end
     else
         ns.Print("no newer version seen. Your linked account and Poogey Tools users in your guild or group are checked automatically.")
     end

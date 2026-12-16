@@ -2,10 +2,9 @@
 -- A chat-client style window: everyone you're whispering with on the left
 -- (tinted by their Trade status), the whole conversation on the right, a
 -- reply box, and the Trade buttons (Invite/Trade, Got you, Ask; Cru,
--- Mats+tip, Tip, Done/Ty, Poor). Your party chat is its own entry at the top.
---   * Opens from the Conversations button on the Trade board, a click on
---     a Board/Requests row or a party member (on that person), or
---     /poogey chats [name].
+-- Mats+tip, Tip, Thanks, Poor). Your party chat is its own entry at the top.
+--   * Opens when you clock in (/poogey in), from a click on a name (on
+--     that person), or /poogey chats [name].
 --   * Records every whisper in and out on this character (working or not),
 --     saved per character as chars[key].chats = { [name] = { t = last time,
 --     n = unread count, class, msgs = { { time, text, outgoing } } } },
@@ -523,7 +522,7 @@ local function DrawMessages(force)
             end
         end
     else
-        smf:AddMessage("|cff888888Pick someone on the left. Click a row on the Trade board to open theirs.|r")
+        smf:AddMessage("|cff888888Pick someone on the left. Click a post on the Board to talk to them.|r")
     end
     if offset > 0 and smf.SetScrollOffset then pcall(smf.SetScrollOffset, smf, offset) end
 end
@@ -974,19 +973,10 @@ Refresh = function()
     DrawGroup()
     DrawBoard()
     DrawHistory()
-    win.keep:SetChecked(Keeping())
-    win.rowClick:SetChecked(Settings().chatsRowClick ~= false)
     -- Toolbar and the working timer in the title.
     local st = ns.GphState and ns.GphState()
     win.work:SetText(st and "Clock out" or "Clock in")
-    if st then
-        win.pause:Enable()
-        win.pause:SetText(st.running and "Lunch break" or "Back to work")
-    else
-        win.pause:Disable()
-        win.pause:SetText("Lunch break")
-    end
-    if win.brb and ns.RefreshBrbButton then ns.RefreshBrbButton(win.brb) end
+    if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
     if win.TitleText then
         local t = ns.TradeTitle and ns.TradeTitle()
@@ -1249,29 +1239,23 @@ local function Build()
                 .. "and closes this window." or "Clock in: runs gold per hour, watches trade chat (the Board filter) and tracks whispers."
         end)
     win.work:SetPoint("TOPLEFT", 10, -27)
-    win.pause = TopBtn("Lunch break", 96, function() if ns.GphPause then ns.GphPause() end end, function()
-        local st = ns.GphState and ns.GphState()
-        if not st then return "Lunch break: pauses the gold-per-hour clock (clock in first)." end
-        return st.running and "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". "
-            .. "Whispers and the Board keep coming in." or "Back to work: the gold count, auto-decline and auto-invite start again."
-    end)
-    win.pause:SetPoint("LEFT", win.work, "RIGHT", 4, 0)
-    local last = win.pause
-    if ns.CreateBrbButton then
-        win.brb = ns.CreateBrbButton(win, 56, 22)
-        win.brb:SetPoint("LEFT", last, "RIGHT", 4, 0)
-        last = win.brb
+    -- Break / Back (Brb.lua): click = short break, Shift-click = long.
+    local last = win.work
+    if ns.CreateBreakButton then
+        win.pause = ns.CreateBreakButton(win, 64, 22)
+        win.pause:SetPoint("LEFT", win.work, "RIGHT", 4, 0)
+        last = win.pause
     end
     if ns.CreateAdButton then
         win.ad = ns.CreateAdButton(win, 80, 22)
         win.ad:SetPoint("LEFT", last, "RIGHT", 4, 0)
     end
-    win.setupBtn = TopBtn("Setup", 60, function()
-        if ns.ShowTradeView then ns.ShowTradeView("setup") end   -- the main window's Trade tab, on Setup
-    end, "Open the Trade settings (watch words, filters, your quick reply, Ask, Crusader, thank-you and no-tip messages...).")
+    win.setupBtn = TopBtn("Settings", 68, function()
+        if ns.ShowTradeView then ns.ShowTradeView("setup") end   -- the main window's Settings tab
+    end, "Open Settings: your messages, breaks, Board words, automatic invites, sounds and windows.")
     win.setupBtn:SetPoint("TOPRIGHT", -34, -27)
     win.adEdit = TopBtn("Edit ad", 64, function() if ns.ShowTradeView then ns.ShowTradeView("ad") end end,
-        "Edit your trade ad and pick which enchants it lists (opens the Trade window on its Ad view).")
+        "Edit your trade ad and pick which enchants it lists (opens the Settings tab on Trade ad).")
     win.adEdit:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
 
     -- Left: filters, then the people.
@@ -1280,7 +1264,7 @@ local function Build()
         { "all", "All", 40, "Everyone you've whispered with lately, plus open Requests. After " .. KEEP_DAYS .. " quiet days they move to the Archive." },
         { "unanswered", "Waiting", 60, "Only people whose last line is theirs: they're waiting on you." },
         { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
-            .. "you're clocked in: the Trade board's list. Green means new posts. Click one to see the post and talk to them." },
+            .. "you're clocked in. Green means new posts. Click one to see the post and talk to them." },
         { "party", "Party", 48, "Your party chat and the people in your group." },
         { "archive", "Archive", 56, "Everyone you finished with (Thanks, Poor, Alt-click, taken off Requests, or a week quiet), kept for good with their trades. Search it with the box on top. "
             .. "Pick one and press Restore to bring them back; Alt-click twice here forgets them for good." },
@@ -1332,7 +1316,7 @@ local function Build()
 
     win.listArea = CreateFrame("Frame", nil, win)
     win.listArea:SetPoint("TOPLEFT", 8, -78)
-    win.listArea:SetPoint("BOTTOMLEFT", 8, 52 + BOARD_H + 16)   -- the Board sits under it
+    win.listArea:SetPoint("BOTTOMLEFT", 8, 8 + BOARD_H + 16)   -- the Board sits under it
     win.listArea:SetWidth(LIST_W)
     win.listArea:EnableMouseWheel(true)
     win.listArea:SetScript("OnMouseWheel", ns.Safe(function(_, delta)
@@ -1411,7 +1395,7 @@ local function Build()
                 local p = row.post
                 if not p or not ns.TradeAction then return nil end
                 local ok, _, tip = ns.TradeAction(key, p.name)
-                return ok and tip or "Not right now (their request may be done, or no message is set in Setup)."
+                return ok and tip or "Not right now (their request may be done, or no message is set in Settings)."
             end)
             row.acts[#row.acts + 1] = b
         end
@@ -1558,7 +1542,7 @@ local function Build()
                 GameTooltip:AddLine("Click to open the conversation (the reply box gets your keys; Escape gives them back).",
                     0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Right-click for everything else: Invite, Ask, Crusader price, Enchanting link, "
-                    .. "Pick recipes to send..., Done, Poor, Remove...", 0.5, 0.8, 1, true)
+                    .. "Pick recipes to send..., Thanks, Poor, Remove...", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link.", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine(p.post and "Alt-click to take this post off the Board."
                     or "Alt-click to remove them: takes them off Requests and the Board and moves the conversation to the Archive (with Keep history off it's forgotten).",
@@ -1569,50 +1553,6 @@ local function Build()
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         return row
     end
-
-    -- Settings under the list.
-    local function Check(label, tip, get, set)
-        local cb = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
-        cb:SetSize(22, 22)
-        cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        cb.text:SetPoint("LEFT", cb, "RIGHT", 1, 0)
-        cb.text:SetText(label)
-        cb:SetScript("OnClick", ns.Safe(function(self) set(self:GetChecked() and true or false); Refresh() end))
-        Tip(cb, label, tip)
-        cb:SetChecked(get())
-        ns.Skin.Check(cb)
-        ns.Skin.Font(cb.text)
-        return cb
-    end
-    win.keep = Check("Keep history", "Save your whispers on this character (last " .. MAX_LINES .. " lines with up to "
-        .. MAX_PEOPLE .. " people; after " .. KEEP_DAYS .. " quiet days they move to the Archive) so they're here after a /reload or next login. "
-        .. "Untick to stop saving and forget what's saved on THIS character, the whole Archive included (your trades list stays, and so do whispers saved on your other characters: untick it on each).",
-        Keeping, function(on)
-            -- Forgetting needs a second click within 4 seconds.
-            if not on then
-                local armed = win.keepArmed and GetTime() - win.keepArmed < 4
-                if not armed then
-                    win.keepArmed = GetTime()
-                    ns.Print("click Keep history again within 4 seconds to stop saving whispers "
-                        .. "and forget the ones saved on this character, the whole Archive included.")
-                    return
-                end
-                win.keepArmed = nil
-            end
-            if on then Settings().chatsLog = nil else Settings().chatsLog = false end
-            if not on then
-                local c = ns.CurrentChar()
-                c.chats = nil
-                selected = (selected == PARTY) and PARTY or nil
-                shownSig = nil
-            end
-        end)
-    win.keep:SetPoint("BOTTOMLEFT", 8, 26)
-    win.rowClick = Check("Board click opens here", "On: clicking a row or party member on the Trade board opens "
-        .. "their conversation here. Off: it opens the small quick chat bar instead, as before.",
-        function() return Settings().chatsRowClick ~= false end,
-        function(on) if on then Settings().chatsRowClick = nil else Settings().chatsRowClick = false end end)
-    win.rowClick:SetPoint("BOTTOMLEFT", 8, 6)
 
     -- Right: header, buttons, the chat, the reply box.
     local right = CreateFrame("Frame", nil, win)
@@ -1659,14 +1599,13 @@ local function Build()
             local why = {
                 inv = "They're in your group but not close enough, or can't be invited right now.",
                 gotyou = "Their request is done.",
-                ask = "Their request is done, or no Ask message is set (Trade > Setup).",
-                cru = "No Crusader message set (Trade > Setup).",
-                done = "Only for people on Requests.",
+                ask = "Their request is done, or no Ask message is set (Settings).",
+                cru = "No Crusader message set (Settings).",
                 thanks = "Only for people on Requests.",
-                price = "No price message set (Trade > Setup), or their request is done.",
-                tip = "No tip reminder set (Trade > Setup: the Tip? message).",
+                price = "No price message set (Settings), or their request is done.",
+                tip = "No tip reminder set (Settings > Your messages).",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
-                    .. "Needs a no-tip message under Trade > Setup.",
+                    .. "Needs a no-tip message under Settings.",
             }
             return "Not right now. " .. (why[def.key] or "")
         end)
@@ -1777,6 +1716,7 @@ local function Build()
     end))
     win:SetScript("OnHide", ns.Safe(function()
         if win.edit then win.edit:ClearFocus() end
+        if ns.TradeMenuHide then ns.TradeMenuHide() end   -- the right-click menu
         if ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
         -- Escape (or anything else that wasn't you closing it) while clocked
         -- in: shrink to the bar, so new whispers still show.
@@ -1920,7 +1860,7 @@ local function Build()
             GameTooltip:AddLine(ns.ClassColored(m.name, m.class))
             if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
             GameTooltip:AddLine("Click: open your conversation with them.", 0.5, 0.8, 1, true)
-            GameTooltip:AddLine("Right-click: the menu (Trade, Got you, Done...).", 0.5, 0.8, 1, true)
+            GameTooltip:AddLine("Right-click: the menu (Trade, Send recipes, Thanks...).", 0.5, 0.8, 1, true)
             GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link. Alt-click: remove them (conversation, Requests, Board).", 0.5, 0.8, 1, true)
             GameTooltip:Show()
         end)
@@ -1989,12 +1929,10 @@ if ns.OnInsertLink then
     end)
 end
 
--- Opens the window on `name`. From a Board click (`fromBoard`), only when
--- "Board click opens here" is on; returns false then, so the caller opens
+-- Opens the window on `name`. Returns false when it can't, so the caller opens
 -- the quick chat bar instead. `focus`: the reply box gets your keys.
-function ns.OpenConversation(name, focus, fromBoard)
+function ns.OpenConversation(name, focus)
     if not ns.db or type(name) ~= "string" or name == "" or Secret(name) then return false end
-    if fromBoard and Settings().chatsRowClick == false then return false end
     local first = not win
     if first then Build() end
     if not win:IsShown() then
@@ -2099,6 +2037,23 @@ end
 
 -- Your work window (/poogey in, clocking in, a /reload while working):
 -- opens it, on the Board filter the first time.
+-- Settings.lua's "Keep history" box. Turning it off stops saving and
+-- forgets what's saved on THIS character, the whole Archive included (the
+-- Settings page asks first).
+function ns.ChatsKeeping() return ns.db ~= nil and Keeping() end
+function ns.ChatsSetKeep(on)
+    if not ns.db then return end
+    if on then
+        Settings().chatsLog = nil
+    else
+        Settings().chatsLog = false
+        ns.CurrentChar().chats = nil
+        selected = (selected == PARTY) and PARTY or nil
+        shownSig = nil
+    end
+    RefreshSoon()
+end
+
 function ns.ShowChats()
     if not ns.db then return end
     if not win then Build() end

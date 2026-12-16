@@ -43,12 +43,20 @@ written in plain language and must stay accurate.
    run in game yet.
 7. Update README.md (features, commands table, Known limits) when behaviour
    changes.
-8. **Update the in-game Guide** (`SECTIONS` at the top of `Guide.lua`) in the
-   same change whenever a feature, command, key binding or setting is added,
-   changed or removed. It's plain data: edit the matching section's steps,
-   tips and commands (or add a section), keep lines short and in plain
-   player language, and keep it in step with README. New key bindings also go
-   in its `BINDINGS` list. A change isn't done until the Guide matches. Bump `## Version:` in the .toc when the user is about to share a build.
+8. **Keep the in-game Guide true, and short** (`SECTIONS` at the top of
+   `Guide.lua`) in the same change whenever a feature, command, key binding
+   or setting is added, changed or removed. It's plain data, and it has a
+   budget: nine topics, at most six short `steps` each, everything else in
+   that topic's `more` list (folded behind "More details"). Fix the line
+   that became wrong; don't append a new one for every change, and don't
+   add a topic for a feature that fits an existing one. Exact detail goes
+   in the button's tooltip and README. New key bindings also go in its
+   `BINDINGS` list; a renamed topic gets a line in `OLD_IDS`. New settings
+   go on the Settings page (`Settings.lua`) under the heading they belong
+   to, never on a page of their own. Use one name per thing: the trade
+   window is **Conversations**, finishing a customer is **Thanks**,
+   stepping away is **Break**, the settings page is **Settings**. Bump
+   `## Version:` in the .toc when the user is about to share a build.
 9. **Push every finished change to the `live` branch** as soon as it's ready
    (luacheck clean, reviewed), so the user's PCs can pull it even between
    releases. `live` may hold work not yet tested in game; `main` stays
@@ -107,7 +115,7 @@ written in plain language and must stay accurate.
   `Core.lua` and add `migrations[n]` that upgrades version n-1 data in place.
   Never delete user data in a migration unless it's clearly corrupt.
 - Settings live in `ns.db.settings`. "Default on" settings treat nil as on
-  (see `Options.lua`); keep that convention so existing users aren't flipped.
+  (see `Settings.lua`); keep that convention so existing users aren't flipped.
 - The character you're logged in to is never overwritten by sync data. An
   alt played on two PCs takes the newer stats (Sync.lua), by design.
 
@@ -147,8 +155,8 @@ written in plain language and must stay accurate.
 - `local` functions must be defined above the code that calls them.
 - At most 200 locals active at once per function, **including a file's top
   level**, and 60 upvalues per function. Going over makes the whole file fail
-  to load, and luacheck does not catch it. `Trade.lua` is near the limit
-  (about 187 top-level locals in Dec 2026): put new self-contained helpers
+  to load, and luacheck does not catch it. `Trade.lua` was near the limit
+  (about 187 top-level locals before the old board was removed in Dec 2026; fewer now): put new self-contained helpers
   inside a `do ... end` block (see the recipe picker and star marker there;
   their locals are freed at the block's `end`), or split a section into its
   own file like `TradeAds.lua`, instead of adding more top-level locals.
@@ -166,7 +174,7 @@ written in plain language and must stay accurate.
 | `UI.lua` | main window and tabs |
 | `Notify.lua` | cooldown alerts |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
-| `Trade.lua` | trade/enchanting work mode: board, requests, setup |
+| `Trade.lua` | trade/enchanting work mode behind Conversations: Board posts, requests, canned whispers, right-click menu (no window of its own) |
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
@@ -177,8 +185,9 @@ written in plain language and must stay accurate.
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
 | `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
-| `Options.lua` | Interface Options panel |
-| `Guide.lua` | Guide tab: plain-language walk-through of every feature (data at the top; keep it current) |
+| `Options.lua` | Interface Options entry and `/poogey config`: both just open the Settings tab |
+| `Settings.lua` | Settings tab: every switch and message on one page under headings; its Trade ad view hosts the ad editor |
+| `Guide.lua` | Guide tab: nine short topics with a folded "More details" (data at the top; keep it true and within its budget) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |
 | `.github/workflows/release.yml` | publishes the GitHub release when a new .toc version lands on main |
 | `RELEASE_NOTES.md` | what's new in the current version (used by the release) |

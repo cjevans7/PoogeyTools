@@ -665,7 +665,7 @@ end
 local function BuildAd()
     local s = S()
     local template = strtrim(s.ad or "")
-    if template == "" then return nil, "your ad is empty. Write one in the Trade tab's Ad view." end
+    if template == "" then return nil, "your ad is empty. Write one under Settings > Trade ad (Edit ad in Conversations)." end
     local loc = Location()
     template = Clean(template:gsub("{loc}", function() return loc end))
 
@@ -683,7 +683,7 @@ local function BuildAd()
     end
     local msg = Fill(template, #labels > 0 and table.concat(labels, ", ") or FALLBACK_ENCHANTS)
     if #msg > MAX_LEN then
-        return nil, string.format("your ad is %d characters; Trade allows %d. Shorten it in the Trade tab's Ad view.",
+        return nil, string.format("your ad is %d characters; Trade allows %d. Shorten it under Settings > Trade ad.",
             #msg, MAX_LEN)
     end
     return msg, labels

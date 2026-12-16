@@ -957,7 +957,7 @@ local function CreatePopup()
     ns.Skin.Button(accept)
     f.accept = accept
 
-    -- Tip?: whispers your tip nudge (Trade > Setup) to who you're trading.
+    -- Tip?: whispers your tip nudge (Settings) to who you're trading.
     -- Only from your click, once per person per 10 min; a blank message hides it.
     local TIP_W = 62
     local function TipMsg()
@@ -1005,7 +1005,7 @@ local function CreatePopup()
         elseif not EnchantOn() then
             GameTooltip:AddLine("Works once the enchant is on their item.", 1, 0.82, 0, true)
         end
-        GameTooltip:AddLine("Change it, or blank it to hide this button, under Trade > Setup.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Change it, or blank it to hide this button, under Settings.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1048,7 +1048,7 @@ local function HidePopup()
 end
 
 local POPUP_W = 250
-local BESIDE_W = 320                -- beside the Working window: room for long names
+local BESIDE_W = 320                -- beside Conversations: room for long names
 local GAP = 4
 local SHORT_H = ROWS_TOP + 16 + 10 + 28     -- title, one line, Accept
 local ENCHANT_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "TradeFrame" }

@@ -246,13 +246,15 @@ local function BuildCooldowns()
 end
 
 -- Table tabs are drawn by a builder into the shared scroll area. Panel tabs
--- (the Trade tab, see Trade.lua) bring their own frame instead.
+-- (Gold, Sales, Settings...) bring their own frame instead.
 local builders = { rep = BuildRep, cd = BuildCooldowns }
 local panelTabs = {
     gold = { create = function(parent) return ns.CreateGoldPanel(parent) end,
              refresh = function() ns.RefreshGoldPanel() end },
-    trade = { create = function(parent) return ns.CreateTradePanel(parent) end,
-              refresh = function() ns.RefreshTradePanel() end },
+    settings = { create = function(parent) return ns.CreateSettingsPanel(parent) end,
+                 refresh = function() ns.RefreshSettingsPanel() end },
+    ad = { create = function(parent) return ns.CreateAdPanel(parent) end,
+           refresh = function() ns.RefreshAdPanel() end },
     demand = { create = function(parent) return ns.CreateDemandPanel(parent) end,
                refresh = function() ns.RefreshDemandPanel() end },
     sales = { create = function(parent) return ns.CreateSalesPanel(parent) end,
@@ -270,10 +272,6 @@ local panels = {}
 
 -- A tab's (or view button's) label, with its badge.
 local function TabLabel(key, label)
-    if key == "trade" and ns.TradeBadge then
-        local n = ns.TradeBadge()
-        if n > 0 then return label .. " |cff00ff00(" .. n .. ")|r" end
-    end
     -- Green while any cooldown is ready (Notify.lua); no count, so the
     -- button keeps its width.
     if (key == "chars" or key == "cd") and ns.AnyCooldownReady and ns.AnyCooldownReady() then
@@ -287,8 +285,8 @@ end
 -- right end of the tab row ({ key, label, width, tooltip }); the pick is
 -- saved in ns.db.settings[setting]. A view's key is the panel or table it
 -- draws (panelTabs / builders), and the old tab keys (gold, rep, cd, bank,
--- demand) still open the right tab and view (see PickTab). Trade stays
--- wide enough for its "(12)" badge.
+-- demand) still open the right tab and view (see PickTab). There is no
+-- Trade tab any more: Conversations (Chats.lua) is the trade window.
 local TAB_LIST = {
     { "chars", "Characters", 84, setting = "charsView", views = {
         { "gold", "Gold", 44, "Every character's gold, with the total across both accounts." },
@@ -296,12 +294,14 @@ local TAB_LIST = {
         { "cd", "Cooldowns", 76, "Profession cooldowns on every character, and when they're ready." },
         { "bank", "Bank", 46, "Every character's bank and bags, with a search." },
         { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." } } },
-    { "trade", "Trade", 80 },
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
     { "group", "Group", 54 },
     { "guide", "Guide", 50 },
+    { "settings", "Settings", 66, setting = "settingsView", views = {
+        { "settings", "Settings", 66, "Every switch and message in one place." },
+        { "ad", "Trade ad", 70, "Edit your trade ad and pick which enchants it lists." } } },
 }
 local TAB_GAP = 4
 local TAB_BY_KEY, TAB_OF = {}, {}   -- tab key -> tab; tab or view key -> tab key
@@ -363,11 +363,6 @@ function ns.RefreshUI()
     end
     if view == "rep" then frame.showAll:Show() else frame.showAll:Hide() end
     frame.showAll:SetChecked(ns.db.settings.repShowAll == true)
-    -- On the Trade tab (docked) the title carries the working timer.
-    if frame.TitleText then
-        local t = activeTab == "trade" and not (ns.tradeOldBoard and ns.db.settings.tradePopped) and ns.TradeTitle and ns.TradeTitle()
-        frame.TitleText:SetText(t and (ns.TITLE .. "   " .. t) or ns.TITLE)
-    end
     frame.updateBanner:SetShown(ns.UpdateAvailable and ns.UpdateAvailable() or false)
 
     local pt = panelTabs[view]
@@ -469,6 +464,7 @@ local function CreateWindow()
         btn:SetScript("OnClick", function()
             activeTab = t[1]
             ns.db.settings.lastTab = activeTab
+            if t[1] == "settings" then ns.db.settings.settingsView = "settings" end   -- the tab opens on Settings, not the ad
             ns.RefreshUI()
         end)
         tabButtons[t[1]] = btn
@@ -583,7 +579,6 @@ local function CreateWindow()
     -- The tab you were on. Old saves name a tab that's now a view (gold,
     -- rep, cd, bank, demand): open the tab that holds it, on that view.
     local last = ns.db.settings.lastTab
-    if last == "gph" then last = "trade" end   -- old Gold/Hour tab
     activeTab = "chars"
     if type(last) == "string" and TAB_OF[last] then
         activeTab = PickTab(last, TAB_OF[last] ~= last and last ~= "gold")   -- gold: keep goldView's pick

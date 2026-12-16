@@ -1,18 +1,19 @@
--- PoogeyTools: BRB (quick break)
--- The BRB button on the Trade toolbar, /poogey brb and its key binding.
---   * BRB: posts your BRB message to party (or raid) chat if you're in a
---     group, goes /afk with your BRB auto-reply (the game itself then
---     answers anyone who whispers you), and takes a lunch break if you're
---     working.
---   * Back: clears /afk, posts your back message and goes back to work if
---     BRB was what paused it.
---   * Lunch break (GoldPerHour.lua) sets /dnd with your lunch auto-reply
---     through ns.LunchReplyOn/Off below.
+-- PoogeyTools: Break (short and long breaks)
+-- The one Break button in Conversations, /poogey break and its key binding.
+--   * Short break (click): posts your short-break message to party (or
+--     raid) chat if you're in a group, goes /afk with your auto-reply (the
+--     game itself then answers anyone who whispers you), and pauses work if
+--     you're clocked in.
+--   * Long break (Shift-click, clocked in): pauses work (GoldPerHour.lua)
+--     and sets /dnd with your long-break auto-reply through
+--     ns.LunchReplyOn/Off below. Nothing is posted to the group.
+--   * Back (the same button): clears /afk, posts your back message after a
+--     short break, and goes back to work. One press ends both kinds.
 -- Everything happens only from a click, the command or the key press;
 -- nothing is ever sent from an event. Settings live in the Trade settings
 -- (Trade.lua S(): brbMsg, backMsg, brbAfk, brbReply, brbMinutes, lunchReply,
--- lunchMinutes) and are edited in Trade > Setup.
--- Whether you pressed BRB isn't saved; the button also says Back while
+-- lunchMinutes) and are edited on the Settings page, under Breaks.
+-- Whether you pressed it isn't saved; the button also says Back while
 -- you're /afk, which covers a /reload mid-break.
 
 local _, ns = ...
@@ -38,7 +39,7 @@ end
 local function ToGroup(msg)
     if msg == "" or not api.InGroup() then return false end
     local ok, err = pcall(api.SendChat, msg, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
-    if not ok then ns.ReportError("BRB message: " .. tostring(err)) end
+    if not ok then ns.ReportError("break message: " .. tostring(err)) end
     return ok
 end
 
@@ -112,7 +113,7 @@ end
 function ns.BrbToggle()
     if not ns.db then return end
     if GetTime() - lastClick < 3 then
-        ns.Print("BRB: just pressed, give it a couple of seconds.")
+        ns.Print("Break: just pressed, give it a couple of seconds.")
         return
     end
     lastClick = GetTime()
@@ -132,7 +133,7 @@ function ns.BrbToggle()
             if IsDnd() then pcall(api.SendChat, "", "DND") end
             local reply = Fill(s.brbReply, mins, 5)
             local ok = pcall(api.SendChat, reply ~= "" and reply or msg, "AFK")
-            if ok then table.insert(did, "went /afk (whispers get your BRB reply)") end
+            if ok then table.insert(did, "went /afk (whispers get your auto-reply)") end
         end
         pausedWork = false
         if Working() and not ns.GphPaused() then
@@ -140,8 +141,8 @@ function ns.BrbToggle()
             pausedWork = true
         end
         away = time()
-        ns.Print("BRB: " .. (#did > 0 and table.concat(did, ", ") or "marked as away")
-            .. ". Press Back (or /poogey brb) when you return.")
+        ns.Print("short break: " .. (#did > 0 and table.concat(did, ", ") or "marked as away")
+            .. ". Press Back (or /poogey break) when you return.")
     else
         local gone = away and (time() - away)
         away = nil
@@ -174,60 +175,106 @@ function ns.BrbToggle()
         ns.Print("welcome back" .. (gone and (" after " .. Ago(gone)) or "")
             .. (#did > 0 and (": " .. table.concat(did, ", ")) or "") .. ".")
     end
-    if ns.RefreshTradePanel then ns.RefreshTradePanel() end
+    if ns.ChatsRefresh then ns.ChatsRefresh() end
+    return true
+end
+
+-- On any break: a short one (or plain /afk), or work paused.
+function ns.BreakOn()
+    return ns.BrbAway() or (Working() and ns.GphPaused()) or false
+end
+
+-- The Break button, /poogey break and the key binding. Not on a break:
+-- a short break, or with `long` (Shift-click) a long one. On a break: back,
+-- ending both kinds in one press.
+function ns.BreakToggle(long)
+    if not ns.db then return end
+    -- One guard for every path, so a double-click on Back can't start a
+    -- new break (BrbToggle has the same one for its own callers).
+    if GetTime() - lastClick < 3 then
+        ns.Print("Break: just pressed, give it a couple of seconds.")
+        return
+    end
+    local paused = Working() and ns.GphPaused()
+    if ns.BrbAway() then
+        if paused then pausedWork = true end   -- a long break under it ends too
+        ns.BrbToggle()
+    elseif paused then
+        lastClick = GetTime()
+        ns.GphPause()
+    elseif long then
+        if not Working() then
+            ns.Print("a long break pauses your work clock, so clock in first. A plain click takes a short break any time.")
+            return
+        end
+        lastClick = GetTime()
+        ns.GphPause()
+    else
+        ns.BrbToggle()
+    end
+    if ns.RefreshUI then ns.RefreshUI() end
 end
 
 local function Tip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     local s = Settings()
     local grey = 0.8
-    if ns.BrbAway() then
+    if ns.BreakOn() then
         GameTooltip:AddLine(away and ("Back: you've been away " .. Ago(time() - away) .. ".")
-            or "Back: you're still /afk.", 1, 1, 1, true)
-        local msg = strtrim(s.backMsg or "")
-        GameTooltip:AddLine(msg ~= "" and ("Posts to your party or raid: \"" .. msg .. "\"")
-            or "No back message set (Trade > Setup), so the group isn't told.", grey, grey, grey, true)
-        GameTooltip:AddLine("Also clears /afk and ends the lunch break if BRB started it. If you were already on a Lunch break, you stay on it and its auto-reply comes back.", grey, grey, grey, true)
-    else
-        GameTooltip:AddLine("BRB: tells people you'll be right back. (Lunch break only pauses the gold count; this one talks to people.)", 1, 1, 1, true)
-        local msg = Fill(s.brbMsg, s.brbMinutes, 5)
-        GameTooltip:AddLine(msg ~= "" and ("Posts to your party or raid: \"" .. msg .. "\" (nothing is posted when you're solo).")
-            or "No BRB message set (Trade > Setup), so the group isn't told.", grey, grey, grey, true)
-        if s.brbAfk ~= false then
-            local reply = Fill(s.brbReply, s.brbMinutes, 5)
-            GameTooltip:AddLine("Goes /afk, so the game answers anyone who whispers you: \"" .. (reply ~= "" and reply or msg) .. "\"", grey, grey, grey, true)
+            or (ns.BrbAway() and "Back: you're still /afk." or "Back to work: you're on a long break."), 1, 1, 1, true)
+        if away then
+            local msg = strtrim(s.backMsg or "")
+            GameTooltip:AddLine(msg ~= "" and ("Posts to your party or raid: \"" .. msg .. "\"")
+                or "No back message set (Settings > Breaks), so the group isn't told.", grey, grey, grey, true)
         end
-        GameTooltip:AddLine("If you're clocked in, takes a lunch break too. Press Back when you return.", grey, grey, grey, true)
+        GameTooltip:AddLine("Clears /afk or /dnd and starts the gold count, auto-decline and auto-invite again.", grey, grey, grey, true)
+    else
+        GameTooltip:AddLine("Break: click for a short break, Shift-click for a long one.", 1, 1, 1, true)
+        local msg = Fill(s.brbMsg, s.brbMinutes, 5)
+        GameTooltip:AddLine("Short: " .. (msg ~= "" and ("tells your party or raid \"" .. msg .. "\" (nothing is posted when you're solo)")
+            or "no message set (Settings > Breaks), so the group isn't told")
+            .. (s.brbAfk ~= false and ", and goes /afk so the game answers whispers" or "")
+            .. ". Pauses work if you're clocked in.", grey, grey, grey, true)
+        local reply = Fill(s.lunchReply, s.lunchMinutes, 30)
+        GameTooltip:AddLine("Long (clocked in): pauses the gold count, auto-decline and auto-invite"
+            .. (reply ~= "" and (", and sets /dnd so whispers get \"" .. reply .. "\"") or "")
+            .. ". Nothing is posted to your group.", grey, grey, grey, true)
+        GameTooltip:AddLine("Press it again (it says Back) when you return.", grey, grey, grey, true)
     end
     GameTooltip:Show()
 end
 
-function ns.CreateBrbButton(parent, width, height)
+function ns.CreateBreakButton(parent, width, height)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width, height)
     -- ns.Safe is a plain pcall, so the chat line still goes out inside the click.
-    b:SetScript("OnClick", ns.Safe(function() ns.BrbToggle() end))
+    b:SetScript("OnClick", ns.Safe(function()
+        ns.BreakToggle(IsShiftKeyDown and IsShiftKeyDown() and true or false)
+    end))
     b:SetScript("OnEnter", ns.Safe(Tip))
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.Skin.Button(b)
-    ns.RefreshBrbButton(b)
+    ns.RefreshBreakButton(b)
     return b
 end
 
-function ns.RefreshBrbButton(b)
+function ns.RefreshBreakButton(b)
     if not b then return end
-    b:SetText(ns.BrbAway() and "|cffffd100Back|r" or "BRB")
+    b:SetText(ns.BreakOn() and "|cffffd100Back|r" or "Break")
 end
 
 -- /afk goes on and off by itself (moving, a /reload): only the button
 -- follows it; nothing is sent from here.
 ns.On("PLAYER_FLAGS_CHANGED", function(_, unit)
-    if unit == "player" and ns.RefreshTradePanel then ns.RefreshTradePanel() end
+    if unit == "player" and ns.ChatsRefresh then ns.ChatsRefresh() end
 end)
 
-ns.AddCommand("brb", "quick break: tell your group, go /afk and pause work; again when you're back", function()
-    ns.BrbToggle()
+ns.AddCommand("break", "[long] take a short break (tell your group, /afk, pause work) or a long one; again when you're back", function(arg)
+    ns.BreakToggle(strtrim((arg or ""):lower()) == "long")
 end)
+ns.AddCommand("brb", "same as /poogey break", function()
+    ns.BreakToggle(false)
+end, nil, true)
 
 -- Key Bindings > AddOns > Poogey Tools (Bindings.xml).
-BINDING_NAME_POOGEYTOOLS_BRB = "BRB / back (quick break)"
+BINDING_NAME_POOGEYTOOLS_BRB = "Break / back (short break)"

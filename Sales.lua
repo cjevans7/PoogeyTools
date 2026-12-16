@@ -1623,7 +1623,7 @@ local function Build(parent)
     panel.weeks = BuildWeeks()
 
     panel.list = BuildList(SESSION_COLS,
-        "No sessions in these weeks. Click Clock in on the Trade tab to begin one.",
+        "No sessions in these weeks. Click Clock in in Conversations (/poogey in) to begin one.",
         "PoogeyToolsSalesSessionScroll")
     panel.chars = BuildList(CHAR_COLS, "No characters worked in these weeks.", "PoogeyToolsSalesCharScroll")
     panel.tips = BuildList(SELL_COLS, "Nothing sold or asked for in these weeks.", "PoogeyToolsSalesTipScroll", -98)

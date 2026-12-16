@@ -400,7 +400,7 @@ function ns.RefreshGoldPanel()
     tiles.chars.num:SetText(tostring(#list))
     local charTip = { "Characters", own .. " on this account." }
     if linked > 0 then charTip[#charTip + 1] = linked .. " from your other account or PC (updated when the accounts sync)." end
-    charTip[#charTip + 1] = "Hidden characters aren't counted (/poogey config)."
+    charTip[#charTip + 1] = "Hidden characters aren't counted (Settings > Characters)."
     panel.tileTips = {
         total = { "Total gold", ns.FormatMoney(total), "All characters shown below, from every account and PC." },
         day = dayTotal and { "Today", "Gold gained or lost since midnight, all characters together." }
