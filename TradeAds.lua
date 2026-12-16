@@ -1187,7 +1187,7 @@ ns.AddCommand("ad", "[now] post your trade ad (now: even if the timer isn't up)"
     ns.TradePostAd((arg or ""):lower() == "now")
 end)
 
-ns.AddCommand("adforget", "forget this character's known enchants (reopen Enchanting to re-read)", function()
+ns.AddCommand("adforget", "forget this character's known enchants and its Recipes checklist (reopen Enchanting to re-read)", function()
     local c = ns.CurrentChar()
     c.enchants, c.enchCrafts, c.enchSkill = nil, nil, nil   -- enchCrafts/enchSkill: Recipes view
     if ns.RefreshRecipeBookPanel then ns.RefreshRecipeBookPanel(true) end

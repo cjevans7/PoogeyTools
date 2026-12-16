@@ -1,21 +1,27 @@
-New in 2.11.0:
+New in 2.12.0:
 
-Conversations: your new trade window
-- One chat-app style window for all your whispers and party chat: everyone you've talked to on the left (newest first, tinted by their status), the whole conversation on the right, and a reply box. `/poogey chats` (or `/poogey trade`) opens it, and clocking in opens it for you.
-- It replaces the old Trade board: Requests, Board posts, statuses, row buttons and the right-click menu all live here now. The Trade tab keeps Setup and the ad editor. `/poogey oldboard` brings the old board back until you /reload (temporary: if something in Conversations gets in your way, say so).
-- Filters: All, Waiting (their turn to hear from you), Board (trade-chat posts) and Party. New messages glow red with a NEW count; people who invite you or ask to join jump to the top; people you invite get a blue Invited tag.
-- Toolbar across the top: Clock in/out, Lunch break, BRB, Post ad, Setup, Edit ad.
-- Buttons for whoever you picked: Invite/Trade, Got you, Ask, Cru, Mats+tip (your price message, set in Setup), Tip (a mid-trade tip reminder), Done/Ty and Poor.
-- The Recipe sender is built into the right side; it sends to whoever you picked, or to party chat.
-- Board under the list: the newest posts, each with Invite/Trade and Got you.
-- Your group box: your party with their status and a Trade button each, plus Heads-up, Book and Leave.
-- Ctrl-click invites, Shift-click whispers your Enchanting link, Alt-click removes, on every name. Shift-click a link while typing to put it in your reply.
-- Minimize it to a small faint bar with the _ button, `/poogey chats min` or a key binding.
-- Your whispers are now saved on each character, even when you're not working (up to 30 people, 50 lines each, 7 days). Untick Keep history in Conversations to stop and forget them.
+Conversations
+- Archive: people you've finished with move to the Archive filter with their chat and trades. Restore brings them back; a double Alt-click forgets them. The Archive keeps up to 2000 people per character with their trades; after 30 days only their last 5 chat lines stay. It is saved in the addon's file (and goes along with PC sync).
+- Search box: find people by name, chat, items and enchants traded, or recipes sent.
+- One Thanks button (and `/poogey thanks` or `/poogey ty`, plus a key binding): thank-you whisper once per person, marks them done and archives them. Only from your click or key, never on its own. Quiet thanked rows tidy themselves into the Archive.
+- The reply box runs /commands: /p, /w Name, /pt, emotes, game and addon commands (secure ones are refused).
+- Trades box: items one per line under Got and Gave, a one-line summary, a thin rule between trades, recipes as grey notes.
+- Fixes: trades no longer mix up people who share a first name, waiting requests aren't archived, Escape minimizes while you're clocked in, invites only add people while you're working, Keep history and Board click can be ticked back on, `/poogey chats Name` finds existing names.
 
-Trades list
-- A Trades box beside the chat lists your trades with that person: gold in and out (green +, red -), items, the enchant and recipe links you sent, with a total. Kept 30 days per character.
-- `/poogey tradelog` shows what the last trade captured, if something looks missing.
+Trade button
+- Finds group members whose names come as "Name Realm" (WoW Forever's cross-realm format).
 
-Enchant popup
-- New Tip? button: whispers your polite tip nudge once the enchant is on and they've put in no gold. Only from your click, once per person per 10 minutes. Change or blank the message in Setup.
+Demand and Sales
+- What people ask for now comes from real conversations and trades: whispers naming an enchant and enchants you gave. Board posts no longer count, so past weeks can show lower numbers. Update both accounts so they agree.
+
+Recipes Book
+- Shows the character you're on, no false "all missing" before Enchanting was read, more than four enchanters, Shift-click a name into chat.
+- AH price and BoP tags, read from the game once it has seen the formula item. Search for "ah", "tradeable" or "bop".
+
+Recipe sender
+- Spots typos and split words in what the customer asked for, and tells you when they want a recipe you don't have, with where to get it.
+
+Disenchant
+- The key binding does nothing while the window is closed.
+- Epics, enchanted gear and items worth more than their mats need Shift + a mouse click (Protect value checkbox).
+- Left-click a row to skip it for now; an item the game refuses twice is skipped so the queue can't jam.

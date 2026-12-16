@@ -82,6 +82,7 @@ local function Make()
     e:SetAutoFocus(false)
     e:SetFontObject(ChatFontNormal)
     e:SetMaxLetters(255)
+    if e.SetMaxBytes then e:SetMaxBytes(256) end   -- accented letters take two bytes; the game's limit is in bytes
     e:SetPoint("LEFT", f.label, "RIGHT", 4, 0)
     e:SetPoint("RIGHT", -8, 0)
     e:SetHeight(22)

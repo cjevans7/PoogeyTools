@@ -432,8 +432,8 @@ function ns.SalesNotePoor(name)
     if not ok then ns.ReportError(err) end
 end
 
--- Someone asked (TradeDemand.lua ns.DemandNote: a Board post, with or
--- without a known enchant, or a whisper naming one). Counted on the running
+-- Someone asked (TradeDemand.lua: a whisper naming an enchant, or an
+-- enchant you gave them in a trade; Board posts no longer). Counted on the running
 -- work session: each person once (sess.a), and once per enchant (sess.d).
 -- Who was counted is kept on the character's work session (g.asked, never
 -- synced) so a /reload doesn't count them twice.
@@ -1484,8 +1484,8 @@ end
 local SESSION_COLS = { { "Day", 66 }, { "Time", 100 }, { "Character", 78 },
     { "Worked", 50, "Time worked (hours:minutes), not counting pauses. The Time column shows when "
         .. "the session started and stopped, pauses included." },
-    { "Asks", 40, "Different people who asked for an enchant during the session (Board posts and "
-        .. "whispers naming one). Hover a row to see which enchants." },
+    { "Asks", 40, "Different people who whispered you naming an enchant, or got one from you, during the "
+        .. "session. Hover a row to see which enchants. Sessions from before 16 Dec 2026 also counted Board posts." },
     { "Trade gold", 70, "All services together (sessions aren't split by service)." }, { "Trades", 46 },
     { "Poor", 40, "How many times you clicked Poor (the no-tip whisper) during the session." },
     { "Net", 72, "All gold in minus gold out during the session: loot, vendor, repairs and trades." },
@@ -1505,7 +1505,8 @@ local SELL_COLS = { { "Enchant / service", 200, "Every enchant you sold or were 
         .. "each portal, food or other trade counts once.", "sold" },
     { "Gold", 66, "All gold paid for it.", "gold" },
     { "Avg", 62, "Average gold per job.", "avg" },
-    { "Asked", 54, "People who asked for it (from the Demand view, added up week by week). Demand keeps "
+    { "Asked", 54, "People who whispered you for it or got it from you (from the Demand view, added up week by "
+        .. "week; Board posts don't count). Demand keeps "
         .. "26 weeks, so with All this covers those. Hidden when a character is picked (asks aren't per character).",
         "asked" },
     { "No pay", 58, "Share of jobs where they paid nothing.", "nopay" } }
@@ -1737,7 +1738,7 @@ local function SessionTip(row)
     for i = 1, math.min(10, #list) do
         lines[#lines + 1] = EnchantName(list[i].k) .. ": " .. math.floor(list[i].n)
     end
-    if #list == 0 then lines[#lines + 1] = "None of them named an enchant." end
+    if #list == 0 then lines[#lines + 1] = "None of them named an enchant (a Board post, before 16 Dec 2026)." end
     return lines
 end
 

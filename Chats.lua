@@ -9,8 +9,8 @@
 --   * Records every whisper in and out on this character (working or not),
 --     saved per character as chars[key].chats = { [name] = { t = last time,
 --     n = unread count, class, msgs = { { time, text, outgoing } } } },
---     at most MAX_PEOPLE people x MAX_LINES lines, people quiet for
---     KEEP_DAYS dropped. The "Keep history" box turns saving off (and
+--     at most MAX_PEOPLE active people x MAX_LINES lines; people quiet for
+--     KEEP_DAYS move to the Archive (c.arch), kept for good (Prune). The "Keep history" box turns saving off (and
 --     forgets it). Not synced (Sync.lua only sends named fields).
 --   * Trade.lua's own 12 lines per request (req.msgs) are left alone; they
 --     still feed the row tooltips. They're shown here for anyone recorded
@@ -24,7 +24,7 @@ local _, ns = ...
 local MAX_PEOPLE = 30
 local MAX_LINES = 50
 local KEEP_DAYS = 7
-local LIST_W = 250
+local LIST_W = 268
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
@@ -33,11 +33,16 @@ local BOARD_H = 20 + BOARD_ROWS * BOARD_ROW_H
 
 local win                      -- the window, made on first use
 local mini                     -- the minimized bar (ns.MinimizeChats), made on first use
+local hideMeantAt = 0          -- GetTime() of the last hide done on purpose (X, the button, clocking out)
+local ShowMiniBar              -- below: shows the bar (Escape while clocked in)
+local escHinted                -- the "Escape minimizes" line was printed this session
 local selected                 -- a player name, PARTY, or nil
 local partyUnread = 0
 local lastParty                -- the newest party line already counted
 local shownSig                 -- what the message pane holds (see DrawMessages)
 local listOffset = 0           -- rows scrolled past in the people list
+local archiveQuery = ""        -- the Archive search box (lowercased)
+local searchCache = {}         -- the last ledger search: q, n (trades then), hits
 local orderSig, reorderAt = "", 0
 local lastClick = {}           -- action key .. name -> GetTime()
 
@@ -99,30 +104,62 @@ local function Convo(name, create)
     return c
 end
 
--- Drops people quiet for KEEP_DAYS, then the oldest over MAX_PEOPLE
--- (never the one on screen).
+-- People quiet for KEEP_DAYS, or the oldest over MAX_PEOPLE, move to the
+-- Archive (never the one on screen). The Archive keeps everyone: after
+-- ARCHIVE_TRIM_DAYS their chat is cut to the last ARCHIVE_LINES lines
+-- (their trades stay whole in the ledger), and only past ARCHIVE_MAX people
+-- does the longest-archived one go, so the saved file stays small.
+local ARCHIVE_TRIM_DAYS, ARCHIVE_LINES, ARCHIVE_MAX = 30, 5, 2000
 local function Prune()
     local log = Log()
     if not log then return end
-    local cutoff, n = time() - KEEP_DAYS * 86400, 0
+    local now = time()
+    local cutoff, trimAt, n, na = now - KEEP_DAYS * 86400, now - ARCHIVE_TRIM_DAYS * 86400, 0, 0
+    -- Someone still waiting on Requests is never archived or dropped here.
+    local waiting = {}
+    for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do
+        if type(r) == "table" and type(r.name) == "string" then waiting[r.name] = true end
+    end
     for k, c in pairs(log) do
         if type(c) ~= "table" or type(k) ~= "string" then
             log[k] = nil
-        elseif (tonumber(c.t) or 0) < cutoff and k ~= selected then
-            log[k] = nil
         else
-            n = n + 1
+            local arch = tonumber(c.arch)
+            if not arch and (tonumber(c.t) or 0) < cutoff and k ~= selected and not waiting[k] then
+                arch = tonumber(c.t) or now   -- quiet for a week: into the Archive
+                c.arch, c.n = arch, nil
+            end
+            if arch then
+                na = na + 1
+                if arch < trimAt and type(c.msgs) == "table" then
+                    while #c.msgs > ARCHIVE_LINES do table.remove(c.msgs, 1) end
+                end
+            else
+                n = n + 1
+            end
         end
     end
+    -- Too many active: the quietest move to the Archive.
     while n > MAX_PEOPLE do
         local oldK, oldT
         for k, c in pairs(log) do
-            local t = tonumber(c.t) or 0
-            if k ~= selected and (not oldT or t < oldT) then oldK, oldT = k, t end
+            if not tonumber(c.arch) and k ~= selected and not waiting[k] then
+                local t = tonumber(c.t) or 0
+                if not oldT or t < oldT then oldK, oldT = k, t end
+            end
         end
         if not oldK then break end
-        log[oldK] = nil
-        n = n - 1
+        log[oldK].arch, log[oldK].n = now, nil
+        n, na = n - 1, na + 1
+    end
+    -- A very full Archive: the longest-archived go (one sort, not a scan each).
+    if na > ARCHIVE_MAX then
+        local keys = {}
+        for k, c in pairs(log) do
+            if tonumber(c.arch) and k ~= selected and not waiting[k] then keys[#keys + 1] = k end
+        end
+        table.sort(keys, function(a, b) return (tonumber(log[a].arch) or 0) < (tonumber(log[b].arch) or 0) end)
+        for i = 1, math.min(#keys, na - ARCHIVE_MAX) do log[keys[i]] = nil end
     end
 end
 
@@ -134,6 +171,13 @@ local function Record(name, text, outgoing, class)
     if not c then return end
     local now = time()
     c.msgs[#c.msgs + 1] = { now, text, outgoing and true or nil }
+    -- Talking again brings them back from the Archive, but not the Ty/Poor
+    -- whisper itself (its echo arrives a moment after) or their "ty" back.
+    local arch = tonumber(c.arch)
+    if arch and (outgoing and now - arch > 10
+        or not outgoing and not (ns.TradeJustThanks and ns.TradeJustThanks(name, text))) then
+        c.arch = nil
+    end
     while #c.msgs > MAX_LINES do table.remove(c.msgs, 1) end
     c.t = now
     if class then c.class = class end
@@ -142,6 +186,7 @@ local function Record(name, text, outgoing, class)
     elseif not (win and win:IsShown() and selected == name) then
         c.n = (tonumber(c.n) or 0) + 1
     end
+    if c.arch then c.n = nil end   -- still archived (a "ty" back): nothing to read
     Prune()
 end
 
@@ -176,11 +221,27 @@ function ns.ChatsPing(name, class)
     if type(name) ~= "string" or name == "" or not Keeping() then return end
     local c = Convo(name, true)
     if not c then return end
-    c.t = time()
+    c.t, c.arch = time(), nil   -- reaching out again: back from the Archive
     if class then c.class = class end
     if not (win and win:IsShown() and selected == name) then c.n = (tonumber(c.n) or 0) + 1 end
     Prune()
     RefreshSoon()
+end
+
+-- Archive: someone you're finished with (Ty, Poor, Alt-click, taken off
+-- Requests) leaves the main list but keeps their whole chat and trades,
+-- under the Archive filter. A new whisper from them brings them back.
+function ns.ChatsArchive(name)
+    if type(name) ~= "string" or name == "" or name == PARTY or not Keeping() then return end
+    local c = Convo(ShortName(name) or name)   -- only someone you actually talked with
+    if not c then return end
+    c.arch, c.n = time(), nil
+    c.t = c.t or time()
+    RefreshSoon()
+end
+function ns.ChatsUnarchive(name)
+    local c = type(name) == "string" and Convo(ShortName(name) or name)
+    if c and c.arch then c.arch, c.t = nil, time(); RefreshSoon() end   -- fresh, so Prune keeps them
 end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
@@ -292,6 +353,27 @@ end
 
 -- { key, name, t, unread } for the list, newest first; the Party entry on top.
 local function People()
+    local q = Settings().chatsFilter == "archive" and archiveQuery or ""
+    -- The ledger search, once per query (redone when the query or a trade changes).
+    if q ~= searchCache.q or (ns.LedgerCount and ns.LedgerCount() ~= searchCache.n) then
+        searchCache.q, searchCache.n = q, ns.LedgerCount and ns.LedgerCount()
+        searchCache.hits = q ~= "" and ns.LedgerSearch and ns.LedgerSearch(q) or {}
+    end
+    local ledHits = searchCache.hits
+    local function Found(name, c)   -- the search: name, any chat line, any trade or recipe
+        if q == "" then return true end
+        local low = name:lower()
+        local whole, first = (low:gsub("[%s%-]", "")), (low:match("^[^%s%-]+") or low)
+        if low:find(q, 1, true) or ledHits[whole] or ledHits["first:" .. first]
+            or (whole == first and ledHits["only:" .. first]) then return true end
+        for _, m in ipairs(c and type(c.msgs) == "table" and c.msgs or {}) do
+            if type(m) == "table" and type(m[2]) == "string"
+                and (m[2]:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")):lower():find(q, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
     local list, seen = {}, {}
     local filter = Settings().chatsFilter or "all"
     -- Board: the posts from chat, newest first (the Board view's list).
@@ -317,7 +399,10 @@ local function People()
         seen[name] = true
         local c = Convo(name)
         local ok = true
-        if filter == "party" then ok = party[name] or false
+        local arch = c and tonumber(c.arch)
+        if filter == "archive" then ok = arch and Found(name, c) or false
+        elseif arch then ok = false
+        elseif filter == "party" then ok = party[name] or false
         elseif filter == "unanswered" then ok = Unanswered(name) end
         if ok or name == selected then
             list[#list + 1] = { key = name, name = name, t = math.max(tonumber(t) or 0, c and tonumber(c.t) or 0),
@@ -327,7 +412,13 @@ local function People()
     for name, c in pairs(Log() or {}) do
         if type(c) == "table" then Add(name, c.t) end
     end
-    for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do Add(r.name, r.time) end
+    if filter ~= "archive" then
+        for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do
+            local c = Convo(r.name)
+            if c and c.arch then c.arch = nil end   -- on Requests again: never hidden (its time stays)
+            Add(r.name, r.time)
+        end
+    end
     if filter == "party" then
         for n in pairs(party) do Add(n, 0) end
     end
@@ -338,7 +429,7 @@ local function People()
     end)
     local plog = ns.TradePartyLog and ns.TradePartyLog()
     if (inGroup or (type(plog) == "table" and #plog > 0) or selected == PARTY)
-        and (filter ~= "unanswered" or partyUnread > 0 or selected == PARTY) then
+        and filter ~= "archive" and (filter ~= "unanswered" or partyUnread > 0 or selected == PARTY) then
         local last = type(plog) == "table" and plog[#plog]
         table.insert(list, 1, { key = PARTY, party = true, t = type(last) == "table" and last.time or 0,
             unread = partyUnread })
@@ -449,17 +540,13 @@ local BUTTONS = {
     { key = "cru", w = 42, text = "Cru", alt = "cruAny", gap = 16 },
     { key = "price", w = 64, text = "Mats+tip" },
     { key = "tip", w = 40, text = "Tip" },
-    { key = "done", w = 50, text = "Done", alt = "ty" },
-    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Done: opposite whispers
+    { key = "thanks", w = 56, text = "Thanks" },
+    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Thanks: opposite whispers
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
--- Done: Ty once they're done and not thanked).
+-- the rest: their own action).
 local function ButtonAction(b)
-    if b.def.key == "done" then
-        if ns.TradeAction("ty", selected) then return "ty" end
-        return "done"
-    end
     if b.def.alt and not ns.TradeAction(b.def.key, selected) then return b.def.alt end
     return b.def.key
 end
@@ -471,7 +558,7 @@ local function DrawButtons()
         if person then
             local key = ButtonAction(b)
             local ok, label = ns.TradeAction(key, selected)
-            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" then
+            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" or b.def.key == "thanks" then
                 label = b.def.text   -- short, to fit
             end
             label = label or b.def.text
@@ -485,6 +572,12 @@ local function DrawButtons()
 end
 
 local function DrawHeader()
+    local cs = selected and selected ~= PARTY and Convo(selected)
+    local archived = cs and tonumber(cs.arch)
+    if win.restore then
+        win.restore:SetShown(archived and true or false)
+        win.title:SetPoint("TOPRIGHT", archived and -76 or -2, 0)   -- clear of Restore
+    end
     if selected == PARTY then
         local n = #GroupNames()
         win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
@@ -504,6 +597,7 @@ local function DrawHeader()
     if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(selected) end
     local stage = key and string.format("  |cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255),
         math.floor(b * 255), label) or ""
+    if archived then stage = "  |cff888888archived " .. date("%d %b", archived) .. "|r" end
     win.title:SetText(ns.ClassColored(selected, c and c.class) .. stage)
     local wants = ns.TradeBuyer and (ns.TradeBuyer(selected)) or {}
     local names = {}
@@ -521,6 +615,12 @@ local function NewTag(n)
 end
 
 local function DrawList()
+    -- The Archive has a search box over the list; the list starts under it.
+    local arch = (Settings().chatsFilter or "all") == "archive"
+    if win.search then
+        win.search:SetShown(arch)
+        win.listArea:SetPoint("TOPLEFT", 8, arch and -104 or -78)
+    end
     local list = People()
     local sig = {}
     for _, p in ipairs(list) do sig[#sig + 1] = p.key end
@@ -559,6 +659,10 @@ local function DrawList()
                 end
                 row.name:SetText(ns.ClassColored(Short(p.name), p.class)
                     .. NewTag(p.unread))
+                local ca = Convo(p.name)
+                if ca and tonumber(ca.arch) then   -- in the Archive: when it was put there
+                    label, r, g, b = "archived " .. date("%d %b", tonumber(ca.arch)), 0.55, 0.55, 0.55
+                end
                 if p.post then
                     -- A Board post: where it was posted (green while it's new).
                     label = (p.post.unseen and "|cff40ff40" or "|cffaaaaaa")
@@ -779,19 +883,22 @@ local function DrawHistory()
     local items, tradeTimes = {}, {}
     for _, e in ipairs(entries or {}) do
         if e.recipes then
-            items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cffaaaaaaRecipes sent:|r " .. e.recipes }
+            items[#items + 1] = { t = e.t, note = true,   -- a small grey note, not a trade
+                "|cff777777" .. (Stamp(e.t):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) .. "recipes sent: " .. Plain(e.recipes) .. "|r" }
         else
             tradeTimes[#tradeTimes + 1] = e.t
-            -- One line per thing, each way.
+            -- One line per thing, each way: a single thing sits on the Got/Gave
+            -- line, several go on their own lines under it, lined up. A side
+            -- with nothing on it is left out.
             local it = { t = e.t }
             local function Each(label, list)
-                if type(list) ~= "table" or #list == 0 then
-                    it[#it + 1] = "      " .. label .. " |cff888888nothing|r"
+                if type(list) ~= "table" or #list == 0 then return end
+                if #list == 1 then
+                    it[#it + 1] = "      " .. label .. " " .. tostring(list[1])
                     return
                 end
-                for i, thing in ipairs(list) do
-                    it[#it + 1] = "      " .. (i == 1 and label or "        ") .. " " .. tostring(thing)
-                end
+                it[#it + 1] = "      " .. label
+                for _, thing in ipairs(list) do it[#it + 1] = "         " .. tostring(thing) end
             end
             it[1] = Stamp(e.t) .. "|cffffffffTrade|r"
             Each("|cff40ff40Got|r", e.gotList)
@@ -832,11 +939,13 @@ local function DrawHistory()
     end
     table.sort(items, function(a, b) return a.t > b.t end)   -- newest first
     local rows = {}
-    for _, it in ipairs(items) do
+    for idx, it in ipairs(items) do
+        -- A thin dim rule between trades, so each one stands apart.
+        if #rows > 0 and not (it.note and items[idx - 1] and items[idx - 1].note) then rows[#rows + 1] = "|cff3a3a3a" .. string.rep("_", 34) .. "|r" end
         for i = 1, #it do rows[#rows + 1] = it[i] end
     end
     if older > 0 then
-        total = (total and (total .. "; ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
+        total = (total and (total .. " |cff666666·|r ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
     end
     h.head:SetText("Trades with " .. Short(selected)
         .. (gotGold > 0 and ns.LedgerGold and ("   |cff40ff40got +|r" .. ns.LedgerGold(gotGold)) or ""))
@@ -930,14 +1039,104 @@ end
 -- Alt-click on a name anywhere in Conversations (except a Board post,
 -- which only loses the post): forget the conversation and take them off
 -- Requests and the Board too, or they'd just come back.
+local pendingForget, pendingForgetAt
 local function RemovePerson(name)
     if type(name) ~= "string" or name == "" or name == PARTY then return end
     local log = Log()
-    if log then log[name] = nil end
+    -- Someone already in the Archive is forgotten for good; anyone else
+    -- (whatever list you're looking at) moves to the Archive first.
+    local archived = log and type(log[name]) == "table" and log[name].arch ~= nil
+    if archived then
+        -- Forgetting is for good: a second Alt-click within 3 seconds.
+        if pendingForget ~= name or GetTime() - (pendingForgetAt or 0) > 3 then
+            pendingForget, pendingForgetAt = name, GetTime()
+            ns.Print("Alt-click " .. Short(name) .. " again to forget them for good: their chat and their trades list.")
+            return
+        end
+        pendingForget = nil
+        log[name] = nil   -- already archived: Alt-click forgets them for good
+        if ns.LedgerForget then ns.LedgerForget(name) end
+    elseif log and not Keeping() then
+        log[name] = nil   -- not keeping chats: nothing to archive
+    elseif ns.ChatsArchive then
+        ns.ChatsArchive(name)   -- kept, with the whole chat, under Archive
+    end
     if ns.TradeAction and ns.TradeAction("remove", name) then ns.TradeRun("remove", name) end
     if ns.TradeBoardRemove then ns.TradeBoardRemove(name) end
     if selected == name then selected = nil; shownSig = nil end
     Refresh()
+end
+
+-- /commands typed in the reply box: chat ones (/s, /p, /ra, /g, /w Name
+-- ...), any game or addon slash command (/pt ty, /reload, /invite, /who...)
+-- and emotes (/dance). Casting, targeting and using items (/cast, /target,
+-- /use) are blocked for addons by the game: those need the game's chat box.
+local CHAT_TYPES = { s = "SAY", say = "SAY", y = "YELL", yell = "YELL", p = "PARTY", party = "PARTY",
+    e = "EMOTE", em = "EMOTE", me = "EMOTE", emote = "EMOTE", o = "OFFICER", officer = "OFFICER", rw = "RAID_WARNING",
+    ra = "RAID", raid = "RAID", g = "GUILD", guild = "GUILD" }
+local TELL = { w = true, whisper = true, t = true, tell = true }
+local function RunSlash(text)
+    local cmd, rest = text:match("^/(%S+)%s*(.-)%s*$")
+    if not cmd then
+        ns.Print("that isn't a command: type it right after the / (like /p hello), or leave the / off to whisper.")
+        return false
+    end
+    local want = "/" .. cmd:lower()
+    local chatType = CHAT_TYPES[cmd:lower()]
+    if chatType then
+        if rest == "" then ns.Print("type " .. want .. " and then your message.") return false end
+        local ok, err = pcall(ns.API.SendChat, rest, chatType)
+        if not ok then ns.Print("couldn't send that: " .. tostring(err)) end
+        return ok
+    end
+    if TELL[cmd:lower()] then
+        local who, msg = rest:match("^(%S+)%s+(.+)$")
+        if not who then ns.Print("type " .. want .. " Name message.") return false end
+        local ok, err = pcall(ns.API.SendChat, msg, "WHISPER", nil, who)
+        if not ok then ns.Print("couldn't send that: " .. tostring(err)) end
+        return ok
+    end
+    -- Secure commands (cast, target, use items...) are the game's alone: calling
+    -- them from an addon gets it blocked, so never even try.
+    local secure = _G.SecureCmdList
+    local okSec, isSecure = pcall(_G.IsSecureCmd or function() return false end, want)
+    if okSec and isSecure then
+        ns.Print(want .. " only works from the game's own chat box (casting, targeting and using items are blocked for addons).")
+        return false
+    end
+    -- Any registered slash command: the game's own and every addon's.
+    for key, fn in pairs(SlashCmdList or {}) do
+        if type(key) == "string" and type(fn) == "function" and not (type(secure) == "table" and secure[key]) then
+            for i = 1, 20 do
+                local s = _G["SLASH_" .. key .. i]
+                if type(s) ~= "string" then break end
+                if s:lower() == want then
+                    local ok, err = pcall(fn, rest, win.edit)
+                    if not ok then ns.Print(want .. " didn't work from here: " .. tostring(err)) end
+                    return true
+                end
+            end
+        end
+    end
+    -- Emotes.
+    local DoEmote = _G.DoEmote
+    if DoEmote then
+        for i = 1, 800 do
+            local token = _G["EMOTE" .. i .. "_TOKEN"]
+            if type(token) == "string" then
+                for j = 1, 10 do
+                    local c = _G["EMOTE" .. i .. "_CMD" .. j]
+                    if type(c) ~= "string" then break end
+                    if c:lower() == want then
+                        pcall(DoEmote, token, rest ~= "" and rest or nil)
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    ns.Print("this box doesn't know " .. want .. ": try the game's own chat box.")
+    return false
 end
 
 local function Send()
@@ -947,7 +1146,10 @@ local function Send()
         return
     end
     if text:sub(1, 1) == "/" then
-        ns.Print("this box only sends plain messages, not /commands.")
+        if RunSlash(text) then
+            win.edit:SetText("")
+            win.edit:ClearFocus()
+        end
         return
     end
     local ok, err
@@ -1014,6 +1216,10 @@ local function Build()
     solid:SetPoint("TOPLEFT", 3, -22)
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
+    -- The X really closes (Escape only minimizes while you're clocked in).
+    if win.CloseButton and win.CloseButton.HookScript then
+        win.CloseButton:HookScript("PreClick", function() hideMeantAt = GetTime() end)
+    end
     -- Wide enough for the list, the chat and the Recipe sender column.
     ns.Skin.MakeResizable(win, 1060, 540, "chatsSize", SavePos)
 
@@ -1071,11 +1277,13 @@ local function Build()
     -- Left: filters, then the people.
     win.filters = {}
     local defs = {
-        { "all", "All", 52, "Everyone you've whispered with lately (kept " .. KEEP_DAYS .. " days), plus open Requests." },
-        { "unanswered", "Waiting", 74, "Only people whose last line is theirs: they're waiting on you." },
-        { "board", "Board", 62, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
+        { "all", "All", 40, "Everyone you've whispered with lately, plus open Requests. After " .. KEEP_DAYS .. " quiet days they move to the Archive." },
+        { "unanswered", "Waiting", 60, "Only people whose last line is theirs: they're waiting on you." },
+        { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in: the Trade board's list. Green means new posts. Click one to see the post and talk to them." },
-        { "party", "Party", 60, "Your party chat and the people in your group." },
+        { "party", "Party", 48, "Your party chat and the people in your group." },
+        { "archive", "Archive", 56, "Everyone you finished with (Thanks, Poor, Alt-click, taken off Requests, or a week quiet), kept for good with their trades. Search it with the box on top. "
+            .. "Pick one and press Restore to bring them back; Alt-click twice here forgets them for good." },
     }
     local prev
     for _, d in ipairs(defs) do
@@ -1089,6 +1297,38 @@ local function Build()
         Tip(b, d[2], d[4])
         win.filters[d[1]] = b
     end
+
+    -- Archive search: names, chat lines, items and enchants traded, recipes.
+    local sb = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
+    win.search = sb
+    sb:SetAutoFocus(false)
+    sb:SetFontObject(ChatFontNormal)
+    sb:SetMaxLetters(40)
+    sb:SetHeight(20)
+    sb:SetPoint("TOPLEFT", 16, -79)
+    sb:SetWidth(LIST_W - 12)
+    sb.hint = sb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sb.hint:SetPoint("LEFT", 2, 0)
+    sb.hint:SetText("Search the Archive...")
+    sb:SetScript("OnTextChanged", ns.Safe(function(self)
+        local text = strtrim(self:GetText() or "")
+        self.hint:SetShown(text == "" and not self:HasFocus())
+        if text:lower() ~= archiveQuery then
+            archiveQuery = text:lower()
+            listOffset = 0
+            Refresh()
+        end
+    end))
+    sb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+    sb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(strtrim(self:GetText() or "") == "") end)
+    sb:SetScript("OnEscapePressed", function(self)
+        if strtrim(self:GetText() or "") ~= "" then self:SetText("") else self:ClearFocus() end
+    end)
+    sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    Tip(sb, "Search the Archive", "Type part of a name, something they said, an item or enchant you traded, "
+        .. "or a recipe you sent. Escape clears it.")
+    ns.Skin.Edit(sb)
+    sb:Hide()
 
     win.listArea = CreateFrame("Frame", nil, win)
     win.listArea:SetPoint("TOPLEFT", 8, -78)
@@ -1321,7 +1561,7 @@ local function Build()
                     .. "Pick recipes to send..., Done, Poor, Remove...", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link.", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine(p.post and "Alt-click to take this post off the Board."
-                    or "Alt-click to remove them: forgets the conversation, takes them off Requests and the Board.",
+                    or "Alt-click to remove them: takes them off Requests and the Board and moves the conversation to the Archive (with Keep history off it's forgotten).",
                     0.5, 0.8, 1, true)
             end
             GameTooltip:Show()
@@ -1345,8 +1585,8 @@ local function Build()
         return cb
     end
     win.keep = Check("Keep history", "Save your whispers on this character (last " .. MAX_LINES .. " lines with up to "
-        .. MAX_PEOPLE .. " people, kept " .. KEEP_DAYS .. " days) so they're here after a /reload or next login. "
-        .. "Untick to stop saving and forget what's saved here.",
+        .. MAX_PEOPLE .. " people; after " .. KEEP_DAYS .. " quiet days they move to the Archive) so they're here after a /reload or next login. "
+        .. "Untick to stop saving and forget what's saved on THIS character, the whole Archive included (your trades list stays, and so do whispers saved on your other characters: untick it on each).",
         Keeping, function(on)
             -- Forgetting needs a second click within 4 seconds.
             if not on then
@@ -1354,12 +1594,12 @@ local function Build()
                 if not armed then
                     win.keepArmed = GetTime()
                     ns.Print("click Keep history again within 4 seconds to stop saving whispers "
-                        .. "and forget the ones saved on this character.")
+                        .. "and forget the ones saved on this character, the whole Archive included.")
                     return
                 end
                 win.keepArmed = nil
             end
-            Settings().chatsLog = on and nil or false
+            if on then Settings().chatsLog = nil else Settings().chatsLog = false end
             if not on then
                 local c = ns.CurrentChar()
                 c.chats = nil
@@ -1371,7 +1611,7 @@ local function Build()
     win.rowClick = Check("Board click opens here", "On: clicking a row or party member on the Trade board opens "
         .. "their conversation here. Off: it opens the small quick chat bar instead, as before.",
         function() return Settings().chatsRowClick ~= false end,
-        function(on) Settings().chatsRowClick = on and nil or false end)
+        function(on) if on then Settings().chatsRowClick = nil else Settings().chatsRowClick = false end end)
     win.rowClick:SetPoint("BOTTOMLEFT", 8, 6)
 
     -- Right: header, buttons, the chat, the reply box.
@@ -1392,6 +1632,14 @@ local function Build()
         if fs.SetWordWrap then fs:SetWordWrap(false) end
         ns.Skin.Font(fs)
     end
+    -- Restore: an archived person back in the main list (DrawHeader shows it).
+    win.restore = Btn(right, "Restore", 70, 20, function()
+        if ns.ChatsUnarchive and selected then ns.ChatsUnarchive(selected) end
+        Refresh()
+    end)
+    win.restore:SetPoint("TOPRIGHT", 0, 2)
+    win.restore:Hide()
+    Tip(win.restore, "Restore", "Bring them back from the Archive into your main list.")
 
     -- Buttons in fixed slots near the top (they never move).
     win.buttons = {}
@@ -1414,6 +1662,7 @@ local function Build()
                 ask = "Their request is done, or no Ask message is set (Trade > Setup).",
                 cru = "No Crusader message set (Trade > Setup).",
                 done = "Only for people on Requests.",
+                thanks = "Only for people on Requests.",
                 price = "No price message set (Trade > Setup), or their request is done.",
                 tip = "No tip reminder set (Trade > Setup: the Tip? message).",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
@@ -1436,6 +1685,7 @@ local function Build()
     e:SetAutoFocus(false)
     e:SetFontObject(ChatFontNormal)
     e:SetMaxLetters(255)
+    if e.SetMaxBytes then e:SetMaxBytes(256) end   -- accented letters take two bytes; the game's limit is in bytes
     e:SetHeight(22)
     e:SetPoint("BOTTOMLEFT", win.to, "BOTTOMRIGHT", 8, -5)
     e:SetPoint("RIGHT", win.sendBtn, "LEFT", -6, 0)
@@ -1443,7 +1693,7 @@ local function Build()
     e:SetScript("OnEnterPressed", ns.Safe(Send))
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     Tip(e, "Reply", "Type and press Enter to send it to who's selected. Shift-click an item or recipe to link it. "
-        .. "Escape gives your keys back to the game; Escape again closes the window. No /commands.")
+        .. "Escape gives your keys back to the game; Escape again closes the window. /commands work too (/pt ty, /p hi, /w Name hi, /invite, /dance...), except casting, targeting and using items.")
     ns.Skin.Edit(e)
 
     -- The conversation.
@@ -1528,6 +1778,16 @@ local function Build()
     win:SetScript("OnHide", ns.Safe(function()
         if win.edit then win.edit:ClearFocus() end
         if ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
+        -- Escape (or anything else that wasn't you closing it) while clocked
+        -- in: shrink to the bar, so new whispers still show.
+        -- (Not when the whole interface is hidden: the window is still "shown" then.)
+        if not win:IsShown() and GetTime() - hideMeantAt > 0.5 and ns.TradeWorking and ns.TradeWorking() and ShowMiniBar then
+            ShowMiniBar()
+            if not escHinted then
+                escHinted = true
+                ns.Print("Conversations is minimized while you're clocked in (click the bar to bring it back). Its X closes it.")
+            end
+        end
         if ns.GphRefreshWindow then ns.GphRefreshWindow() end
     end))
 
@@ -1693,6 +1953,7 @@ local function Build()
     hist.text:SetJustifyH("LEFT")
     hist.text:SetJustifyV("TOP")
     if hist.text.SetWordWrap then hist.text:SetWordWrap(true) end
+    if hist.text.SetSpacing then hist.text:SetSpacing(2) end   -- a little air between lines
     ns.Skin.Font(hist.text)
     hist.offset = 0
     hist:EnableMouseWheel(true)
@@ -1822,10 +2083,18 @@ function ns.MinimizeChats()
     if mini and mini:IsShown() then Restore() return end
     if not (win and win:IsShown()) then return end
     if not mini then BuildMini() end
+    hideMeantAt = GetTime()
     win:Hide()
     mini:Show()
     MiniText()
     if ns.GphRefreshWindow then ns.GphRefreshWindow() end   -- the bar shows the timer
+end
+
+ShowMiniBar = function()
+    if not ns.db then return end
+    if not mini then BuildMini() end
+    mini:Show()
+    MiniText()
 end
 
 -- Your work window (/poogey in, clocking in, a /reload while working):
@@ -1843,6 +2112,7 @@ end
 
 function ns.HideChats()
     if mini then mini:Hide() end
+    hideMeantAt = GetTime()
     if win and win:IsShown() then win:Hide() end
     if ns.GphRefreshWindow then ns.GphRefreshWindow() end
 end
@@ -1857,6 +2127,7 @@ function ns.ToggleChats(from)
     if not win then Build() end
     if mini and mini:IsShown() then Restore() return end
     if win:IsShown() then
+        hideMeantAt = GetTime()
         win:Hide()
         return
     end
@@ -1864,17 +2135,66 @@ function ns.ToggleChats(from)
     win:Show()
 end
 
+-- A typed name as the conversation you already have with them: the same
+-- name in any case, or the one person with that first name. Else the name
+-- as typed, with a capital.
+local function FindPerson(typed)
+    local exact, same, n = nil, nil, 0
+    local low = typed:lower()
+    for k in pairs(Log() or {}) do
+        if type(k) == "string" and k ~= PARTY then
+            if k:lower() == low then exact = k end
+            if ns.SamePerson and ns.SamePerson(k, typed) then same, n = k, n + 1 end
+        end
+    end
+    if exact then return exact end
+    if n == 1 then return same end
+    return typed:sub(1, 1):upper() .. typed:sub(2)
+end
+
 ns.AddCommand("chats", "[name|min] open the Conversations window (on a player, if you name one); min shrinks it to a small bar or brings it back", function(arg)
     arg = strtrim(arg or "")
     if arg:lower() == "min" then
         if ns.MinimizeChats then ns.MinimizeChats() end
     elseif arg ~= "" then
-        ns.OpenConversation(arg:sub(1, 1):upper() .. arg:sub(2), false)
+        ns.OpenConversation(FindPerson(arg), false)
     else
         ns.ToggleChats()
     end
 end)
 BINDING_NAME_POOGEYTOOLS_CHATSMIN = "Minimize / restore Conversations"
+
+-- Thanks (key binding or /poogey thanks): the Thanks button for whoever
+-- is picked in Conversations (or the name given). From your key press only.
+local function ThanksCommand(arg)
+    arg = strtrim(arg or "")
+    local open = (win and win:IsShown()) or (mini and mini:IsShown())   -- not a stale pick from a closed window
+    local name = arg ~= "" and FindPerson(arg) or (open and selected ~= PARTY and selected) or nil
+    if not name then ns.Print("open Conversations and pick someone first.") return end
+    if ns.TradeRun and ns.TradeRun("thanks", name) then
+        if Refresh and win and win:IsShown() then Refresh() end
+    else
+        ns.Print(Short(name) .. " isn't on Requests, so there's no one to thank and archive.")
+        return
+    end
+    if ns.TradeAction and ns.TradeAction("thanks", name) then
+        ns.Print("couldn't whisper " .. Short(name) .. ", so nothing changed.")
+    else
+        -- Into the Archive also when you never whispered them before (the
+        -- thank-you's echo, a moment later, doesn't bring them back).
+        if Keeping() then
+            local c = Convo(ShortName(name) or name, true)
+            if c and not c.arch then
+                c.arch, c.n = time(), nil
+                c.t = c.t or time()
+            end
+        end
+        ns.Print("done with " .. Short(name) .. (Keeping() and " (now in the Archive)." or "."))
+    end
+end
+ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or named): thank-you whisper, done, into the Archive", ThanksCommand)
+ns.AddCommand("ty", "[name] same as /poogey thanks", ThanksCommand)
+BINDING_NAME_POOGEYTOOLS_THANKS = "Thanks (the person picked in Conversations)"
 
 -- You invited someone (any button, the Board, /invite, the game's menus):
 -- they move to the top of Conversations with "Invited" (not marked new:
@@ -1895,9 +2215,12 @@ local function OnOutInvite(who)
     end
     if name == lower then name = name:sub(1, 1):upper() .. name:sub(2) end
     if not name or name == "" then return end
-    local c = Convo(name, true)
+    -- Someone you already have a conversation with, or anyone while you're
+    -- clocked in. A dungeon invite on your day off doesn't add a person.
+    local c = Convo(name)
+    if not c and ns.TradeWorking and ns.TradeWorking() then c = Convo(name, true) end
     if not c then return end
-    c.t, c.inv = time(), time()
+    c.t, c.inv, c.arch = time(), time(), nil
     Prune()
     RefreshSoon()
 end

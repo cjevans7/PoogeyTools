@@ -798,7 +798,10 @@ do
     end
 
     function Closed.Note(name)
-        if type(name) == "string" then Closed.at[name] = GetTime() end
+        if type(name) == "string" then
+            Closed.at[name] = GetTime()
+            if ns.ChatsArchive then ns.ChatsArchive(name) end   -- kept under Conversations' Archive
+        end
     end
 
     -- True if `text` from `name` is only a thank-you/goodbye and they were
@@ -1102,6 +1105,8 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
         -- doesn't count them as a customer just for that).
         req = { name = name, msgs = {}, status = "done", time = time(), doneAt = time(),
             class = post and post.class or nil, fromTrade = true, realmChecked = true }
+        -- Thanked (Thanks key mid-trade) just before it went through: no second thank-you.
+        if Closed.at[name] and GetTime() - Closed.at[name] < Closed.GAP then req.thanked = true end
         if post then
             if not post.party then AddPostLine(req, post.text) end
             MergeWants(req, post.wants)
@@ -2374,9 +2379,65 @@ ACTIONS.tip = {
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it under Setup.)"
     end,
 }
+-- Thanks: the whole finish in one click (or the Thanks key): your
+-- thank-you (once per person), marked done, off Requests and into the
+-- Archive in Conversations. Poor does the same with your no-tip message.
+ACTIONS.thanks = {
+    label = function() return "|cff40ff40Thanks|r" end,   -- green
+    ok = function(_, kind) return kind == "requests" end,
+    run = function(e)
+        local thanks = Thanks(e.name)
+        if thanks ~= "" and not e.thanked then
+            if not Whisper(thanks, e.name) then return end
+            e.thanked = true
+        end
+        MarkDone(e)
+        Requests()[e.name] = nil
+        Closed.Note(e.name)
+    end,
+    tip = function(e)
+        local thanks = Thanks(e.name)
+        local what = (thanks ~= "" and not e.thanked) and ("Whisper " .. e.name .. " your thank-you right now:\n\""
+            .. thanks .. "\"\nthen mark") or "Mark"
+        return what .. " them done and move them to the Archive in Conversations (chat and trades kept). "
+            .. "Your Thanks key binding does the same for whoever is picked."
+    end,
+}
+-- Thank-you lines the Archive shouldn't wake up for (Chats.lua).
+function ns.TradeJustThanks(name, text) return Closed.JustThanks(name, text) end
+-- Taken off Requests in the last 15 minutes (Ledger.lua: a trade that lands
+-- right after Thanks keeps them in the Archive).
+function ns.TradeClosedRecently(name)
+    local at = type(name) == "string" and Closed.at[name]
+    return at and GetTime() - at < Closed.GAP or false
+end
+-- Tidy up: someone who's done and already thanked (Done's whisper, a
+-- thank-you you typed) and quiet for 10 minutes goes to the Archive by
+-- itself. Sends nothing. A new whisper from them brings them back.
+do
+    local QUIET = 10 * 60
+    local function Tidy()
+        if not ns.db then return end
+        local reqs, now, any = Requests(), time(), false
+        for name, e in pairs(reqs) do
+            if type(e) == "table" and e.status == "done" and e.thanked then
+                local last = type(e.msgs) == "table" and e.msgs[#e.msgs]
+                local t = math.max(tonumber(e.doneAt) or 0, type(last) == "table" and tonumber(last[1]) or 0)
+                if not tonumber(e.doneAt) then e.doneAt = now; t = now end   -- older rows: start their quiet clock now
+                if now - t > QUIET then
+                    reqs[name] = nil
+                    Closed.Note(name)
+                    any = true
+                end
+            end
+        end
+        if any then Changed() end
+    end
+    C_Timer.NewTicker(60, ns.Safe(Tidy))
+end
 
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "tip", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "thanks", "done", "ty", "poor", "tip", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.

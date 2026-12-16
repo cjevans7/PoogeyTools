@@ -1,15 +1,17 @@
 -- PoogeyTools: Trade demand
 -- Counts what buyers ask for while you work trade, week by week, so you can
 -- see which enchants are wanted and tune your ad. Shown on the Demand view (Sales tab).
---   * Board posts (Trade.lua calls ns.DemandNote once a post has passed the
---     buyer / ignore / repeat / block filters) count every buyer, with or
---     without a recognised enchant.
---   * Whispers count only when they name an enchant, so "ty", guild chat
---     and your other characters don't count as demand.
---   * Each person counts once per enchant per week, however often they ask.
+-- Only what really happened between you and a buyer counts:
+--   * Whispers to you naming an enchant ("w"), working or not, so "ty",
+--     guild chat and your other characters don't count as demand. Your
+--     Conversations log (Chats.lua, Archive included) is read back at
+--     login, so whispers from before this existed count too (ScanChats).
 --   * Enchants you actually gave (put on their item in a completed trade,
---     TradeMats.lua ns.TradeGivenEnchant) are counted as "given", apart
---     from asks: someone you only enchanted doesn't count as asking.
+--     TradeMats.lua ns.TradeGivenEnchant) count as "given", and as an ask
+--     for that enchant: they evidently wanted it.
+--   * Board posts (Trade.lua ns.DemandNote "b": guesses read from trade
+--     chat) are still saved and synced as before, but don't count.
+--   * Each person counts once per enchant per week, however often they ask.
 --   * Hours worked are counted too, so a week you worked less doesn't look
 --     like a week with less demand ("per hour" on the chart).
 -- Saved account-wide in ns.db.askLog. Linked accounts share it through
@@ -359,8 +361,10 @@ local function LinkedRemotes()
 end
 
 -- The week as shown: everyone on this account and linked accounts, merged.
--- { people, untagged, customers, given, secs, ownSecs, asks = { [recipe] = { n, w, b, g } } }
--- n counts people who asked (w or b); g people you gave it to.
+-- { people, customers, given, secs, ownSecs, asks = { [recipe] = { n, w, g } } }
+-- n counts people who asked: whispered for it (w) or got it from you (g);
+-- g counts times given. Board flags (b) and the bare "asked" flag (a, set
+-- by Board posts too) are ignored.
 -- Cached until something changes (the tab and tooltips ask often).
 local cache, cacheDirty = {}, nil
 local function Week(key)
@@ -383,8 +387,8 @@ local function Week(key)
     end
     if #sources == 0 then cache[key] = false; return nil end
 
-    local merged = {}   -- name -> { a, c, e = { recipe -> { w, b, g } } }
-    local view = { people = 0, untagged = 0, customers = 0, given = 0, secs = 0,
+    local merged = {}   -- name -> { c, e = { recipe -> { w, g } } }
+    local view = { people = 0, customers = 0, given = 0, secs = 0,
         ownSecs = own and Num(own.secs) or 0, asks = {} }
     for _, w in ipairs(sources) do
         view.secs = view.secs + Num(w.secs)
@@ -392,7 +396,6 @@ local function Week(key)
             if type(name) == "string" and type(p) == "table" then
                 local m = merged[name]
                 if not m then m = { e = {} }; merged[name] = m end
-                m.a = m.a or p.a == true
                 m.c = m.c or p.c == true
                 if type(p.e) == "table" then
                     for r, f in pairs(p.e) do
@@ -400,7 +403,6 @@ local function Week(key)
                             local me = m.e[r] or {}
                             m.e[r] = me
                             me.w = me.w or f:find("w", 1, true) ~= nil
-                            me.b = me.b or f:find("b", 1, true) ~= nil
                             -- Each account records its own trades: add them up.
                             me.g = (me.g or 0) + GiveCount(p, r, f)
                         end
@@ -411,26 +413,23 @@ local function Week(key)
     end
     for name, m in pairs(merged) do
         if not IsOwnChar(name) then
-            local named = false
-            for _, me in pairs(m.e) do
-                if me.w or me.b then named = true; break end
-            end
-            if m.a or named then
-                view.people = view.people + 1
-                if not named then view.untagged = view.untagged + 1 end
-            end
-            if m.c then view.customers = view.customers + 1 end
+            local asked = false
             for r, me in pairs(m.e) do
-                local a = view.asks[r] or { n = 0, w = 0, b = 0, g = 0 }
-                view.asks[r] = a
-                if me.w or me.b then a.n = a.n + 1 end
-                if me.w then a.w = a.w + 1 end
-                if me.b then a.b = a.b + 1 end
-                if (me.g or 0) > 0 then
-                    a.g = a.g + me.g
-                    view.given = view.given + me.g
+                local gave = (me.g or 0) > 0
+                if me.w or gave then
+                    asked = true
+                    local a = view.asks[r] or { n = 0, w = 0, g = 0 }
+                    view.asks[r] = a
+                    a.n = a.n + 1
+                    if me.w then a.w = a.w + 1 end
+                    if gave then
+                        a.g = a.g + me.g
+                        view.given = view.given + me.g
+                    end
                 end
             end
+            if asked then view.people = view.people + 1 end
+            if m.c then view.customers = view.customers + 1 end
         end
     end
     cache[key] = view
@@ -469,19 +468,19 @@ local function Span(from, to)
     local oldest = OldestKept()
     if not from or from < oldest then from = oldest end
     if not to or to < from then return nil end
-    local out = { people = 0, untagged = 0, customers = 0, given = 0, secs = 0, ownSecs = 0, asks = {} }
+    local out = { people = 0, customers = 0, given = 0, secs = 0, ownSecs = 0, asks = {} }
     local any, k, n = false, from, 0
     while k <= to and n < 60 do
         local w = Week(k)
         if w then
             any = true
-            for _, f in ipairs({ "people", "untagged", "customers", "given", "secs", "ownSecs" }) do
+            for _, f in ipairs({ "people", "customers", "given", "secs", "ownSecs" }) do
                 out[f] = out[f] + Num(w[f])
             end
             for r, e in pairs(w.asks) do
-                local a = out.asks[r] or { n = 0, w = 0, b = 0, g = 0 }
+                local a = out.asks[r] or { n = 0, w = 0, g = 0 }
                 out.asks[r] = a
-                a.n, a.w, a.b, a.g = a.n + e.n, a.w + e.w, a.b + e.b, a.g + e.g
+                a.n, a.w, a.g = a.n + e.n, a.w + e.w, a.g + e.g
             end
         end
         k, n = ShiftKey(k, 1), n + 1
@@ -536,26 +535,13 @@ local function Person(w, name)
     return p
 end
 
--- Logs one ask. source: "b" (Board) or "w" (whisper). wants: recipe names.
-function ns.DemandNote(name, source, wants)
-    if type(name) ~= "string" or name == "" then return end
-    if source ~= "b" and source ~= "w" then return end
-    local tags = {}
-    if type(wants) == "table" then
-        for _, r in ipairs(wants) do
-            if type(r) == "string" then tags[#tags + 1] = r end
-        end
-    end
-    if source == "w" and #tags == 0 then return end
-    if IsOwnChar(name) then return end
-    -- The Sales tab counts asks per work session, even with Record off here.
-    if ns.SalesNoteAsk then ns.SalesNoteAsk(name, tags) end
-    if not Recording() then return end
-
-    local key = WeekKey()
+-- Adds `source` ("w" or "b") for each recipe in `tags` to `name` in the
+-- week `key`. True when something changed (the week's rev is bumped then;
+-- the caller redraws).
+local function AddFlags(key, name, source, tags)
     local w = OwnWeek(key, true)
     local p = Person(w, name)
-    if not p then return end
+    if not p then return false end
     local changed = false
     if not p.a then p.a, changed = true, true end
     for _, r in ipairs(tags) do
@@ -568,9 +554,31 @@ function ns.DemandNote(name, source, wants)
     end
     if changed then
         w.rev = math.max(time(), Num(w.rev) + 1)
-        MarkPending(key, name)
-        Changed()
+        -- Live sync covers this week only; older weeks go out with their
+        -- rev at the next sync hello (a login on either side).
+        if key == WeekKey() then MarkPending(key, name) end
     end
+    return changed
+end
+
+-- Logs one ask. source: "b" (Board, saved but not counted) or "w"
+-- (whisper). wants: recipe names.
+function ns.DemandNote(name, source, wants)
+    if type(name) ~= "string" or name == "" then return end
+    if source ~= "b" and source ~= "w" then return end
+    local tags = {}
+    if type(wants) == "table" then
+        for _, r in ipairs(wants) do
+            if type(r) == "string" then tags[#tags + 1] = r end
+        end
+    end
+    if source == "w" and #tags == 0 then return end
+    if IsOwnChar(name) then return end
+    -- The Sales tab counts asks per work session, even with Record off
+    -- here; only real ones (whispers), not Board guesses.
+    if source == "w" and ns.SalesNoteAsk then ns.SalesNoteAsk(name, tags) end
+    if not Recording() then return end
+    if AddFlags(WeekKey(), name, source, tags) then Changed() end
 end
 
 ---------------------------------------------------------------------------
@@ -799,9 +807,11 @@ local function AnySecret(...)
     return false
 end
 
+-- Working or not: a whisper naming an enchant is a real ask (the login
+-- scan of Conversations would count it anyway). DemandNote checks Record
+-- itself, and the Sales tab only counts it during a work session.
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
-    -- (DemandNote checks Record itself: the Sales tab counts asks either way.)
-    if not ns.db or not Working() or type(text) ~= "string" then return end
+    if not ns.db or type(text) ~= "string" then return end
     if AnySecret(text, sender, (select(10, ...))) or not ns.EnchantsIn then return end
     local name = ShortName(sender)
     if not name then return end
@@ -871,6 +881,9 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     local recipe = ns.TradeGivenEnchant and (ns.TradeGivenEnchant()) or nil
     -- The ad's ranking learns from it even with Record unticked.
     if type(recipe) == "string" and ns.AdNoteGiven then ns.AdNoteGiven(recipe) end
+    -- Getting an enchant counts as asking for it on the Sales tab's work
+    -- session too (it only counts while you're working, and once a person).
+    if type(recipe) == "string" and #recipe <= 80 and ns.SalesNoteAsk then ns.SalesNoteAsk(name, { recipe }) end
     if not Recording() then return end
     NoteGiven(name, recipe)
     -- Customers: only while working, so "per hour" stays meaningful.
@@ -879,7 +892,15 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     local w = OwnWeek(key, true)
     local existing = type(w.who[name]) == "table" and w.who[name]
     if existing and existing.c then return end
-    if not existing and not OnRequestsList(name) then return end
+    -- Someone who really asked (a whisper naming an enchant, or just got
+    -- one), not only a Board post; or is on Requests.
+    local real = false
+    if existing and type(existing.e) == "table" then
+        for _, f in pairs(existing.e) do
+            if type(f) == "string" and (f:find("w", 1, true) or f:find("g", 1, true)) then real = true; break end
+        end
+    end
+    if not real and not OnRequestsList(name) then return end
     local p = Person(w, name)
     if not p then return end
     p.c = true
@@ -901,8 +922,132 @@ local function Tick()
     dirty = dirty + 1
 end
 
+---------------------------------------------------------------------------
+-- Reading back Conversations (Chats.lua chars[key].chats, Archive
+-- included): every whisper a buyer sent you that names an enchant counts as
+-- a "w" in the week it was sent, so the archive, not trade-chat guesses,
+-- is what Demand is built from. Runs a few seconds after login, a few lines
+-- at a time (no hitch, paused in combat). askLog.scan[charKey] = the newest
+-- line already read on that character, so later logins only read new lines;
+-- it moves only once a character is finished (a /reload mid-way reads it
+-- again, which changes nothing: flags only ever get added). Only this
+-- account's characters are read. Never sends anything.
+---------------------------------------------------------------------------
+local scanGen = 0             -- bumped by Reset: a running scan stops
+local SCAN_BATCH = 40         -- lines read per step
+local SCAN_STEP = 0.05        -- seconds between steps
+
+local function ScanMarks()
+    local log = Log()
+    if type(log.scan) ~= "table" then log.scan = {} end
+    return log.scan
+end
+
+local function OwnChats(c)
+    return type(c) == "table" and type(c.chats) == "table"
+        and (c.account == nil or c.account == ns.db.accountId)
+end
+
+-- Everything said so far counts as read: after a Reset, or when Record is
+-- switched (so unticking it really stops counting, and ticking it again
+-- doesn't fill in the gap).
+local function MarkAllScanned()
+    if not ns.db then return end
+    scanGen = scanGen + 1
+    local marks, now = ScanMarks(), time()
+    for key, c in pairs(ns.db.chars) do
+        if OwnChats(c) then marks[key] = now end
+    end
+end
+
+-- A character's lines not read yet: { { name, week, text } }, and the
+-- newest line time among them (the next mark).
+local function PendingLines(key, from, oldest, now)
+    local c = ns.db.chars[key]
+    local out, newest = {}, from
+    if not OwnChats(c) then return out, newest end
+    for name, convo in pairs(c.chats) do
+        if type(name) == "string" and (name:byte(1) or 0) > 32 and type(convo) == "table"
+                and type(convo.msgs) == "table" and (tonumber(convo.t) or now) >= from
+                and not IsOwnChar(name) then
+            for _, m in ipairs(convo.msgs) do
+                local t = type(m) == "table" and tonumber(m[1])
+                -- Theirs (m[3] marks yours), and never from the future.
+                if t and t >= from and t <= now and not m[3] and type(m[2]) == "string" then
+                    if t > newest then newest = t end
+                    local wk = WeekKey(t)
+                    if wk >= oldest then out[#out + 1] = { name, wk, m[2] } end
+                end
+            end
+        end
+    end
+    return out, newest
+end
+
+local function ScanChats()
+    if not ns.db or not ns.EnchantsIn then return end
+    local marks = ScanMarks()
+    for key in pairs(marks) do   -- characters that are gone
+        if type(ns.db.chars[key]) ~= "table" then marks[key] = nil end
+    end
+    if not Recording() then MarkAllScanned(); return end
+    scanGen = scanGen + 1
+    local gen = scanGen
+    local chars = {}
+    for key, c in pairs(ns.db.chars) do
+        if type(key) == "string" and OwnChats(c) then chars[#chars + 1] = key end
+    end
+    table.sort(chars)
+    local ci, lines, li, newest = 0, nil, 0, 0
+    local ticker
+    local function Stop()
+        if ticker then ticker:Cancel() end
+        ticker = nil
+    end
+    local function Step()
+        if gen ~= scanGen or not ns.db or not Recording() then Stop(); return end
+        if InCombatLockdown and InCombatLockdown() then return end
+        local now, budget, changed = time(), SCAN_BATCH, false
+        while budget > 0 do
+            if lines and li < #lines then
+                li = li + 1
+                budget = budget - 1
+                local l = lines[li]
+                local tags = ns.EnchantsIn(Plain(l[3]))
+                if type(tags) == "table" and #tags > 0 and AddFlags(l[2], l[1], "w", tags) then changed = true end
+            else
+                -- This character is done (or none started yet): next one.
+                if lines then ScanMarks()[chars[ci]] = newest end
+                ci = ci + 1
+                local key = chars[ci]
+                if not key then
+                    Stop()
+                    Changed()   -- one redraw at the end
+                    break
+                end
+                lines, newest = PendingLines(key, tonumber(ScanMarks()[key]) or 0, OldestKept(), now)
+                li = 0
+                budget = budget - 5
+            end
+        end
+        -- Cached totals must see the new data; the screen redraws at the end.
+        if changed then dirty = dirty + 1 end
+    end
+    -- An error stops the scan (reported once, not every step).
+    ticker = C_Timer.NewTicker(SCAN_STEP, function()
+        local ok, err, stack = ns.Call(Step)
+        if not ok then
+            Stop()
+            ns.ReportError(err, stack)
+        end
+    end)
+end
+
 ns.On("PLAYER_LOGIN", function()
     C_Timer.NewTicker(TICK, ns.Safe(Tick))
+    -- Early, so most of it is done by Sync's first hello (10 s); weeks it
+    -- changes after that reach a linked account at its next sync hello.
+    C_Timer.After(2, ns.Safe(ScanChats))
 end)
 
 ---------------------------------------------------------------------------
@@ -1040,10 +1185,10 @@ local SORT_HINT = "Click to sort by this; click again to reverse."
 -- The before pair shows only when the weeks before have something to
 -- compare with.
 local COLUMNS = {
-    { "Enchant", 230, false, { "Enchant", "What buyers asked for, with its slot. Click a row to chart it "
-        .. "week by week. Hover a row for whispers vs Board posts.", SORT_HINT }, "name" },
-    { "Asks", 56, true, { "Asks", "People who asked for it in the weeks picked, added up week by week "
-        .. "(each person counts once a week).", SORT_HINT }, "asks" },
+    { "Enchant", 230, false, { "Enchant", "What buyers whispered you for or got from you, with its slot. "
+        .. "Click a row to chart it week by week. Hover a row for whispers vs enchants given.", SORT_HINT }, "name" },
+    { "Asks", 56, true, { "Asks", "People who whispered you for it, or got it from you in a trade, in the "
+        .. "weeks picked, added up week by week (each person counts once a week).", SORT_HINT }, "asks" },
     { "Given", 56, true, { "Given", "How many times you actually put it on someone's item in a completed "
         .. "trade (read from the trade window; two weapons = 2).", SORT_HINT }, "given" },
     { "Before", 74, true, nil, "prev" },
@@ -1091,8 +1236,7 @@ local function SetupRow(parent, i)
         if not self.recipe then return nil end
         local e = self.counts or {}
         return { nowrap = true, Label(self.recipe),
-            "Asked in a whisper: " .. Num(e.w),
-            "On the Board: " .. Num(e.b),
+            "Whispered you for it: " .. Num(e.w),
             "Given: " .. Num(e.g),
             "Recipe: " .. self.recipe,
             "In your ad as: " .. ns.EnchantLabel(self.recipe),
@@ -1133,7 +1277,6 @@ local function CreateBars(chart)
                     .. (ChartGiven() and " given" or " asked")
             end
             if not selRecipe and w then
-                lines[#lines + 1] = "No specific enchant: " .. Num(w.untagged)
                 lines[#lines + 1] = "Customers traded: " .. Num(w.customers)
             end
             lines[#lines + 1] = "Click to show just this week (here and on Sales)."
@@ -1149,6 +1292,7 @@ end
 local function Reset(btn)
     if btn.armed and GetTime() - btn.armed < 4 then
         ns.db.askLog = nil
+        MarkAllScanned()   -- or the login scan would read Conversations back in
         selRecipe, btn.armed = nil, nil
         ns.Print("demand history cleared.")
     else
@@ -1162,11 +1306,11 @@ local TILES = {
     { "asks", "Asks" }, { "given", "Given" }, { "traded", "Traded" }, { "perhour", "Per hour" },
 }
 local TILE_TIPS = {
-    asks = function(w)
+    asks = function()
         return { "Asks",
-            "People who asked for an enchant in the weeks picked (Board posts, or whispers naming one), "
-                .. "added up week by week.",
-            "Vague (asked without naming an enchant): " .. Num(w and w.untagged),
+            "People who whispered you naming an enchant, or got one from you in a trade, in the weeks "
+                .. "picked, added up week by week. Read from your Conversations (Archive included) and "
+                .. "your trades; Board posts in trade chat don't count.",
             "Includes what your linked account recorded; each buyer counts once a week." }
     end,
     given = function()
@@ -1226,10 +1370,15 @@ local function Build(parent)
     -- Top line: recording switch, chart options, reset.
     panel.rec = Check(nil, "Record", function(on)
         ns.db.settings.demandOff = (not on) and true or nil
-    end, "Count what buyers ask for while you're working trade. Untick to stop recording (history is kept).")
+        -- Turned off: whispers from now on stay uncounted (the login scan
+        -- skips them too). Turning it on leaves unread history alone.
+        if not on then MarkAllScanned() end
+    end, "Count what buyers whisper you for and the enchants you give them. Untick to stop recording "
+        .. "(history is kept; whispers while it's off never count).")
     panel.per = Check(panel.rec.text, "Per hour", function(on)
         ns.db.settings.demandPerHour = on
-    end, "Chart asks per hour worked instead of the total, so a week you worked less isn't mistaken for a quiet week.")
+    end, "Chart asks per hour worked instead of the total, so a week you worked less isn't mistaken for a quiet week. "
+        .. "Whispers count whenever they came, so this is a rough guide.")
     panel.giv = Check(panel.per.text, "Given", function(on)
         ns.db.settings.demandGiven = on
     end, "Chart the enchants you actually gave (put on their item in a completed trade) "
@@ -1346,7 +1495,7 @@ local function DrawTable(p, w, last, compare)
     local lines = Lines(w, last, compare)
     if #lines == 0 then
         lines[1] = { note = true, (p.to == WeekKey())
-            and "|cff888888Nothing yet. Board buyers and enchants named in whispers show here while you work.|r"
+            and "|cff888888Nothing yet. Enchants buyers whisper you for, and ones you give, show here.|r"
             or "|cff888888Nothing recorded in these weeks.|r" }
     end
 
@@ -1503,6 +1652,7 @@ ns.AddCommand("demand", "open the Demand view on the Sales tab (what buyers ask 
         -- Typed twice within 10 seconds, so a stray command can't erase it.
         if resetArmed and GetTime() - resetArmed < 10 then
             ns.db.askLog = nil
+            MarkAllScanned()
             selRecipe, resetArmed = nil, nil
             dirty = dirty + 1
             ns.Print("demand history cleared.")

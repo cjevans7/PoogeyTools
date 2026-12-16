@@ -60,13 +60,23 @@ characters in, or straight away from your other account once linked.
   **Missing** / **Have** / **All** / **Hidden** (top right) pick what's listed,
   lowest skill first: the recipe, the skill it needs, and where to get it
   (trainer, vendor, reputation, drop, quest, world event), with the vendor or mob and
-  the zone or dungeon. Hover a row for the details. Green = you have it; grey with an
+  the zone or dungeon. A blue **AH** in front means the formula can be traded,
+  so it can be on the auction house (with Auctionator: its price from your
+  last scan); an orange **BoP** means it binds when picked up. The tags come
+  from the game itself: the addon learns each formula the first time the
+  game loads it (browsing Formula at the auction house, an Auctionator scan,
+  a vendor, a link), so a recipe with neither tag just hasn't been seen yet. Hover a row for the details. Green = you have it; grey with an
   orange skill = your skill is too low yet. **Search** matches recipe names
-  and sources ("bracer", "Stratholme"). Tiles: have, missing, and missing
+  and sources ("bracer", "Stratholme"; "ah" or "tradeable" for the ones you
+  can buy, "bop" for the ones you can't). Tiles: have, missing, and missing
   trainer recipes your skill already allows. With several enchanters, their
-  name buttons sit right of the search box. Right-click a recipe to hide it
+  name buttons sit right of the search box (it opens on the character you're
+  on; with more than four, click the last button again for the next one).
+  Shift-click a recipe to put its name in the chat box you're typing in.
+  Right-click a recipe to hide it
   (one that doesn't exist on your server, or you don't want); **Hidden** lists
-  them, right-click there to bring one back. `/poogey book [search]` opens it.
+  them, right-click there to bring one back. `/poogey book [search]` opens it
+  (without a search word it clears the search).
 - **Bank view** (Characters tab, **Bank** button): what's in every character's bank and bags, on both
   accounts, in one list. Bags are saved by themselves; a bank is saved
   when you open it, so open the bank once on each character. One row per
@@ -183,16 +193,27 @@ characters in, or straight away from your other account once linked.
     tabs show red unread counts; **Party** (your party/raid chat) sits on top while you're
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
-    to start a chat, Alt-click to remove it) and **Party**. Across the top:
+    to start a chat, Alt-click to remove it), **Party** and **Archive**
+    (everyone you finished with: Thanks, Poor, Alt-click, taken off Requests,
+    or a week quiet; kept with their trades, up to 2000 people, and after 30 days with
+    their last 5 chat lines. A **search box** on top finds people by name,
+    something they said, an item or enchant you traded, or a recipe you
+    sent. **Restore** brings
+    someone back, and so does a new whisper or trade from them; Alt-click
+    someone already archived twice to forget them for good, chat and trades
+    list; a "ty" back after your
+    thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Lunch break**, **BRB**, **Post ad**,
     **Setup** and **Edit ad**; clocking in opens this window and clocking
     out closes it, so it is your main trade window. **Your group** (bottom
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Done**/**Ty** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
+    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set in Setup; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
-    and a reply box: type, Enter to whisper (or talk to your party).
+    and a reply box: type, Enter to whisper (or talk to your party). /commands
+    work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
+    except ones the game blocks for addons (casting, targeting, using items).
     The **Recipe
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
@@ -200,18 +221,23 @@ characters in, or straight away from your other account once linked.
     Conversations. The **Board** is always shown under the list: the newest
     posts, each with its own **Invite**/**Trade** and **Got you** button. A
     **Trades with ...** box on the right lists your trades with whoever you picked (what you got and gave:
-    gold, items, the enchant; plus recipe links you sent), with a total,
-    kept 30 days per character.
+    gold, items, the enchant, one per line when there are several, with a thin line between
+    trades; recipe links you sent show as small grey notes), with a one-line
+    total (trades, gold, items, enchants),
+    kept per character (the last 10 trades each; past a year, the last 5). It
+    shows that exact person only: two customers who share a first name stay apart.
+    While you're clocked in, Escape minimizes the window to its small bar
+    instead of closing it (the X closes it).
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
     the Board filter. Right-click a name, in the list or in the chat, for
     the same right-click menu as everywhere else (Invite, Got you, Cru...).
     **Keep history** saves your whispers on that character (50 lines with
-    up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
+    up to 30 people; after a quiet week they move to the Archive); untick it (two clicks) to stop and forget them, on the character you're on only. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.
     Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
-    Alt-click (remove: forgets the conversation and takes them off Requests
-    and the Board) work on every name: the list, Board posts, Your group and
+    Alt-click (remove: takes them off Requests and the Board and moves the
+    conversation to the Archive) work on every name: the list, Board posts, Your group and
     names in the chat (on a Board post, Alt-click takes off just the post).
     Shift-click a link in the chat while typing to put it in your reply.
   - **Status pill:** every Requests row has a coloured status, and the
@@ -267,13 +293,24 @@ characters in, or straight away from your other account once linked.
     seen the trade. If they whisper you again later they come back as a new
     request. It's only offered once you've
     whispered them (not on brand-new requests).
+  - **Thanks** (button above the chat in Conversations, the right-click
+    menu, `/poogey thanks` or its key binding under Esc > Key Bindings >
+    AddOns > Poogey Tools) finishes someone in one go: whispers your
+    thank-you (only if they haven't had one), marks them done, takes them
+    off Requests and moves them to the **Archive**. The key works on whoever
+    is picked in Conversations, so you don't have to aim mid-trade; it
+    only ever whispers on your key press. **Poor** does the same with your
+    no-tip message. **Done** and **Ty** stay in the right-click menu.
+  - **Tidy up:** someone marked done who already got your thank-you (from
+    Done) and has been quiet for 10 minutes moves to the Archive by
+    itself. Nothing is sent. A new whisper brings them back.
   - **Ty** (green) is the button on finished (done) rows that haven't had a
     closing whisper yet: it whispers your thank-you without reopening the
     request, since a finished trade marks them done before you get the
     chance to click Done, then takes them off Requests like Poor does.
     Ty and Poor aren't offered for someone who already got a thank-you from
     Done.
-  - Once you take someone off Requests (Ty, Poor, the X or Clear done), a
+  - Once you take someone off Requests (Thanks, Ty, Poor, the X or Clear done), a
     whisper back that's only a thank-you or goodbye ("ty", "thanks so
     much", "<3", "gl") within 15 minutes doesn't put them back on, so you
     don't have to remove them twice (or thank them twice). Anything more,
@@ -329,7 +366,11 @@ characters in, or straight away from your other account once linked.
     to send...** (or right-click its Recipe icon, or `/poogey recipe Name`). It opens under the window (above it when the window is low on
     screen), never beside it, so your Enchanting book stays clear. Under **To:**
     is the last thing they wrote (hover for all of it), then the **Basket**
-    with the recipes the addon spotted: click one to take it out. It is
+    with the recipes the addon spotted (typos and split words are fine:
+    "spell blsting" is Spellblasting): click one to take it out. If they
+    ask for a recipe this character doesn't have, the status line says so
+    in orange with where it comes from and whether it can be bought (also
+    once in chat; hover what they wrote for all of them). It is
     only as tall as what it shows. Add a missing one with the search
     box: part of a name ("crus", "boots agi") or a number ("+9", "+9
     bracer", "+10 to bracers"; numbers match the recipe's effect text,
@@ -535,7 +576,7 @@ characters in, or straight away from your other account once linked.
     after 2+ hours away, their row says "Back!" for the rest of the session
     (nothing goes to chat).
   - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
-  - **Thank-you for regulars:** from someone's 2nd visit on, **Done** and
+  - **Thank-you for regulars:** from someone's 2nd visit on, **Thanks**, **Done** and
     **Ty** whisper your regular thank-you instead of the normal one
     ("Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
     by default; `{n}` becomes the visit number). It's only sent from your
@@ -551,15 +592,20 @@ characters in, or straight away from your other account once linked.
   - Untick **Celebrate regulars** under Setup to turn off the "Back!" tags
     and cheers; the counting and stars carry on. Linked accounts share
     their customers and no-tips, so visits on both accounts add up.
-- **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** while you're working
-  trade, the addon counts what people want, so you can see which enchants
+- **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** the addon counts
+  what people really asked you for and what you gave them, so you can see which enchants
   sell and tune your ad. Open it with the **Demand** button on the Sales tab or `/poogey demand`.
-  - **What counts:** every buyer post that reaches your Board (with or
-    without a named enchant; reposts from people you're already talking to
-    count too), and every whisper that names an enchant.
+  - **What counts:** only what really happened between you and a buyer:
+    every whisper to you that names an enchant (working or not), and every
+    enchant you put on someone's item in a completed trade (that counts as
+    them asking for it too). Your **Conversations** log, Archive included,
+    is read back a couple of seconds after you log in, so whispers from
+    before still count (only what Conversations still keeps, and nothing
+    with its **Keep history** off). Board posts in trade chat are guesses,
+    so they don't count (they're still saved, just not counted).
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
-    however often they ask or repost.
+    however often they ask.
   - **Which weeks:** the bar under the tiles picks them, the same bar
     as on the Sales view (one pick for both): **This wk**, **Last wk**,
     **4 wk** (the default), **12 wk** or **All** (26 weeks are kept).
@@ -572,13 +618,13 @@ characters in, or straight away from your other account once linked.
     finished a trade with you while working) and **Per hour** (asks per
     hour worked, or given per hour when **Given** is ticked; "-" until
     10 minutes are worked). Hover a tile for more:
-    the Asks tile shows **vague** asks (a Board post naming no enchant), the
-    Per hour tile shows **hours worked** (time working trade, not paused).
+    the Per hour tile shows **hours worked** (time working trade, not paused).
+    Whispers count whenever they came, so Per hour is a rough guide.
   - **Given** is real, not guessed: it's read from the trade window when a
     trade completes, working or not (as long as **Record** is ticked). Each
     enchant counts, so Crusader on two weapons is 2 (before this build it
-    counted people, so older weeks may look a little lower). Someone you enchanted without
-    them asking doesn't count as asking. Enchants you give also move up
+    counted people, so older weeks may look a little lower). Someone you enchanted counts
+    as asking for that enchant. Enchants you give also move up
     your ad's "most wanted" order.
   - The table lists **every** enchant asked for or given in the weeks
     picked, in one list, named with their slot ("Weapon: Crusader",
@@ -605,7 +651,8 @@ characters in, or straight away from your other account once linked.
   - Tick **Per hour** to chart asks per hour worked, so a week you worked
     less doesn't look like a quiet week.
   - Tick **Given** to chart the enchants you gave instead of the asks.
-  - Untick **Record** to stop counting (the history is kept). **Reset**
+  - Untick **Record** to stop counting (the history is kept; whispers that
+    come while it's off never count, even after you tick it again). **Reset**
     erases every week (click twice), as does `/poogey demand reset` typed
     twice. Up to 26 weeks are kept.
   - **Two accounts:** linked accounts (see below) share their demand
@@ -670,8 +717,8 @@ characters in, or straight away from your other account once linked.
   - **Customers** lists your repeat customers (see Regulars above).
   - **Top sellers** puts every enchant, plus Portals, Food & water and
     Other, in **one list**: **Sold** (jobs), **Gold**, **Avg** per job,
-    **Asked** (people who asked for it on the Demand view in the same
-    weeks) and **No pay** (the share of jobs where they paid nothing; red
+    **Asked** (people who whispered you for it or got it from you, from
+    the Demand view, in the same weeks) and **No pay** (the share of jobs where they paid nothing; red
     at 25% or more). Most sold first; **click a column title** to sort by
     it and again to flip it, so least sold, best average or most asked are
     one click away. Enchants people asked for but you never sold show with
@@ -689,9 +736,9 @@ characters in, or straight away from your other account once linked.
     the character picked. Sessions has a **Poor** column too (clicks
     while that session was open).
   - **Demand per session:** Sessions has an **Asks** column: how many
-    different people asked for an enchant while that session was running
-    (Board posts and whispers naming an enchant, the same asks the Demand
-    view counts). Hover a session to see which enchants they asked for and
+    different people whispered you naming an enchant, or got one from
+    you, while that session was running (sessions from before 16 Dec 2026
+    also counted Board posts). Hover a session to see which enchants they asked for and
     how many people asked for each (top 10; up to 15 enchants are kept per
     session). It counts even with the Demand view's Record unticked, as
     long as the Sales tab's Record is on. Sessions from before this
@@ -718,15 +765,24 @@ characters in, or straight away from your other account once linked.
   - Click **Disenchant next** to disenchant the top item. Click again for the
     next. The game allows one disenchant per click or key press, so no addon
     can do a whole bag from one click. Bind a key under Key Bindings >
-    AddOns > Poogey Tools > **Disenchant next item** and just tap it.
+    AddOns > Poogey Tools > **Disenchant next item** and just tap it. The key
+    only works while the window is open.
+  - **Protected items** (tagged **(Shift)**, listed under the others): epics,
+    enchanted gear, and items worth more than the mats they should give
+    (untick **Protect value** to drop that last one; it only applies when the
+    mats have real auction prices). They never go on a plain click or a key
+    press: hold Shift and click the button with the mouse. While Shift is
+    held the button names the item it would take.
   - The lower tiles add up the run: items done, what the **mats** you got are
     worth (AH price, else vendor) and your **profit** or loss. Hover them for
     the full list. **New run** prints the totals in chat and starts again.
   - Items in an equipment set are left out automatically: the game's own
     sets, ItemRack and Outfitter. Hover "left out" to see which.
-  - Right-click a row to never disenchant that item (Show ignored to undo).
-    Epics need Shift held. An item the game refuses (skill too low) is
-    skipped and greyed; right-click it to try again.
+  - Left-click a row to skip that item for now (until New run or a reload;
+    left-click again to put it back). Right-click a row to never disenchant
+    that item: every copy of it, on all your characters (Show ignored to undo).
+    An item the game refuses (skill too low, or the same refusal twice) is
+    skipped and greyed; left-click it to try again.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead. A grey ? means some mats
     had no AH price, so there's no fair comparison yet.
@@ -949,7 +1005,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey` | Open or close the window |
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
-| `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, and where to get them), optionally searching |
+| `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey in` | Clock in and open the Conversations window (the Board is its Board filter) |
 | `/poogey out` | Clock out and close the Conversations window |
@@ -967,6 +1023,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
+| `/poogey thanks [name]` (or `ty`) | Thanks for the person picked in Conversations (or named): thank-you whisper (once per person), done, into the Archive; also a key binding |
+| `/poogey ty [name]` | Same as `/poogey thanks` |
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
@@ -1004,8 +1062,9 @@ has new ones; it never deletes anything from BugSack.
   only the main mobs, and Blizzard can move things in later patches. A
   recipe whose name differs in game shows as missing (right-click to hide it).
   English recipe names only. Only characters played on this PC/account
-  show: your other account's enchanters aren't synced. Up to 4 enchanters
-  get a name button (the one you're on always does). It only ever adds
+  show: your other account's enchanters aren't synced. Four name buttons
+  fit (the one you're on always has one; the last button cycles through the
+  rest). The AH price needs Auctionator and is from your last scan. It only ever adds
   recipes it reads; `/poogey adforget` clears a character that dropped
   Enchanting.
 - Bank view: a bank is only saved when you open it on that character, so
@@ -1111,8 +1170,8 @@ has new ones; it never deletes anything from BugSack.
 - A buyer who wants the same enchant twice (Crusader on two weapons) is
   marked done after the first trade, because their tags can't say "two".
   Click **Reopen** to keep them open; the Demand view still counts both.
-- Demand only counts asks while you're working trade (enchants given count
-  any time). Given enchants are matched to enchant recipe names in English
+- Demand counts whispers and enchants given any time, but hours only while
+  you're working trade. Given enchants are matched to enchant recipe names in English
   ("Enchant Boots - ..."); only ones that match count on the Demand view,
   anything else is just shown on the Requests row. Ad ranking learns from
   given enchants even with Record unticked. An older version on your other account

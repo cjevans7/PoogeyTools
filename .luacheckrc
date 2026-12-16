@@ -17,7 +17,7 @@ globals = {
     "StaticPopupDialogs",
     "UISpecialFrames",
     -- Key Bindings screen names for Bindings.xml
-    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW", "BINDING_NAME_POOGEYTOOLS_BRB", "BINDING_NAME_POOGEYTOOLS_CHATSMIN",
+    "BINDING_HEADER_POOGEYTOOLS", "BINDING_NAME_POOGEYTOOLS_POSTAD", "BINDING_NAME_POOGEYTOOLS_POSTAD_NOW", "BINDING_NAME_POOGEYTOOLS_BRB", "BINDING_NAME_POOGEYTOOLS_CHATSMIN", "BINDING_NAME_POOGEYTOOLS_THANKS",
 }
 
 -- WoW API, frames and constants the addon reads.
@@ -51,7 +51,7 @@ read_globals = {
     "GetBindingAction", "GetNumBindings", "GetBinding", "SetBinding", "SaveBindings",
     "LoadBindings", "GetCurrentBindingSet", "InCombatLockdown", "SettingsPanel", "KeyBindingFrame",
     "GetChannelList", "GetChannelName", "GetCraftInfo", "GetNumCrafts", "GetRealZoneText", "GetZoneText",
-    "IsShiftKeyDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
+    "IsShiftKeyDown", "IsMouseButtonDown", "IsTradeSkillLinked", "MAX_WOW_CHAT_CHANNELS",
     -- Groups and raid markers (all existence-checked in Compat.lua)
     "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
     "GetNumRaidMembers", "GetRaidTargetIndex",

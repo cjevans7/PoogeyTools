@@ -14,7 +14,8 @@
 -- /poogey adforget. They stay on this install: Sync doesn't send them, so
 -- only characters played on this PC/account show here.
 --
--- Settings: recipeChar (picked character key), recipeFilter ("have",
+-- Settings: recipeItems = { [normalized name] = formula item id } (learned
+-- from the game, see LearnedItems), recipeFilter ("have",
 -- "all", "hidden"; nil = missing), recipeHidden = { [normalized name] = true }.
 
 local _, ns = ...
@@ -27,6 +28,9 @@ local panel
 local dataVer = 0        -- bumped when known recipes or skill change (redraw)
 local drawnSig
 local query = ""
+local pickedKey          -- character picked with the buttons (this session only)
+local moreIdx            -- which enchanter the last button shows, when there are more than fit
+local viewSig            -- filter/search/character last drawn (a change scrolls back to the top)
 
 ---------------------------------------------------------------------------
 -- The recipe list
@@ -51,9 +55,18 @@ local TYPES = {
 }
 
 local recipes, byKey = {}, {}
+local formulaIDs = {}    -- [item id] = true for every formula in the list
+local noItem = {}        -- [item id] = true: the game had nothing for it (asked once a session)
+local lookVer = 0        -- goes up when the game loads an item (a by-name lookup may now answer)
 for _, d in ipairs(ns.RECIPE_DATA or {}) do
     if type(d[1]) == "string" and type(d[2]) == "number" then
         local e = { name = d[1], skill = d[2], type = TYPES[d[3]] and d[3] or "U", detail = d[4], key = Norm(d[1]) }
+        -- Optional: the formula's item id, and whether it binds when picked up
+        -- (true), can be traded and auctioned (false) or isn't known (nil).
+        if type(d[5]) == "number" then e.item = d[5]; formulaIDs[d[5]] = true end
+        if type(d[6]) == "boolean" then e.bop = d[6] end
+        e.dkey = type(e.detail) == "string" and Norm(e.detail) or nil
+        e.tkey = TYPES[e.type][1]:lower()
         if not byKey[e.key] then
             byKey[e.key] = e
             recipes[#recipes + 1] = e
@@ -119,6 +132,40 @@ function ns.RecipeBookSave(names)
 end
 
 ns.On("PLAYER_ENTERING_WORLD", function() ReadSkill() end)
+-- The game just loaded an item's details (a formula's binding, perhaps):
+-- redraw the view if it's open, at most once a second.
+local itemRedraw
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
+    id = tonumber(id)
+    if not id or ok == false or not ns.db or noItem[id] or not GetItemInfo then return end
+    -- Only items the game really has now. One it doesn't is never asked
+    -- about again this session (asking again would fire this event again).
+    local okName, name = pcall(GetItemInfo, id)
+    if not okName or type(name) ~= "string" then
+        noItem[id] = true
+        return
+    end
+    lookVer = lookVer + 1
+    -- A formula the list has no (confirmed) item id for yet: remember it (see LearnedItems).
+    if not formulaIDs[id] then
+        local recipe = name:match("^Formula: (.+)$")
+        local e = recipe and byKey[Norm(recipe)]
+        if e and not e.itemOK then
+            local s = ns.db.settings
+            if type(s.recipeItems) ~= "table" then s.recipeItems = {} end
+            s.recipeItems[e.key] = id
+            formulaIDs[id] = true
+            dataVer = dataVer + 1
+        end
+    end
+    -- Redraw only for a formula from the list.
+    if itemRedraw or not panel or not panel:IsShown() or not formulaIDs[id] then return end
+    itemRedraw = true
+    C_Timer.After(1, ns.Safe(function()
+        itemRedraw = nil
+        if ns.RefreshRecipeBookPanel then ns.RefreshRecipeBookPanel(true) end
+    end))
+end)
 ns.On("SKILL_LINES_CHANGED", function() ReadSkill() end)
 
 -- { [key] = true } of every recipe a character knows, plus the known
@@ -144,9 +191,9 @@ local function Known(c)
     return known, extras
 end
 
-local function HasAny(c)
+-- Have this character's recipes been read from its Enchanting window?
+local function HasRecipes(c)
     if type(c) ~= "table" then return false end
-    if type(c.enchSkill) == "number" then return true end
     for i = 1, 2 do
         local t = (i == 1) and c.enchants or c.enchCrafts
         if type(t) == "table" and next(t) ~= nil then return true end
@@ -154,28 +201,244 @@ local function HasAny(c)
     return false
 end
 
--- Characters to pick from: the one you're on first, then the others
--- with Enchanting saved. { { key, c }, ... }
+local function HasAny(c)
+    if type(c) ~= "table" then return false end
+    if type(c.enchSkill) == "number" then return true end
+    return HasRecipes(c)
+end
+
+-- Characters to pick from: the one you're on first (always, also when it's
+-- hidden from the other tabs), then the others with Enchanting saved.
+-- { { key = , c = }, ... }
 local function Characters()
-    local list, cur = {}, ns.CharKey()
+    local cur = ns.CharKey()
+    local list = { { key = cur, c = ns.CurrentChar() } }
     for _, e in ipairs(ns.SortedChars and ns.SortedChars() or {}) do
-        if e.key == cur then
-            table.insert(list, 1, e)
-        elseif HasAny(e.c) then
-            list[#list + 1] = e
-        end
+        if e.key ~= cur and HasAny(e.c) then list[#list + 1] = e end
     end
     return list
 end
 
+-- The character shown: the one picked this session, else the one you're on.
 local function PickedChar(chars)
-    local want = Settings().recipeChar
-    local cur
     for _, e in ipairs(chars) do
-        if e.key == want then return e end
-        if e.key == ns.CharKey() then cur = e end
+        if e.key == pickedKey then return e end
     end
-    return cur or chars[1]
+    return chars[1]
+end
+
+-- "12g 50s" for a price in copper.
+local function Money(c)
+    c = math.floor(c + 0.5)
+    local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
+    if g > 0 then return g .. "|cffffd100g|r" .. (s > 0 and (" " .. s .. "|cffc0c0c0s|r") or "") end
+    if s > 0 then return s .. "|cffc0c0c0s|r" end
+    return (c % 100) .. "|cffb87333c|r"
+end
+
+-- Formula item ids the game told us (settings.recipeItems = { [recipe key] =
+-- item id }, account-wide, optional): for recipes RecipeData.lua has no id
+-- for. Learned whenever the game loads a "Formula: <recipe name>" item, for
+-- example while you browse the auction house or a vendor, or hover a link.
+local function LearnedItems()
+    local s = Settings()
+    if type(s.recipeItems) ~= "table" then s.recipeItems = {} end
+    return s.recipeItems
+end
+
+-- The item that teaches a recipe, or nil. Trainer recipes have none. An id
+-- from RecipeData.lua only counts once the game confirms that item really
+-- is "Formula: <this recipe>" (ids can differ on this server); until the
+-- game has loaded it, nil.
+local function FormulaItem(e)
+    if e.item and not e.itemOK and GetItemInfo and not noItem[e.item] and e.asked ~= lookVer then
+        e.asked = lookVer   -- once, then again only after the game loaded something
+        local ok, name = pcall(GetItemInfo, e.item)   -- also asks the game to load it
+        if ok and type(name) == "string" then
+            local recipe = name:match("^Formula: (.+)$")
+            if recipe and Norm(recipe) == e.key then e.itemOK = true else e.item = nil end
+        end
+    end
+    if e.item and e.itemOK then return e.item end
+    if e.type == "T" or e.type == "A" or not ns.db then return nil end
+    local learned = LearnedItems()
+    local id = tonumber(learned[e.key])
+    if not id and GetItemInfo and e.tried ~= lookVer then
+        e.tried = lookVer   -- once, then again only after the game loaded something
+        -- By name: only answers for an item the game has already seen.
+        local ok, _, link = pcall(GetItemInfo, "Formula: " .. e.name)
+        id = ok and type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        if id then learned[e.key] = id end
+    end
+    if id then formulaIDs[id] = true end
+    return id
+end
+
+-- Does the formula bind when picked up? true / false (tradeable) / nil (not
+-- known). The game's own answer for the item wins when it has one (this
+-- server can differ from the list); else what RecipeData.lua says.
+local function Bop(e)
+    local item = FormulaItem(e)
+    if item and GetItemInfo then
+        local ok, bind = pcall(function() return (select(14, GetItemInfo(item))) end)
+        bind = ok and tonumber(bind) or nil
+        if bind == 1 then return true end
+        if bind == 0 or bind == 2 or bind == 3 then return false end
+    end
+    return e.bop
+end
+
+-- The formula's auction price from your last Auctionator scan, or nil.
+local function FormulaPrice(e)
+    local item = FormulaItem(e)
+    if Bop(e) ~= false or not item or not ns.AHPrice then return nil end
+    return ns.AHPrice(nil, item)
+end
+
+---------------------------------------------------------------------------
+-- What a customer is asking for, out of EVERY recipe in the list (also the
+-- ones this character doesn't have), forgiving typos: "spell blsting" is
+-- Spellblasting. For the Recipe sender (RecipeBasket.lua), which then says
+-- "you don't have that one" and where it comes from. Looser than the Board's
+-- tags on purpose, so it's only used on whispers from the person picked.
+---------------------------------------------------------------------------
+do
+    local SLOT_WORDS = {
+        ["weapon"] = { "weapon", "wep", "weap", "wpn", "1h", "mh" },
+        ["2h weapon"] = { "2h", "2hand", "2hander", "twohand", "twohander", "staff" },
+        ["boots"] = { "boots", "boot", "feet" },
+        ["bracer"] = { "bracer", "bracers", "wrist", "wrists" },
+        ["gloves"] = { "gloves", "glove", "hands" },
+        ["chest"] = { "chest", "robe" },
+        ["cloak"] = { "cloak", "cape", "back" },
+        ["shield"] = { "shield" },
+        ["necklace"] = { "necklace", "neck", "amulet" },
+        ["off-hand"] = { "offhand", "oh" },
+    }
+    -- One entry per "Enchant <slot> - <effect>" recipe.
+    local asks, perEffect = {}, {}
+    for _, e in ipairs(recipes) do
+        local slot, effect = e.name:match("^Enchant (.-) %- (.+)$")
+        if slot then
+            local a = { e = e, slot = slot:lower(), effect = effect:lower(), words = {} }
+            for w in a.effect:gmatch("%w+") do a.words[#a.words + 1] = w end
+            if #a.words > 0 then
+                asks[#asks + 1] = a
+                perEffect[a.effect] = (perEffect[a.effect] or 0) + 1
+            end
+        end
+    end
+
+    -- Is what they typed (a) the recipe's word (b)? The same word, a cut-off
+    -- one of 6+ letters ("lifesteal"), or one letter off (missing, extra or
+    -- wrong) in a word of 5+ letters that starts with the same letter.
+    local function Near(a, b)
+        if a == b then return true end
+        local la, lb = #a, #b
+        if a:sub(1, 1) ~= b:sub(1, 1) then return false end
+        if la >= 6 and la < lb and b:sub(1, la) == a then return true end
+        if math.min(la, lb) < 4 or math.max(la, lb) < 5 or math.abs(la - lb) > 1 then return false end
+        if la > lb then a, b, la, lb = b, a, lb, la end
+        local i, j, edits = 1, 1, 0
+        while i <= la and j <= lb do
+            if a:sub(i, i) == b:sub(j, j) then
+                i, j = i + 1, j + 1
+            else
+                edits = edits + 1
+                if edits > 1 then return false end
+                if la == lb then i = i + 1 end
+                j = j + 1
+            end
+        end
+        return edits + (lb - j + 1) + (la - i + 1) <= 1
+    end
+
+    local function Source(e)
+        local t = TYPES[e.type]
+        local text = t[1] .. (e.detail and (": " .. e.detail) or "")
+        local bop = Bop(e)
+        if bop == false then
+            text = text .. ". Tradeable, so check the auction house"
+        elseif bop == true then
+            text = text .. ". Binds when picked up"
+        end
+        return text
+    end
+
+    -- `plain`: one lowercased chat line. Returns up to 4 of
+    -- { name, have (true/false, nil = this character's recipes not read yet),
+    --   slot, source }.
+    function ns.RecipesAskedFor(plain)
+        if type(plain) ~= "string" or not ns.db then return {} end
+        local tokens, set = {}, {}
+        for w in plain:gsub("%b[]", " "):gmatch("%w+") do
+            tokens[#tokens + 1] = w
+            set[w] = true
+        end
+        if #tokens == 0 or #tokens > 60 then return {} end
+        -- Two words written apart ("spell blasting") also count as one.
+        local n = #tokens
+        for i = 1, n - 1 do tokens[#tokens + 1] = tokens[i] .. tokens[i + 1] end
+        local function HasNear(word)
+            for _, t in ipairs(tokens) do
+                if Near(t, word) then return true end
+            end
+            return false
+        end
+        local function SlotNamed(slot)
+            for _, w in ipairs(SLOT_WORDS[slot] or {}) do
+                if set[w] then return true end
+            end
+            return false
+        end
+        local hits = {}
+        for _, a in ipairs(asks) do
+            local all = true
+            for _, w in ipairs(a.words) do
+                if not HasNear(w) then all = false; break end
+            end
+            if all then
+                -- An effect only one recipe has, in a long word or several
+                -- words, is enough by itself ("crusader", "icy chill").
+                -- Anything else needs its slot named ("agility gloves").
+                local alone = perEffect[a.effect] == 1 and (#a.words > 1 or #a.words[1] >= 8)
+                local ok = alone or SlotNamed(a.slot)
+                if ok and a.slot == "weapon" and SlotNamed("2h weapon") and not set["weapon"] then ok = alone end
+                if ok then hits[#hits + 1] = a end
+            end
+        end
+        -- "greater stats chest" is Greater Stats, not also Stats.
+        local c = ns.CurrentChar()
+        local known = HasRecipes(c) and Known(c) or nil
+        local out = {}
+        for i, h in ipairs(hits) do
+            local covered = false
+            for j, o in ipairs(hits) do
+                if i ~= j and o.slot == h.slot and #o.words > #h.words then
+                    local inside = true
+                    for _, w in ipairs(h.words) do
+                        local found = false
+                        for _, ow in ipairs(o.words) do if ow == w then found = true; break end end
+                        if not found then inside = false; break end
+                    end
+                    if inside then covered = true; break end
+                end
+            end
+            if not covered and #out < 4 then
+                local have
+                if known then have = known[h.e.key] == true end
+                -- For a recipe you have: the name as your Enchanting window spells it.
+                local name = h.e.name
+                if have and type(c.enchants) == "table" and not c.enchants[name] then
+                    for own in pairs(c.enchants) do
+                        if type(own) == "string" and Norm(own) == h.e.key then name = own; break end
+                    end
+                end
+                out[#out + 1] = { name = name, have = have, slot = h.slot, source = Source(h.e) }
+            end
+        end
+        return out
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -213,9 +476,17 @@ end
 
 local function SourceText(e)
     local t = TYPES[e.type]
-    if e.type == "U" then return "|cff888888" .. t[1] .. "|r" end
-    if e.detail then return t[1] .. ": |cffcccccc" .. e.detail .. "|r" end
-    return t[1]
+    -- In front, so it shows however long the details are: can it be bought?
+    local tag, bop = "", Bop(e)
+    if bop == false then
+        local p = FormulaPrice(e)
+        tag = "|cff66bbffAH" .. (p and (" " .. Money(p)) or "") .. "|r  "
+    elseif bop == true then
+        tag = "|cffff8040BoP|r  "
+    end
+    if e.type == "U" then return tag .. "|cff888888" .. t[1] .. "|r" end
+    if e.detail then return tag .. t[1] .. ": |cffcccccc" .. e.detail .. "|r" end
+    return tag .. t[1]
 end
 
 local function RowEnter(self)
@@ -229,20 +500,38 @@ local function RowEnter(self)
         return
     end
     local e = r.e
+    local who = r.who or "You"
     if r.have then
-        GameTooltip:AddLine("You have it.", 0.25, 1, 0.25)
+        GameTooltip:AddLine(who == "You" and "You have it." or (who .. " has it."), 0.25, 1, 0.25)
     else
-        GameTooltip:AddLine("You don't have it yet.", 1, 1, 1)
+        GameTooltip:AddLine(who == "You" and "You don't have it yet." or (who .. " doesn't have it yet."), 1, 1, 1)
     end
     local skillLine = "Needs Enchanting " .. e.skill
-    if r.mySkill then skillLine = skillLine .. " (you: " .. r.mySkill .. ")" end
+    if r.mySkill then skillLine = skillLine .. " (" .. who:lower() .. ": " .. r.mySkill .. ")" end
     GameTooltip:AddLine(skillLine, 1, 1, 1)
     GameTooltip:AddLine(" ")
     local t = TYPES[e.type]
     GameTooltip:AddLine("Where: " .. t[1], 1, 0.82, 0)
     if e.detail then GameTooltip:AddLine(e.detail, 1, 1, 1, true) end
     GameTooltip:AddLine(t[2], 0.8, 0.8, 0.8, true)
+    local bop = Bop(e)
+    if bop == false then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Tradeable", 0.4, 0.73, 1)
+        GameTooltip:AddLine("The formula can be traded, so look for it on the auction house or ask someone to get it for you.", 1, 1, 1, true)
+        local p = FormulaPrice(e)
+        if p then
+            GameTooltip:AddLine("Auction price: " .. Money(p) .. " (your last Auctionator scan).", 1, 1, 1, true)
+        elseif ns.AHPrice and FormulaItem(e) then
+            GameTooltip:AddLine("No auction price: none seen in your last Auctionator scan (or Auctionator isn't loaded).", 0.8, 0.8, 0.8, true)
+        end
+    elseif bop == true then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Binds when picked up", 1, 0.5, 0.25)
+        GameTooltip:AddLine("Never on the auction house: this character has to get it from the source above.", 1, 1, 1, true)
+    end
     GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Shift-click: put the recipe's name in the chat box you're typing in.", 0.5, 0.5, 0.5, true)
     if r.hidden then
         GameTooltip:AddLine("Right-click: show this recipe again.", 0.5, 0.5, 0.5, true)
     else
@@ -253,7 +542,14 @@ end
 
 local function RowClick(self, button)
     local r = self.data
-    if button ~= "RightButton" or not r or r.extra then return end
+    if not r then return end
+    if button ~= "RightButton" then
+        if IsShiftKeyDown() and not (ChatEdit_InsertLink and ChatEdit_InsertLink(r.name)) then
+            ns.Print("open a chat box first, then Shift-click the recipe to put its name in.")
+        end
+        return
+    end
+    if r.extra then return end
     local hidden = Hidden()
     if hidden[r.e.key] then
         hidden[r.e.key] = nil
@@ -335,6 +631,7 @@ local function Build(parent)
         self:ClearFocus()
     end)
     Tip(box, { "Search", "Type part of a recipe's name (\"bracer\", \"crusader\", \"wand\") or of where it comes from (\"vendor\", \"Stratholme\", \"Timbermaw\").",
+        "\"tradeable\" or \"ah\" finds the ones you can buy from other players, \"bop\" the ones that bind when picked up.",
         "Escape clears it." })
     ns.Skin.Edit(box)
     panel.box = box
@@ -350,11 +647,15 @@ local function Build(parent)
         b:SetSize(96, 22)
         b:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4 - (MAX_CHARS - i) * 100, -34)
         b:SetScript("OnClick", function(self)
-            Settings().recipeChar = self.key
-            ns.RefreshRecipeBookPanel()
+            -- The last button, clicked while it's already picked: the next
+            -- enchanter that didn't fit.
+            if self.more and pickedKey == self.key then moreIdx = (moreIdx or MAX_CHARS) + 1 end
+            pickedKey = self.nextKey and pickedKey == self.key and self.nextKey or self.key
+            ns.RefreshRecipeBookPanel(true)
         end)
         Tip(b, function(self)
-            return { self.fullName or "Character", "Show this character's Enchanting recipes." }
+            return { self.fullName or "Character", "Show this character's Enchanting recipes.",
+                self.more and ("Click again for the next one: " .. self.more .. " more enchanter(s) don't fit here.") or nil }
         end)
         ns.Skin.Button(b)
         b:Hide()
@@ -364,7 +665,7 @@ local function Build(parent)
     panel.heads = {}
     for i, h in ipairs({ { "Recipe", "The recipe. Green: you have it. Grey: your skill is too low for it yet." },
         { "Skill", "Enchanting skill it needs." },
-        { "Where to get it", "Trainer, vendor, reputation, drop or quest, with who and where when known. Hover a row for more." } }) do
+        { "Where to get it", "Trainer, vendor, reputation, drop or quest, with who and where when known. A blue AH in front: the formula can be traded, so it can be on the auction house (with its price from your last Auctionator scan). An orange BoP: it binds when picked up. Hover a row for more." } }) do
         local f = CreateFrame("Frame", nil, panel)
         f:SetSize(10, 14)
         f.text = Text(f, "GameFontNormalSmall")
@@ -421,16 +722,40 @@ function ns.RefreshRecipeBookPanel(force)
     local nKnown = 0
     for _ in pairs(known) do nKnown = nKnown + 1 end
     local sig = table.concat({ dataVer, filter, pick and pick.key or "", #chars, query, width, nHidden,
-        tostring(c and c.enchSkill), nKnown }, "|")
+        tostring(c and c.enchSkill), nKnown, tostring(moreIdx) }, "|")
     for k, b in pairs(panel.filters) do ns.Skin.SetSelected(b, k == filter) end
     if sig == drawnSig then return end
     drawnSig = sig
 
-    -- Character buttons (only when there's a choice).
+    -- A new filter, search or character starts at the top of the list.
+    local view = filter .. "|" .. (pick and pick.key or "") .. "|" .. query
+    if view ~= viewSig then
+        viewSig = view
+        if panel.scroll.SetVerticalScroll then panel.scroll:SetVerticalScroll(0) end
+    end
+
+    -- Character buttons (only when there's a choice). More enchanters than
+    -- buttons: the last button shows one of the rest, and clicking it again
+    -- moves on to the next.
     local showChars = #chars > 1
+    local overflow = #chars > MAX_CHARS
+    if overflow then
+        for i = MAX_CHARS, #chars do
+            if chars[i] == pick then moreIdx = i end
+        end
+        if not moreIdx or moreIdx < MAX_CHARS or moreIdx > #chars then moreIdx = MAX_CHARS end
+    else
+        moreIdx = nil
+    end
     for i, b in ipairs(panel.charButtons) do
-        local e = showChars and chars[i]
+        local e = showChars and chars[(overflow and i == MAX_CHARS) and moreIdx or i]
+        b.more, b.nextKey = nil, nil
         if e then
+            if overflow and i == MAX_CHARS then
+                b.more = #chars - MAX_CHARS
+                local nxt = chars[moreIdx + 1] or chars[MAX_CHARS]
+                b.nextKey = nxt and nxt.key
+            end
             b.key = e.key
             b.fullName = ns.CharFullName(e.c, e.key)
             b:SetText(ns.ClassColored(type(e.c.name) == "string" and e.c.name or e.key, e.c.class))
@@ -447,16 +772,22 @@ function ns.RefreshRecipeBookPanel(force)
     panel.hint:SetShown(panel:GetWidth() - 8 - firstShown * 100 - 230 >= 90)
 
     local mySkill = c and type(c.enchSkill) == "number" and c.enchSkill or nil
+    local unread = not HasRecipes(c)   -- Enchanting window never opened on this character
+    local who = (pick and pick.key ~= ns.CharKey() and type(c.name) == "string") and c.name or "You"
 
     -- Rows and counts.
     local list = {}
     local have, total, missing, atTrainer = 0, 0, 0, 0
+    local q = query ~= "" and Norm(query) or ""
     local function Matches(name, e)
-        if query == "" then return true end
-        if name:lower():find(query, 1, true) then return true end
+        if q == "" then return true end
+        if (e and e.key or Norm(name)):find(q, 1, true) then return true end
         if e then
-            if e.detail and e.detail:lower():find(query, 1, true) then return true end
-            if TYPES[e.type][1]:lower():find(query, 1, true) then return true end
+            if e.dkey and e.dkey:find(q, 1, true) then return true end
+            if e.tkey:find(q, 1, true) then return true end
+            local bop = Bop(e)
+            if bop == false and ("tradeable auction house ah boe"):find(q, 1, true) then return true end
+            if bop == true and ("binds when picked up bop"):find(q, 1, true) then return true end
         end
         return false
     end
@@ -478,7 +809,7 @@ function ns.RefreshRecipeBookPanel(force)
         elseif filter == "all" then show = not isHidden
         else show = not isKnown and not isHidden end
         if show and Matches(e.name, e) then
-            list[#list + 1] = { e = e, name = e.name, have = isKnown, hidden = isHidden, mySkill = mySkill }
+            list[#list + 1] = { e = e, name = e.name, have = isKnown, hidden = isHidden, mySkill = mySkill, who = who }
         end
     end
     if filter == "have" or filter == "all" then
@@ -488,23 +819,31 @@ function ns.RefreshRecipeBookPanel(force)
         end
     end
 
+    -- Nothing read yet: every recipe would show as missing, which isn't
+    -- true. Show the "open your Enchanting window" text alone instead.
+    if unread and filter ~= "hidden" then list = {} end
+
     -- Tiles.
     local tiles = panel.tiles
-    tiles.have.num:SetText(have .. "/" .. total)
-    tiles.missing.num:SetText(tostring(missing))
-    tiles.trainer.num:SetText(mySkill and tostring(atTrainer) or "-")
-    local who = c and ns.CharFullName(c, pick.key) or "This character"
-    panel.tileTips = {
-        have = { "Have", who .. " knows " .. have .. " of the " .. total .. " recipes in the list"
+    tiles.have.num:SetText(unread and "-" or (have .. "/" .. total))
+    tiles.missing.num:SetText(unread and "-" or tostring(missing))
+    tiles.trainer.num:SetText((mySkill and not unread) and tostring(atTrainer) or "-")
+    local whoFull = c and ns.CharFullName(c, pick.key) or "This character"
+    panel.tileTips = unread and {
+        have = { "Have", "Not read yet: open your Enchanting window once on " .. whoFull .. "." },
+        missing = { "Missing", "Not read yet: open your Enchanting window once on " .. whoFull .. "." },
+        trainer = { "At a trainer now", "Not read yet: open your Enchanting window once on " .. whoFull .. "." },
+    } or {
+        have = { "Have", whoFull .. " knows " .. have .. " of the " .. total .. " recipes in the list"
             .. (nHidden > 0 and (" (" .. nHidden .. " hidden)") or "") .. ".",
             #extras > 0 and (#extras .. " more known recipes aren't in the addon's list.") or nil },
-        missing = { "Missing", "Recipes in the list " .. who .. " doesn't have yet. Hidden ones don't count." },
+        missing = { "Missing", "Recipes in the list " .. whoFull .. " doesn't have yet. Hidden ones don't count." },
         trainer = mySkill and { "At a trainer now", "Missing recipes a trainer teaches (or that come with the profession) that your skill (" .. mySkill .. ") is already high enough for. Visit an Enchanting trainer." }
             or { "At a trainer now", "Skill not known yet: open your Enchanting window once on this character." },
     }
 
     -- Hint next to the search box.
-    if not c or not HasAny(c) then
+    if unread then
         panel.hint:SetText("Open your Enchanting window once on this character.")
     elseif not mySkill then
         panel.hint:SetText("Skill unknown: open Enchanting once.")
@@ -516,7 +855,7 @@ function ns.RefreshRecipeBookPanel(force)
 
     -- Columns.
     local skillW = 40
-    local nameW = math.floor((width - skillW - 16) * 0.5)
+    local nameW = math.max(60, math.floor((width - skillW - 16) * 0.5))
     local srcX = 6 + nameW + skillW + 10
     local srcW = math.max(60, width - srcX - 4)
     local heads = panel.heads
@@ -554,8 +893,9 @@ function ns.RefreshRecipeBookPanel(force)
     end
 
     local emptyText
-    if not c or not HasAny(c) then
-        emptyText = "No Enchanting saved for this character yet. Open your Enchanting window once, and the recipes you know are read from it."
+    if unread and filter ~= "hidden" then
+        emptyText = (mySkill and ("Enchanting " .. mySkill .. ", but the recipes haven't been read yet. ") or "No Enchanting saved for this character yet. ")
+            .. "Open your Enchanting window once on this character, and the recipes it knows are read from it."
             .. " Only characters played on this PC/account show here."
     elseif #list == 0 and query ~= "" then
         emptyText = "No recipe matches \"" .. query .. "\"."
@@ -573,7 +913,7 @@ function ns.RefreshRecipeBookPanel(force)
     panel.list:SetHeight(math.max(1, n * ROW_H))
 end
 
-ns.AddCommand("book", "[search] open the Recipes view (Characters tab): Enchanting recipes you have and are missing, and where to get them", function(arg)
+ns.AddCommand("book", "[search] open the Recipes view (Characters tab): Enchanting recipes you have and are missing, where to get them and whether they can be bought", function(arg)
     if ns.ShowTab then ns.ShowTab("recipes") end
-    if arg and arg ~= "" then ns.SetRecipeBookSearch(arg) end
+    ns.SetRecipeBookSearch(arg or "")   -- no search word: show everything again
 end)

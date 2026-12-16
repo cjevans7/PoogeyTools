@@ -10,14 +10,16 @@ local _, ns = ...
 -- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
-local MAX_PEOPLE = 60
-local MAX_ENTRIES = 20
-local KEEP_DAYS = 30
+local MAX_PEOPLE = 2000   -- the Archive in Conversations keeps everyone; trades are small
+local MAX_ENTRIES = 10   -- per person, newest kept (keeps the saved file small)
+local MAX_ENTRIES_OLD = 5   -- past a year: only their last 5 trades
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
 local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
 local accepted   -- the contents at the latest accept (kept even if the game resets the accepts as it completes)
 local reads, last = 0, nil   -- for /poogey tradelog: what the last trade captured
+local revision = 0   -- goes up with every trade or recipe saved (ns.LedgerCount)
+function ns.LedgerCount() return revision end
 
 local function Ledger(create)
     local c = ns.CurrentChar and ns.CurrentChar()
@@ -90,16 +92,19 @@ local function Note()
 end
 
 local function Prune(led)
-    local cutoff = time() - KEEP_DAYS * 86400
+    local yearAgo = time() - 365 * 86400   -- kept for good; older than a year, fewer
     local names = {}
     for name, list in pairs(led) do
         if type(name) ~= "string" or type(list) ~= "table" then
             led[name] = nil
         else
             for i = #list, 1, -1 do
-                if type(list[i]) ~= "table" or Num(list[i].t) < cutoff then table.remove(list, i) end
+                if type(list[i]) ~= "table" then table.remove(list, i) end
             end
             while #list > MAX_ENTRIES do table.remove(list, 1) end
+            if #list > MAX_ENTRIES_OLD and Num(list[#list].t) < yearAgo then
+                while #list > MAX_ENTRIES_OLD do table.remove(list, 1) end
+            end
             if #list == 0 then led[name] = nil else names[#names + 1] = name end
         end
     end
@@ -117,6 +122,10 @@ local function Add(name, entry)
     led[name] = list
     entry.t = time()
     list[#list + 1] = entry
+    revision = revision + 1   -- the Archive search looks again
+    if ns.ChatsUnarchive and not (ns.TradeClosedRecently and ns.TradeClosedRecently(name)) then
+        ns.ChatsUnarchive(name)   -- trading again: back from the Archive
+    end
     Prune(led)
     if ns.ChatsRefresh then ns.ChatsRefresh() end
 end
@@ -217,18 +226,43 @@ local function Side(side, sign)
     return #bits > 0 and table.concat(bits, ", ") or nil, bits
 end
 
+-- Is this the same person, however the name came: "Name", "Name-Last",
+-- "Name Last" (any case)? Two different last names are two people; a name
+-- without one matches on the first name alone.
+local function NameParts(n)
+    n = n:lower()
+    return (n:gsub("[%s%-]", "")), (n:match("^[^%s%-]+") or n), n:find("[%s%-]") ~= nil
+end
+function ns.SamePerson(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    local wa, fa, la = NameParts(a)
+    local wb, fb, lb = NameParts(b)
+    if wa == wb then return true end
+    return fa == fb and not (la and lb)
+end
+
+-- "Forget for good" in Conversations: that exact person's trades and
+-- recipes go too (never someone who only shares the first name).
+function ns.LedgerForget(name)
+    local led = Ledger(false)
+    if not led or type(name) ~= "string" then return end
+    local whole = NameParts(name)
+    for key in pairs(led) do
+        if type(key) == "string" and NameParts(key) == whole then
+            led[key] = nil
+            revision = revision + 1
+        end
+    end
+end
+
 -- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
--- one-line total ("2 trades: they gave 9g, you gave 2 enchants"), or nil.
+-- one-line total ("2 trades · +9g · 5 items · 2 enchants"), or nil.
 function ns.LedgerFor(name)
     local led = Ledger(false)
     if not led or type(name) ~= "string" then return {}, nil end
-    -- Same person however the name came: "Name", "Name-Realm", "Name Realm" (any case).
-    local function Norm(n) return (n:lower():gsub("[%s%-]", "")) end
-    local base, whole = (name:match("^[^%-]+") or name), Norm(name)
     local list = {}
     for key, l in pairs(led) do
-        if type(key) == "string" and type(l) == "table"
-                and ((key:match("^[^%-]+") or key) == base or Norm(key) == whole) then
+        if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
             for _, e in ipairs(l) do
                 if type(e) == "table" then list[#list + 1] = e end
             end
@@ -260,18 +294,51 @@ function ns.LedgerFor(name)
             end
         end
     end
-    local bits = {}
-    if trades > 0 then
-        local they = {}
-        if gotGold > 0 then they[#they + 1] = Gold(gotGold) end
-        if items > 0 then they[#they + 1] = items .. " item" .. (items > 1 and "s" or "") end
-        local you = {}
-        if enchants > 0 then you[#you + 1] = enchants .. " enchant" .. (enchants > 1 and "s" or "") end
-        if gaveGold > 0 then you[#you + 1] = Gold(gaveGold) end
-        bits[#bits + 1] = trades .. " trade" .. (trades > 1 and "s" or "")
-            .. (#they > 0 and (": they gave " .. table.concat(they, " + ")) or "")
-            .. (#you > 0 and (", you gave " .. table.concat(you, " + ")) or "")
+    -- One short line: "2 trades · +3g · 5 items · 1 enchant · 1 recipe".
+    local bits, Plural = {}, function(n, word) return n .. " " .. word .. (n > 1 and "s" or "") end
+    if trades > 0 then bits[#bits + 1] = Plural(trades, "trade") end
+    if gotGold > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(gotGold) end
+    if gaveGold > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gaveGold) end
+    if items > 0 then bits[#bits + 1] = Plural(items, "item") end
+    if enchants > 0 then bits[#bits + 1] = Plural(enchants, "enchant") end
+    if recipes > 0 then bits[#bits + 1] = Plural(recipes, "recipe") .. " sent" end
+    return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
+end
+
+-- For the Archive search (Chats.lua): the people with a trade or recipe
+-- whose text has `query` in it. Keys: the whole name (lowercased, spaces and
+-- dashes removed); for a name without a last name also "first:<name>" (it
+-- matches anyone with that first name); for one with a last name also
+-- "only:<first>" (it matches a conversation saved under the first name alone).
+function ns.LedgerSearch(query)
+    local found = {}
+    local led = Ledger(false)
+    if not led or type(query) ~= "string" or query == "" then return found end
+    query = query:lower()
+    local function Has(s)
+        if type(s) ~= "string" then return false end
+        s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+        return s:lower():find(query, 1, true) ~= nil
     end
-    if recipes > 0 then bits[#bits + 1] = "recipes sent " .. recipes .. "x" end
-    return out, #bits > 0 and table.concat(bits, "; ") or nil, gotGold, gaveGold
+    local function SideHas(side)
+        if type(side) ~= "table" then return false end
+        if Has(side.enchant) or Has(side.on) then return true end
+        for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
+            if Has(it) then return true end
+        end
+        return false
+    end
+    for name, list in pairs(led) do
+        if type(name) == "string" and type(list) == "table" then
+            for _, e in ipairs(list) do
+                if type(e) == "table" and (Has(e.recipes) or SideHas(e.got) or SideHas(e.gave)) then
+                    local whole, first, hasLast = NameParts(name)
+                    found[whole] = true
+                    found[(hasLast and "only:" or "first:") .. first] = true
+                    break
+                end
+            end
+        end
+    end
+    return found
 end
