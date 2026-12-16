@@ -44,7 +44,6 @@ local MAX_SESS = 40           -- per page, received
 local PORTAL_BEFORE, PORTAL_AFTER = 300, 180
 local ROW_H = ns.Skin.ROW_H
 local CELL_W, CELL_H = 20, 15
-local RANGES = { { 14, "2 wk" }, { 28, "4 wk" }, { 84, "12 wk" }, { 0, "All" } }
 local DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 -- Service -> index of its gold in a cell (trades are the next index).
 local SVC = { ench = 2, port = 4, other = 6, food = 8 }
@@ -756,33 +755,27 @@ end
 ---------------------------------------------------------------------------
 -- Totals for the tab
 ---------------------------------------------------------------------------
-local function Range()
-    local r = tonumber(ns.db.settings.salesRange)
-    for _, x in ipairs(RANGES) do
-        if x[1] == r then return r end
-    end
-    return 28
-end
-
-local function Cutoff()
-    local r = Range()
-    if r == 0 then return nil end
-    return DayKey(time() - (r - 1) * 86400)
-end
-
 -- Every page shown: this account's, then linked accounts' (an unlinked
 -- account's old copy isn't shown). fn(day, page, accountId or nil).
--- from = a day key to start at instead of the range picked (Weekly totals).
-local function EachPage(fn, from)
+-- Counts the days of the period picked on the shared bar (ns.Period, in
+-- TradeDemand.lua), unless from and/or to (day keys, inclusive) are given:
+-- then only those bounds apply (Weekly totals).
+local function EachPage(fn, from, to)
+    if from == nil and to == nil then
+        local p = ns.Period.Get()
+        from, to = p.fromDay, p.toDay
+    end
+    local function In(day)
+        return ValidDay(day) and (not from or day >= from) and (not to or day <= to)
+    end
     local log = Log()
-    local cutoff = from or Cutoff()
     for day, p in pairs(log.own) do
-        if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), nil) end
+        if type(p) == "table" and In(day) then fn(day, FixPage(p), nil) end
     end
     for id, days in pairs(log.remote) do
         if ns.IsLinkedAccount(id) and type(days) == "table" then
             for day, p in pairs(days) do
-                if ValidDay(day) and type(p) == "table" and (not cutoff or day >= cutoff) then fn(day, FixPage(p), id) end
+                if type(p) == "table" and In(day) then fn(day, FixPage(p), id) end
             end
         end
     end
@@ -824,7 +817,7 @@ local function CellSales(cell, svc)
 end
 
 -- Grid, weekday totals and grand total for the filters, plus a per-character
--- table and the characters that have data in the range.
+-- table and the characters that have data in the weeks picked.
 local function Totals()
     local grid, rows, all = {}, {}, { s = 0, g = 0, t = 0 }
     for r = 1, 7 do
@@ -983,7 +976,7 @@ end
 local SVC_NOTE = "With a service picked, gold per hour still divides by all hours worked (time isn't split by service)."
 local TILES = { { "hours", "hours" }, { "gold", "trade gold" }, { "rate", "/ hour" }, { "trades", "trades" } }
 local TILE_TIPS = {
-    hours = { "Hours worked", "Time spent working trade (not paused) in the range, by the characters picked, on both accounts." },
+    hours = { "Hours worked", "Time spent working trade (not paused) in the weeks picked, by the characters picked, on both accounts." },
     gold = { "Trade gold", "Gold buyers put in the trade window in completed trades while you were working "
         .. "(minus any gold you put in), for the service picked. Loot, vendor sales and mail don't count." },
     rate = { "Trade gold per hour worked", "Shows - until 10 minutes have been worked.", SVC_NOTE },
@@ -1004,7 +997,7 @@ local function CellTip(self)
         .. HourName((self.hour + 1) % 24)) or " (whole day)")) or "?"
     local lines = { title }
     if x.s <= 0 then
-        lines[#lines + 1] = "You haven't worked at this time in the range you picked."
+        lines[#lines + 1] = "You haven't worked at this time in the weeks picked."
         return lines
     end
     lines[#lines + 1] = string.format("Worked: %s (h:mm)", Duration(x.s))
@@ -1096,9 +1089,10 @@ local function BuildGrid()
     return grid
 end
 
--- Colour key under the grid, and Weekly totals: the last 8 Monday-Sunday
--- weeks for the Character and Service picked. The range buttons don't apply
--- here: a week strip only makes sense at a fixed length.
+-- Colour key under the grid, and Weekly totals: the last 8 weeks (Tuesday to
+-- Monday, like the period bar) for the Character and Service picked. Always
+-- 8 weeks: the weeks the period bar counts are lit, and clicking a week
+-- picks just that week.
 local BuildWeeks, DrawWeeks
 do
     local WEEKS = 8
@@ -1106,8 +1100,8 @@ do
     local KEY_Y = -96 - (14 + 7 * (CELL_H + 1)) - 6   -- just under the grid
 
     -- "12/07": numbers, so it reads the same on every client language.
-    local function DayLabel(t)
-        return date("%m/%d", t)
+    local function DayLabel(key)
+        return ns.Period.KeyDate(key)
     end
 
     local function BuildKey()
@@ -1173,14 +1167,16 @@ do
             lines[#lines + 1] = "No trade gold the week before."
         end
         if w.current then lines[#lines + 1] = "|cffaaaaaaThis week isn't over yet.|r" end
+        lines[#lines + 1] = "|cffaaaaaaClick to show just this week (here and on Demand).|r"
         lines[#lines + 1] = "|cffaaaaaaThe bar shows trade gold, next to the best of these 8 weeks.|r"
         if SvcFilter() then lines[#lines + 1] = "|cffaaaaaa" .. SVC_NOTE .. "|r" end
         return lines
     end
 
     local function SumTip()
-        return { "Weekly totals", "Trade gold for each Monday to Sunday week, for the character and service picked, "
-            .. "on both accounts. Always the last 8 weeks: the range buttons don't change it.",
+        return { "Weekly totals", "Trade gold for each week (Tuesday to Monday), for the character and service "
+            .. "picked, on both accounts. Always the last 8 weeks: the weeks counted above are lit. "
+            .. "Click a week to show just that week.",
             "Average week: the finished weeks since you started logging (this week isn't counted)." }
     end
 
@@ -1229,27 +1225,29 @@ do
             c.hours = Text(c)
             c.hours:SetPoint("TOPLEFT", 6, -30)
             Tip(c, WeekTip)
+            c:SetScript("OnMouseUp", ns.Safe(function(self)
+                if self.key then ns.Period.Set(self.key) end
+            end))
             box.cells[i] = c
         end
         return box
     end
 
-    -- Noon on the Monday of each week, newest first (noon so daylight saving
-    -- can't move it to another day). One extra week for "vs the week before".
+    -- The first day (a Tuesday) and last day of each week, newest first.
+    -- One extra week for "vs the week before".
     local function WeekStarts()
-        local d = date("*t")
-        local noon = time({ year = d.year, month = d.month, day = d.day, hour = 12 })
-        local monday = noon - ((RowOf(DayKey(noon)) or 1) - 1) * 86400
+        local now = ns.Period.WeekKey()
         local starts = {}
         for i = 1, WEEKS + 1 do
-            local t = monday - (i - 1) * 7 * 86400
-            starts[i] = { t = t, key = DayKey(t) }
+            local key = ns.Period.ShiftKey(now, 1 - i)
+            starts[i] = { key = key, last = ns.Period.ShiftDays(key, 6) }
         end
         return starts
     end
 
     DrawWeeks = function()
         local box = panel.weeks
+        local period = ns.Period.Get()
         local starts = WeekStarts()
         local weeks = {}
         for i = 1, WEEKS + 1 do weeks[i] = { s = 0, g = 0, t = 0 } end
@@ -1302,7 +1300,7 @@ do
         -- that is noise. This week always shows.
         local shown = 1
         for i = 2, WEEKS do
-            if first and first <= DayKey(starts[i].t + 6 * 86400) then shown = i end
+            if first and first <= starts[i].last then shown = i end
         end
         for slot = 1, WEEKS do box.cells[slot]:SetShown(slot <= shown) end
         for i = 1, shown do
@@ -1311,11 +1309,14 @@ do
             w.current = i == 1
             w.prev = (i < shown) and weeks[i + 1] or nil   -- none before logging began
             w.title = (i == 1 and "This week" or (i == 2 and "Last week" or "Week")) .. ": "
-                .. DayLabel(starts[i].t) .. " - " .. DayLabel(starts[i].t + 6 * 86400)
-            c.data = w
-            c.top:SetText(i == 1 and "This week" or (i == 2 and "Last week" or DayLabel(starts[i].t)))
+                .. DayLabel(starts[i].key) .. " - " .. DayLabel(starts[i].last)
+            c.data, c.key = w, starts[i].key
+            c.top:SetText(i == 1 and "This week" or (i == 2 and "Last week" or DayLabel(starts[i].key)))
             if i == 1 then c.top:SetTextColor(1, 0.82, 0) else c.top:SetTextColor(0.6, 0.6, 0.6) end
-            c.edge:SetShown(i == 1)
+            -- Weeks the period bar counts: edge and a brighter box.
+            local counted = ns.Period.Contains(starts[i].key, period)
+            c.edge:SetShown(counted)
+            c.bg:SetVertexColor(1, 1, 1, counted and 0.12 or 0.04)
             if w.s > 0 or w.g > 0 then
                 c.gold:SetText(Short(w.g))
                 c.hours:SetText("|cff999999" .. string.format("%.1f h", w.s / 3600) .. "|r")
@@ -1334,7 +1335,7 @@ do
         local sum, n = 0, 0
         for i = 2, WEEKS do
             -- A week counts once logging had started by its Sunday.
-            if first and first <= DayKey(starts[i].t + 6 * 86400) then
+            if first and first <= starts[i].last then
                 sum, n = sum + weeks[i].g, n + 1
             end
         end
@@ -1350,7 +1351,32 @@ do
     end
 end
 
--- A scrolling table (Sessions, Characters). cols: { { title, width, tip }, ... }
+-- Top sellers sorting: the column picked (settings.salesSort) and its
+-- direction (salesSortAsc; names A-Z first, numbers biggest first).
+local SELL_SORTS = { name = true, sold = true, gold = true, avg = true, asked = true, nopay = true }
+local function SellSort()
+    local s = ns.db.settings.salesSort
+    return SELL_SORTS[s] and s or "sold"
+end
+local function SellAsc()
+    local a = ns.db.settings.salesSortAsc
+    if a == nil then return SellSort() == "name" end
+    return a == true
+end
+local function SellSortBy(key)
+    local s = ns.db.settings
+    if SellSort() == key then
+        s.salesSortAsc = not SellAsc()
+    else
+        s.salesSort, s.salesSortAsc = key, nil
+    end
+    Changed()
+    ns.RefreshSalesPanel()
+end
+local SORT_HINT = "Click to sort by this; click again to reverse."
+
+-- A scrolling table (Sessions, Characters, Top sellers).
+-- cols: { { title, width, tip, sort key (clickable header) }, ... }
 local function BuildList(cols, emptyText, scrollName, top)
     local box = CreateFrame("Frame", nil, panel)
     box:SetPoint("TOPLEFT", 4, top or -80)
@@ -1366,7 +1392,13 @@ local function BuildList(cols, emptyText, scrollName, top)
         local fs = Text(h, "GameFontNormalSmall")
         fs:SetPoint("LEFT", 0, 0)
         fs:SetText(col[1])
-        if col[3] then
+        h.fs = fs
+        if col[4] then
+            h.sortKey = col[4]
+            h:EnableMouse(true)
+            h:SetScript("OnMouseUp", ns.Safe(function(self) SellSortBy(self.sortKey) end))
+            Tip(h, { col[1], col[3] or "", SORT_HINT })
+        elseif col[3] then
             h:EnableMouse(true)
             Tip(h, col[3])
         end
@@ -1461,17 +1493,22 @@ local SESSION_COLS = { { "Day", 66 }, { "Time", 100 }, { "Character", 78 },
 -- Widths sized for the larger skinned font. The Account column stays in the
 -- list (so cell numbers don't move) but is always hidden: a character from
 -- the linked account gets an "(other)" tag after its name instead.
-local CHAR_COLS = { { "Character", 130 }, { "Account", 4 }, { "Hours", 54, "Hours worked (not paused) in the range." },
+local CHAR_COLS = { { "Character", 130 }, { "Account", 4 }, { "Hours", 54, "Hours worked (not paused) in the weeks picked." },
     { "Enchants", 72 }, { "Portals", 64 }, { "Food", 54, "Conjured food and water you traded." },
     { "Other", 60, "Trades with no enchant, portal or food: tips, mats and so on." },
     { "Total", 70, "All trade gold." }, { "Trades", 58 },
     { "Gold / h", 66, "All trade gold per hour worked on that character." } }
-local TIP_COLS = { { "Enchant / service", 200 },
-    { "Jobs", 46, "Jobs done: each enchant counts once (a buyer's trades within 15 minutes are one job); "
-        .. "each portal, food or other trade counts once." },
-    { "Total", 70, "All gold paid for it." },
-    { "Average", 70, "Average gold per job." },
-    { "No pay", 60, "Share of jobs where they paid nothing." } }
+-- Top sellers: one flat list, sorted by the header clicked.
+local SELL_COLS = { { "Enchant / service", 200, "Every enchant you sold or were asked for, plus Portals, "
+        .. "Food & water and Other, in one list.", "name" },
+    { "Sold", 50, "Jobs done: each enchant counts once (a buyer's trades within 15 minutes are one job); "
+        .. "each portal, food or other trade counts once.", "sold" },
+    { "Gold", 66, "All gold paid for it.", "gold" },
+    { "Avg", 62, "Average gold per job.", "avg" },
+    { "Asked", 54, "People who asked for it (from the Demand view, added up week by week). Demand keeps "
+        .. "26 weeks, so with All this covers those. Hidden when a character is picked (asks aren't per character).",
+        "asked" },
+    { "No pay", 58, "Share of jobs where they paid nothing.", "nopay" } }
 
 local VIEWS = { grid = true, sessions = true, chars = true, tips = true, customers = true }
 local function View()
@@ -1479,7 +1516,7 @@ local function View()
     return VIEWS[v] and v or "grid"
 end
 
--- The characters to cycle through: those with data in the range, sorted.
+-- The characters to cycle through: those with data in the weeks picked, sorted.
 local function CharList(chars)
     local list = {}
     for key in pairs(chars) do list[#list + 1] = key end
@@ -1494,7 +1531,7 @@ local function Build(parent)
     panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.98)
     panel.bg:SetAllPoints()
 
-    -- Top line: view, range, Record, Reset.
+    -- Top line: views, Gold / hour (Best times only), Record, Reset.
     panel.viewGrid = Button(panel, "Best times", 76, function()
         ns.db.settings.salesView = nil
     end, "Show which days and hours you made the most per hour worked.")
@@ -1507,32 +1544,24 @@ local function Build(parent)
         ns.db.settings.salesView = "chars"
     end, "Show each character on both accounts: hours worked and trade gold per service.")
     panel.viewChars:SetPoint("LEFT", panel.viewList, "RIGHT", 2, 0)
-    panel.viewTips = Button(panel, "Tips", 44, function()
+    panel.viewTips = Button(panel, "Top sellers", 76, function()
         ns.db.settings.salesView = "tips"
-    end, "Show what each enchant (and portals, food and other trades) earns per job: average, total "
-        .. "and how often they paid nothing.")
+    end, "Show every enchant (and portals, food and other trades) in one list: how many you sold, gold, "
+        .. "average per job, how many asked and how often they paid nothing. Click a column to sort by it.")
     panel.viewTips:SetPoint("LEFT", panel.viewChars, "RIGHT", 2, 0)
     panel.viewCust = Button(panel, "Customers", 74, function()
         ns.db.settings.salesView = "customers"
     end, "Show your repeat customers on both accounts: visits, gold paid, gold per visit, no-tips and last seen.")
     panel.viewCust:SetPoint("LEFT", panel.viewTips, "RIGHT", 2, 0)
 
-    panel.ranges = {}
-    local prev = panel.viewCust
-    for i, r in ipairs(RANGES) do
-        local b = Button(panel, r[2], 38, function()
-            ns.db.settings.salesRange = r[1]
-        end, (r[1] == 0 and "Count everything kept (up to a year)."
-            or ("Count only the last " .. r[1] .. " days.")) .. " Weekly totals always show the last 8 weeks.")
-        b:SetPoint("LEFT", prev, "RIGHT", i == 1 and 10 or 2, 0)
-        b.days = r[1]
-        panel.ranges[i] = b
-        prev = b
-    end
+    panel.metric = Button(panel, "Gold / hour", 96, function()
+        ns.db.settings.salesMetric = (not MetricTrades()) and "trades" or nil
+    end, "Switch the colours and Best times between trade gold per hour and trades per hour.")
+    panel.metric:SetPoint("LEFT", panel.viewCust, "RIGHT", 8, 0)
 
     local rec = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     rec:SetSize(22, 22)
-    rec:SetPoint("LEFT", prev, "RIGHT", 8, 0)
+    rec:SetPoint("LEFT", panel.viewCust, "RIGHT", 112, 0)
     rec.text = Text(panel)
     rec.text:SetPoint("LEFT", rec, "RIGHT", 2, 0)
     rec.text:SetText("Record")
@@ -1557,8 +1586,11 @@ local function Build(parent)
     panel.off:SetPoint("LEFT", panel.tiles.trades, "RIGHT", 10, 0)
     panel.off:SetText("|cffff6060Recording is off|r")
 
-    -- Filters: character and service (cycle buttons).
-    panel.charBtn = Button(panel, "Character: All", 170, function(_, mouse)
+    -- The weeks counted (the same bar as on Demand), then the filters:
+    -- character and service (cycle buttons).
+    panel.period = ns.Period.Bar(panel)
+    panel.period:SetPoint("TOPLEFT", 4, -58)
+    panel.charBtn = Button(panel, "All characters", 140, function(_, mouse)
         local list = panel.charList or {}
         local cur = CharFilter()
         local idx = 0
@@ -1567,9 +1599,9 @@ local function Build(parent)
         if idx > #list then idx = 0 elseif idx < 0 then idx = #list end
         ns.db.settings.salesChar = list[idx]
     end, "Which character to count: All, or one character (from either account). "
-        .. "Click: next. Right-click: previous. Only characters with data in the range are listed.")
-    panel.charBtn:SetPoint("TOPLEFT", 4, -58)
-    panel.svcBtn = Button(panel, "Service: All", 130, function(_, mouse)
+        .. "Click: next. Right-click: previous. Only characters with data in the weeks picked are listed.")
+    panel.charBtn:SetPoint("TOPLEFT", 4 + panel.period.width + 4, -58)
+    panel.svcBtn = Button(panel, "All services", 116, function(_, mouse)
         local cur = SvcFilter()
         local idx = 1
         for i, s in ipairs(SVC_LIST) do if s[1] == cur then idx = i end end
@@ -1581,10 +1613,6 @@ local function Build(parent)
         .. "Food & water (you gave conjured food or water) or Other (tips and the rest). "
         .. "Click: next. Right-click: previous.")
     panel.svcBtn:SetPoint("LEFT", panel.charBtn, "RIGHT", 4, 0)
-    panel.metric = Button(panel, "Gold / hour", 110, function()
-        ns.db.settings.salesMetric = (not MetricTrades()) and "trades" or nil
-    end, "Switch the colours and Best times between trade gold per hour and trades per hour.")
-    panel.metric:SetPoint("TOPRIGHT", -4, -58)
 
     -- Best times view.
     panel.best = Text(panel)
@@ -1594,10 +1622,10 @@ local function Build(parent)
     panel.weeks = BuildWeeks()
 
     panel.list = BuildList(SESSION_COLS,
-        "No sessions in this range yet. Click Clock in on the Trade tab to begin one.",
+        "No sessions in these weeks. Click Clock in on the Trade tab to begin one.",
         "PoogeyToolsSalesSessionScroll")
-    panel.chars = BuildList(CHAR_COLS, "No characters have worked in this range yet.", "PoogeyToolsSalesCharScroll")
-    panel.tips = BuildList(TIP_COLS, "No paid jobs in this range yet.", "PoogeyToolsSalesTipScroll", -98)
+    panel.chars = BuildList(CHAR_COLS, "No characters worked in these weeks.", "PoogeyToolsSalesCharScroll")
+    panel.tips = BuildList(SELL_COLS, "Nothing sold or asked for in these weeks.", "PoogeyToolsSalesTipScroll", -98)
     panel.tipLine = Text(panel)
     panel.tipLine:SetPoint("TOPLEFT", 4, -82)
     panel.tipLine:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
@@ -1650,7 +1678,7 @@ local function DrawGrid(grid, rows)
         else
             t.text:SetText(RateText(Rate(rows[r])) .. "/h  |cff999999" .. string.format("%.1fh", secs / 3600) .. "|r")
         end
-        -- Weekdays you never worked (in the range) are dimmed.
+        -- Weekdays you never worked (in the weeks picked) are dimmed.
         local shade = secs > 0 and 1 or 0.45
         panel.grid.labels[r]:SetTextColor(shade, shade, shade)
     end
@@ -1828,40 +1856,98 @@ local function TipStats()
     return out, all
 end
 
-local SVC_ORDER = { ench = 1, port = 2, food = 3, other = 4 }
-
+-- Top sellers: every enchant and service in one list, sorted by the column
+-- picked (SellSort). Enchants people asked for (Demand view, same weeks)
+-- but you never sold show with Sold 0, so the bottom of the list means
+-- something. Asks are joined on the recipe name only; an enchant the trade
+-- window named differently just shows as its own row.
 local function DrawTips()
     local box = panel.tips
     local stats, all = TipStats()
-    local list = {}
+    local charF, svcF = CharFilter(), SvcFilter()
+    -- Asks are counted for the whole account, so not with a character picked.
+    local asked
+    if not charF and (not svcF or svcF == "ench") and ns.DemandTotals then
+        local p = ns.Period.Get()
+        asked = ns.DemandTotals(p.from, p.to)
+    end
+    local list, byKey = {}, {}
     for key, o in pairs(stats) do
         if o.n > 0 then
-            o.key, o.avg = key, o.g / o.n
+            o.key = key
             list[#list + 1] = o
+            byKey[key] = o
         end
     end
+    if type(asked) == "table" then
+        for recipe, e in pairs(asked) do
+            local n = type(e) == "table" and Num(e.n) or 0
+            if type(recipe) == "string" and n > 0 then
+                local key = "e:" .. recipe:sub(1, 60)
+                local o = byKey[key]
+                if not o and (not svcF or svcF == "ench") then
+                    o = { n = 0, g = 0, z = 0, svc = "ench", key = key }
+                    byKey[key] = o
+                    list[#list + 1] = o
+                end
+                if o then o.asked = (o.asked or 0) + n end
+            end
+        end
+    else
+        asked = nil
+    end
+    -- Sort values: a missing one (no jobs, or a service with no asks) is -1.
+    for _, o in ipairs(list) do
+        o.label = o.svc == "ench" and EnchantName(o.key:sub(3)) or (SVC_NAME[o.svc] or o.key)
+        o.name = o.label:lower()
+        o.sold, o.gold = o.n, o.g
+        o.avg = o.n > 0 and o.g / o.n or -1
+        o.nopay = o.n > 0 and o.z / o.n or -1
+        if asked and o.svc == "ench" then o.asked = o.asked or 0 end
+        o.askedV = o.asked or -1
+    end
+    local key, asc = SellSort(), SellAsc()
+    if key == "asked" and not asked then key, asc = "sold", false end
+    local field = key == "asked" and "askedV" or key
     table.sort(list, function(a, b)
-        if a.svc ~= b.svc then return SVC_ORDER[a.svc] < SVC_ORDER[b.svc] end
-        if a.avg ~= b.avg then return a.avg > b.avg end
+        local va, vb = a[field], b[field]
+        if va ~= vb then
+            if asc then return va < vb end
+            return va > vb
+        end
+        -- Same number sold: the more asked-for first.
+        if key == "sold" and a.askedV ~= b.askedV then return a.askedV > b.askedV end
+        if a.name ~= b.name then return a.name < b.name end
         return a.key < b.key
     end)
+    -- Headers: the sort column gets v (biggest first) or ^ (smallest first).
+    for c, h in ipairs(box.heads) do
+        local title = SELL_COLS[c][1]
+        if h.sortKey == key then title = title .. (asc and " ^" or " v") end
+        h.fs:SetText(title)
+    end
     for n, o in ipairs(list) do
         local row = ListRow(box, n)
         local c = row.cells
-        local label = o.svc == "ench" and EnchantName(o.key:sub(3)) or ("|cffffd100" .. SVC_NAME[o.svc] .. "|r")
-        c[1]:SetText(label)
-        c[2]:SetText(tostring(math.floor(o.n)))
-        c[3]:SetText(Short(o.g))
-        c[4]:SetText("|cffffffff" .. Short(o.avg) .. "|r")
-        local pct = math.floor(o.z / o.n * 100 + 0.5)
-        c[5]:SetText(pct > 0 and ((pct >= 25 and "|cffff6060" or "") .. pct .. "%" .. (pct >= 25 and "|r" or "")) or "0%")
+        c[1]:SetText(o.svc == "ench" and o.label or ("|cffffd100" .. o.label .. "|r"))
+        c[2]:SetText(o.n > 0 and tostring(math.floor(o.n)) or "|cff8888880|r")
+        c[3]:SetText(o.n > 0 and Short(o.g) or "|cff555555-|r")
+        c[4]:SetText(o.n > 0 and ("|cffffffff" .. Short(o.g / o.n) .. "|r") or "|cff555555-|r")
+        c[5]:SetText(o.asked and tostring(math.floor(o.asked)) or "|cff555555-|r")
+        if o.n > 0 then
+            local pct = math.floor(o.z / o.n * 100 + 0.5)
+            c[6]:SetText(pct > 0 and ((pct >= 25 and "|cffff6060" or "") .. pct .. "%" .. (pct >= 25 and "|r" or "")) or "0%")
+        else
+            c[6]:SetText("|cff555555-|r")
+        end
         row:Show()
     end
-    FinishList(box, #list)
+    -- Asked only shows when there are asks to show.
+    FinishList(box, #list, { [5] = not asked })
     -- Summary: average, no-pay share, best enchant with 3+ jobs.
     local poor = all.poor >= 1 and ("   |cffffd100Poor:|r |cffff6060" .. math.floor(all.poor) .. "|r") or ""
     if all.n == 0 then
-        panel.tipLine:SetText("|cff888888Nothing paid yet in this range.|r" .. poor)
+        panel.tipLine:SetText("|cff888888Nothing paid in these weeks.|r" .. poor)
         return
     end
     local best
@@ -1871,7 +1957,7 @@ local function DrawTips()
     local parts = { "|cffffd100Average:|r " .. Short(all.g / all.n) .. " a job",
         "|cffffd100No pay:|r " .. math.floor(all.z / all.n * 100 + 0.5) .. "%" }
     if best then
-        parts[#parts + 1] = "|cffffd100Best payer:|r " .. EnchantName(best.key:sub(3)) .. " (" .. Short(best.avg) .. ")"
+        parts[#parts + 1] = "|cffffd100Best payer:|r " .. best.label .. " (" .. Short(best.avg) .. ")"
     end
     panel.tipLine:SetText(table.concat(parts, "   ") .. poor)
 end
@@ -1883,13 +1969,12 @@ end
 
 -- Customers view: only the view buttons and the customer list show.
 local SALES_ONLY = { "rec", "reset", "off", "best", "metric", "grid", "list", "chars", "tips", "tipLine",
-    "charBtn", "svcBtn", "key", "weeks" }
+    "charBtn", "svcBtn", "key", "weeks", "period" }
 local function ShowCustomers(on)
     for _, k in ipairs(SALES_ONLY) do
         if panel[k] and on then panel[k]:Hide() end
     end
     if on then panel.rec.text:Hide() else panel.rec.text:Show(); panel.rec:Show(); panel.reset:Show() end
-    for _, b in ipairs(panel.ranges) do b:SetShown(not on) end
     for _, t in pairs(panel.tiles) do t:SetShown(not on) end
     if panel.regs then panel.regs:SetShown(on) end
 end
@@ -1911,7 +1996,9 @@ function ns.RefreshSalesPanel()
     end
     local armed = panel.reset.armed and GetTime() - panel.reset.armed < 4
     -- Redrawn only when something changed (the window refreshes every second).
-    local sig = table.concat({ dirty, view, Range(), tostring(MetricTrades()), tostring(Recording()),
+    local period = ns.Period.Get()
+    local sig = table.concat({ dirty, view, period.value, period.to, SellSort(), tostring(SellAsc()),
+        ns.DemandStamp and ns.DemandStamp() or 0, tostring(MetricTrades()), tostring(Recording()),
         tostring(armed), tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H"),
         math.floor((panel:GetHeight() or 0) / 10) }, "|")
     if sig == drawnSig then return end
@@ -1921,8 +2008,8 @@ function ns.RefreshSalesPanel()
     ns.Skin.SetSelected(panel.viewList, view == "sessions")
     ns.Skin.SetSelected(panel.viewChars, view == "chars")
     ns.Skin.SetSelected(panel.viewTips, view == "tips")
-    local range = Range()
-    for _, b in ipairs(panel.ranges) do ns.Skin.SetSelected(b, b.days == range) end
+    panel.period:Show()
+    panel.period.Update()
     panel.rec:SetChecked(Recording())
     panel.off:SetShown(not Recording())
     panel.reset:SetText(armed and "Sure?" or "Reset")
@@ -1930,10 +2017,10 @@ function ns.RefreshSalesPanel()
     local grid, rows, all, chars = Totals()
     panel.charList = CharList(chars)
     local charF, svcF = CharFilter(), SvcFilter()
-    panel.charBtn:SetText("Character: " .. (charF and CharName(charF) or "All"))
-    local svcName = "All"
+    panel.charBtn:SetText(charF and CharName(charF) or "All characters")
+    local svcName = "All services"
     for _, s in ipairs(SVC_LIST) do if s[1] == svcF then svcName = s[2] end end
-    panel.svcBtn:SetText("Service: " .. svcName)
+    panel.svcBtn:SetText(svcName)
     panel.metric:SetText(MetricTrades() and "Trades / hour" or "Gold / hour")
 
     local tiles = panel.tiles

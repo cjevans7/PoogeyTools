@@ -539,8 +539,14 @@ characters in, or straight away from your other account once linked.
     Whispers that don't name one ("ty", guild chat) don't count, and neither
     do your own characters. Each person counts **once per enchant per week**,
     however often they ask or repost.
-  - Four tiles at the top sum up the week: **Asks** (different people
-    who asked), **Given** (enchants you actually put on someone's item in a
+  - **Which weeks:** the bar under the tiles picks them, the same bar
+    as on the Sales view (one pick for both): **This wk**, **Last wk**,
+    **4 wk** (the default), **12 wk** or **All** (26 weeks are kept).
+    **<** and **>** step one week at a time, and clicking a bar on the
+    chart shows just that week. A single week picked that way is forgotten
+    at /reload; the preset buttons are remembered.
+  - Four tiles sum up the weeks picked: **Asks** (people who asked, added
+    up week by week), **Given** (enchants you actually put on someone's item in a
     completed trade), **Traded** (people who asked or got an enchant, then
     finished a trade with you while working) and **Per hour** (asks per
     hour worked, or given per hour when **Given** is ticked; "-" until
@@ -553,15 +559,16 @@ characters in, or straight away from your other account once linked.
     counted people, so older weeks may look a little lower). Someone you enchanted without
     them asking doesn't count as asking. Enchants you give also move up
     your ad's "most wanted" order.
-  - The table lists the **top 10** enchants asked for or given that week,
-    most wanted first, named with their slot ("Weapon: Crusader",
-    "Necklace: Deflection"): **Asks** and **Given** (green). Once the week
-    before has data, **Last wk** and **Change** (green up, red down, "new")
-    appear too. Hover a row to see how many asked by whisper vs on the
-    Board. Tick **Show all** (on the top line, next to **Given**), or click
-    the "+N more" line, to list every enchant, grouped by slot (Weapon,
-    Chest, Bracer...), busiest slot first. You can click a box's words as
-    well as the box.
+  - The table lists **every** enchant asked for or given in the weeks
+    picked, in one list, named with their slot ("Weapon: Crusader",
+    "Necklace: Deflection"): **Asks** and **Given** (green), most asked
+    first. **Click a column title** to sort by it; click it again to flip
+    the order (least asked first, most given, and so on). Once the same
+    number of weeks just before has data, **Wk before** (or **Prev 4 wk**)
+    and **Change** (green up, red down, "new") appear too. With **This wk**
+    the week isn't over, so it usually looks lower than the week before.
+    Hover a row to see how many asked by whisper vs on the Board. You can
+    click a box's words as well as the box.
   - Speed to boots: a plain ask ("boots speed", "run speed") counts (and is
     tagged on Board and Requests rows) as
     **Boots: Speed** when the character you're on knows "Enchant Boots -
@@ -569,11 +576,11 @@ characters in, or straight away from your other account once linked.
     Minor Speed. Asks already recorded before this change stay as they were.
     (Your ad still lists Minor Speed unless you tick Boots Speed in the Ad
     view.)
-  - The chart shows the weeks with data out of the last 8 (the week shown
-    in blue; empty weeks are left out). By default it's
-    everyone asking; **click an enchant row** to chart just that enchant
-    (click it again to go back). Hover a bar for its numbers; click a bar to
-    show that week in the table. **<** and **>** step through weeks.
+  - The chart shows the weeks with data out of the 8 ending with the last
+    week picked (the weeks counted are bright blue; empty weeks are left
+    out). By default it's everyone asking; **click an enchant row** to
+    chart just that enchant (click it again to go back). Hover a bar for
+    its numbers; click a bar to show just that week.
   - Tick **Per hour** to chart asks per hour worked, so a week you worked
     less doesn't look like a quiet week.
   - Tick **Given** to chart the enchants you gave instead of the asks.
@@ -598,11 +605,15 @@ characters in, or straight away from your other account once linked.
     their item), **Food & water** (you gave them conjured food or water),
     **Portals** (you cast a mage portal in the 5 minutes before the trade,
     or within 3 minutes after it) or **Other** (tips and everything else).
-  - Pick the range at the top: the last **2 wk**, **4 wk**, **12 wk**, or
-    **All** (up to a year is kept). Four tiles sum it up: hours worked,
+  - Pick the weeks on the bar under the tiles (the same pick as the
+    Demand view): **This wk**, **Last wk**, **4 wk** (the default),
+    **12 wk** or **All** (up to a year is kept). **<** and **>** step one
+    week at a time; clicking a week in **Weekly totals** shows just that
+    week. Weeks run Tuesday to Monday. Four tiles sum it up: hours worked,
     trade gold, trade gold per hour, and trades.
-  - **Character** and **Service** buttons pick what to count (click for the
-    next choice, right-click for the previous one). Time isn't split by
+  - The **All characters** and **All services** buttons after the weeks
+    pick what to count (click for the next choice, right-click for the
+    previous one). Time isn't split by
     service, so Portals gold per hour divides Portals gold by all the hours
     those characters worked.
   - **Best times** shows a grid, one row per weekday and one square per
@@ -613,13 +624,14 @@ characters in, or straight away from your other account once linked.
     rates. **Whole day** at the right shows each weekday's gold per hour and
     hours worked ("91g/h  7.1h"). The **Best gold per hour:** line names
     your top 3 hour slots (only slots with 30+ minutes worked).
-    The **Gold / hour** button switches it all to trades per hour.
-  - **Weekly totals**, under the grid, shows the last 8 weeks (Monday to
-    Sunday) with trade gold, hours and a bar comparing them, plus this week
+    The **Gold / hour** button (top line) switches it all to trades per hour.
+  - **Weekly totals**, under the grid, shows the last 8 weeks (Tuesday to
+    Monday) with trade gold, hours and a bar comparing them, plus this week
     so far, last week and your average finished week (once there are two).
-    Weeks from before you started logging are left out. Hover a week for its
-    numbers and the change from the week before. It always covers 8 weeks,
-    whatever range is picked, and follows the Character and Service
+    The weeks picked on the bar are lit; click a week to show just that
+    week. Weeks from before you started logging are left out. Hover a week
+    for its numbers and the change from the week before. It always covers
+    8 weeks, whatever is picked, and follows the character and service
     buttons. It hides when the window is too short.
   - **Sessions** lists each time you worked, newest first: day, start and
     end time, character, time worked, trade gold, trades, **Net** (all
@@ -628,24 +640,31 @@ characters in, or straight away from your other account once linked.
     out** (or **Reset** in the floating window, which starts a new
     one). A session that ended with the game closing (or is still running
     on your other account) shows its end as "?".
-  - **Characters** lists every character that worked in the range, on both
+  - **Characters** lists every character that worked in the weeks picked, on both
     accounts: hours, trade gold from Enchants, Portals, Food and Other, the
     total, trades and gold per hour ("(other)" after a name marks one from
     your linked account). Portals and Food only show when one of
     them sold some; Sessions' Asks and Poor columns only show when a
     session has some.
   - **Customers** lists your repeat customers (see Regulars above).
-  - **Tips** shows what each enchant earns: jobs, total gold, **average** per
-    job and **No pay** (the share of jobs where they paid nothing; red at
-    25% or more), best average first, then Portals, Food & water and Other.
-    The line above sums it up: your average per job, overall no-pay share
+  - **Top sellers** puts every enchant, plus Portals, Food & water and
+    Other, in **one list**: **Sold** (jobs), **Gold**, **Avg** per job,
+    **Asked** (people who asked for it on the Demand view in the same
+    weeks) and **No pay** (the share of jobs where they paid nothing; red
+    at 25% or more). Most sold first; **click a column title** to sort by
+    it and again to flip it, so least sold, best average or most asked are
+    one click away. Enchants people asked for but you never sold show with
+    **Sold 0**, the most asked of them first. **Asked** is hidden with one
+    character picked (asks are counted for the whole account), with a
+    service other than Enchants picked, and when there are no asks; Demand keeps 26 weeks, so with **All** it covers
+    those. Asks are matched to sales by the recipe name. The line above sums it up: your average per job, overall no-pay share
     and best-paying enchant (with at least 3 jobs). A buyer's trades within
     15 minutes count as one job: gold they send before the enchant (say,
     mats and gold up front) or after it counts toward that enchant, split
     evenly when they got several. A trade with no gold and no enchant,
     portal or food (handing over mats) isn't counted as a job. The
     Character and Service buttons apply. The line also shows **Poor**: how
-    many times you clicked **Poor** (the no-tip whisper) in the range, on
+    many times you clicked **Poor** (the no-tip whisper) in the weeks picked, on
     the character picked. Sessions has a **Poor** column too (clicks
     while that session was open).
   - **Demand per session:** Sessions has an **Asks** column: how many
@@ -1064,7 +1083,8 @@ has new ones; it never deletes anything from BugSack.
   anything else is just shown on the Requests row. Ad ranking learns from
   given enchants even with Record unticked. An older version on your other account
   ignores the given counts it receives (it still gets the asks). A week starts at
-  midnight on Tuesday, your computer's time (not the server's reset hour).
+  midnight on Tuesday, your computer's time (not the server's reset hour);
+  the Sales view's weeks start the same way.
   Buyers are stored by name without their realm, so two buyers with the
   same name on different realms count as one. Demand uses
   the same English enchant guesses as the tags, so a vague or unusual
@@ -1078,9 +1098,10 @@ has new ones; it never deletes anything from BugSack.
   "after" link), and only the classic city portals (or spells named
   "Portal: ..." in English) are recognised. Food & water knows the classic
   conjured foods and waters (or anything named "Conjured ..." in English).
-  Tips group a buyer's trades into one job only within 15 minutes, and a
+  Top sellers groups a buyer's trades into one job only within 15 minutes, and a
   /reload in the middle of a job splits it. Free food or water counts as a
-  job that paid nothing.
+  job that paid nothing. Top sellers matches asks to sales by recipe name,
+  so an enchant the trade window named differently shows as two rows.
 - The mats panel hangs below the trade window (or below the enchant popup,
   wherever that is), so on a small screen with a tall popup its bottom can
   run off the screen.
