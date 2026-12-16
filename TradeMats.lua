@@ -574,7 +574,7 @@ ns.On("TRADE_CLOSED", function()
     end
 end)
 for _, ev in ipairs({ "TRADE_TARGET_ITEM_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_UPDATE", "BAG_UPDATE",
-        "TRADE_ACCEPT_UPDATE" }) do
+        "TRADE_ACCEPT_UPDATE", "TRADE_MONEY_CHANGED" }) do   -- money: the Tip? button
     ns.On(ev, Refresh)
 end
 
@@ -956,6 +956,74 @@ local function CreatePopup()
     accept:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.Skin.Button(accept)
     f.accept = accept
+
+    -- Tip?: whispers your tip nudge (Trade > Setup) to who you're trading.
+    -- Only from your click, once per trade; a blank message hides it.
+    local TIP_W = 62
+    local function TipMsg()
+        local s = ns.TradeSettings and ns.TradeSettings()
+        local m = s and type(s.tipAsk) == "string" and strtrim(s.tipAsk) or ""
+        return m ~= "" and m or nil
+    end
+    local function TheirGold()
+        local m = api.TradeMoney and api.TradeMoney()
+        return (type(m) == "number" and not api.IsSecret(m)) and m or 0
+    end
+    local tip = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    tip:SetSize(TIP_W, 22)
+    tip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
+    -- Once per person per 10 minutes, even across trades (no repeat nudges).
+    local ASK_AGAIN = 600
+    local askedAt = {}
+    local function Asked(who)
+        return who and askedAt[who] and GetTime() - askedAt[who] < ASK_AGAIN or false
+    end
+    -- Live once the enchant is on their item and they've put in no gold.
+    local function EnchantOn()
+        local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+        return api.TradeTargetEnchant(slot) and true or false
+    end
+    tip:SetScript("OnClick", ns.Safe(function()
+        local who, msg = panel and panel.target, TipMsg()
+        if not who or not msg or Asked(who) or not ns.TradeWhisper then return end
+        if not EnchantOn() or TheirGold() > 0 then return end
+        askedAt[who] = GetTime()    -- set first: a double-click sends nothing more
+        if not ns.TradeWhisper(msg, who) then askedAt[who] = nil end
+        f.UpdateTip()
+    end))
+    tip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local who, msg = panel and panel.target, TipMsg()
+        GameTooltip:AddLine("Whispers " .. (who or "them") .. ": \"" .. (msg or "") .. "\"", 1, 1, 1, true)
+        GameTooltip:AddLine("Once per person (again after 10 minutes), only from your click.", 0.6, 0.6, 0.6, true)
+        local gold = TheirGold()
+        if Asked(who) then
+            GameTooltip:AddLine("You've already asked " .. (who or "them") .. ".", 1, 0.82, 0, true)
+        elseif gold > 0 then
+            GameTooltip:AddLine("They've put in " .. (ns.FormatMoney and ns.FormatMoney(gold) or (gold .. "c"))
+                .. " already.", 1, 0.82, 0, true)
+        elseif not EnchantOn() then
+            GameTooltip:AddLine("Works once the enchant is on their item.", 1, 0.82, 0, true)
+        end
+        GameTooltip:AddLine("Change it, or blank it to hide this button, under Trade > Setup.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(tip)
+    f.tip = tip
+    -- Shows Tip? only with a message and someone to send it to; Accept
+    -- takes the whole row otherwise.
+    function f.UpdateTip()
+        local show = not f.short and TipMsg() and panel and panel.target and true or false
+        accept:ClearAllPoints()
+        accept:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 8)
+        accept:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", show and -(14 + TIP_W) or -10, 8)
+        if not show then tip:Hide(); return end
+        local asked = Asked(panel.target)
+        tip:SetText(asked and "Asked" or "Tip?")
+        if asked or not EnchantOn() or TheirGold() > 0 then tip:Disable() else tip:Enable() end
+        tip:Show()
+    end
     f:Hide()
     -- The mats panel moves under the popup while it's up, back up after.
     f:SetScript("OnShow", ns.Safe(function() PlacePanel() end))
@@ -1143,12 +1211,13 @@ UpdatePopup = function()
     end
     -- With an item, Accept is live once an enchant is waiting on it. With
     -- nothing to enchant, it's live straight away (still only your click).
+    popup.UpdateTip()   -- first: Accept's text depends on whether Tip? shows
     local slot = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
     if not full or api.TradeTargetEnchant(slot) then
         popup.accept:SetText("Accept trade")
         popup.accept:Enable()
     else
-        popup.accept:SetText("Accept trade (enchant first)")
+        popup.accept:SetText(popup.tip and popup.tip:IsShown() and "Enchant first" or "Accept trade (enchant first)")
         popup.accept:Disable()
     end
     popup:SetHeight(h)

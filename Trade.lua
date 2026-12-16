@@ -79,6 +79,8 @@ local function S()
     -- Regulars.lua: the thank-you for returning customers (blank = normal one).
     if t.regThanks == nil and ns.RegularsDefaultThanks then t.regThanks = ns.RegularsDefaultThanks end
     if t.noTip == nil then t.noTip = "All good, broke days happen to the best of us. GL!" end
+    -- TradeMats.lua: the Tip? button on the enchant popup (blank = no button).
+    if t.tipAsk == nil then t.tipAsk = "No pressure, but tips are appreciated if you can spare a little :)" end
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
@@ -3516,6 +3518,8 @@ local function CreateSetup(parent)
     Box("backMsg", BOX_W)
     Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB auto-reply below",
         function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
+    Label("Tip nudge, sent by the Tip? button on the enchant popup during a trade (blank = none, and hides the button)")
+    Box("tipAsk", BOX_W)
     Label("BRB auto-reply to whispers (blank = the BRB message; {time} = server time you're back)")
     Box("brbReply", BOX_W)
     Label("BRB: minutes until you're back (for {time})")

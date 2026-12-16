@@ -114,7 +114,7 @@ local SECTIONS = {
             "Press *Back* (same button) when you return: it clears /afk, tells the group you're back and goes back to work. Edit the messages, auto-replies and minutes in *Setup*. {time} in a message becomes the server time you'll be back.",
             "One toolbar along the top: *Board*, *Ad*, *Setup* and (on the Board) *Recipes* on the left; *BRB*, *Clock in*, *Lunch break*, *Post ad* and *Pop out* on the right.",
             "*Pop out* moves Trade into its own window. *Dock* or its X puts it back.",
-            "*Setup* (in the Trade tab) has every switch: quick reply, thank-you and no-tip (*Poor*) whispers, sounds, floating window and more. Only the enchant popup's switches are in `/poogey config`.",
+            "*Setup* (in the Trade tab) has every switch: quick reply, thank-you, tip nudge (*Tip?*) and no-tip (*Poor*) whispers, sounds, floating window and more. Only the enchant popup's switches are in `/poogey config`.",
         },
         tips = {
             "It keeps going through /reload and relogs, and never counts time you're offline.",
@@ -235,6 +235,7 @@ local SECTIONS = {
             "Already enchanted? The game asks to replace it: click the same row again (or double-click), or click Yes on its question.",
             "Once the enchant shows on their item, click the row again or *Accept trade*. They still accept on their side.",
             "It hangs under the game's trade window. Drag the trade window anywhere (see below) and the popup comes with it.",
+            "No gold in the trade? *Tip?* (next to Accept) whispers them a polite tip nudge. It works once the enchant is on their item and they've put in no gold, and only once per person (again after 10 minutes). Change or blank the message under *Setup*.",
             "Rather have it beside the *Working trade* window? Tick that box in `/poogey config`. It then sits right beside that window while it's open, and also shows for mats-only trades with just *Accept trade* (check what they put in first).",
             "When the trade completes, the enchant that went on their item is saved: it shows on their Requests row and counts as *given* on the Demand view (*Sales* tab). Enchants cast by hand from your Enchanting window count too.",
         },

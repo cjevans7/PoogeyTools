@@ -366,7 +366,14 @@ characters in, or straight away from your other account once linked.
     only speaks up when something needs you (once, not on every click).
     The enchant goes on when you both click Trade. Once the enchant shows on
     their item, the popup's **Accept trade** button accepts on your side
-    (same as the Trade button); they still accept on theirs. Nothing is ever cast
+    (same as the Trade button); they still accept on theirs. Next to it,
+    **Tip?** whispers them your tip nudge ("No pressure, but tips are
+    appreciated if you can spare a little :)" by default; change it under
+    Setup, or blank it to hide the button). It only works once the enchant
+    is on their item and they've put no gold in, and only once per person
+    (again after 10 minutes); it's never sent without your click. It's on
+    the popup, so it only shows in trades where they put in an item to
+    enchant. Nothing is ever cast
     without your click. The X hides it until the next trade; turn it off in
     Interface Options (`/poogey config`). It hides during combat and comes
     back after.
@@ -519,7 +526,7 @@ characters in, or straight away from your other account once linked.
       key posts exactly like clicking the button. Or use `/poogey ad` in a
       macro on your action bar.
   - **Setup** holds all of the above (except the ad) plus the quick reply,
-    the thank-you and no-tip (**Poor**) whispers, how long posts stay, and the sound and floating
+    the thank-you, tip nudge (**Tip?**) and no-tip (**Poor**) whispers, how long posts stay, and the sound and floating
     window switches. The enchant popup's on/off switch is the one Trade
     setting that lives in Interface Options instead (see Settings).
 - **Regulars (repeat customers):** the addon remembers everyone who buys
