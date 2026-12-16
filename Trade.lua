@@ -2010,7 +2010,8 @@ function ns.TradeBuyer(name)
     local req = FindRequest(name)
     if type(req) == "table" and type(req.msgs) == "table" then
         for _, m in ipairs(req.msgs) do
-            if type(m) == "table" and not m[3] and type(m[2]) == "string" then
+            -- Not the addon's own notes ("(trade completed: ...)", "(auto-invited)").
+            if type(m) == "table" and not m[3] and type(m[2]) == "string" and not m[2]:find("^|cff%x%x%x%x%x%x%(") then
                 local dup = false
                 for _, s in ipairs(said) do if s.text == m[2] then dup = true; break end end
                 if not dup then said[#said + 1] = { t = tonumber(m[1]) or 0, text = m[2] } end

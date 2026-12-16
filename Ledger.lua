@@ -169,7 +169,7 @@ function ns.LedgerFor(name)
         if type(e) == "table" then
             if e.recipes then
                 recipes = recipes + 1
-                out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes) }
+                out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes), recipes = tostring(e.recipes) }
             else
                 trades = trades + 1
                 local got, gave = Side(e.got), Side(e.gave)
@@ -182,7 +182,7 @@ function ns.LedgerFor(name)
                     if e.gave.enchant then enchants = enchants + 1 end
                 end
                 out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
-                    .. ";  you gave " .. (gave or "nothing") }
+                    .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave }
             end
         end
     end

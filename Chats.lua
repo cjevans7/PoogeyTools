@@ -245,9 +245,11 @@ local function Lines(name)
         if type(m) == "table" and type(m[2]) == "string" then
             local t = tonumber(m[1]) or 0
             -- Older than Chats' copy goes back that far, or a note ("(auto-invited)").
-            local note = not m[3] and m[2]:find("^|cff")
-            if (t < first or note) and not Has(m[2], m[3], t) then
-                out[#out + 1] = { t = t, text = m[2], out = m[3] and true or nil, i = #out }
+            local note = not m[3] and m[2]:find("^|cff%x%x%x%x%x%x%(")
+            -- Trades go in the Trades box on the right, not here.
+            local trade = note and m[2]:find("trade completed", 1, true)
+            if not trade and (t < first or note) and not Has(m[2], m[3], t) then
+                out[#out + 1] = { t = t, text = m[2], out = m[3] and true or nil, note = note and true or nil, i = #out }
             end
         end
     end
@@ -255,10 +257,6 @@ local function Lines(name)
     if ns.TradeBoardPost then post, channel, pt = ns.TradeBoardPost(name) end
     local posted = false   -- Trade also copies the post into the request, at another time
     for _, l in ipairs(out) do if not l.out and l.text == post then posted = true; break end end
-    -- Trades with them and recipes you sent (Ledger.lua).
-    for _, e in ipairs(ns.LedgerFor and (ns.LedgerFor(name)) or {}) do
-        out[#out + 1] = { t = e.t, text = e.text, trade = true, i = #out }
-    end
     if post and not posted then
         out[#out + 1] = { t = tonumber(pt) or 0, text = post, board = channel or "Board", i = #out }
     end
@@ -406,7 +404,9 @@ local function DrawMessages(force)
             if lastOut ~= nil and out ~= lastOut then smf:AddMessage(" ") end
             lastOut = out
             local stamp = "|cff777777" .. (l.t > 0 and date("%H:%M", l.t) or "--:--") .. "|r "
-            if l.trade then
+            if l.note then
+                smf:AddMessage(stamp .. l.text, 0.6, 0.6, 0.6)   -- the addon's own note, not something they said
+            elseif l.trade then
                 smf:AddMessage(stamp .. "|cffffd100" .. l.text .. "|r", 1, 0.82, 0)
             elseif l.board then
                 smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. l.text, 0.85, 0.85, 0.85)
@@ -492,9 +492,6 @@ local function DrawHeader()
     local names = {}
     for _, w in ipairs(wants) do names[#names + 1] = ns.EnchantLabel and ns.EnchantLabel(w) or w end
     local regular = ns.RegularLine and ns.RegularLine(selected)
-    local _, traded = nil, nil
-    if ns.LedgerFor then _, traded = ns.LedgerFor(selected) end
-    if traded then regular = (regular and (regular .. "   ") or "") .. traded end
     win.sub:SetText((#names > 0 and ("Asked for: |cffffd100" .. table.concat(names, ", ") .. "|r")
         or "|cff888888No enchant named yet.|r") .. (regular and ("   |cff888888" .. regular .. "|r") or ""))
     win.to:SetText("To " .. Short(selected) .. ":")
@@ -685,6 +682,75 @@ local function DrawGroup()
     box.more:SetText(#list > room and ("+" .. (#list - room) .. " more in your raid") or "")
 end
 
+-- "Trades": the right column between the Recipe sender and Your group,
+-- for whoever is picked: each trade with them (what you got, what you
+-- gave) and the recipes you sent, newest last, with a total on top. From
+-- Ledger.lua; before it has any, from the Requests' "trade completed" notes.
+local function Plain(text)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+local function DrawHistory()
+    local h = win.hist
+    if not h then return end
+    local area = win.basketArea
+    local aTop, aBottom = area:GetTop(), area:GetBottom()
+    if not selected or selected == PARTY or not (aTop and aBottom) then h:Hide() return end
+    local top = (ns.RecipeSenderBottom and ns.RecipeSenderBottom(area)) or aTop
+    local bottom = (win.group and win.group:IsShown() and win.group:GetTop()) or aBottom
+    local height = top - bottom - 12
+    if height < 60 then h:Hide() return end
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", area, "TOPLEFT", 0, top - aTop - 6)
+    h:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, top - aTop - 6)
+    h:SetHeight(height)
+    h:Show()
+    local entries, total = {}, nil
+    if ns.LedgerFor then entries, total = ns.LedgerFor(selected) end
+    -- Time, with the date when it isn't today.
+    local today = date("%Y%m%d")
+    local function Stamp(t)
+        if t <= 0 then return "" end
+        return "|cff777777" .. date(date("%Y%m%d", t) == today and "%H:%M" or "%d %b %H:%M", t) .. "|r "
+    end
+    local items, firstTrade = {}, math.huge
+    for _, e in ipairs(entries or {}) do
+        if e.recipes then
+            items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cffaaaaaaRecipes sent:|r " .. e.recipes }
+        else
+            firstTrade = math.min(firstTrade, e.t)
+            items[#items + 1] = { t = e.t, Stamp(e.t) .. "|cff40ff40Got|r " .. (e.got or "nothing"),
+                "      |cffffd100Gave|r " .. (e.gave or "nothing") }
+        end
+    end
+    -- Older trades, from before the ledger had them: the Requests' notes.
+    local older = 0
+    for _, m in ipairs(ns.TradeRequestLines and ns.TradeRequestLines(selected) or {}) do
+        if type(m) == "table" and type(m[2]) == "string" and m[2]:find("trade completed", 1, true) then
+            local t = tonumber(m[1]) or 0
+            if t < firstTrade - 5 then
+                local what = Plain(m[2]):gsub("^%(trade completed:?%s*", ""):gsub("%)$", "")
+                items[#items + 1] = { t = t, Stamp(t) .. (what ~= "" and what or "traded") }
+                older = older + 1
+            end
+        end
+    end
+    table.sort(items, function(a, b) return a.t < b.t end)
+    local rows = {}
+    for _, it in ipairs(items) do
+        for i = 1, #it do rows[#rows + 1] = it[i] end
+    end
+    if older > 0 then
+        total = (total and (total .. "; ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
+    end
+    h.head:SetText("Trades with " .. Short(selected))
+    h.total:SetText(total or "|cff888888No trades yet.|r")
+    local sig = selected .. "\001" .. table.concat(rows, "\001")
+    if sig == h.sig then return end
+    h.sig = sig
+    h.smf:Clear()
+    for _, r in ipairs(rows) do h.smf:AddMessage(r, 0.9, 0.9, 0.9) end
+end
+
 Refresh = function()
     if not win or not win:IsShown() or not ns.db then return end
     if selected and selected ~= PARTY then
@@ -699,6 +765,7 @@ Refresh = function()
     DrawMessages()
     DrawGroup()
     DrawBoard()
+    DrawHistory()
     win.keep:SetChecked(Keeping())
     win.rowClick:SetChecked(Settings().chatsRowClick ~= false)
     -- Toolbar and the working timer in the title.
@@ -1458,6 +1525,36 @@ local function Build()
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         box.rows[i] = row
     end
+
+    -- "Trades" between the Recipe sender and Your group (DrawHistory places
+    -- and fills it).
+    local hist = Solid(0.09, 0.09, 0.11, function(fr)
+        fr:SetFrameLevel(win:GetFrameLevel() + 2)
+        fr:SetPoint("TOPLEFT", win.basketArea, "TOPLEFT", 0, -200)
+        fr:SetPoint("TOPRIGHT", win.basketArea, "TOPRIGHT", 0, -200)
+        fr:SetHeight(100)
+    end)
+    win.hist = hist
+    hist:Hide()
+    hist.head = hist:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    hist.head:SetPoint("TOPLEFT", 6, -5)
+    hist.total = hist:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hist.total:SetPoint("TOPLEFT", hist.head, "BOTTOMLEFT", 0, -3)
+    hist.total:SetPoint("RIGHT", -6, 0)
+    hist.total:SetJustifyH("LEFT")
+    for _, fs in ipairs({ hist.head, hist.total }) do ns.Skin.Font(fs) end
+    hist.smf = CreateFrame("ScrollingMessageFrame", nil, hist)
+    hist.smf:SetPoint("TOPLEFT", hist.total, "BOTTOMLEFT", 0, -4)   -- below the total, however many lines it takes
+    hist.smf:SetPoint("BOTTOMRIGHT", -6, 4)
+    hist.smf:SetFontObject("GameFontHighlightSmall")
+    hist.smf:SetJustifyH("LEFT")
+    hist.smf:SetFading(false)
+    hist.smf:SetMaxLines(120)
+    if hist.smf.SetIndentedWordWrap then hist.smf:SetIndentedWordWrap(true) end
+    hist.smf:EnableMouseWheel(true)
+    hist.smf:SetScript("OnMouseWheel", function(self, delta)
+        if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+    end)
 end
 
 -- First time: beside the window it was opened from; after that, where you
