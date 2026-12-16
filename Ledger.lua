@@ -11,7 +11,7 @@ local _, ns = ...
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
 local MAX_PEOPLE = 2000   -- the Archive in Conversations keeps everyone; trades are small
-local MAX_ENTRIES = 10   -- per person, newest kept (keeps the saved file small)
+local MAX_ENTRIES = 24   -- per person, newest kept: a job is often 3-4 trades (keeps the saved file small)
 local MAX_ENTRIES_OLD = 5   -- past a year: only their last 5 trades
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
@@ -290,7 +290,7 @@ function ns.LedgerFor(name)
                 end
                 out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
                     .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave,
-                    gotList = gotList, gaveList = gaveList }
+                    gotList = gotList, gaveList = gaveList, raw = e }
             end
         end
     end

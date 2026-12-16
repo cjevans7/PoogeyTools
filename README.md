@@ -219,12 +219,15 @@ characters in, or straight away from your other account once linked.
     to whoever you picked, or to your party chat when **Party** is picked
     (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
     posts, each with its own **Invite**/**Trade** and **Got you** button. A
-    **Trades with ...** box on the right lists your trades with whoever you picked (what you got and gave:
-    gold, items, the enchant, one per line when there are several, with a thin line between
-    trades; recipe links you sent show as small grey notes), with a one-line
-    total (trades, gold, items, enchants),
-    kept per character (the last 10 trades each; past a year, the last 5). It
-    shows that exact person only: two customers who share a first name stay apart.
+    **Trades with ...** box on the right lists your trades with whoever you
+    picked, one block per job: trades less than 10 minutes apart (mats, the
+    enchant, the tip) count as one. Each block starts with the time, the
+    gold and how many mats came in, then each enchant with the item it went
+    on in smaller text under it, then the mats one per line; a thin line
+    separates jobs, and recipes you sent are a small grey note. Above it, a
+    one-line total (trades, gold, items, enchants). Kept per character (the
+    last 24 trades each; past a year, the last 5).
+    It shows that exact person only: two customers who share a first name stay apart.
     While you're clocked in, Escape minimizes the window to its small bar
     instead of closing it (the X closes it).
     Click a post to chat, right-click for the menu, Alt-click

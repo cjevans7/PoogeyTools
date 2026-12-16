@@ -855,6 +855,75 @@ end
 local function Plain(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
+-- Lays the Trades box's rows out from h.offset, top down, and stops at the
+-- bottom of the box. Kinds: "head" (a job's time and totals), "text" (an
+-- enchant, Got, Gave), "small" (the item it went on, each mat; smaller,
+-- indented), "div" (a thin line between jobs). Font strings and lines are
+-- pooled: made only when more are needed, never per refresh.
+local function LayoutHistory()
+    local h = win and win.hist
+    if not h or not h.list then return end
+    local rows, list = h.rows or {}, h.list
+    local width, maxH = list:GetWidth() or 0, list:GetHeight() or 0
+    local nfs, ndiv, y = 0, 0, 0
+    local first = (h.offset or 0) + 1
+    for i = first, #rows do
+        local r = rows[i]
+        if r.kind == "div" then
+            if i > first then
+                if y + 11 > maxH then break end
+                ndiv = ndiv + 1
+                local d = h.divs[ndiv]
+                if not d then
+                    d = list:CreateTexture(nil, "ARTWORK")
+                    d:SetTexture("Interface\\Buttons\\WHITE8X8")
+                    d:SetVertexColor(1, 1, 1, 0.12)
+                    d:SetHeight(1)
+                    h.divs[ndiv] = d
+                end
+                d:ClearAllPoints()
+                d:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(y + 5))
+                d:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(y + 5))
+                d:Show()
+                y = y + 11
+            end
+        else
+            nfs = nfs + 1
+            local fs = h.fs[nfs]
+            if not fs then
+                fs = list:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                ns.Skin.Font(fs)
+                fs:SetJustifyH("LEFT")
+                if fs.SetWordWrap then fs:SetWordWrap(true) end
+                fs.font = { fs:GetFont() }
+                h.fs[nfs] = fs
+            end
+            local file, size, flags = fs.font[1], tonumber(fs.font[2]) or 12, fs.font[3]
+            if file then fs:SetFont(file, r.kind == "small" and size - 2 or size, flags) end
+            local indent = r.kind == "small" and 12 or 0
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -y)
+            fs:SetWidth(math.max(20, width - indent))
+            fs:SetText(r.text)
+            local hgt = fs:GetStringHeight() or 12
+            if y + hgt > maxH + 1 and i > first then
+                nfs = nfs - 1   -- doesn't fit: the wheel brings it up
+                break
+            end
+            fs:Show()
+            y = y + hgt + (r.kind == "head" and 3 or 2)
+        end
+    end
+    for i = nfs + 1, #h.fs do h.fs[i]:Hide() end
+    for i = ndiv + 1, #h.divs do h.divs[i]:Hide() end
+end
+
+-- The Trades box: every trade with whoever is picked, from Ledger.lua (plus
+-- older Requests notes). Trades less than JOB_GAP apart are one job (mats,
+-- the enchant, the tip): one block each, newest first, with the time, gold
+-- and mats on top, each enchant with the item it went on under it, then the
+-- mats one per line.
+local JOB_GAP = 10 * 60
 local function DrawHistory()
     local h = win.hist
     if not h then return end
@@ -873,37 +942,17 @@ local function DrawHistory()
     local entries, total, gotGold = {}, nil, 0
     if ns.LedgerFor then entries, total, gotGold = ns.LedgerFor(selected) end
     gotGold = tonumber(gotGold) or 0
+    local Gold = ns.LedgerGold or function(c) return tostring(c) .. "c" end
     -- Time, with the date when it isn't today.
     local today = date("%Y%m%d")
-    local function Stamp(t)
+    local function When(t)
         if t <= 0 then return "" end
-        return "|cff777777" .. date(date("%Y%m%d", t) == today and "%H:%M" or "%d %b %H:%M", t) .. "|r "
+        return date(date("%Y%m%d", t) == today and "%H:%M" or "%d %b %H:%M", t)
     end
-    local items, tradeTimes = {}, {}
+    local evs, tradeTimes = {}, {}
     for _, e in ipairs(entries or {}) do
-        if e.recipes then
-            items[#items + 1] = { t = e.t, note = true,   -- a small grey note, not a trade
-                "|cff777777" .. (Stamp(e.t):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) .. "recipes sent: " .. Plain(e.recipes) .. "|r" }
-        else
-            tradeTimes[#tradeTimes + 1] = e.t
-            -- One line per thing, each way: a single thing sits on the Got/Gave
-            -- line, several go on their own lines under it, lined up. A side
-            -- with nothing on it is left out.
-            local it = { t = e.t }
-            local function Each(label, list)
-                if type(list) ~= "table" or #list == 0 then return end
-                if #list == 1 then
-                    it[#it + 1] = "      " .. label .. " " .. tostring(list[1])
-                    return
-                end
-                it[#it + 1] = "      " .. label
-                for _, thing in ipairs(list) do it[#it + 1] = "         " .. tostring(thing) end
-            end
-            it[1] = Stamp(e.t) .. "|cffffffffTrade|r"
-            Each("|cff40ff40Got|r", e.gotList)
-            Each("|cffff9933Gave|r", e.gaveList)   -- orange: what went out
-            items[#items + 1] = it
-        end
+        evs[#evs + 1] = { t = tonumber(e.t) or 0, e = e }
+        if not e.recipes then tradeTimes[#tradeTimes + 1] = tonumber(e.t) or 0 end
     end
     -- Older trades, from before the ledger had them: the Requests' notes.
     local older = 0
@@ -918,7 +967,7 @@ local function DrawHistory()
                 local function Coins(word, copper)
                     if word == "got" then gotGold = gotGold + copper end
                     local sign = word == "got" and "|cff40ff40+|r" or (word == "gave" and "|cffff5050-|r" or "")
-                    return (word ~= "" and (word .. " ") or "") .. sign .. (ns.LedgerGold and ns.LedgerGold(copper) or "")
+                    return (word ~= "" and (word .. " ") or "") .. sign .. Gold(copper)
                 end
                 local function N(v) return tonumber((tostring(v):gsub(",", ""))) or 0 end
                 what = what:gsub("(%a*)%s*([%d,]+)g (%d+)s (%d+)c", function(word, g, s, c)
@@ -930,32 +979,98 @@ local function DrawHistory()
                 what = what:gsub("(%a*)%s+(%d+)c%f[%A]", function(word, c)
                     return Coins(word, N(c))
                 end)
-                items[#items + 1] = { t = t, Stamp(t) .. (what ~= "" and what or "traded"),
-                    "      |cff888888(before the trade list: item names weren't kept)|r" }
+                evs[#evs + 1] = { t = t, old = what ~= "" and what or "traded" }
                 older = older + 1
             end
         end
     end
-    table.sort(items, function(a, b) return a.t > b.t end)   -- newest first
+    -- Into jobs: oldest first, a new job after a gap of JOB_GAP.
+    table.sort(evs, function(a, b) return a.t < b.t end)
+    local jobs, cur = {}, nil
+    for _, ev in ipairs(evs) do
+        if not cur or ev.t - cur.last > JOB_GAP then
+            cur = { first = ev.t, last = ev.t, evs = {} }
+            jobs[#jobs + 1] = cur
+        end
+        cur.last = ev.t
+        cur.evs[#cur.evs + 1] = ev
+    end
     local rows = {}
-    for idx, it in ipairs(items) do
-        -- A thin dim rule between trades, so each one stands apart.
-        if #rows > 0 and not (it.note and items[idx - 1] and items[idx - 1].note) then rows[#rows + 1] = "|cff3a3a3a" .. string.rep("_", 34) .. "|r" end
-        for i = 1, #it do rows[#rows + 1] = it[i] end
+    local function Row(kind, text) rows[#rows + 1] = { kind = kind, text = text } end
+    for j = #jobs, 1, -1 do   -- newest job first
+        local job = jobs[j]
+        local got, gave, mats, matOrder, enchants, gaveItems, recipes, olds = 0, 0, {}, {}, {}, {}, {}, {}
+        for _, ev in ipairs(job.evs) do
+            local e = ev.e
+            if ev.old then
+                olds[#olds + 1] = ev.old
+            elseif e.recipes then
+                recipes[#recipes + 1] = Plain(tostring(e.recipes))
+            else
+                local raw = type(e.raw) == "table" and e.raw or {}
+                local g = type(raw.got) == "table" and raw.got or {}
+                local v = type(raw.gave) == "table" and raw.gave or {}
+                got, gave = got + (tonumber(g.gold) or 0), gave + (tonumber(v.gold) or 0)
+                for _, it in ipairs(type(g.items) == "table" and g.items or {}) do
+                    if type(it) == "string" then   -- "6x [Dream Dust]": added up per item
+                        local q, rest = it:match("^(%d+)x (.+)$")
+                        q, rest = tonumber(q) or 1, rest or it
+                        if not mats[rest] then mats[rest] = 0; matOrder[#matOrder + 1] = rest end
+                        mats[rest] = mats[rest] + q
+                    end
+                end
+                if type(v.enchant) == "string" then
+                    enchants[#enchants + 1] = { v.enchant, type(v.on) == "string" and v.on or nil }
+                end
+                for _, it in ipairs(type(v.items) == "table" and v.items or {}) do
+                    if type(it) == "string" then gaveItems[#gaveItems + 1] = it end
+                end
+            end
+        end
+        local count = 0
+        for _, n in pairs(mats) do count = count + n end
+        local when = When(job.first)
+        if job.last - job.first >= 60 then when = when .. " - " .. date("%H:%M", job.last) end
+        local bits = { "|cffaaaaaa" .. when .. "|r" }
+        if got > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(got) end
+        if gave > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gave) end
+        if count > 0 then bits[#bits + 1] = count .. " mats in" end
+        if j < #jobs then Row("div") end
+        Row("head", table.concat(bits, " |cff666666·|r "))
+        for _, en in ipairs(enchants) do
+            Row("text", "|cffff9933" .. en[1] .. "|r")
+            if en[2] then Row("small", "on " .. en[2]) end
+        end
+        if #matOrder > 0 then
+            Row("text", "|cff40ff40Got|r")
+            for _, rest in ipairs(matOrder) do
+                Row("small", (mats[rest] > 1 and (mats[rest] .. "x ") or "") .. rest)
+            end
+        end
+        if #gaveItems > 0 then
+            Row("text", "|cffff9933Gave|r")
+            for _, it in ipairs(gaveItems) do Row("small", it) end
+        end
+        for _, o in ipairs(olds) do
+            Row("text", o)
+            Row("small", "|cff888888(before the trade list: item names weren't kept)|r")
+        end
+        if #recipes > 0 then Row("small", "|cff999999recipes sent: " .. table.concat(recipes, ", ") .. "|r") end
     end
     if older > 0 then
         total = (total and (total .. " |cff666666·|r ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
     end
     h.head:SetText("Trades with " .. Short(selected)
-        .. (gotGold > 0 and ns.LedgerGold and ("   |cff40ff40got +|r" .. ns.LedgerGold(gotGold)) or ""))
+        .. (gotGold > 0 and ("   |cff40ff40got +|r" .. Gold(gotGold)) or ""))
     h.total:SetText(total or "|cff888888No trades yet.|r")
-    local sig = selected .. "\001" .. table.concat(rows, "\001")
+    local parts = { selected }
+    for _, r in ipairs(rows) do parts[#parts + 1] = r.kind .. ":" .. (r.text or "") end
+    local sig = table.concat(parts, "\001") .. "\001" .. math.floor(h.list:GetHeight() or 0) .. "x" .. math.floor(h.list:GetWidth() or 0)
     if sig == h.sig then return end
-    if h.sig and h.sig:match("^[^\001]*") ~= selected then h.offset = 0 end   -- someone else: back to the top
-    h.sig = sig
-    h.rows = rows
+    if h.who ~= selected then h.offset = 0 end   -- someone else: back to the top
+    h.who, h.sig, h.rows = selected, sig, rows
     h.offset = math.min(h.offset or 0, math.max(0, #rows - 1))
-    h.text:SetText(#rows > 0 and table.concat(rows, "\n", h.offset + 1) or "")
+    LayoutHistory()
 end
 
 Refresh = function()
@@ -1885,23 +2000,24 @@ local function Build()
     hist.total:SetPoint("RIGHT", -6, 0)
     hist.total:SetJustifyH("LEFT")
     for _, fs in ipairs({ hist.head, hist.total }) do ns.Skin.Font(fs) end
-    -- One text block that fills from the top, newest trade first; the
-    -- mouse wheel scrolls it a line at a time.
-    hist.text = hist:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hist.text:SetPoint("TOPLEFT", hist.total, "BOTTOMLEFT", 0, -6)   -- below the total, however many lines it takes
-    hist.text:SetPoint("BOTTOMRIGHT", -6, 4)
-    hist.text:SetJustifyH("LEFT")
-    hist.text:SetJustifyV("TOP")
-    if hist.text.SetWordWrap then hist.text:SetWordWrap(true) end
-    if hist.text.SetSpacing then hist.text:SetSpacing(2) end   -- a little air between lines
-    ns.Skin.Font(hist.text)
+    -- The trades list, filled by DrawHistory and laid out by LayoutHistory;
+    -- the mouse wheel scrolls it a row at a time.
+    hist.list = CreateFrame("Frame", nil, hist)
+    hist.list:SetPoint("TOPLEFT", hist.total, "BOTTOMLEFT", 0, -6)   -- below the total, however many lines it takes
+    hist.list:SetPoint("BOTTOMRIGHT", -6, 4)
+    hist.fs, hist.divs = {}, {}
     hist.offset = 0
     hist:EnableMouseWheel(true)
-    hist:SetScript("OnMouseWheel", function(self, delta)
+    hist:SetScript("OnMouseWheel", ns.Safe(function(self, delta)
         local rows = self.rows or {}
-        self.offset = math.max(0, math.min(#rows - 1, (self.offset or 0) - delta))
-        self.text:SetText(table.concat(rows, "\n", self.offset + 1, #rows))
-    end)
+        local step = delta > 0 and -1 or 1
+        local o = math.max(0, math.min(#rows - 1, (self.offset or 0) + step))
+        if rows[o + 1] and rows[o + 1].kind == "div" then   -- a line on top shows nothing: one more
+            o = math.max(0, math.min(#rows - 1, o + step))
+        end
+        self.offset = o
+        LayoutHistory()
+    end))
 end
 
 -- First time: beside the window it was opened from; after that, where you
