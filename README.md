@@ -189,7 +189,7 @@ characters in, or straight away from your other account once linked.
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, **Cru**, **Recipes**, **Done**/**Ty**, **No tip** and **Mats+tip** (your price message, set in Setup) in fixed spots
+    **Ask**, **Cru**, **Recipes**, **Done**/**Ty**, **Poor** (no-tip thank-you), **Mats+tip** (your price message) and **Tip** (a mid-trade tip reminder, the Tip? message; both set in Setup) in fixed spots
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party).
     **Recipes** whispers what they asked for in one click. The **Recipe

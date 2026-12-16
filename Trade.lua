@@ -2338,8 +2338,29 @@ ACTIONS.cruAny = {
     tip = ACTIONS.cru.tip,
 }
 
+-- "Tip": a friendly tip reminder (the enchant popup's Tip? message), for
+-- mid-trade. Any time, with a short double-click guard.
+ACTIONS.tip = {
+    label = function() return "|cff40c0ffTip|r" end,
+    ok = function(e, kind)
+        if strtrim(S().tipAsk or "") == "" then return false end
+        if kind == "party" then return e.online end
+        return kind ~= "board"   -- not to strangers who only posted in chat
+    end,
+    run = function(e)
+        local msg = strtrim(S().tipAsk or "")
+        local now = GetTime()
+        if msg == "" or (lastAsk["tip:" .. e.name] and now - lastAsk["tip:" .. e.name] < 3) then return end
+        lastAsk["tip:" .. e.name] = now
+        Whisper(msg, e.name)
+    end,
+    tip = function(e)
+        return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it under Setup.)"
+    end,
+}
+
 -- Right-click menu order.
-local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "ask", "price", "cru", "cruAny", "gotyou", "recipes", "findRecipe", "link", "done", "ty", "poor", "tip", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -2389,7 +2410,7 @@ end
 -- source for the row tooltips and the Recipe sender, untouched by Chats.
 do
     -- Actions that need nothing but a name (for someone on neither list).
-    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, cru = true, cruAny = true, link = true }
+    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.
@@ -3619,6 +3640,8 @@ local function CreateSetup(parent)
     Box("brbMsg", BOX_W)
     Label("Back message, posted to party/raid when you press Back (blank = none)")
     Box("backMsg", BOX_W)
+    Label("Price message, sent by the Mats + tip button in Conversations when they ask what it costs (blank = none)")
+    Box("price", BOX_W)
     Check("BRB also sets /afk, so the game answers anyone who whispers you with the BRB auto-reply below",
         function() return S().brbAfk ~= false end, function(v) S().brbAfk = v end)
     Label("Tip nudge, sent by the Tip? button on the enchant popup during a trade (blank = none, and hides the button)")

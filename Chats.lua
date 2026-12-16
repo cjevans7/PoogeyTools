@@ -432,8 +432,9 @@ local BUTTONS = {
     { key = "cru", w = 36, text = "|cffffd100Cru|r", alt = "cruAny" },
     { key = "recipes", w = 58, text = "Recipes" },
     { key = "done", w = 46, text = "|cff40ff40Done|r", alt = "ty" },
-    { key = "poor", w = 50, text = "|cffff5050No tip|r" },
-    { key = "price", w = 66, text = "|cffffd100Mats+tip|r" },   -- last, so the others keep their spots
+    { key = "poor", w = 44, text = "|cffff5050Poor|r" },
+    { key = "price", w = 64, text = "|cffffd100Mats+tip|r" },
+    { key = "tip", w = 34, text = "|cff40c0ffTip|r" },   -- new ones go last, so the others keep their spots
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
@@ -459,7 +460,7 @@ local function DrawButtons()
                 label = "Recipes"
             elseif b.def.key == "cru" then
                 label = "|cffffd100Cru|r"
-            elseif b.def.key == "poor" or b.def.key == "price" then
+            elseif b.def.key == "poor" or b.def.key == "price" or b.def.key == "tip" then
                 label = b.def.text   -- short, to fit
             end
             b:SetText(label or b.def.text)
@@ -977,7 +978,7 @@ end
 
 local function Build()
     win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
-    win:SetSize(1020, 600)
+    win:SetSize(1060, 600)
     win:SetFrameStrata("DIALOG")
     if win.SetToplevel then win:SetToplevel(true) end
     win:SetClampedToScreen(true)
@@ -997,7 +998,7 @@ local function Build()
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
     -- Wide enough for the list, the chat and the Recipe sender column.
-    ns.Skin.MakeResizable(win, 1020, 540, "chatsSize", SavePos)
+    ns.Skin.MakeResizable(win, 1060, 540, "chatsSize", SavePos)
 
     -- Minimize, next to the close X: a small bar instead (ns.MinimizeChats).
     win.minBtn = Btn(win, "_", 22, 18, function() if ns.MinimizeChats then ns.MinimizeChats() end end)
@@ -1405,6 +1406,7 @@ local function Build()
                 cru = "No Crusader message set (Trade > Setup).",
                 done = "Only for people on Requests.",
                 price = "No price message set (Trade > Setup), or their request is done.",
+                tip = "No tip reminder set (Trade > Setup: the Tip? message).",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
                     .. "Needs a no-tip message under Trade > Setup.",
             }
