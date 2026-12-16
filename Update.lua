@@ -78,13 +78,19 @@ local function FormatBuild(b)
     return date("%b %d %H:%M", stamp + offset)
 end
 
+-- Our own build stamp as a number. It has been written as a string before,
+-- which made every compare with a peer's build error out.
+local function MyBuild()
+    return tonumber(ns.BUILD) or 0
+end
+
 -- The saved sighting, if it's valid and still newer than what's installed.
 local function Seen()
     local s = ns.db and ns.db.updateSeen
     if type(s) ~= "table" then return nil end
     local build, at = tonumber(s.build), tonumber(s.at) or 0
     if time() - at > EXPIRE then return nil end
-    if s.linked and build and build > ns.BUILD then return s end
+    if s.linked and build and build > MyBuild() then return s end
     if VersionNewer(s.ver, ns.AddonVersion()) then return s end
     return nil
 end
@@ -119,7 +125,7 @@ function ns.NoteVersion(from, build, ver, linked)
     if not ns.db then return end
     build, ver = CleanBuild(build), CleanVersion(ver)
     if type(from) ~= "string" or #from > 64 then from = nil end
-    local newer = (linked and build and build > ns.BUILD) or VersionNewer(ver, ns.AddonVersion())
+    local newer = (linked and build and build > MyBuild()) or VersionNewer(ver, ns.AddonVersion())
     if not newer then return end
     local old = Seen()
     -- Keep the best sighting: a higher version, or the same version with a
@@ -170,7 +176,7 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     -- so a newer install teaches older ones. Never in reply to a reply.
     if channel ~= "WHISPER" and not replied[from] and time() - lastReply >= REPLY_GAP then
         local theirs = tonumber(build) or 0
-        if VersionNewer(ns.AddonVersion(), ver) or (linked and ns.BUILD > theirs) then
+        if VersionNewer(ns.AddonVersion(), ver) or (linked and MyBuild() > theirs) then
             replied[from] = true
             lastReply = time()
             Send("WHISPER", from)
