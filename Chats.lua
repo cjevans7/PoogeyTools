@@ -550,7 +550,13 @@ local function DrawList()
             else
                 local key
                 if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(p.name) end
-                if not key then r, g, b = 0.6, 0.6, 0.6 end
+                if not key then
+                    r, g, b = 0.6, 0.6, 0.6
+                    local c = Convo(p.name)
+                    if c and time() - (tonumber(c.inv) or 0) < 900 then   -- you invited them lately
+                        label, r, g, b = "Invited", 0.4, 0.75, 1
+                    end
+                end
                 row.name:SetText(ns.ClassColored(Short(p.name), p.class)
                     .. NewTag(p.unread))
                 if p.post then
@@ -788,7 +794,7 @@ local function DrawHistory()
             end
             it[1] = Stamp(e.t) .. "|cffffffffTrade|r"
             Each("|cff40ff40Got|r", e.gotList)
-            Each("|cffffd100Gave|r", e.gaveList)
+            Each("|cffff9933Gave|r", e.gaveList)   -- orange: what went out
             items[#items + 1] = it
         end
     end
@@ -804,7 +810,8 @@ local function DrawHistory()
                 -- Their gold, as clear as the new lines: "5g", not "5g 0s 0c".
                 local function Coins(word, copper)
                     if word == "got" then gotGold = gotGold + copper end
-                    return (word ~= "" and (word .. " ") or "") .. (ns.LedgerGold and ns.LedgerGold(copper) or "")
+                    local sign = word == "got" and "|cff40ff40+|r" or (word == "gave" and "|cffff5050-|r" or "")
+                    return (word ~= "" and (word .. " ") or "") .. sign .. (ns.LedgerGold and ns.LedgerGold(copper) or "")
                 end
                 local function N(v) return tonumber((tostring(v):gsub(",", ""))) or 0 end
                 what = what:gsub("(%a*)%s*([%d,]+)g (%d+)s (%d+)c", function(word, g, s, c)
@@ -831,7 +838,7 @@ local function DrawHistory()
         total = (total and (total .. "; ") or "") .. older .. " older trade" .. (older > 1 and "s" or "")
     end
     h.head:SetText("Trades with " .. Short(selected)
-        .. (gotGold > 0 and ns.LedgerGold and ("   |cffffffffgot|r " .. ns.LedgerGold(gotGold)) or ""))
+        .. (gotGold > 0 and ns.LedgerGold and ("   |cff40ff40got +|r" .. ns.LedgerGold(gotGold)) or ""))
     h.total:SetText(total or "|cff888888No trades yet.|r")
     local sig = selected .. "\001" .. table.concat(rows, "\001")
     if sig == h.sig then return end
@@ -1834,3 +1841,35 @@ ns.AddCommand("chats", "[name|min] open the Conversations window (on a player, i
     end
 end)
 BINDING_NAME_POOGEYTOOLS_CHATSMIN = "Minimize / restore Conversations"
+
+-- You invited someone (any button, the Board, /invite, the game's menus):
+-- they move to the top of Conversations with "Invited" (not marked new:
+-- you know already). A post-hook, so the game's own invite is untouched.
+local function OnOutInvite(who)
+    if not ns.db or type(who) ~= "string" or Secret(who) or not Keeping() then return end
+    if UnitExists and UnitName and UnitExists(who) then   -- a unit token like "target"
+        local n, realm = UnitName(who)
+        if type(n) ~= "string" or Secret(n, realm) then return end
+        who = (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm:gsub("[%s%-]", "")) or n
+    end
+    local name = ShortName(who)
+    if not name or name == "" then return end
+    -- /invite bob: reuse the row you already have for Bob, else "Bob".
+    local lower = name:lower()
+    for k in pairs(Log() or {}) do
+        if type(k) == "string" and k:lower() == lower then name = k; break end
+    end
+    if name == lower then name = name:sub(1, 1):upper() .. name:sub(2) end
+    if not name or name == "" then return end
+    local c = Convo(name, true)
+    if not c then return end
+    c.t, c.inv = time(), time()
+    Prune()
+    RefreshSoon()
+end
+if hooksecurefunc then
+    if InviteUnit then pcall(hooksecurefunc, "InviteUnit", ns.Safe(OnOutInvite)) end
+    if C_PartyInfo and C_PartyInfo.InviteUnit then
+        pcall(hooksecurefunc, C_PartyInfo, "InviteUnit", ns.Safe(OnOutInvite))
+    end
+end

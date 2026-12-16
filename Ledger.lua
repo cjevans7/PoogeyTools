@@ -16,6 +16,7 @@ local KEEP_DAYS = 30
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
 local open, frozen, seen, full = false, nil, nil, nil   -- full: the last non-empty read
+local accepted   -- the contents at the latest accept (kept even if the game resets the accepts as it completes)
 local reads, last = 0, nil   -- for /poogey tradelog: what the last trade captured
 
 local function Ledger(create)
@@ -121,7 +122,7 @@ local function Add(name, entry)
 end
 
 ns.On("TRADE_SHOW", function()
-    open, frozen, seen, full = true, nil, nil, nil
+    open, frozen, seen, full, accepted = true, nil, nil, nil, nil
     reads = 0
     Note()
 end)
@@ -135,7 +136,7 @@ ns.On("TRADE_ACCEPT_UPDATE", function(_, p, t)
     if p == 1 or t == 1 or p == true or t == true then
         -- The slots can empty out as it goes through: never swap a real
         -- snapshot for an empty one.
-        if not frozen and not Empty(seen) then frozen = seen end   -- the first accept: final contents
+        if not frozen and not Empty(seen) then frozen, accepted = seen, seen end   -- the first accept: final contents
     else
         if frozen then full = frozen end   -- accepts reset: the contents may still change
         frozen = nil
@@ -149,12 +150,12 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if msg ~= ERR_TRADE_COMPLETE then return end
     -- The window may read empty as it goes through: use what was there at
     -- the accept.
-    local s = frozen or seen
-    local from = frozen and "accept" or "last read"
+    local s = frozen or accepted or seen
+    local from = (frozen or accepted) and "accept" or "last read"
     if Empty(s) then s, from = full, "fullest read" end
     last = { at = time(), reads = reads, from = from, snap = s,
-        frozen = frozen and true or false, seen = seen and not Empty(seen) or false, full = full and true or false }
-    frozen, seen, full = nil, nil, nil
+        frozen = (frozen or accepted) and true or false, full = full and true or false }
+    frozen, seen, full, accepted = nil, nil, nil, nil
     if Empty(s) then last.result = "nothing captured: the trade window read empty every time"; return end
     local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
     if type(name) ~= "string" then last.result = "no trade partner name"; return end
@@ -203,10 +204,10 @@ end
 ns.LedgerGold = Gold
 
 -- One side as text: "4g 50s, 2x Large Brilliant Shard, enchant Crusader".
-local function Side(side)
+local function Side(side, sign)
     if type(side) ~= "table" then return nil end
     local bits = {}
-    if Num(side.gold) > 0 then bits[#bits + 1] = Gold(Num(side.gold)) end
+    if Num(side.gold) > 0 then bits[#bits + 1] = (sign or "") .. Gold(Num(side.gold)) end
     for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
         if type(it) == "string" then bits[#bits + 1] = it end
     end
@@ -221,11 +222,13 @@ end
 function ns.LedgerFor(name)
     local led = Ledger(false)
     if not led or type(name) ~= "string" then return {}, nil end
-    -- Same person with or without the realm ("Name" / "Name-Realm").
-    local base = name:match("^[^%-]+") or name
+    -- Same person however the name came: "Name", "Name-Realm", "Name Realm" (any case).
+    local function Norm(n) return (n:lower():gsub("[%s%-]", "")) end
+    local base, whole = (name:match("^[^%-]+") or name), Norm(name)
     local list = {}
     for key, l in pairs(led) do
-        if type(key) == "string" and type(l) == "table" and (key:match("^[^%-]+") or key) == base then
+        if type(key) == "string" and type(l) == "table"
+                and ((key:match("^[^%-]+") or key) == base or Norm(key) == whole) then
             for _, e in ipairs(l) do
                 if type(e) == "table" then list[#list + 1] = e end
             end
@@ -241,8 +244,8 @@ function ns.LedgerFor(name)
                 out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes), recipes = tostring(e.recipes) }
             else
                 trades = trades + 1
-                local got, gotList = Side(e.got)
-                local gave, gaveList = Side(e.gave)
+                local got, gotList = Side(e.got, "|cff40ff40+|r")   -- money in: green +
+                local gave, gaveList = Side(e.gave, "|cffff5050-|r")   -- money out: red -
                 if type(e.got) == "table" then
                     gotGold = gotGold + Num(e.got.gold)
                     items = items + (type(e.got.items) == "table" and #e.got.items or 0)

@@ -179,7 +179,8 @@ characters in, or straight away from your other account once linked.
     lately plus anyone open on Requests, newest first, tinted by their
     status (New, Mats in, In trade...) with their last line. Someone with new
     messages glows red with "N NEW" by their name (so does anyone who invites
-    you or asks to join while you work), and the All, Waiting and Party
+    you or asks to join while you work; anyone you invite moves up with a blue
+    "Invited" tag), and the All, Waiting and Party
     tabs show red unread counts; **Party** (your party/raid chat) sits on top while you're
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
