@@ -2469,7 +2469,13 @@ do
     end
 
     -- Conversations' Board filter is on screen: every post counts as seen.
-    function ns.TradeBoardMarkSeen()
+    function ns.TradeBoardMarkSeen(names)
+        if type(names) == "table" then   -- just these (the ones on screen)
+            for _, name in ipairs(names) do
+                if type(name) == "string" and board[name] then boardSeen[name] = true end
+            end
+            return
+        end
         for name in pairs(board) do boardSeen[name] = true end
     end
 

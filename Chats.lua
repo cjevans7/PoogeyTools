@@ -567,7 +567,17 @@ local function DrawBoard()
     if not box then return end
     local okM, over = pcall(box.IsMouseOver, box)
     if okM and over and box.drawn then
-        if ns.TradeBoardMarkSeen then ns.TradeBoardMarkSeen() end   -- you've looked at them
+        -- Rows stay put; only the highlight follows who you picked, and the
+        -- posts you can see count as seen (not ones that came in since).
+        local shown = {}
+        for i, row in ipairs(box.rows) do
+            local p = row.post
+            if p and row:IsShown() then
+                shown[#shown + 1] = p.name
+                row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
+            end
+        end
+        if ns.TradeBoardMarkSeen then ns.TradeBoardMarkSeen(shown) end
         return
     end
     box.drawn = true
