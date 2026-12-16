@@ -1057,19 +1057,25 @@ PlacePanel = function()
     panel:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
 end
 
--- Beside the Working window (`side` from BesideSide), anchored to it so it
--- follows a drag. Else under the trade window, as wide as it (the
--- Enchanting window opens to the side), converted to UIParent's scale.
+-- Beside the Working window (`side` from BesideSide), else under the trade
+-- window, as wide as it (the Enchanting window opens to the side). Always
+-- placed by numbers on UIParent, never anchored to another frame: the mats
+-- panel (part of the game's trade window) hangs from the popup, and the
+-- game refuses to anchor the popup to anything else then, so it never
+-- showed. Beside the Working window it's placed again when you let go of
+-- that window after a drag or resize.
 local function PlacePopup(win, side)
     if win and side then
-        popup:SetWidth(BESIDE_W)
-        popup:ClearAllPoints()
-        if side == "right" then
-            popup:SetPoint("TOPLEFT", win, "TOPRIGHT", GAP, 0)
-        else
-            popup:SetPoint("TOPRIGHT", win, "TOPLEFT", -GAP, 0)
+        local l, _, r, t = Rect(win)
+        if l then
+            local x = (side == "right") and (r + GAP) or (l - GAP - BESIDE_W)
+            local ok = pcall(function()
+                popup:SetWidth(BESIDE_W)
+                popup:ClearAllPoints()
+                popup:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, t)
+            end)
+            if ok then return true end
         end
-        return true
     end
     local x, y = TradeFrame:GetLeft(), TradeFrame:GetBottom()
     if not x or not y then return false end

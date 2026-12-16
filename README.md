@@ -1114,8 +1114,8 @@ has new ones; it never deletes anything from BugSack.
   gloves, chest, cloak, shield, weapons, necklaces and held-in-off-hand
   items. Under the trade window it's placed when the trade
   changes, so if another window pushes the trade window aside, the popup
-  catches up at the next change. Beside the Working window it moves with
-  that window.
+  catches up at the next change. Beside the Working window it jumps back
+  next to it when you let go after moving or resizing that window.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and
   the helper's suggestions rely on English recipe names too.
