@@ -11,9 +11,9 @@ local _, ns = ...
 -- numbers on UIParent. Saved as settings.movedFrames =
 -- { [window name] = { x, y } } (its top-left corner, UIParent units).
 ---------------------------------------------------------------------------
-local FRAMES = { "TradeFrame", "TradeSkillFrame", "CraftFrame" }
+local FRAMES = { "TradeFrame", "TradeSkillFrame", "CraftFrame", "ProfessionsFrame" }
 local LABEL = { TradeFrame = "trade window", TradeSkillFrame = "Enchanting window",
-    CraftFrame = "Enchanting window" }
+    CraftFrame = "Enchanting window", ProfessionsFrame = "Enchanting window" }
 local HANDLE_H = 24                 -- the draggable strip along the top
 local set = {}                      -- [frame] = true once it has a handle
 local moving
@@ -142,6 +142,26 @@ for _, ev in ipairs({ "PLAYER_LOGIN", "TRADE_SHOW", "TRADE_SKILL_SHOW", "CRAFT_S
     ns.On(ev, SetupAll)
 end
 ns.On("PLAYER_REGEN_ENABLED", ApplyAll)
+
+-- What the mover sees, for bug reports: /poogey windows
+ns.AddCommand("windows", "show which game windows can be dragged (for bug reports)", function()
+    SetupAll()
+    local saved = Saved() or {}
+    for _, name in ipairs(FRAMES) do
+        local fr = _G[name]
+        if type(fr) ~= "table" or not fr.GetObjectType then
+            ns.Print(name .. ": not loaded")
+        else
+            local function B(f)
+                local ok, v = pcall(f, fr)
+                return ok and tostring(v) or "?"
+            end
+            ns.Print(string.format("%s: shown=%s protected=%s movable=%s handle=%s saved=%s",
+                name, B(fr.IsShown), B(fr.IsProtected), B(fr.IsMovable), tostring(set[fr] == true),
+                tostring(saved[name] ~= nil)))
+        end
+    end
+end)
 
 ns.AddCommand("resetwindows", "put the trade and Enchanting windows back where the game puts them", function()
     if ns.db and type(ns.db.settings) == "table" then ns.db.settings.movedFrames = nil end
