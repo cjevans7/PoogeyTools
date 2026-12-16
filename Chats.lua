@@ -90,17 +90,121 @@ local function Log()
     return c.chats
 end
 
-local function Convo(name, create)
+-- One player, several spellings: this server writes other-realm names as
+-- "Name Realm" in some places and just "Name" in others (invites, group
+-- events). Both are the same chat. base -> keys, rebuilt at most once a
+-- second (and right away when a chat is made), so lookups stay cheap.
+local function BaseOf(n) return (n:match("^[^%s%-]+") or n):lower() end
+local function HasRealm(n) return n:find("[%s%-]") ~= nil end
+local function Squashed(n) return (n:gsub("[%s%-]", ""):lower()) end
+local baseIndex, baseIndexAt, baseIndexLog
+local function BuildIndex(log)
+    if not baseIndex or baseIndexLog ~= log or GetTime() - (baseIndexAt or 0) > 1 then
+        baseIndex, baseIndexAt, baseIndexLog = {}, GetTime(), log
+        for k, c in pairs(log) do
+            if type(k) == "string" and type(c) == "table" then
+                local b = BaseOf(k)
+                baseIndex[b] = baseIndex[b] or {}
+                table.insert(baseIndex[b], k)
+            end
+        end
+    end
+    return baseIndex
+end
+-- Two different classes are two different players, whatever the names say.
+local function ClassClash(a, b)
+    return type(a) == "table" and type(b) == "table" and type(a.class) == "string"
+        and type(b.class) == "string" and a.class ~= b.class
+end
+-- The other key `name` is saved under: "Name-Realm" = "Name Realm" always;
+-- bare "Name" = "Name Realm" only when there's exactly one such key.
+local function SameKey(log, name, class)
+    local want, bare = Squashed(name), not HasRealm(name)
+    local found, n = nil, 0
+    for _, k in ipairs(BuildIndex(log)[BaseOf(name)] or {}) do
+        local c = log[k]
+        if k ~= name and type(c) == "table" and not ClassClash(c, { class = class }) then
+            if Squashed(k) == want then return k end
+            if bare or not HasRealm(k) then found, n = k, n + 1 end
+        end
+    end
+    return n == 1 and found or nil   -- two realms, same name: not a match
+end
+
+local function Convo(name, create, class)
     local log = Log()
     if not log or type(name) ~= "string" then return nil end
     local c = log[name]
     if type(c) ~= "table" then
-        if not create then return nil end
-        c = { msgs = {} }
-        log[name] = c
+        local key = SameKey(log, name, class)
+        if key then
+            c = log[key]
+            if HasRealm(name) and not HasRealm(key) then   -- keep the fuller name
+                log[name], log[key] = c, nil
+                baseIndex = nil
+                if selected == key then selected = name end
+            end
+        elseif not create then
+            return nil
+        else
+            c = { msgs = {} }
+            log[name] = c
+            baseIndex = nil
+        end
     end
     if type(c.msgs) ~= "table" then c.msgs = {} end
     return c
+end
+-- The key a player's chat is saved under, however their name came.
+local function ChatKey(name)
+    local log = Log()
+    if not log or type(name) ~= "string" or type(log[name]) == "table" then return name end
+    return SameKey(log, name) or name
+end
+
+-- Earlier builds could save one player more than once ("Name", "Name Realm",
+-- "Name-Realm"): fold each spare into the matching key (the one with the
+-- realm), lines in time order. Only names that share a first part are
+-- looked at, and the index is only rebuilt after a merge.
+local function MergeDupes(log)
+    local index = BuildIndex(log)
+    local spares = {}
+    for _, keys in pairs(index) do
+        if #keys > 1 then
+            for _, k in ipairs(keys) do
+                -- A bare name, or the hyphen spelling when a spaced one exists.
+                if type(log[k]) == "table" and (not HasRealm(k) or k:find("-", 1, true)) then spares[#spares + 1] = k end
+            end
+        end
+    end
+    local merged = false
+    for _, k in ipairs(spares) do
+        local from = log[k]
+        local into = type(from) == "table" and SameKey(log, k, from.class)
+        local to = into and log[into]
+        if type(to) == "table" and (HasRealm(into) and (not HasRealm(k) or into:find(" ", 1, true))) then
+            local msgs = {}
+            for _, src in ipairs({ to.msgs, from.msgs }) do
+                for _, m in ipairs(type(src) == "table" and src or {}) do
+                    if type(m) == "table" then msgs[#msgs + 1] = m end
+                end
+            end
+            table.sort(msgs, function(a, b) return (tonumber(a[1]) or 0) < (tonumber(b[1]) or 0) end)
+            while #msgs > MAX_LINES do table.remove(msgs, 1) end
+            to.msgs = msgs
+            to.t = math.max(tonumber(to.t) or 0, tonumber(from.t) or 0)
+            local unread = (tonumber(to.n) or 0) + (tonumber(from.n) or 0)
+            to.n = unread > 0 and unread or nil
+            to.class = to.class or from.class
+            local inv = math.max(tonumber(to.inv) or 0, tonumber(from.inv) or 0)
+            to.inv = inv > 0 and inv or nil
+            if not (tonumber(to.arch) and tonumber(from.arch)) then to.arch = nil end   -- active if either was
+            log[k] = nil
+            if selected == k then selected = into end
+            merged = true
+        end
+    end
+    if merged then baseIndex = nil end
 end
 
 -- People quiet for KEEP_DAYS, or the oldest over MAX_PEOPLE, move to the
@@ -112,12 +216,13 @@ local ARCHIVE_TRIM_DAYS, ARCHIVE_LINES, ARCHIVE_MAX = 30, 5, 2000
 local function Prune()
     local log = Log()
     if not log then return end
+    MergeDupes(log)
     local now = time()
     local cutoff, trimAt, n, na = now - KEEP_DAYS * 86400, now - ARCHIVE_TRIM_DAYS * 86400, 0, 0
     -- Someone still waiting on Requests is never archived or dropped here.
     local waiting = {}
     for _, r in ipairs(ns.TradeOpenRequests and ns.TradeOpenRequests() or {}) do
-        if type(r) == "table" and type(r.name) == "string" then waiting[r.name] = true end
+        if type(r) == "table" and type(r.name) == "string" then waiting[ChatKey(r.name)] = true end
     end
     for k, c in pairs(log) do
         if type(c) ~= "table" or type(k) ~= "string" then
@@ -166,7 +271,7 @@ local Refresh   -- below
 
 local function Record(name, text, outgoing, class)
     if not Keeping() then return end
-    local c = Convo(name, true)
+    local c = Convo(name, true, class)
     if not c then return end
     local now = time()
     c.msgs[#c.msgs + 1] = { now, text, outgoing and true or nil }
@@ -182,7 +287,7 @@ local function Record(name, text, outgoing, class)
     if class then c.class = class end
     if outgoing then
         c.n = nil      -- you answered: you've seen it
-    elseif not (win and win:IsShown() and selected == name) then
+    elseif not (win and win:IsShown() and (selected == name or selected == ChatKey(name))) then
         c.n = (tonumber(c.n) or 0) + 1
     end
     if c.arch then c.n = nil end   -- still archived (a "ty" back): nothing to read
@@ -394,6 +499,7 @@ local function People()
     local party = {}
     for _, n in ipairs(GroupNames()) do party[n] = true end
     local function Add(name, t)
+        if type(name) == "string" then name = ChatKey(name) end   -- "Name" and "Name Realm": one row
         if type(name) ~= "string" or seen[name] then return end
         seen[name] = true
         local c = Convo(name)
@@ -2173,6 +2279,7 @@ end
 function ns.ShowChats()
     if not ns.db then return end
     if not win then Build() end
+    Prune()   -- tidy first: one row per player
     if Settings().chatsFilter == nil then Settings().chatsFilter = "all" end
     if mini then mini:Hide() end
     if not win:IsShown() then

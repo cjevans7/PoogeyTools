@@ -413,14 +413,32 @@ local function Squash(name)
 end
 
 -- Their request: the same name, ignoring letter case and how the realm
--- is spelled ("Zyn Shore" / "ZynShore").
+-- is spelled ("Zyn Shore" / "ZynShore"). This server also gives other-realm
+-- players as just "Name" in places (invites, group events): that matches a
+-- "Name Realm" row too when there's exactly one, and the row keeps the
+-- fuller name. Returns the request and the key it's under.
 local function FindRequest(name)
     local reqs = Requests()
-    if reqs[name] then return reqs[name] end
+    if reqs[name] then return reqs[name], name end
     local want = Squash(name)
+    local base = (name:match("^[^%s%-]+") or name):lower()
+    local realm = name:find("[%s%-]") ~= nil
+    local loose, looseKey, n = nil, nil, 0
     for k, r in pairs(reqs) do
-        if type(k) == "string" and type(r) == "table" and Squash(k) == want then return r end
+        if type(k) == "string" and type(r) == "table" then
+            if Squash(k) == want then return r, k end
+            if (k:match("^[^%s%-]+") or k):lower() == base and (not realm or not k:find("[%s%-]")) then
+                loose, looseKey, n = r, k, n + 1
+            end
+        end
     end
+    if n ~= 1 then return nil end   -- two realms, same name: not a match
+    if realm then   -- the fuller name wins
+        reqs[name], reqs[looseKey] = loose, nil
+        loose.name = name
+        return loose, name
+    end
+    return loose, looseKey
 end
 
 -- Asked-for enchants a request has already been given in this job
@@ -830,7 +848,8 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     -- group, not an enchant (Group.lua handles it, invite included).
     if ns.GroupContact and ns.GroupContact(sender) then return end
     local reqs = Requests()
-    local req = reqs[name]
+    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    if req and key then name = key end
     -- You just took them off Requests and they only said thanks back.
     if not req and Closed.JustThanks(name, text) then return end
     -- A new conversation (no request, or the last one was finished): a past
@@ -874,7 +893,8 @@ ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
     if ns.GroupContact and ns.GroupContact(inviter) then return end
     ns.API.DeclineInvite()
     local reqs = Requests()
-    local req = reqs[name]
+    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    if req and key then name = key end
     if not req then
         req = { name = name, msgs = {}, status = "new", time = time() }
         reqs[name] = req
@@ -913,7 +933,8 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
     if joinAt[name] and now - joinAt[name] < AUTO_GAP then return end
     joinAt[name] = now
     local reqs = Requests()
-    local req = reqs[name]
+    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    if req and key then name = key end
     if not req then
         req = { name = name, msgs = {}, status = "new", time = time() }
         reqs[name] = req
@@ -953,7 +974,8 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
         return
     end
     local reqs = Requests()
-    local req = reqs[name]
+    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
+    if req and key then name = key end
     if not req then
         if not post then return end
         req = { name = name, msgs = {}, class = post.class, time = time() }
@@ -1065,6 +1087,57 @@ local function MergeTradeDupes()
                 if (tonumber(r.tradedAt) or 0) >= openSince and into.status ~= "done" then
                     into.status, into.tagsRestarted, into.doneAt = "done", nil, time()
                 end
+                reqs[k] = nil
+                return MergeTradeDupes()   -- the table changed: start over
+            end
+        end
+    end
+    -- The same player as "Name" and "Name Realm" (this server writes both):
+    -- the bare row folds into the one with the realm when there's exactly
+    -- one. Lines in time order; the newer row's status and tags win.
+    for k, r in pairs(reqs) do
+        if type(k) == "string" and type(r) == "table" and not k:find("[%s%-]") then
+            local into, intoKey, n = nil, nil, 0
+            for k2, r2 in pairs(reqs) do
+                if k2 ~= k and type(k2) == "string" and type(r2) == "table" and k2:find("[%s%-]")
+                        and (k2:match("^[^%s%-]+") or k2):lower() == k:lower()
+                        and not (type(r.class) == "string" and type(r2.class) == "string" and r.class ~= r2.class) then
+                    into, intoKey, n = r2, k2, n + 1
+                end
+            end
+            if n == 1 then
+                local msgs = {}
+                for _, src in ipairs({ into.msgs, r.msgs }) do
+                    for _, m in ipairs(type(src) == "table" and src or {}) do
+                        if type(m) == "table" then msgs[#msgs + 1] = m end
+                    end
+                end
+                table.sort(msgs, function(a, b) return (tonumber(a[1]) or 0) < (tonumber(b[1]) or 0) end)
+                while #msgs > MAX_MSGS do table.remove(msgs, 1) end
+                into.msgs = msgs
+                if (tonumber(r.time) or 0) > (tonumber(into.time) or 0) then
+                    into.status, into.time, into.thanked = r.status, r.time, r.thanked
+                end
+                MergeWants(into, r.wants)
+                for _, f in ipairs({ "tradedAt", "enchantedAt", "doneAt", "invited" }) do
+                    local a, b = tonumber(into[f]), tonumber(r[f])
+                    if b and (not a or b > a) then into[f] = r[f] end
+                end
+                local trades = (tonumber(into.trades) or 0) + (tonumber(r.trades) or 0)
+                if trades > 0 then into.trades = trades end
+                for _, f in ipairs({ "given" }) do
+                    if type(r[f]) == "table" then
+                        into[f] = type(into[f]) == "table" and into[f] or {}
+                        for _, g in ipairs(r[f]) do into[f][#into[f] + 1] = g end
+                        while #into[f] > MAX_GIVEN do table.remove(into[f], 1) end
+                    end
+                end
+                if type(r.gotten) == "table" then
+                    into.gotten = type(into.gotten) == "table" and into.gotten or {}
+                    for k3, v3 in pairs(r.gotten) do into.gotten[k3] = v3 end
+                end
+                into.class = into.class or r.class
+                into.name = intoKey
                 reqs[k] = nil
                 return MergeTradeDupes()   -- the table changed: start over
             end
@@ -2087,6 +2160,7 @@ do
     function ns.TradeOpenRequests()
         local out = {}
         if not ns.db then return out end
+        MergeTradeDupes()   -- one row per player, however the name came
         for k, r in pairs(Requests()) do
             if type(k) == "string" and type(r) == "table" and r.status ~= "done" then
                 out[#out + 1] = { name = k, time = tonumber(r.time) or 0, class = r.class }
