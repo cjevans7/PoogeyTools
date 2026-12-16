@@ -280,7 +280,7 @@ local function BagsStr(v)
     if type(v) == "string" and #v <= 120 and v:match("^[%d:,]*$") then return v end
 end
 
-local function Merge(_, p)
+local function Merge(_, p, quiet)
     local key, rev = p.key, tonumber(p.r)
     if type(key) ~= "string" or #key > 80 or not key:match("^.+%-[^%-]+$") then return end
     if not rev or type(p.d) ~= "string" or #p.d > 30000 then return end
@@ -324,10 +324,21 @@ local function Merge(_, p)
         bank = newBank, bankAt = bankAt,
         bagsSpace = bagsSpace, bagsBags = bagsBags, bankSpace = bankSpace, bankBags = bankBags }
     dataVer = dataVer + 1
-    if ns.RefreshUI then ns.RefreshUI() end
+    if ns.RefreshUI and not quiet then ns.RefreshUI() end
 end
 
 if ns.SyncRegister then ns.SyncRegister("INV", Merge) end
+
+-- A bags/bank snapshot read from another PC's saved data (PCSync.lua),
+-- merged like an INV message from that install (newer rev wins).
+function ns.InvImport(key, e, account)
+    local p = Payload(key, e)
+    if not p then return false end
+    local before = Store()[key]
+    p.account = account
+    Merge(nil, p, true)   -- PCSync redraws once at the end
+    return Store()[key] ~= before
+end
 
 -- Live updates of the character you're on, picked up by Sync.lua's live
 -- tick (ns.InvLive) and sent only to installs that understand them. A bank

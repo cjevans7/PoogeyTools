@@ -1,5 +1,5 @@
 @echo off
-rem Sets up Poogey Tools PC sync on this PC: Demand and Sales pass between
+rem Sets up Poogey Tools PC sync on this PC: all your Poogey Tools saved data stays the same between
 rem your PCs through a shared folder (OneDrive by default), even though the
 rem PCs are never in game at the same time. Double-click it once on each PC.
 setlocal

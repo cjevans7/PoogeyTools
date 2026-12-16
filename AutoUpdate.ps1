@@ -278,6 +278,16 @@ try {
     if ($Play) {
         # Keep the wait short: playing matters more than updating.
         try { Invoke-Update 15 } catch { Write-Log ('Update before playing failed: ' + $_.Exception.Message) }
+        # PC sync set up here? Take the newest saved data before WoW starts.
+        $pcSync = Join-Path $addon 'PCSync.ps1'
+        if ((Test-Path -LiteralPath $pcSync) -and
+            (Get-ScheduledTask -TaskName 'PoogeyTools PC Sync' -ErrorAction SilentlyContinue)) {
+            try {
+                $p = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $pcSync + '"'), '-Quiet')
+                if (-not $p.WaitForExit(60000)) { Write-Log 'PC sync before playing took too long; starting anyway.' }
+            } catch { Write-Log ('PC sync before playing failed: ' + $_.Exception.Message) }
+        }
         $target = Get-LaunchTarget
         if ($target) {
             # Its own folder, so Battle.net doesn't keep the addon folder in use.

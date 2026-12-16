@@ -314,6 +314,29 @@ local function Accept(key, c)
     return true
 end
 
+-- A character record read from another PC's saved data (PCSync.lua), taken
+-- through the same rules as one that came over the in-game sync: it is
+-- packed and unpacked like a DATA message, so only the synced fields come
+-- across. account = that PC's install ID. noOrigin: a backup of this very
+-- install (PC sync rescue), so the owner it names is ignored. Returns true
+-- if anything changed.
+function ns.SyncImportChar(key, raw, account, noOrigin)
+    if type(key) ~= "string" or #key > 80 or type(raw) ~= "table" or type(account) ~= "string" then return false end
+    if type(ns.db.chars) ~= "table" or type(ns.db.deleted) ~= "table" then return false end
+    local clean = {}
+    for k, v in pairs(raw) do clean[k] = v end
+    if type(clean.reps) ~= "table" then clean.reps = nil end
+    if type(clean.cooldowns) ~= "table" then clean.cooldowns = nil end
+    if noOrigin then clean.account = nil end
+    local c = Unpack(Pack(clean), account)
+    if not c then return false end
+    -- Nothing newer than what we hold: not an update (Accept would still
+    -- store an equal copy of another install's character).
+    local held = ns.db.chars[key]
+    if type(held) == "table" and (tonumber(held.lastSeen) or 0) >= c.lastSeen then return false end
+    return Accept(key, c) and true or false
+end
+
 ---------------------------------------------------------------------------
 -- Protocol
 --   PING      "are you there?"  -> reply HELLO

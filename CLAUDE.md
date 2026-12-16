@@ -180,7 +180,7 @@ written in plain language and must stay accurate.
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |
 | `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |
-| `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: copies saved data to a shared folder (OneDrive) and builds `PCSyncData.lua`; runs as a hidden scheduled task. Only ever reads WTF |
+| `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: keeps each account's `SavedVariables\PoogeyTools.lua` the same on every PC through a shared folder (OneDrive), only while WoW is closed; backs up before replacing (`_forever_\PoogeyTools Backups`), puts first-sync and clash copies in `PCSyncData.lua` for `PCSync.lua` to merge. Runs as a hidden scheduled task. Touches no other WTF file |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |

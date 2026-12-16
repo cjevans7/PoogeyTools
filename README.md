@@ -882,11 +882,12 @@ whichever PC played it last; its gold history stays per PC. Passing
 characters along this way needs this version on the installs involved;
 older ones still sync their own characters.
 
-#### PC sync: Demand and Sales between PCs that are never on together
+#### PC sync: all your data on every PC, even when they're never on together
 
-The in-game sync needs both installs online at once. If your PCs never run
-WoW at the same time, PC sync passes the **Demand** and **Sales** history
-between them through a shared folder instead (your OneDrive, by default:
+The in-game sync needs both installs online at once. PC sync keeps **all**
+your Poogey Tools saved data (characters, bags and bank, Demand, Sales,
+chats, the ledger, regulars, settings) the same on your PCs through a
+shared folder instead (your OneDrive, by default:
 `OneDrive\PoogeyTools PC Sync`). It works outside the game and needs this
 folder to be a git checkout updated with `Update-PoogeyTools.bat` (or at
 least to have `PCSync.ps1`, `PCSync.vbs` and `Set-Up-PC-Sync.bat` in it).
@@ -894,27 +895,38 @@ least to have `PCSync.ps1`, `PCSync.vbs` and `Set-Up-PC-Sync.bat` in it).
 1. On each PC, double-click `Set-Up-PC-Sync.bat` in the PoogeyTools folder
    and pick **1**. It turns on a hidden background job (every 5 minutes and
    when you sign in to Windows) and syncs once right away.
-2. The first time, fully restart WoW (a /reload can't load the new files).
+2. Also run `Set-Up-Auto-Update.bat` and pick **1** on each PC, so the addon
+   itself stays on the newest build too. Its **Play WoW** desktop shortcut
+   updates the addon and takes your newest data before it opens Battle.net
+   (if OneDrive has already downloaded it).
+3. The first time, fully restart WoW (a /reload can't load the new files).
 
-After you quit WoW, the job copies this PC's saved data to the shared folder
-within 5 minutes, so leave the PC on that long (or double-click the .bat
-and pick **2** to send it now). On the other PC, the job brings it in, and
-the addon merges it when you log in or `/reload`. Chat says
-"PC sync: got ..." when something new came in. The other PC's characters
-show with *(other)* on the Sales tab, like a linked account's.
+How it works, for each WoW account folder, only while WoW is closed:
 
-- It only reads your saved data (`WTF`); it never changes it.
-- Only Demand and Sales come across. Characters, banks and regulars still
-  need the in-game link.
+- After you quit WoW, the job sends that PC's saved data to the shared
+  folder within 5 minutes, so leave the PC on that long (or double-click
+  the .bat and pick **2** to send it now).
+- On the other PC, the job takes it in before you next start WoW (use the
+  Play WoW shortcut, or give it 5 minutes after the PC wakes up).
+- The first sync on a PC takes the shared data (from the PC that synced
+  first), and the addon merges that PC's older data in when you next log in
+  there (within 14 days): its own characters come back whole (chats, ledger, gold history,
+  recipes), plus bags, Demand and Sales (shown like a linked account's).
+  Its regulars and settings are not merged. Chat says "PC sync: got ...".
+- Played on both PCs without a sync in between? The newer session's file
+  wins. The other's characters are merged back in at the next login on the
+  PC that noticed (newer gold, level, reputations, cooldowns and bags; a
+  character only it had comes back whole, and new conversations are added).
+  That session's Demand, Sales and regulars, and new lines in conversations
+  both had, stay only in its backup.
+- Nothing is deleted: a file that gets replaced is backed up in
+  `_forever_\PoogeyTools Backups\<account>` first. Everyday updates keep
+  the last 30; first-sync and clash backups stay in `Kept` for good.
+- It only ever touches Poogey Tools' own file (`SavedVariables\PoogeyTools.lua`).
 - Not OneDrive? Pick **3** and type a folder both PCs can reach (Dropbox,
-  Google Drive, a network share). Use the same folder on both PCs.
-- `/poogey pcsync` shows what came from which PC and any problem (such as
-  a copy that is still syncing). `/poogey pcsync forget` hides the other
-  PCs' data until their data comes in again; pick **4** in the .bat to turn
-  the background job off.
-- If you set up the second PC by copying the whole `WTF` folder, both PCs
-  share one install ID and PC sync can't tell them apart (`/poogey pcsync`
-  says so).
+  Google Drive, a network share). Use the same folder on both PCs. Pick
+  **4** to turn the background job off.
+- `/poogey pcsync` shows what was merged in and any problem.
 
 ### Same keybinds on both accounts
 
@@ -1044,7 +1056,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey sync` | Look for your linked account now |
 | `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
-| `/poogey pcsync [forget]` | PC sync status: what came from your other PCs (`forget`: hide their Demand and Sales) |
+| `/poogey pcsync [forget]` | PC sync status: what was merged in from backups (`forget`: hide Demand and Sales merged that way) |
 | `/poogey config` | Open the Settings tab |
 | `/poogey version` | Show the addon version and build |
 | `/poogey update` | Show your version, the newest one seen, and how to update |
@@ -1055,6 +1067,10 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- PC sync: if you play on both PCs without a sync in between, the older
+  session's Demand, Sales, regulars and chats on shared characters stay only
+  in its backup (`_forever_\PoogeyTools Backups`). Settings and window
+  positions are the same on both PCs.
 - The "thank-you whisper doesn't re-add them" check is forgotten on
   /reload: a "ty" right after a reload puts them back on Requests.
 - Recipes view: the recipe list is a snapshot of Wowhead's WoW Forever
