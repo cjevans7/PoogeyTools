@@ -32,7 +32,7 @@ local SECTIONS = {
         tips = {
             "Pick a topic on the left. Every button in the addon has a tooltip: hover it to see exactly what it does.",
             "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
-            "Clicking a name on the Trade board opens your conversation with them (see *Conversations*). Anywhere else, or with that switched off, clicking a name opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. Shift-click a recipe or item to link it, like the normal chat box. No /commands.",
+            "Clicking a name on the Board or in Requests opens your conversation with them (see *Conversations*). Anywhere else, or with that switched off, clicking a name opens a small chat bar of the addon's own under your chat window (the game's chat box breaks in dungeons if an addon opens it). Type, press Enter to send, Escape to close. Shift-click a recipe or item to link it, like the normal chat box. No /commands.",
         },
         commands = {
             { "/poogey", "open or close this window" },

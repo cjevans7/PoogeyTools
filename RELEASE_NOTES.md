@@ -1,37 +1,21 @@
-New in 2.10.0:
+New in 2.11.0:
 
-Main window
-- 5 tabs instead of 8: Characters holds Gold, Rep, Cooldowns, the new Bank view and Recipes; Sales holds Sales and Demand.
-- Bank view: every character's bank and bags, synced between accounts. Space shows free slots and bank bags per character.
-- A Cooldowns ready box that stays on screen.
+Conversations: your new trade window
+- One chat-app style window for all your whispers and party chat: everyone you've talked to on the left (newest first, tinted by their status), the whole conversation on the right, and a reply box. `/poogey chats` (or `/poogey trade`) opens it, and clocking in opens it for you.
+- It replaces the old Trade board: Requests, Board posts, statuses, row buttons and the right-click menu all live here now. The Trade tab keeps Setup and the ad editor. `/poogey oldboard` brings the old board back until you /reload (temporary: if something in Conversations gets in your way, say so).
+- Filters: All, Waiting (their turn to hear from you), Board (trade-chat posts) and Party. New messages glow red with a NEW count; people who invite you or ask to join jump to the top; people you invite get a blue Invited tag.
+- Toolbar across the top: Clock in/out, Lunch break, BRB, Post ad, Setup, Edit ad.
+- Buttons for whoever you picked: Invite/Trade, Got you, Ask, Cru, Mats+tip (your price message, set in Setup), Tip (a mid-trade tip reminder), Done/Ty and Poor.
+- The Recipe sender is built into the right side; it sends to whoever you picked, or to party chat.
+- Board under the list: the newest posts, each with Invite/Trade and Got you.
+- Your group box: your party with their status and a Trade button each, plus Heads-up, Book and Leave.
+- Ctrl-click invites, Shift-click whispers your Enchanting link, Alt-click removes, on every name. Shift-click a link while typing to put it in your reply.
+- Minimize it to a small faint bar with the _ button, `/poogey chats min` or a key binding.
+- Your whispers are now saved on each character, even when you're not working (up to 30 people, 50 lines each, 7 days). Untick Keep history in Conversations to stop and forget them.
 
-Trade work mode
-- The work button is now Clock in / Clock out, and Pause is now Lunch break / Back to work. `/poogey in` clocks in straight to the popped-out Board; `/poogey out` clocks out and closes it.
-- BRB button for a quick break: tells your group, goes /afk with its own reply, pauses work; Back undoes it. Lunch break sets /dnd with a lunch reply. {time} in a reply is your back-by time (server time).
-- Lunch break also pauses auto-decline and auto-invite.
-- Row buttons now sit on the left. New Recipe button on Board and Requests rows.
-- Party panel: your group members show at the top of the Board with bigger buttons; party joiners land on the Board, and a Book button sits in party chat.
-- Click a row to whisper again, through the addon's own quick chat bar. Shift-click on rows, party members and party-chat names whispers your Enchanting link.
-- Right-click menu has Crusader price for anyone when the Cru button isn't showing.
-- A ty/thanks whisper after Ty, Poor, Remove or Clear done no longer puts someone back on Requests.
-- The enchant popup sits under the trade window again; beside the Working window is an opt-in switch. With that switch on, mats-only trades get an Accept button on it.
+Trades list
+- A Trades box beside the chat lists your trades with that person: gold in and out (green +, red -), items, the enchant and recipe links you sent, with a total. Kept 30 days per character.
+- `/poogey tradelog` shows what the last trade captured, if something looks missing.
 
-Recipes
-- Recipe sender: gather every recipe a buyer asked for into a basket, search by name or number, pick or type who gets them, and send. It can dock to the Enchanting window or be dragged anywhere, keeps your basket across /reload, and empties once everything is sent. `/poogey recipe` opens it.
-- Recipes view (`/poogey book`): your Enchanting recipe checklist, what you have, what you're missing and where to get it, with real sources for WoW Forever.
-
-Sales & Demand
-- Best times: weekly totals strip, colour key and clearer labels. Shared week picker for Sales and Demand, sortable Top sellers, a flat Demand ranking.
-
-Other
-- Drag the game's trade and Enchanting windows anywhere; they reopen there. `/poogey resetwindows` puts them back.
-- Disenchant results with chances, prices and mat icons on item tooltips.
-- `/poogey errors`: a copyable Lua error report.
-- PC sync passes Demand and Sales between PCs that are never in game together.
-
-Fixes
-- Craft cooldowns no longer jump to ~50 days.
-- Trade.lua loads again (it was over Lua's local limit).
-- Got you does the whole job again instead of only opening a whisper.
-- Find a recipe's search box no longer opens hidden behind the main window.
-- Sales tab builds again, and its columns no longer overlap with the skinned font.
+Enchant popup
+- New Tip? button: whispers your polite tip nudge once the enchant is on and they've put in no gold. Only from your click, once per person per 10 minutes. Change or blank the message in Setup.

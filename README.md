@@ -205,7 +205,7 @@ characters in, or straight away from your other account once linked.
     Click a post to chat, right-click for the menu, Alt-click
     to remove; it holds still while your mouse is on it, **See all** opens
     the Board filter. Right-click a name, in the list or in the chat, for
-    the same menu as on the Trade board.
+    the same right-click menu as everywhere else (Invite, Got you, Cru...).
     **Keep history** saves your whispers on that character (50 lines with
     up to 30 people, 7 days); untick it (two clicks) to stop and forget them. Untick
     **Board click opens here** to get the old quick chat bar on row clicks.
