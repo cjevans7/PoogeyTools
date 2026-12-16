@@ -172,7 +172,7 @@ local function CreatePanel()
     do
         -- Indented under the popup switch: it only matters when that's on.
         -- Off by default (nil = off).
-        local cb = AddCheck("...put it next to the Working trade window (with Accept, even for mats-only trades)",
+        local cb = AddCheck("...put it next to Conversations, your trade window (with Accept, even for mats-only trades)",
             function() return ns.db.settings.enchantPopupBeside == true end,
             function(v)
                 ns.db.settings.enchantPopupBeside = v and true or false

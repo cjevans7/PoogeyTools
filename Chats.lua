@@ -151,7 +151,7 @@ function ns.ChatsUnread()
     for _, c in pairs(Log() or {}) do
         if type(c) == "table" and (tonumber(c.n) or 0) > 0 then n = n + 1 end
     end
-    -- Party chat isn't counted: the Board's party strip already shows it.
+    if partyUnread > 0 then n = n + 1 end   -- party chat counts as one
     return n
 end
 
@@ -707,6 +707,7 @@ local function DrawGroup()
     box:SetHeight(math.min(box.maxH, 38 + fit * 28))
     box:Show()
     box.head:SetText("Your group (" .. (#list + 1) .. ")")
+    box.ready:SetShown(ns.TradeReady and (ns.TradeReady()) and true or false)   -- 4+ in the group, a message set
     local room = fit
     for i, row in ipairs(box.rows) do
         local m = i <= room and list[i] or nil
@@ -1060,9 +1061,7 @@ local function Build()
         win.ad:SetPoint("LEFT", last, "RIGHT", 4, 0)
     end
     win.setupBtn = TopBtn("Setup", 60, function()
-        -- Setup lives in the main window's Trade tab while Trade is popped out.
-        if ns.db.settings.tradePopped and ns.ShowTab then ns.ShowTab("trade")
-        elseif ns.ShowTradeView then ns.ShowTradeView("setup") end
+        if ns.ShowTradeView then ns.ShowTradeView("setup") end   -- the main window's Trade tab, on Setup
     end, "Open the Trade settings (watch words, filters, your quick reply, Ask, Crusader, thank-you and no-tip messages...).")
     win.setupBtn:SetPoint("TOPRIGHT", -34, -27)
     win.adEdit = TopBtn("Edit ad", 64, function() if ns.ShowTradeView then ns.ShowTradeView("ad") end end,
@@ -1573,6 +1572,41 @@ local function Build()
     box.head = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     box.head:SetPoint("TOPLEFT", 6, -5)
     ns.Skin.Font(box.head)
+    -- Group buttons in the header: Leave, Book (your Enchanting link to
+    -- party chat), Heads-up (once you're 4+). All only from a click.
+    box.leave = Btn(box, "Leave", 46, 18, function()
+        if not StaticPopup_Show then return end
+        if ns.API.InCombat() then ns.Print("can't leave the group in combat.") return end
+        StaticPopup_Show("POOGEYTOOLS_LEAVE")
+    end)
+    box.leave:SetPoint("TOPRIGHT", -4, -2)
+    Tip(box.leave, "Leave group", "Leave your group: the game asks you to confirm first. Not in combat.")
+    box.book = Btn(box, "Book", 42, 18, function(self)
+        if not ns.API.InGroup() then return end
+        GameTooltip:Hide()
+        local link = ns.EnchantLink and ns.EnchantLink()
+        if not link then
+            ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, then press Book again.")
+            return
+        end
+        if self.sentAt and GetTime() - self.sentAt < 10 then return end   -- no double posts
+        local ok, err = pcall(ns.API.SendChat, link, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+        if not ok then ns.ReportError("send book: " .. tostring(err)) return end
+        self.sentAt = GetTime()
+    end)
+    box.book:SetPoint("RIGHT", box.leave, "LEFT", -3, 0)
+    Tip(box.book, "Book", "Post your Enchanting link (your book) to party chat (raid chat in a raid), so the group can browse "
+        .. "your recipes. A second click within 10 seconds is ignored.")
+    box.ready = Btn(box, "|cff40ff40Heads-up|r", 66, 18, function()
+        GameTooltip:Hide()
+        if ns.TradeSendReady then ns.TradeSendReady() end
+    end)
+    box.ready:SetPoint("RIGHT", box.book, "LEFT", -3, 0)
+    Tip(box.ready, "Heads-up", function()
+        if not ns.TradeReady then return nil end
+        local _, tip = ns.TradeReady()
+        return tip
+    end)
     box.more = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     box.more:SetPoint("BOTTOMLEFT", 6, 4)
     box.rows = {}
@@ -1872,4 +1906,11 @@ if hooksecurefunc then
     if C_PartyInfo and C_PartyInfo.InviteUnit then
         pcall(hooksecurefunc, C_PartyInfo, "InviteUnit", ns.Safe(OnOutInvite))
     end
+end
+
+-- Trade.lua: the trade window for the enchant popup and others to sit
+-- beside (nil while it's closed or minimized).
+function ns.ChatsFrame()
+    if win and win:IsShown() then return win end
+    return nil
 end

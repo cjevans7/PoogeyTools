@@ -365,7 +365,7 @@ function ns.RefreshUI()
     frame.showAll:SetChecked(ns.db.settings.repShowAll == true)
     -- On the Trade tab (docked) the title carries the working timer.
     if frame.TitleText then
-        local t = activeTab == "trade" and not ns.db.settings.tradePopped and ns.TradeTitle and ns.TradeTitle()
+        local t = activeTab == "trade" and not (ns.tradeOldBoard and ns.db.settings.tradePopped) and ns.TradeTitle and ns.TradeTitle()
         frame.TitleText:SetText(t and (ns.TITLE .. "   " .. t) or ns.TITLE)
     end
     frame.updateBanner:SetShown(ns.UpdateAvailable and ns.UpdateAvailable() or false)

@@ -1411,6 +1411,20 @@ local function SendReady()
     return true
 end
 
+-- For Conversations' "Your group" box (Chats.lua): the heads-up button.
+-- ns.TradeReady() -> shown, tooltip; ns.TradeSendReady() posts it (a click).
+function ns.TradeReady()
+    local last = ""
+    if readyAt > 0 then
+        local s = math.floor(GetTime() - readyAt)
+        last = s < 60 and "\nSent just now." or ("\nLast sent " .. math.floor(s / 60) .. " min ago.")
+    end
+    return ReadyOffered(), "Post to party chat right now:\n\"" .. ReadyMessage() .. "\"" .. last .. "\n(Change it under Setup.)"
+end
+function ns.TradeSendReady()
+    if SendReady() then Changed() end
+end
+
 local function ReadyRoster()
     if not ns.db then return end
     local n = GroupSize()
@@ -3736,7 +3750,9 @@ end
 local dock, tradeWin                 -- the main window's Trade tab, and the pop-out
 local PopOut, Dock, ToggleWork       -- defined after the panel is built
 
-local function Popped() return ns.db.settings.tradePopped == true end
+-- Conversations is the trade window now: the old pop-out only comes back
+-- with /poogey oldboard (ns.tradeOldBoard, this session only).
+local function Popped() return ns.tradeOldBoard == true and ns.db.settings.tradePopped == true end
 
 -- The panel is built once and moved between the dock and the pop-out.
 local function BuildPanel()
@@ -3811,7 +3827,7 @@ local function BuildPanel()
     panel.views = {}
     local names = { { "board", "Board", 64 }, { "ad", "Ad", 44 }, { "setup", "Setup", 54 } }
     local viewTips = {
-        board = "Whispers (Requests) on top, matching chat posts (Board) below.",
+        board = "Open Conversations: your trade window, with every whisper, the Board and your group.",
         ad = "Edit your trade ad and pick which enchants it lists.",
         setup = "Watch words, filters, replies and other Trade settings.",
     }
@@ -3823,7 +3839,11 @@ local function BuildPanel()
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("TOPLEFT", 4, 0) end
         prev = b
         b.label = v[2]
-        b:SetScript("OnClick", function() view = v[1]; ns.RefreshTradePanel() end)
+        b:SetScript("OnClick", function()
+            if v[1] == "board" and not ns.tradeOldBoard and ns.ShowChats then ns.ShowChats() return end   -- the board is Conversations now
+            view = v[1]
+            ns.RefreshTradePanel()
+        end)
         TipOn(b, viewTips[v[1]])
         panel.views[v[1]] = b
     end
@@ -4013,6 +4033,7 @@ end
 -- The Working trade pop-out while it's on screen, else nil. The enchant
 -- popup (TradeMats.lua) sits beside it.
 function ns.TradeWorkWindow()
+    if not ns.tradeOldBoard then return ns.ChatsFrame and ns.ChatsFrame() or nil end   -- Conversations
     if tradeWin and tradeWin:IsVisible() then return tradeWin end
     return nil
 end
@@ -4046,6 +4067,7 @@ end
 
 -- Open Trade wherever it lives (used by /poogey trade and the floating window).
 function ns.ShowTrade()
+    if not ns.tradeOldBoard and ns.ShowChats then ns.ShowChats() return end   -- Conversations is the trade board
     view = "board"
     if Popped() then PopOut() else ns.ShowTab("trade") end
 end
@@ -4060,9 +4082,12 @@ end
 
 -- Opens Trade on one view ("board", "ad" or "setup").
 function ns.ShowTradeView(v)
-    ns.ShowTrade()
+    if v == "board" or (v ~= "ad" and v ~= "setup") then ns.ShowTrade() return end
     view = v
+    if Popped() then PopOut() else ns.ShowTab("trade") end
     ns.RefreshTradePanel()
+    local main = _G.PoogeyToolsFrame   -- in front of Conversations
+    if main and main.Raise and main:IsShown() then main:Raise() end
 end
 
 -- The main window's Trade tab. Holds the panel, or a note when it's popped out.
@@ -4167,6 +4192,7 @@ function ns.RefreshTradePanel()
     local st = ns.GphState()
     local popped = Popped()
     panel.pop:SetText(popped and "Dock" or "Pop out")
+    panel.pop:SetShown(ns.tradeOldBoard == true)   -- the old pop-out: /poogey oldboard only
     panel.views.setup:SetShown(not popped)
     if popped and view == "setup" then view = "board" end
 
@@ -4191,10 +4217,11 @@ function ns.RefreshTradePanel()
     Expire()
     if view == "ad" and not panel.adScroll then view = "board" end
     if view ~= "ad" and view ~= "setup" then view = "board" end
+    if not ns.tradeOldBoard and view == "board" then view = "setup" end   -- the board is Conversations now
     for key, b in pairs(panel.views) do
         local n = (key == "board" and view ~= "board") and ns.TradeBadge() or 0
         local p = (key == "board" and view ~= "board" and PartyOn()) and partyNew or 0
-        b:SetText(b.label .. (n > 0 and (" |cff00ff00(" .. n .. ")|r") or "")
+        b:SetText(((key == "board" and not ns.tradeOldBoard) and "Conversations" or b.label) .. (n > 0 and (" |cff00ff00(" .. n .. ")|r") or "")
             .. (p > 0 and (" |cffaaaaff+" .. p .. "|r") or ""))
         -- Grow to fit a count like "Board (12) +3"; back to size after.
         local tw = b.GetTextWidth and b:GetTextWidth()
@@ -4266,8 +4293,17 @@ ns.AddCommand("out", "clock out and close the Conversations and Trade windows", 
     end
     if ns.HideChats then ns.HideChats() end
 end)
-ns.AddCommand("trade", "open Trade (its own window if popped out)", function()
+ns.AddCommand("trade", "open Conversations, your trade window (same as /poogey chats)", function()
     ns.ShowTrade()
+end)
+-- The old Trade board (Requests and Board lists, party strip, pop-out),
+-- for this session only, while Conversations takes over. Temporary.
+ns.AddCommand("oldboard", "open the old Trade board for this session (temporary; Conversations replaces it)", function()
+    ns.tradeOldBoard = true
+    view = "board"
+    if Popped() then PopOut() else ns.ShowTab("trade") end
+    ns.RefreshTradePanel()
+    ns.Print("old Trade board on until you /reload. Conversations is the trade window now.")
 end)
 ns.AddCommand("ready", "post your party heads-up (get your mats ready) to party chat", function()
     if SendReady() then ns.Print("heads-up sent to your group.") end
@@ -4294,7 +4330,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
     end
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
 end)
-ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your target)", function(arg)
+ns.AddCommand("recipe", "[name] open Conversations on a player (or your target), with the Recipe sender", function(arg)
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then
@@ -4306,6 +4342,8 @@ ns.AddCommand("recipe", "[name] open the Recipe sender (for a player, or your ta
         if ns.OpenRecipeBasket then ns.OpenRecipeBasket(nil, panel) end
         return
     end
+    -- Conversations on them, with the Recipe sender built in.
+    if not ns.tradeOldBoard and ns.OpenConversation and ns.OpenConversation(name) then return end
     OpenRecipePicker(name, panel)
 end)
 ns.AddCommand("block", "<name> hide a player from the Trade board (no name: list)", function(arg)

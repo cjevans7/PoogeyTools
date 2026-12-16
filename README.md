@@ -139,25 +139,24 @@ characters in, or straight away from your other account once linked.
     minutes and the /afk switch are in **Setup** (blank message = nothing
     posted). `{time}` in a message becomes the server time you'll be back. Nothing is ever posted
     by itself, only from the button, `/poogey brb` or its key binding.
-  - **One toolbar** along the top: the **Board**, **Ad** and
-    **Setup** views on the left, then (on the Board view) **Recipes**, which
-    opens the Recipe sender; **BRB**, **Clock in**, **Lunch break**, **Post ad**
-    and **Pop out** on the right. The whole panel sits on a solid dark
-    background so the game world doesn't show through.
-  - The **Board** view shows two lists at once, so you never switch tabs:
-    **Requests** on top and the chat **Board** below. Each list is only as
-    tall as what's in it (Requests takes at most half the space; an empty
-    list is just its header line), and each has its own count and
-    **Clear** button. Anything under a minute old shows its age in green.
-  - **Board** (bottom) lists posts from any chat channel you're in (Trade,
+  - **Conversations is the trade board.** The old Trade board (the Board
+    view with its Requests, Board and Party lists, and its pop-out window)
+    is replaced by the Conversations window below: Requests rows, Board
+    posts, statuses, buttons and the right-click menu described here all
+    live there now. `/poogey trade` opens it too. The **Trade** tab keeps
+    its toolbar (**Conversations**, **Ad**, **Setup** on the left; **BRB**,
+    **Clock in**, **Lunch break**, **Post ad** on the right) for Setup and
+    the ad editor. `/poogey oldboard` brings the old board back until you
+    /reload: temporary, and it will be removed.
+  - **Board** (the box under the Conversations list) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
-    after 15 minutes. **Clear** empties it. While you're clocked in, anyone
+    after 15 minutes. While you're clocked in, anyone
     who joins a party you lead also gets a Board row ("joined your group"),
     unless they're already on the Board or Requests or are one of your own
     characters; it stays while they're in the group and goes when they
     leave.
-  - **Requests** (top) lists everyone who whispers you, and anyone you
+  - **Requests** (in the Conversations list) lists everyone who whispers you, and anyone you
     whisper from the Board, with the conversation in the tooltip.
     **Whispering someone who's on the Board** (Ask, Got you, or just typing
     a /w to them) takes their post off the Board and moves them to Requests,
@@ -173,8 +172,8 @@ characters in, or straight away from your other account once linked.
     default; change or blank it under Setup). The thank-you goes out once per
     person. **Reopen** undoes Done, silently. Someone already done who
     whispers again stays done: the message is just added to the conversation.
-  - **Conversations** (the **Conversations** button on the Requests line,
-    a click on any Board/Requests row or party member, or `/poogey chats`):
+  - **Conversations** (clocking in, `/poogey chats` or `/poogey trade`,
+    or a click on a name in chat):
     a chat-app style window. On the left, everyone you've whispered with
     lately plus anyone open on Requests, newest first, tinted by their
     status (New, Mats in, In trade...) with their last line. Someone with new
@@ -309,8 +308,8 @@ characters in, or straight away from your other account once linked.
     link and the recipe links (recipe links are shared across the
     account); they refresh every time you open it. A recipe with no link
     saved yet is sent as its mats in plain text.
-  - **Recipe sender** (the **Recipes** button on the toolbar): a window
-    under the Trade window for sending recipes to anyone. Search and stack
+  - **Recipe sender** (built into the right side of Conversations): a panel
+    for sending recipes to anyone. Search and stack
     the recipes first, then pick who gets them in **To:**: type part of a
     name and pick from people on Requests, the Board and in your party, or
     use the last row to send to the name exactly as typed (anyone, even
@@ -405,7 +404,7 @@ characters in, or straight away from your other account once linked.
     **Where it shows:** under the game's trade window. Drag the trade
     window anywhere (see below) and the popup comes with it. Or tick the
     second switch in `/poogey config` (off by default) to put it beside the
-    **Working trade** window (the popped-out Trade tab) while that's open:
+    **Conversations** window (your trade window) while that's open:
     on its right, or on its left if there's no room or the right would
     cover your Enchanting window; if neither side works it stays under the
     trade window.
@@ -453,55 +452,22 @@ characters in, or straight away from your other account once linked.
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Party panel:** at the top of the Board view while you're in a
-    group (above Requests, so it never moves), everyone in your group as
-    big buttons that fill the row: class icon, name in class colour and
-    level, with a **Trade** button each. Their
-    box is tinted with their Requests status colour (orange for mats in,
-    green for new, and so on) and offline members are greyed out. Click a
-    name to whisper, Shift-click to whisper them your Enchanting link,
-    right-click for Trade, Got you, Send recipes, Pick recipes to
-    send..., Enchanting link and, when you lead, **Remove from
-    group** (the game asks you to confirm). **Book**, right of the Party
-    header, posts your saved Enchanting link to party chat (raid chat in a
-    raid) so the group can browse all your enchants (open your Enchanting
-    window once first so it's saved). **Leave**, at the far right, leaves
-    your group after a Yes/No box; Remove and Leave are off in combat.
-    Once your group has 4 or more (you included), a green **Heads-up**
-    button shows by the Party header: one click posts your heads-up to
-    party chat ("Thanks for your patience, everyone! Get your mats out and
-    be ready to trade, the enchant train is leaving the station :)" by
-    default; change it under Setup, or blank it to hide the button). It
-    stays while the group is that big so you can resend it when it's busy
-    (a second click within 15 seconds is ignored). While working, a chat
-    line only you see reminds you when the group fills up. Nothing is
-    posted without your click; `/poogey ready` does the same.
-    Members stay put: everyone keeps their spot in the order they joined,
-    so finishing a trade or going offline only changes their tint, never
-    where they are. A newcomer goes after everyone else. When someone
-    leaves, the gap closes only once your mouse is off the members (and
-    their right-click menu is closed), so nobody slides under your cursor.
-    In a raid the members get two rows (one in a short window), in join
-    order, and the rest show as "+N more" (hover for the names).
-  - **Party chat:** the box at the bottom of the Board view repeats your
-    party and raid chat (raid lines marked [R]), newest at the bottom, with
-    the time. Someone who's on Requests has their status next to their name,
-    e.g. "(Mats in)". Mouse wheel scrolls back. Click a name to open a
-    whisper; Shift-click it to whisper them your Enchanting link. Click empty
-    space in the chat box to open your chat already set to /p (/ra in a
-    raid). While you're
-    working, a short ping plays when someone else says something. On
-    another view, the Board button shows a blue "+N" for unread party lines. While
-    you're in a group the chat box sits at the bottom of the window, empty
-    until someone talks, so it doesn't move as Requests and Board posts
-    come and go. Solo, the Party header sits right under the Board until
-    there's chat. In a short window
-    the chat box is hidden and the Party header shows the latest message. Turn the chat
-    box or the ping off under Setup (the member list always shows).
-  - **Pop out** (right end of the toolbar) moves Trade into its own resizable
-    "Working trade" window with the Board and Ad views; Setup moves to the
-    main window's Trade tab meanwhile. Press **Dock** or close the window (X)
-    to put it back in the main window.
+  - **Your group** (bottom right of Conversations, while you're in a
+    group): everyone in your group with class icon, name, level, their
+    Requests status and a **Trade** button each; offline members are greyed
+    out. Click a name to open their chat, right-click for the menu (Remove
+    from group when you lead, asks first). Members keep their spot in the
+    order they joined. The header has **Heads-up** (once your group has 4 or
+    more: one click posts your get-your-mats-ready message to party chat;
+    change it under Setup, blank hides it; `/poogey ready` does the same),
+    **Book** (posts your saved Enchanting link to party chat, raid chat in a
+    raid; open your Enchanting window once first) and **Leave** (after a
+    Yes/No box, not in combat). Nothing is posted without your click.
+  - **Party chat:** pick **Party** at the top of the Conversations list for
+    your party and raid chat, and type to talk to your group. While you're
+    working, a short ping plays when someone else says something (turn it
+    off under Setup). Unread party lines count on the Party tab and the
+    minimized bar.
   - **Keeping other enchanters off the Board:**
     - **Buyer words:** by default a post only shows if it also has a buyer
       word (`lf`, `wtb`, `need`, `anyone`, `who can`, `please`...). Sellers
@@ -988,7 +954,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey in` | Clock in and open the Conversations window (the Board is its Board filter) |
 | `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out of working trade (gold per hour + chat watching) |
-| `/poogey trade` | Open Trade (its own window if popped out) |
+| `/poogey trade` | Open Conversations, your trade window (same as `/poogey chats`) |
+| `/poogey oldboard` | Bring back the old Trade board until you /reload (temporary, will be removed) |
 | `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
@@ -1000,9 +967,9 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
-| `/poogey recipe [name]` | Open the Recipe sender for that player (no name: for your target; with no player targeted it just opens) |
+| `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
-| `/poogey block [name]` / `unblock <name>` | Hide a player from the Trade board (no name: list) |
+| `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Lunch break / back to work, like the button (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
@@ -1114,8 +1081,8 @@ has new ones; it never deletes anything from BugSack.
   older, Sales history, regular customers and keybind copying aren't shared
   until both are updated (characters still sync).
 
-- The party chat strip isn't saved: it keeps the last 50 lines and a
-  `/reload` or logout clears it. It shows only in the Board view.
+- Party chat (the **Party** entry in Conversations) isn't saved: it keeps the last 50 lines and a
+  `/reload` or logout clears it.
 
 - Shift-click to send your Enchanting link only works if this game client
   can make profession links. If it can't, Shift-click says so in chat and

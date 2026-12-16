@@ -187,7 +187,7 @@ end
 -- same things, and while Conversations is (both call ns.GphRefreshWindow as
 -- they show and hide).
 local function ShowWindow()
-    if not WindowWanted() or (ns.TradeShown and ns.TradeShown()) or (ns.ChatsShown and ns.ChatsShown()) then
+    if not WindowWanted() or (ns.tradeOldBoard and ns.TradeShown and ns.TradeShown()) or (ns.ChatsShown and ns.ChatsShown()) then
         if win then win:Hide() end
         return
     end
