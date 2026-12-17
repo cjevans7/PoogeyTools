@@ -639,14 +639,15 @@ end
 -- canned whispers. Plain text on all but the main action, so the row
 -- reads calmly. (The Recipe sender on the right covers recipes.)
 local BUTTONS = {
-    { key = "inv", w = 54, text = "Invite" },
-    { key = "gotyou", w = 58, text = "Got you" },
-    { key = "ask", w = 42, text = "Ask" },
-    { key = "cru", w = 42, text = "Cru", alt = "cruAny", gap = 16 },
-    { key = "price", w = 64, text = "Mats+tip" },
-    { key = "tip", w = 40, text = "Tip" },
-    { key = "thanks", w = 56, text = "Thanks" },
-    { key = "poor", w = 46, text = "Poor", gap = 10 },   -- apart from Thanks: opposite whispers
+    { key = "inv", w = 50, text = "Invite" },
+    { key = "gotyou", w = 54, text = "Got you" },
+    { key = "ask", w = 38, text = "Ask" },
+    { key = "cru", w = 38, text = "Cru", alt = "cruAny", gap = 8 },
+    { key = "price", w = 56, text = "Mats+tip" },
+    { key = "tip", w = 34, text = "Tip" },
+    { key = "shout", w = 42, text = "Shout" },   -- party chat, not a whisper
+    { key = "thanks", w = 50, text = "Thanks" },
+    { key = "poor", w = 42, text = "Poor", gap = 6 },   -- apart from Thanks: opposite whispers
 }
 
 -- Which action a button runs right now (Cru: either Crusader action;
@@ -663,7 +664,8 @@ local function DrawButtons()
         if person then
             local key = ButtonAction(b)
             local ok, label = ns.TradeAction(key, selected)
-            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "poor" or b.def.key == "thanks" then
+            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "shout" or b.def.key == "poor"
+                    or b.def.key == "thanks" then
                 label = b.def.text   -- short, to fit
             end
             label = label or b.def.text
@@ -1851,6 +1853,8 @@ local function Build()
                 thanks = "Only for people on Requests.",
                 price = "No price message set (Settings), or their request is done.",
                 tip = "No tip reminder set (Settings > Your messages).",
+                shout = "Needs them in your group, an enchant you gave them in a trade in the last 3 hours, "
+                    .. "and a shout-out message under Settings > Your messages.",
                 poor = "Only for open Requests you've answered, and before you've thanked them. "
                     .. "Needs a no-tip message under Settings.",
             }

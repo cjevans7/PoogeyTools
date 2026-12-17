@@ -71,7 +71,7 @@ local SECTIONS = {
             "Press *Post ad* to post your ad to Trade. One click, one post; the button counts down until the next.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
             "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*.",
-            "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
+            "Click *Thanks*. It whispers your thank-you, posts your party *shout-out* (\"you gave X to them! ...TIP <3\"), marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },
         more = {
@@ -79,7 +79,7 @@ local SECTIONS = {
             "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. A break stops both. Anyone who invites you while you're clocked in goes in Conversations either way. Switch them off in *Settings* > Automatic.",
             "*Your ad*: press *Edit ad*. `{loc}` becomes where you are, `{enchants}` your ticked enchants. Shift-click *Post ad* posts early.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
-            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks.",
+            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks (it posts the shout-out too). *Shout* above the chat posts it any time; word it, or stop Thanks posting it, in *Settings*.",
             "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it.",
             "Regulars get a gold star from their 2nd visit and your regulars thank-you.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",
@@ -103,7 +103,7 @@ local SECTIONS = {
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (under the list): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat* (middle): the whole conversation with whoever you picked. Type at the bottom and press Enter.",
-            "*Buttons above the chat*: *Invite* / *Trade*, *Got you*, *Ask*, then your canned whispers *Cru*, *Mats+tip*, *Tip*, *Thanks*, *Poor*.",
+            "*Buttons above the chat*: *Invite* / *Trade*, *Got you*, *Ask*, then your canned whispers *Cru*, *Mats+tip*, *Tip*, *Shout* (party chat), *Thanks*, *Poor*.",
             "*Right side*: the *Recipe sender*, *Trades with* them (one block per job: mats in, enchant, the mats it used and tip together), and *Your group* with a *Trade* button each.",
         },
         more = {

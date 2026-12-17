@@ -83,6 +83,8 @@ local function S()
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
+    -- The Shout button / Thanks / Poor: party shout-out after an enchant (blank = off).
+    if t.partyShout == nil then t.partyShout = "{me} gave {enchant} to {name}! GOATS AND KINGS TIP <3" end
     if t.partyReady == nil then
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
             .. "the enchant train is leaving the station :)"
@@ -1944,6 +1946,7 @@ local ACTIONS = {
                 Closed.Note(e.name)
                 if ns.SalesNotePoor then ns.SalesNotePoor(e.name) end   -- counted on the Sales tab
                 if ns.RegularsNotePoor then ns.RegularsNotePoor(e.name) end   -- "no tip" on their row
+                if ns.TradeShoutWith then ns.TradeShoutWith(e) end   -- the tip nudge, in party chat
             end
         end,
         tip = function(e)
@@ -1951,6 +1954,7 @@ local ACTIONS = {
             return "Whisper " .. e.name .. " right now" .. done
                 .. ", then take them off Requests (instead of the thank-you):\n\""
                 .. strtrim(S().noTip or "") .. "\"\n(Counted as a Poor on the Sales tab.)"
+                .. ((ns.TradeShoutWith and ns.TradeShoutWith(e, true)) and "\nAlso posts your shout-out to party chat." or "")
         end,
     },
     block = {
@@ -2039,6 +2043,102 @@ ACTIONS.tip = {
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it in Settings.)"
     end,
 }
+-- "Shout": a party shout-out for someone you enchanted, to nudge a tip
+-- they forgot: "Poogey gave Crusader to Bob! GOATS AND KINGS TIP <3"
+-- (Settings: {me}, {enchant}, {name}). The enchants come from the trade
+-- list (Ledger.lua) in the last 3 hours.
+-- Only from the Shout button, or with Thanks / Poor (a click or key) when
+-- that's switched on, then once per person per 15 minutes; the button
+-- re-posts (after a short double-click guard). Party or raid chat only,
+-- and only while they're in your group.
+do
+    local SHOUT_BACK = 3 * 3600
+    local SHOUT_AGAIN = 15 * 60
+    local shoutAt = {}   -- name -> GetTime() of the last shout-out
+
+    local function Template() return strtrim(S().partyShout or "") end
+
+    local function Enchants(e)
+        if not ns.LedgerEnchantsSince then return {} end
+        local since = time() - SHOUT_BACK
+        return ns.LedgerEnchantsSince(e.name, since)
+    end
+
+    local function Short(n) return (tostring(n):match("^[^%-%s]+")) or tostring(n) end
+
+    -- Chat can't carry colour codes or a stray "|" (the send fails).
+    local function ChatPlain(s)
+        return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|", ""))
+    end
+
+    -- The message for `e`, or nil when there's nothing to shout about.
+    -- Too long for chat: enchants drop off the end ("+ 2 more").
+    local function Message(e)
+        local tpl = ChatPlain(Template())
+        if tpl == "" or type(e.name) ~= "string" then return nil end
+        local list = Enchants(e)
+        if #list == 0 then return nil end
+        local me, them = ChatPlain(Short(UnitName("player") or "I")), ChatPlain(Short(e.name))
+        for keep = #list, 1, -1 do
+            local parts = {}
+            for i = 1, keep do parts[i] = ChatPlain(list[i]) end
+            local what = table.concat(parts, " + ") .. (keep < #list and (" + " .. (#list - keep) .. " more") or "")
+            local subs = { me = me, name = them, enchant = what }
+            local msg = tpl:gsub("{(%a+)}", function(k) return subs[k:lower()] end)
+            if #msg <= 255 then return msg end
+        end
+        return nil   -- the template alone is too long for chat
+    end
+
+    local told = false   -- the first shout-out each session says where it's set
+    local function Post(e)
+        local msg = Message(e)
+        if not msg or not ns.API.InGroupWith(e.name) then return false end
+        local ok, err = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
+        if not ok then
+            ns.ReportError("party shout-out: " .. tostring(err))
+            return false
+        end
+        shoutAt[e.name] = GetTime()
+        if not told then
+            told = true
+            ns.Print("posted your shout-out to party chat. Change it or stop Thanks posting it under Settings > Your messages.")
+        end
+        return true
+    end
+
+    ACTIONS.shout = {
+        label = function() return "Party shout-out" end,
+        ok = function(e) return ns.API.InGroupWith(e.name) and Message(e) ~= nil end,
+        run = function(e)
+            local last = shoutAt[e.name]
+            if last and GetTime() - last < 3 then return end   -- double-click
+            Post(e)
+        end,
+        tip = function(e)
+            local last = shoutAt[e.name]
+            local when = last and ("\nLast posted " .. math.floor((GetTime() - last) / 60) .. " min ago.") or ""
+            return "Post to party chat right now (a nudge if they forgot to tip):\n\"" .. (Message(e) or "")
+                .. "\"" .. when .. "\n(Change it in Settings.)"
+        end,
+    }
+
+    -- With Thanks / Poor: posts it if that's on, they're in your group, and
+    -- it wasn't posted for them in the last 15 minutes. with(e, true) only
+    -- says whether it would. Never errors: Thanks must always finish.
+    function ACTIONS.shout.with(e, dry)
+        local ok, res = pcall(function()
+            if S().shoutOnThanks == false or not ns.API.InGroupWith(e.name) then return false end
+            local last = shoutAt[e.name]
+            if last and GetTime() - last < SHOUT_AGAIN then return false end
+            if dry then return Message(e) ~= nil end
+            return Post(e)
+        end)
+        return ok and res
+    end
+    ns.TradeShoutWith = ACTIONS.shout.with   -- Poor (in the table above) calls it through ns
+end
+
 -- Thanks: the whole finish in one click (or the Thanks key): your
 -- thank-you (once per person), marked done, off Requests and into the
 -- Archive in Conversations. Poor does the same with your no-tip message.
@@ -2054,13 +2154,15 @@ ACTIONS.thanks = {
         MarkDone(e)
         Requests()[e.name] = nil
         Closed.Note(e.name)
+        ACTIONS.shout.with(e)
     end,
     tip = function(e)
         local thanks = Thanks(e.name)
         local what = (thanks ~= "" and not e.thanked) and ("Whisper " .. e.name .. " your thank-you right now:\n\""
             .. thanks .. "\"\nthen mark") or "Mark"
+        local shout = ACTIONS.shout.with(e, true) and "\nAlso posts your shout-out to party chat." or ""
         return what .. " them done and move them to the Archive in Conversations (chat and trades kept). "
-            .. "Your Thanks key binding does the same for whoever is picked."
+            .. "Your Thanks key binding does the same for whoever is picked." .. shout
     end,
 }
 -- Thank-you lines the Archive shouldn't wake up for (Chats.lua).
@@ -2099,7 +2201,7 @@ end
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
 -- Mats+tip, Tip), so the menu only lists the rest.
-local MENU_ORDER = { "inv", "recipes", "findRecipe", "link", "thanks", "poor", "done", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "recipes", "findRecipe", "link", "thanks", "poor", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -2131,7 +2233,8 @@ end
 -- source for the row tooltips and the Recipe sender, untouched by Chats.
 do
     -- Actions that need nothing but a name (for someone on neither list).
-    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true }
+    local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true,
+        shout = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.

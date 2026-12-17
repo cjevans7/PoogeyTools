@@ -315,6 +315,33 @@ function ns.LedgerFor(name)
     return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
 end
 
+-- For the party shout-out (Trade.lua): the enchants you put on `name`'s
+-- items in trades since `since` (a time()), oldest first, each named once.
+function ns.LedgerEnchantsSince(name, since)
+    local out, seenLabel = {}, {}
+    local led = Ledger(false)
+    if not led or type(name) ~= "string" then return out end
+    local list = {}
+    for key, l in pairs(led) do
+        if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
+            for _, e in ipairs(l) do
+                if type(e) == "table" and Num(e.t) >= Num(since) and type(e.gave) == "table"
+                        and type(e.gave.enchant) == "string" and e.gave.enchant ~= "" then
+                    list[#list + 1] = e
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b) return Num(a.t) < Num(b.t) end)
+    for _, e in ipairs(list) do
+        if not seenLabel[e.gave.enchant] then
+            seenLabel[e.gave.enchant] = true
+            out[#out + 1] = e.gave.enchant
+        end
+    end
+    return out
+end
+
 -- For the Archive search (Chats.lua): the people with a trade or recipe
 -- whose text has `query` in it. Keys: the whole name (lowercased, spaces and
 -- dashes removed); for a name without a last name also "first:<name>" (it

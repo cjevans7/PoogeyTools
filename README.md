@@ -209,7 +209,7 @@ characters in, or straight away from your other account once linked.
     right, while grouped) lists your party with their status and a
     **Trade** button each. On the right, the whole conversation with times (their
     Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set on the Settings tab; recipes go through the Recipe sender on the right)
+    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Shout** (your party shout-out), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set on the Settings tab; recipes go through the Recipe sender on the right)
     (greyed out when they don't fit; hover for exactly what they whisper),
     and a reply box: type, Enter to whisper (or talk to your party). /commands
     work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
@@ -301,6 +301,16 @@ characters in, or straight away from your other account once linked.
     only ever whispers on your key press. **Poor** does the same with your
     no-tip message. Thanks is the one way to finish someone: it also
     covers people a finished trade already marked done.
+  - **Party shout-out:** a nudge for anyone who forgot to tip. **Shout**
+    (button above the chat, or "Party shout-out" in the right-click menu)
+    posts to party chat (raid in a raid) something like "Poogey gave
+    Crusader + Boots Stam to Bob! GOATS AND KINGS TIP <3": the enchants
+    the trade list saw you put on their items in the last 3 hours.
+    **Thanks** and **Poor** post it too, once per
+    person per 15 minutes, if they're still in your group. Only ever on
+    your click or key press. Change the wording ({me}, {enchant}, {name})
+    or switch off the Thanks/Poor post under Settings > Your messages;
+    blank = never.
   - **Tidy up:** someone marked done who already got a thank-you and has
     been quiet for 10 minutes moves to the Archive by itself. Nothing is
     sent. A new whisper brings them back.
@@ -887,7 +897,7 @@ characters in, or straight away from your other account once linked.
   headings:
   - **Your messages:** what each button whispers, one row per button in the
     order they sit in Conversations (Got you, Ask, Mats + tip, Cru, Tip,
-    Thanks, Thanks for regulars, Poor, Heads-up). Hover a name for what it
+    Thanks, Thanks for regulars, Poor, Heads-up, Shout-out). Hover a name for what it
     does and what a blank box means. Press Enter (or click away) to save;
     Escape puts back what was saved.
   - **Breaks:** the short and long break messages, auto-replies and minutes.
