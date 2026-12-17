@@ -20,13 +20,16 @@
 --   A1 id textAge postAge|- postBy postChan ad
 --   R1 id name,status,role,age;...   (the sender's OWN marks; status "none" = cleared)
 --   L1 id name,group,age;...         (the sender's OWN "came with" links; group "" = alone)
+--   Z1 name,on(1/0),age;...         (the sender's OWN archive clicks; no plan id: works without a plan)
 --   M1 id kind age by text           (crew wording for a canned whisper: kind offer|join)
 -- P1 also carries, appended later: lead (who started the plan), sr (soft
 -- reserves each: 0 = plain MS > OS, 1 or 2). Missing fields are fine.
 -- Saved in the crew store: plan = { id, raid, start, note, by, at, ended,
 --   ad, adTextAt, adAt, adBy, adChan, lead, sr, posts = { [key] = time },
 --   msgs = { offer = { text, by, at }, join = {...} } },
---   links = { [playerKey] = { [byKey] = { n, g, at } } } ("came with": same g = joined together), roster = { [playerKey] = { [byKey] =
+--   links = { [playerKey] = { [byKey] = { n, g, at } } } ("came with": same g = joined together)
+--   archive = { [playerKey] = { [byKey] = { n, on, at } } } (Alt-click archive; newest wins,
+--     cleared on a new plan, forgotten after 12 hours), roster = { [playerKey] = { [byKey] =
 --   { n, st, role, at } } }, adChannel (a channel number you picked).
 
 local _, ns = ...
@@ -91,6 +94,7 @@ local function Store()
     if type(st) ~= "table" then return nil end
     if type(st.roster) ~= "table" then st.roster = {} end
     if type(st.links) ~= "table" then st.links = {} end
+    if type(st.archive) ~= "table" then st.archive = {} end
     return st
 end
 
@@ -125,6 +129,7 @@ function ns.RaidInfo(key) return RAID_BY_KEY[key] end
 -- Sending (batched; saved crew only)
 ---------------------------------------------------------------------------
 local dirtyPlan, dirtyAd, dirtyMarks, dirtyMsgs, dirtyLinks, flushing = false, false, {}, {}, {}, false
+local dirtyArchive = {}
 local SHARED_KINDS = { offer = "offer whisper", join = "ask-to-join whisper" }
 
 local function PlanMsg(p)
@@ -205,8 +210,40 @@ local function LinkMsgs(p, keys)
     return msgs
 end
 
+-- My archive clicks as Z1 messages.
+local function ArchiveMsgs(keys)
+    local st = Store()
+    if not st then return {} end
+    local now = time()
+    local head = "Z1\t"
+    local msgs, cur = {}, head
+    local function Add(pk)
+        local row = st.archive[pk]
+        local e = type(row) == "table" and row[ME]
+        if type(e) ~= "table" or type(e.at) ~= "number" or now - e.at > KEEP then return end
+        local item = Clean(e.n, 24) .. "," .. (e.on and "1" or "0") .. "," .. math.max(0, now - e.at)
+        if #cur + #item + 1 > MSG_MAX and cur ~= head then
+            msgs[#msgs + 1] = cur
+            cur = head
+        end
+        cur = cur .. (cur == head and "" or ";") .. item
+    end
+    if keys then
+        for pk in pairs(keys) do Add(pk) end
+    else
+        for pk in pairs(st.archive) do Add(pk) end
+    end
+    if cur ~= head then msgs[#msgs + 1] = cur end
+    return msgs
+end
+
 local function Flush()
     flushing = false
+    if next(dirtyArchive) and ns.CrewBroadcastSaved then
+        local am = ArchiveMsgs(dirtyArchive)
+        if #am > 0 then ns.CrewBroadcastSaved(am) end
+    end
+    wipe(dirtyArchive)
     local p = RawPlan()
     if not p or not ns.CrewBroadcastSaved then
         dirtyPlan, dirtyAd = false, false
@@ -245,6 +282,8 @@ end
 if ns.CrewOnPeer then
     ns.CrewOnPeer(function(name, saved)
         if not saved or not ns.CrewSendTo then return end
+        local am = ArchiveMsgs()
+        if #am > 0 then ns.CrewSendTo(name, am) end
         local p = RawPlan()
         if not p then return end
         local msgs = { PlanMsg(p), AdMsg(p) }
@@ -268,6 +307,8 @@ local function NewPlan(raid)
     st.plan = { id = (Key(UnitName("player")) or "x") .. ":" .. now, raid = raid, at = now, by = Me(), lead = Me() }
     st.roster = {}
     st.links = {}
+    st.archive = {}
+    st.archiveSince = time()
     return st.plan
 end
 
@@ -431,6 +472,90 @@ local function LinkGroups(st)
     return byGroup, of
 end
 
+-- Shared archive (Alt-click on the raid lists). on = true archives,
+-- false restores. Works with or without a plan. Only from a click.
+local function ArchiveEntry(st, pk)
+    local row = st.archive[pk]
+    local best
+    if type(row) == "table" then
+        for _, e in pairs(row) do
+            if type(e) == "table" and type(e.at) == "number" and time() - e.at <= KEEP
+                and e.at >= (tonumber(st.archiveSince) or 0) and (not best or e.at > best.at) then best = e end
+        end
+    end
+    return best
+end
+
+function ns.RaidArchive(name, on)
+    local st = Store()
+    local pk = ValidName(name) and Key(name)
+    if not st or not pk then return false end
+    for k, r in pairs(st.archive) do   -- forget old clicks
+        if k ~= pk and not ArchiveEntry(st, k) then st.archive[k] = nil end
+        if type(r) ~= "table" then st.archive[k] = nil end
+    end
+    local row = st.archive[pk]
+    if type(row) ~= "table" then
+        row = {}
+        st.archive[pk] = row
+    end
+    row[ME] = { n = Pretty(name), on = on and true or false, at = time(), by = Me() }
+    dirtyArchive[pk] = true
+    Schedule()
+    Changed()
+    return true
+end
+
+-- Archived? Returns true, by, at (or false).
+function ns.RaidArchived(name)
+    local st = Store()
+    local pk = Key(name)
+    if not st or not pk then return false end
+    local e = ArchiveEntry(st, pk)
+    if e and e.on then return true, e.by or "?", e.at end
+    return false
+end
+
+-- Everyone archived, newest first: { name, by, at }.
+function ns.RaidArchivedList()
+    local st = Store()
+    local out = {}
+    if not st then return out end
+    for pk in pairs(st.archive) do
+        local e = ArchiveEntry(st, pk)
+        if e and e.on then out[#out + 1] = { name = e.n or pk, by = e.by or "?", at = e.at } end
+    end
+    table.sort(out, function(a, b) return a.at > b.at end)
+    return out
+end
+
+-- A player whispered you: bring them back from the archive for everyone
+-- (only when they were archived, so chatty players send nothing more).
+if ns.CrewOnWhisper then
+    ns.CrewOnWhisper(function(dir, name)
+        if dir ~= "i" or not ValidName(Short(name)) then return end
+        if ns.RaidArchived(Short(name)) then ns.RaidArchive(Short(name), false) end
+    end)
+end
+
+-- When YOU last posted the crew's ad (for "answers to my ad"), or nil.
+function ns.RaidMyPostAt()
+    local p = ns.RaidPlan()
+    if not p or type(p.posts) ~= "table" then return nil end
+    return tonumber(p.posts[Key(Me())])
+end
+
+-- Is this player on the plan's roster (marked coming / maybe / declined)?
+function ns.RaidOnRoster(name)
+    local st = Store()
+    local pk = Key(name)
+    if not ns.RaidPlan() or not st or not pk or type(st.roster[pk]) ~= "table" then return false end
+    for _, e in pairs(st.roster[pk]) do
+        if type(e) == "table" and e.st ~= "none" then return true end
+    end
+    return false
+end
+
 -- Mark a player for the plan: status coming / maybe / declined, or nil to
 -- clear your mark. role: tank / heal / dps or nil (keeps the one you set).
 function ns.RaidMark(name, status, role)
@@ -489,6 +614,8 @@ local function OnPlan(_, fromName, text, saved)
         st.plan = { id = id, raid = raid, at = at }
         st.roster = {}
         st.links = {}
+        st.archive = {}
+        st.archiveSince = time()
     end
     local p = st.plan
     p.raid, p.start, p.at, p.ended = raid, start, at, ended == "1" or nil
@@ -581,6 +708,30 @@ local function OnLinks(fromKey, _, text, saved)
     Changed()
 end
 
+local function OnArchive(fromKey, fromName, text, saved)
+    if not saved then return end
+    local body = text:match("^Z1\t(.*)$")
+    local st = Store()
+    if not body or not st then return end
+    local now = time()
+    for item in body:gmatch("[^;]+") do
+        local name, on, age = item:match("^([^,]+),([01]),(%d+)$")
+        age = tonumber(age)
+        if name and age and age <= KEEP and ValidName(name) then
+            local pk = Key(name)
+            if pk then
+                local row = st.archive[pk]
+                if type(row) ~= "table" then
+                    row = {}
+                    st.archive[pk] = row
+                end
+                row[fromKey] = { n = Pretty(name), on = on == "1", at = now - age, by = Pretty(Clean(fromName, 24)) }
+            end
+        end
+    end
+    Changed()
+end
+
 local function OnShared(_, fromName, text, saved)
     if not saved then return end
     local f = Fields(text)
@@ -604,6 +755,7 @@ end
 if ns.CrewRegister then
     ns.CrewRegister("M1", OnShared)
     ns.CrewRegister("L1", OnLinks)
+    ns.CrewRegister("Z1", OnArchive)
     ns.CrewRegister("P1", OnPlan)
     ns.CrewRegister("A1", OnAd)
     ns.CrewRegister("R1", OnMarks)
@@ -676,6 +828,10 @@ function ns.RaidRoster()
                 out[#out + 1] = { name = c.name, status = "coming", by = c.by, at = c.at, fromYes = true }
             end
         end
+    end
+    for _, e in ipairs(out) do
+        local a, aby = ns.RaidArchived(e.name)
+        if a then e.archived, e.archivedBy = true, aby end
     end
     -- "Came with": e.with = the others in their group (2 or more), e.group = its id.
     local byGroup, of = LinkGroups(st)
@@ -951,6 +1107,18 @@ function ns.RaidCommand(arg)
         if rest == "" then ns.Print("whose? " .. cmd .. " alone <name>") return end
         rest = rest:match("^%S+")
         if ns.RaidUnlink(rest) then ns.Print(Pretty(rest) .. " isn't linked to anyone now.") else ns.Print("no raid plan yet.") end
+    elseif verb == "archive" or verb == "restore" then
+        rest = rest:match("^%S+")
+        if not rest then
+            local list = ns.RaidArchivedList()
+            local names = {}
+            for _, a in ipairs(list) do names[#names + 1] = a.name .. " (" .. a.by .. ")" end
+            ns.Print(#names > 0 and ("archived: " .. table.concat(names, ", ")) or "nobody archived.")
+            return
+        end
+        if ns.RaidArchive(rest, verb == "archive") then
+            ns.Print(Pretty(rest) .. (verb == "archive" and " archived for your crew." or " is back on your crew's lists."))
+        end
     elseif verb == "sr" then
         local w = rest:lower()
         local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)

@@ -443,8 +443,14 @@ local function Build(parent)
     Check("Share everyone I whisper with my crew (not just Group tab whispers)",
         function() return ns.CrewSharing and ns.CrewSharing() or false end,
         function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,
-        "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (never what was said). "
+        "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (the words only for recruiting chats, see the next box). "
             .. "Left out: your own characters, Trade customers, enchant whispers, and anything while you're clocked in.")
+    Check("Share my whispers with players I'm recruiting (the words, not just who)",
+        function() return ns.CrewTalkSharing and ns.CrewTalkSharing() or false end,
+        function(v) if ns.CrewTalkSetSharing then ns.CrewTalkSetSharing(v) end end,
+        "On: your saved crew reads your whispers with players from Group tab buttons, the raid plan's roster, and people "
+            .. "answering the raid ad, and you read theirs. Other chats, guildmates, Trade customers and anything while "
+            .. "you're clocked in are never shared. Off: also takes your lines off their screens.")
     Check("Use my crew's offer and ask-to-join wording while a raid plan is on",
         function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
         function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,

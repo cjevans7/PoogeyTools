@@ -205,6 +205,7 @@ local function PoogeyToolsLoaded()
 end
 
 ns.RAID_CMD = "/praid raid"
+ns.CREW_CMD = "/praid"
 ns.standDown = false
 ns.On("PLAYER_LOGIN", function()
     if PoogeyToolsLoaded() then

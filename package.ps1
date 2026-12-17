@@ -42,7 +42,7 @@ foreach ($f in $files) {
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
 $tracked = @($files | Where-Object { $_ -ne $stubName }) +
-    @('Crew.lua', 'RaidPlan.lua', 'PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid\RaidCore.lua', 'PoogeyRaid\RaidUI.lua', 'PoogeyRaid\README.md')
+    @('Crew.lua', 'RaidPlan.lua', 'CrewTalk.lua', 'PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid\RaidCore.lua', 'PoogeyRaid\RaidUI.lua', 'PoogeyRaid\README.md')
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -126,6 +126,7 @@ $raidFiles = @(
     @('PoogeyRaid\RaidCore.lua', 'PoogeyRaid/RaidCore.lua'),
     @('Crew.lua', 'PoogeyRaid/Crew.lua'),
     @('RaidPlan.lua', 'PoogeyRaid/RaidPlan.lua'),
+    @('CrewTalk.lua', 'PoogeyRaid/CrewTalk.lua'),
     @('PoogeyRaid\RaidUI.lua', 'PoogeyRaid/RaidUI.lua'),
     @('PoogeyRaid\README.md', 'PoogeyRaid/README.md'))
 $raidToc = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyRaid-" + [guid]::NewGuid() + ".toc")

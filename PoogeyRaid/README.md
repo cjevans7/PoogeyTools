@@ -23,7 +23,9 @@ same thing (`/poogey crew`) and Poogey Raid stays off.
    crew add YourName` in Poogey Tools).
 2. Whisper people as usual while you build the raid. Your crew sees who
    you whispered and whether they answered, said yes, said no, were
-   invited or joined. Never what anyone said.
+   invited or joined. Crew you added by name also see the words of
+   whispers with players on the raid plan or answering the raid ad
+   (`/praid text off` stops it).
 3. `/praid` opens the window: your crew (green = connected right now) and
    everyone the crew whispered in the last 2 hours, newest first.
 4. If you whisper someone a crew mate asked in the last 15 minutes, or
@@ -44,6 +46,8 @@ plan. Type `/praid raid` to see it.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone.
 - `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
+- `/praid raid archive Kel` hides a player from the crew's lists for everyone
+  (`restore Kel` brings them back; so does a whisper from them).
 
 ## Commands
 
@@ -54,4 +58,6 @@ plan. Type `/praid raid` to see it.
 | `/praid list` | List your crew and who's connected |
 | `/praid group off` / `group on` | Stop or start counting group members with the addon as crew |
 | `/praid share off` / `share on` | Stop or start sharing who you whisper (or the tick box in the window) |
+| `/praid text off` / `text on` | Stop or start sharing the words of recruiting whispers |
+| `/praid msg <name> = <text>` | Share a copy-paste with your crew (`/praid msg` lists them) |
 | `/praid clear` | Forget who you whispered, here and on your crew's screens (or **Forget mine**) |
