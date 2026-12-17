@@ -766,7 +766,7 @@ local function RolePills(roles, dim, need)
         end
     end
     if #parts == 0 then return "|cff777777?|r" end
-    local s = table.concat(parts, " ")
+    local s = table.concat(parts, " ") .. (dim and "?" or "")
     if need then s = "|cffaaaaaaneeds|r " .. s end
     return s
 end
@@ -1284,19 +1284,27 @@ local function Build(parent)
     panel:SetPoint("BOTTOMRIGHT", 0, 0)
 
     -- Top line: size, dungeon, your role ... Setup, Clear.
-    panel.preset = Button(panel, "Dungeon", 84, function(_, mouse)
-        local _, i = Preset()
-        i = i + (mouse == "RightButton" and -1 or 1)
-        if i < 1 then i = #PRESETS elseif i > #PRESETS then i = 1 end
-        S().preset = (i ~= 1) and i or nil
+    panel.preset = Button(panel, "Dungeon", 92, function(self)
+        local _, cur = Preset()
+        local options = {}
+        for i, p in ipairs(PRESETS) do
+            options[i] = { p.name .. "   " .. p.tank .. "T / " .. p.heal .. "H / " .. p.dps .. "D", i, i == cur }
+        end
+        ns.Skin.Choose(self, options, function(i)
+            S().preset = i ~= 1 and i or nil
+            Changed()
+            ns.RefreshGroupPanel()
+        end)
     end, function()
         local p = Preset()
         return { "Group size: " .. p.name, "Slots: " .. p.tank .. " tank, " .. p.heal .. " healer, " .. p.dps .. " DPS.",
-            "Click for the next size, right-click for the one before (Dungeon, Raid 10, Raid 20, Raid 40)." }
-    end, true)
+            "Choose the size. T, H and D show how many tanks, healers and DPS you'll need." }
+    end)
     panel.preset:SetPoint("TOPLEFT", 4, 0)
+    ns.Skin.ChoiceButton(panel.preset)
 
     local dl = Label(panel)
+    panel.forLabel = dl
     dl:SetPoint("LEFT", panel.preset, "RIGHT", 10, 0)
     dl:SetText("For:")
     local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -1345,18 +1353,32 @@ local function Build(parent)
     Tip(panel.only, "Ticked: show only posts for the dungeon you picked. Unticked: show everything, with that dungeon first.")
     ns.Skin.Check(panel.only)
 
-    panel.me = Button(panel, "Me: DPS", 76, function(_, mouse)
-        local cur = MyRole()
-        local order = { tank = "heal", heal = "dps", dps = "tank" }
-        local back = { tank = "dps", heal = "tank", dps = "heal" }
-        S().myRole = (mouse == "RightButton") and back[cur] or order[cur]
-    end, function()
+    local function ChooseRole(owner, member)
+        local current, guess
+        if member then current, guess = RoleFor(member, owner.class) else current, guess = MyRole() end
+        local options = {}
+        for i, role in ipairs(ROLES) do
+            local label = role == "tank" and "Tank" or role == "heal" and "Healer" or "DPS"
+            options[i] = { label .. (role == current and guess and " (guessed)" or ""), role, role == current }
+        end
+        ns.Skin.Choose(owner, options, function(role)
+            if member then
+                if owner.member ~= member then return end
+                roleOf[Key(member)] = role
+            else
+                S().myRole = role
+            end
+            Changed()
+            ns.RefreshGroupPanel()
+        end)
+    end
+    panel.me = Button(panel, "Me: DPS", 100, function(self) ChooseRole(self) end, function()
         local r, guessed = MyRole()
         return { "Your role: " .. ROLE_NAME[r] .. (guessed and " (guessed from your class)" or ""),
-            "Counts you in the slots, decides which groups fit you, and fills {myrole} when you ask to join. Click to change." }
-    end, true)
-    panel.me:SetPoint("LEFT", panel.only.text, "RIGHT", 10, 0)
+            "Choose how you count in the slots, which groups fit you and what {myrole} says in whispers." }
+    end)
 
+    ns.Skin.ChoiceButton(panel.me)
     panel.clear = Button(panel, "Clear", 54, function()
         wipe(posts)
     end, "Empty the list (new posts still come in).")
@@ -1379,19 +1401,14 @@ local function Build(parent)
     end
     panel.chips = {}
     for i = 1, MAX_CHIPS do
-        local c = Button(panel, "", 64, function(self, mouse)
-            if not self.member then return end
-            local k = Key(self.member)
-            local cur = RoleFor(self.member, self.class)
-            local order = { tank = "heal", heal = "dps", dps = "tank" }
-            local back = { tank = "dps", heal = "tank", dps = "heal" }
-            roleOf[k] = (mouse == "RightButton") and back[cur] or order[cur]
+        local c = Button(panel, "", 64, function(self)
+            if self.member then ChooseRole(self, self.member) end
         end, function(self)
             if not self.member then return nil end
             local r, guessed = RoleFor(self.member, self.class)
             return { Short(self.member) .. ": " .. ROLE_NAME[r] .. (guessed and " (guessed)" or ""),
-                "Click to change the role they're counted as (tank, healer, DPS). Right-click goes back." }
-        end, true)
+                "Choose the role they're counted as. A question mark means a guess." }
+        end)
         c:SetHeight(ns.Skin.TILE_H or 28)
         local fs = c.GetFontString and c:GetFontString()
         if fs then
@@ -1469,7 +1486,13 @@ local laidOut
 local function Layout(planOn)
     if laidOut == planOn then return end
     laidOut = planOn
-    for _, w in ipairs({ panel.preset, panel.box, panel.only, panel.only.text }) do w:SetShown(not planOn) end
+    panel.me:ClearAllPoints()
+    if planOn then
+        panel.me:SetPoint("TOPLEFT", 4, 0)
+    else
+        panel.me:SetPoint("LEFT", panel.only.text, "RIGHT", 10, 0)
+    end
+    for _, w in ipairs({ panel.preset, panel.forLabel, panel.box, panel.only, panel.only.text }) do w:SetShown(not planOn) end
     for _, t in pairs(panel.tiles) do t:SetShown(not planOn) end
     if planOn then
         for _, c in ipairs(panel.chips) do c:Hide() end
@@ -1517,9 +1540,9 @@ local function DrawTiles(comp)
     for i, c in ipairs(panel.chips) do
         local m = members[i]
         if m then
-            local r = RoleFor(m.name, m.class)
+            local r, guessed = RoleFor(m.name, m.class)
             c.member, c.class = m.name, m.class
-            c:SetText("|cff" .. ROLE_COLOR[r] .. ROLE_LETTER[r] .. "|r " .. ns.ClassColored(Short(m.name), m.class))
+            c:SetText("|cff" .. ROLE_COLOR[r] .. ROLE_LETTER[r] .. "|r" .. (guessed and "? " or " ") .. ns.ClassColored(Short(m.name), m.class))
             c:Show()
         else
             c.member = nil
@@ -1619,8 +1642,9 @@ function ns.RefreshGroupPanel()
     panel.only:SetChecked(not s.allDungeons)
     panel.only:SetShown(not planOn and TargetDungeon() ~= nil)
     panel.only.text:SetShown(not planOn and TargetDungeon() ~= nil)
-    local r = MyRole()
-    panel.me:SetText("Me: |cff" .. ROLE_COLOR[r] .. (r == "heal" and "Heal" or (r == "tank" and "Tank" or "DPS")) .. "|r")
+    local r, guessed = MyRole()
+    panel.me:SetText("Me: |cff" .. ROLE_COLOR[r] .. (r == "heal" and "Heal" or (r == "tank" and "Tank" or "DPS"))
+        .. "|r" .. (guessed and "?" or ""))
     for key, b in pairs(panel.showBtns) do ns.Skin.SetSelected(b, (s.show or "lfg") == key) end
     local roleKey = s.role or (planOn and "need" or "all")
     if roleKey == "need" and not planOn then roleKey = "all" end
@@ -1634,6 +1658,7 @@ function ns.RefreshGroupPanel()
     local total = 0
     for _ in pairs(posts) do total = total + 1 end
     panel.count:SetText(#list .. " shown" .. (total > #list and (" of " .. total) or ""))
+    panel.count:SetShown(archived == 0 or panel:GetWidth() >= 730)
     DrawRows(list)
 end
 

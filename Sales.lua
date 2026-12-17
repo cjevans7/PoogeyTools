@@ -48,7 +48,7 @@ local DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 -- Service -> index of its gold in a cell (trades are the next index).
 local SVC = { ench = 2, port = 4, other = 6, food = 8 }
 local CELL_N = 9
-local SVC_LIST = { { nil, "All" }, { "ench", "Enchants" }, { "port", "Portals" }, { "food", "Food & water" },
+local SVC_LIST = { { nil, "All services" }, { "ench", "Enchants" }, { "port", "Portals" }, { "food", "Food & water" },
     { "other", "Other" } }
 local SVC_NAME = { ench = "Enchants", port = "Portals", food = "Food & water", other = "Other" }
 local JOB_TIME = 900          -- a buyer's trades this close together are one job
@@ -827,6 +827,7 @@ local function Totals()
     end
     local chars = {}   -- charKey -> { s, gold = { ench, port, other }, t, remote }
     local charF, svcF = CharFilter(), SvcFilter()
+    if ns.db.settings.salesView == "chars" then charF, svcF = nil, nil end
     EachPage(function(day, p, account)
         local r = RowOf(day)
         if not r then return end
@@ -962,16 +963,20 @@ local function ClearLog()
     Changed()
 end
 
-local function Reset(btn)
-    if btn.armed and GetTime() - btn.armed < 4 then
-        btn.armed = nil
+StaticPopupDialogs["POOGEYTOOLS_RESET_SALES"] = {
+    text = "Erase all Sales history on this account for every character, service and week?\n\nThis also clears the copy from your linked account. Its own history stays there and can sync back.",
+    button1 = "Erase Sales",
+    button2 = "Cancel",
+    OnAccept = ns.Safe(function()
         ClearLog()
         ns.Print("sales history cleared on this account.")
-    else
-        btn.armed = GetTime()
-        C_Timer.After(4.1, ns.Safe(function() Changed() end))
-    end
-end
+        ns.RefreshSalesPanel()
+    end),
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
 
 local SVC_NOTE = "With a service picked, gold per hour still divides by all hours worked (time isn't split by service)."
 local TILES = { { "hours", "hours" }, { "gold", "trade gold" }, { "rate", "/ hour" }, { "trades", "trades" } }
@@ -1575,10 +1580,9 @@ local function Build(parent)
     ns.Skin.Check(rec)
     panel.rec = rec
 
-    panel.reset = Button(panel, "Reset", 50, Reset,
-        "Erase all sales history on this account (your own and the copy from your linked account). "
-        .. "Click twice to confirm. The linked account keeps its own history and sends it back at the next sync: "
-        .. "reset there too to start over.")
+    panel.reset = Button(panel, "Reset...", 66, function()
+        StaticPopup_Show("POOGEYTOOLS_RESET_SALES")
+    end, "Review and confirm before erasing all Sales history on this account, including weeks outside these filters.")
     panel.reset:SetPoint("TOPRIGHT", -4, 0)
 
     panel.tiles = {}
@@ -1588,32 +1592,33 @@ local function Build(parent)
     panel.off:SetText("|cffff6060Recording is off|r")
 
     -- The weeks counted (the same bar as on Demand), then the filters:
-    -- character and service (cycle buttons).
+    -- character and service.
     panel.period = ns.Period.Bar(panel)
     panel.period:SetPoint("TOPLEFT", 4, -58)
-    panel.charBtn = Button(panel, "All characters", 140, function(_, mouse)
-        local list = panel.charList or {}
+    local function PickFilter(button, choices, setting)
+        ns.Skin.Choose(button, choices, function(value)
+            ns.db.settings[setting] = value
+            Changed()
+            ns.RefreshSalesPanel()
+        end)
+    end
+    panel.charBtn = Button(panel, "All characters", 140, function(self)
         local cur = CharFilter()
-        local idx = 0
-        for i, k in ipairs(list) do if k == cur then idx = i end end
-        idx = idx + ((mouse == "RightButton") and -1 or 1)
-        if idx > #list then idx = 0 elseif idx < 0 then idx = #list end
-        ns.db.settings.salesChar = list[idx]
-    end, "Which character to count: All, or one character (from either account). "
-        .. "Click: next. Right-click: previous. Only characters with data in the weeks picked are listed.")
+        local choices = { { "All characters", nil, not cur } }
+        for _, k in ipairs(panel.charList or {}) do
+            choices[#choices + 1] = { CharName(k), k, k == cur }
+        end
+        PickFilter(self, choices, "salesChar")
+    end, "Choose a character from either account with data in these weeks, or show everyone.")
     panel.charBtn:SetPoint("TOPLEFT", 4 + panel.period.width + 4, -58)
-    panel.svcBtn = Button(panel, "All services", 116, function(_, mouse)
-        local cur = SvcFilter()
-        local idx = 1
-        for i, s in ipairs(SVC_LIST) do if s[1] == cur then idx = i end end
-        idx = idx + ((mouse == "RightButton") and -1 or 1)
-        if idx > #SVC_LIST then idx = 1 elseif idx < 1 then idx = #SVC_LIST end
-        ns.db.settings.salesSvc = SVC_LIST[idx][1]
-    end, "Which service's trade gold to count: All, Enchants (an enchant went on their item), "
-        .. "Portals (you cast a mage portal within 5 minutes before or 3 minutes after), "
-        .. "Food & water (you gave conjured food or water) or Other (tips and the rest). "
-        .. "Click: next. Right-click: previous.")
+    panel.svcBtn = Button(panel, "All services", 116, function(self)
+        local choices = {}
+        for i, s in ipairs(SVC_LIST) do choices[i] = { s[2], s[1], s[1] == SvcFilter() } end
+        PickFilter(self, choices, "salesSvc")
+    end, { "Choose a service", SVC_NOTE, "Session rows show whole sessions. The totals above follow the service filter." })
     panel.svcBtn:SetPoint("LEFT", panel.charBtn, "RIGHT", 4, 0)
+    ns.Skin.ChoiceButton(panel.charBtn)
+    ns.Skin.ChoiceButton(panel.svcBtn)
 
     -- Best times view.
     panel.best = Text(panel)
@@ -1639,6 +1644,7 @@ local function Build(parent)
     end
 
     ns.Skin.Fonts(panel, 2)
+    rec:SetHitRectInsets(0, -(rec.text:GetStringWidth() + 4), 0, 0)
     for _, t in pairs(panel.tiles) do ns.Skin.Font(t.num, 16) end
     if panel.regs then
         for _, t in pairs(panel.regs.tiles) do ns.Skin.Font(t.num, 16) end
@@ -1995,12 +2001,11 @@ function ns.RefreshSalesPanel()
         panel.regs.Refresh()
         return
     end
-    local armed = panel.reset.armed and GetTime() - panel.reset.armed < 4
     -- Redrawn only when something changed (the window refreshes every second).
     local period = ns.Period.Get()
     local sig = table.concat({ dirty, view, period.value, period.to, SellSort(), tostring(SellAsc()),
         ns.DemandStamp and ns.DemandStamp() or 0, tostring(MetricTrades()), tostring(Recording()),
-        tostring(armed), tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H"),
+        tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H"),
         math.floor((panel:GetHeight() or 0) / 10) }, "|")
     if sig == drawnSig then return end
     drawnSig = sig
@@ -2013,7 +2018,6 @@ function ns.RefreshSalesPanel()
     panel.period.Update()
     panel.rec:SetChecked(Recording())
     panel.off:SetShown(not Recording())
-    panel.reset:SetText(armed and "Sure?" or "Reset")
 
     local grid, rows, all, chars = Totals()
     panel.charList = CharList(chars)
@@ -2022,6 +2026,10 @@ function ns.RefreshSalesPanel()
     local svcName = "All services"
     for _, s in ipairs(SVC_LIST) do if s[1] == svcF then svcName = s[2] end end
     panel.svcBtn:SetText(svcName)
+    panel.list.empty:SetText(charF and "No sessions for this character in these weeks. Try All characters or a longer period."
+        or "No sessions in these weeks. Clock in with /poogey in to start one.")
+    panel.tips.empty:SetText((charF or svcF) and "No matches in these weeks. Try All characters and All services."
+        or "Nothing sold or asked for in these weeks.")
     panel.metric:SetText(MetricTrades() and "Trades / hour" or "Gold / hour")
 
     local tiles = panel.tiles
@@ -2047,6 +2055,9 @@ function ns.RefreshSalesPanel()
     panel.svcBtn:SetShown(view ~= "chars")
     if onGrid then
         DrawGrid(grid, rows)
+        if all.t == 0 and (charF or svcF) then
+            panel.best:SetText("No matching trades in these weeks. Try All characters and All services.")
+        end
         if panel.weeks then DrawWeeks() end
     elseif view == "sessions" then
         DrawSessions()

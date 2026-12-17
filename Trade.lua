@@ -620,6 +620,12 @@ local declinedAt = {}        -- name -> GetTime() of the last decline chat line
 local joinAt = {}            -- name -> GetTime() a join request was last noted
 local inviteBlocked          -- the game refused an auto-invite this session
 
+-- Effective Trade switches, including a client block for this session.
+function ns.TradeAutoState()
+    local s = S()
+    return s.autoInvite ~= false and not inviteBlocked, s.autoDecline ~= false, inviteBlocked
+end
+
 -- A short whisper that asks for an invite: "inv", "inv pls", "invite me?".
 local function AsksInvite(text)
     if type(text) ~= "string" then return false end
@@ -1498,7 +1504,7 @@ local function SendReady()
         ns.Print("heads-up already sent " .. math.floor(GetTime() - readyAt) .. "s ago.")
         return false
     end
-    local inRaid = IsInRaid and IsInRaid()
+    local inRaid = ns.API.InRaid()
     local ok, err = pcall(ns.API.SendChat, msg, inRaid and "RAID" or "PARTY")
     if not ok then
         ns.ReportError("party heads-up: " .. tostring(err))
@@ -1516,7 +1522,8 @@ function ns.TradeReady()
         local s = math.floor(GetTime() - readyAt)
         last = s < 60 and "\nSent just now." or ("\nLast sent " .. math.floor(s / 60) .. " min ago.")
     end
-    return ReadyOffered(), "Post to party chat right now:\n\"" .. ReadyMessage() .. "\"" .. last .. "\n(Change it in Settings.)"
+    return ReadyOffered(), "Post to " .. (ns.API.InRaid() and "raid" or "party") .. " chat right now:\n\""
+        .. ReadyMessage() .. "\"" .. last .. "\n(Change it in Settings.)"
 end
 function ns.TradeSendReady()
     if SendReady() then Changed() end
@@ -1808,6 +1815,9 @@ ns.TradePlain = Plain
 -- Opens the basket for `name`, under the window `from` belongs to.
 function OpenRecipePicker(name, from)
     if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
+    if ns.ChatsSetCompact and ns.ChatsShown and ns.ChatsShown() then
+        ns.ChatsSetCompact(false)
+    end
     if ns.OpenRecipeBasket then
         GameTooltip:Hide()
         ns.OpenRecipeBasket(name, from and TopWindow(from))
@@ -1967,7 +1977,7 @@ local ACTIONS = {
             return "Whisper " .. e.name .. " right now" .. done
                 .. ", then take them off Requests (instead of the thank-you):\n\""
                 .. strtrim(S().noTip or "") .. "\"\n(Counted as a Poor on the Sales tab.)"
-                .. ((ns.TradeShoutWith and ns.TradeShoutWith(e, true)) and "\nAlso posts your shout-out to party chat." or "")
+                .. ((ns.TradeShoutWith and ns.TradeShoutWith(e, true)) and "\nAlso posts your shout-out to group chat." or "")
         end,
     },
     block = {
@@ -2129,7 +2139,8 @@ do
         shoutAt[name] = GetTime()
         if not told then
             told = true
-            ns.Print("posted your shout-out to party chat. Change the lines or when it posts under Settings > Your messages.")
+            ns.Print("posted your shout-out to " .. (ns.API.InRaid() and "raid" or "party")
+                .. " chat. Change the lines or when it posts under Settings > Your messages.")
         end
         return true
     end
@@ -2152,7 +2163,7 @@ do
             local last = shoutAt[e.name]
             local when = last and ("\nLast posted " .. math.floor((GetTime() - last) / 60) .. " min ago.") or ""
             local pick = n > 1 and ("\n(One of your " .. n .. " shout-out lines at random.)") or ""
-            return "Post to party chat right now (a nudge if they forgot to tip), like:\n\"" .. (msg or "")
+            return "Post to " .. (ns.API.InRaid() and "raid" or "party") .. " chat right now (a nudge if they forgot to tip), like:\n\"" .. (msg or "")
                 .. "\"" .. pick .. when .. "\n(Change them in Settings.)"
         end,
     }
@@ -2208,7 +2219,7 @@ ACTIONS.thanks = {
         local thanks = Thanks(e.name)
         local what = (thanks ~= "" and not e.thanked) and ("Whisper " .. e.name .. " your thank-you right now:\n\""
             .. thanks .. "\"\nthen mark") or "Mark"
-        local shout = ACTIONS.shout.with(e, true) and "\nAlso posts your shout-out to party chat." or ""
+        local shout = ACTIONS.shout.with(e, true) and "\nAlso posts your shout-out to group chat." or ""
         return what .. " them done and move them to the Archive in Conversations (chat and trades kept). "
             .. "Your Thanks key binding does the same for whoever is picked." .. shout
     end,
@@ -2696,8 +2707,7 @@ end)
 -- nil if none.
 function ns.TradePauseNote(paused)
     if not ns.db then return nil end
-    local s = S()
-    local decline, invite = s.autoDecline ~= false, s.autoInvite ~= false
+    local invite, decline = ns.TradeAutoState()
     if not decline and not invite then return nil end
     local what = (decline and invite) and "auto-decline and auto-invite"
         or (decline and "auto-decline") or "auto-invite"
@@ -2780,6 +2790,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
     if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
 end)
 ns.AddCommand("recipe", "[name] open Conversations on a player (or your target), with the Recipe sender", function(arg)
+    if ns.ChatsSetCompact then ns.ChatsSetCompact(false) end
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then

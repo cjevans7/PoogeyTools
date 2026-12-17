@@ -66,7 +66,7 @@ StaticPopupDialogs["POOGEYTOOLS_DELETE_CHAR"] = {
 }
 
 StaticPopupDialogs["POOGEYTOOLS_FORGET_CHATS"] = {
-    text = "Stop saving whispers on this character and forget the ones saved here, the whole Archive included?\n(Your trades list stays. Other characters keep theirs.)",
+    text = "Stop saving Conversations across this account?\n\nThis erases this character's saved whispers and Archive. Other characters keep their past chats. Trade records and crew sharing are separate.",
     button1 = YES,
     button2 = NO,
     OnAccept = function()
@@ -174,17 +174,36 @@ local function Build(parent)
     host = CreateFrame("Frame", nil, parent)
     ns.Skin.DarkBg(host)
     scroll = CreateFrame("ScrollFrame", "PoogeyToolsSettingsScroll", host, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -4)
+    scroll:SetPoint("TOPLEFT", 4, -30)
     scroll:SetPoint("BOTTOMRIGHT", -24, 4)
     f = CreateFrame("Frame", nil, scroll)
     f:SetSize(600, 500)
     scroll:SetScrollChild(f)
     scroll:SetScript("OnSizeChanged", function(_, w) f:SetWidth(w) end)
 
+    local sections = {}
+    local jump = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    jump:SetSize(148, 22)
+    jump:SetPoint("TOPLEFT", 4, -3)
+    jump:SetText("Jump to section")
+    jump:SetScript("OnClick", ns.Safe(function(self)
+        for _, eb in ipairs(boxes) do if eb:HasFocus() then eb:ClearFocus() end end
+        ns.Skin.Choose(self, sections, function(offset)
+            scroll:SetVerticalScroll(math.min(offset, math.max(0, f:GetHeight() - scroll:GetHeight())))
+        end)
+    end))
+    TipOn(jump, "Jump to section", "Choose a heading to go straight to it. Any message you're editing will be saved.")
+    ns.Skin.Button(jump)
+    ns.Skin.ChoiceButton(jump)
+    host.summary = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    host.summary:SetPoint("LEFT", jump, "RIGHT", 10, 0)
+    ns.Skin.Font(host.summary)
+
     local y = -6
 
     local function Heading(text)
         y = y - 8
+        sections[#sections + 1] = { text, -y - 4 }
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         fs:SetPoint("TOPLEFT", 4, y)
         fs:SetText(text)
@@ -285,8 +304,8 @@ local function Build(parent)
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Thanks (regulars)", "Whispered instead of Thanks from a customer's 2nd visit. {n} becomes their visit number. Blank = use Thanks.", "regThanks")
     Row("Poor", "Your no-tip line, whispered by Poor instead of the thank-you. Blank = none, and hides Poor.", "noTip")
-    Row("Heads-up", "Posted to party chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
-    local shoutTip = "Posted to party chat after you enchant someone in your group, a nudge if they forgot to tip. "
+    Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
+    local shoutTip = "Posted to party or raid chat after you enchant someone in your group, a nudge if they forgot to tip. "
         .. "Each post picks one of the filled Shout-out lines at random. "
         .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = not used."
     Row("Shout-out", shoutTip, "partyShout")
@@ -367,7 +386,7 @@ local function Build(parent)
 
     --------------------------------------------------------------- automatic
     Heading("Automatic")
-    Note("Invites are only answered for you while you're clocked in and not on a break. Anyone who invites you while you're clocked in is put in Conversations either way.")
+    Note("While working, Trade can invite buyers and decline incoming invites. Break pauses both.")
     do
         local get, set = TradeOn("autoInvite")
         Check("Invite anyone who whispers just \"inv\" or \"invite\"", get, set,
@@ -422,7 +441,11 @@ local function Build(parent)
 
     ----------------------------------------------------------- conversations
     Heading("Conversations")
-    Check("Keep whisper history on this character",
+    Check("Compact Conversations", function() return G().chatsCompact == true end,
+        function(v) if ns.ChatsSetCompact then ns.ChatsSetCompact(v) end end,
+        "Hide the Recipe sender, trades and group tools. Show two Board posts. Press Full in Conversations to restore them.")
+    Note("History covers this account. Turning it off erases only this character's saved Conversations and Archive.")
+    Check("Keep whisper history on this account",
         function() return ns.ChatsKeeping and ns.ChatsKeeping() or false end,
         function(v)
             if v then
@@ -431,14 +454,14 @@ local function Build(parent)
                 StaticPopup_Show("POOGEYTOOLS_FORGET_CHATS")   -- asks first: it deletes saved chat
             end
         end,
-        "Saves your whispers so they're still there after a /reload or next login. Unticking stops saving and forgets "
-            .. "what's saved on THIS character, the Archive included (it asks first). Set it on each character.")
+        "Saves Conversations separately for each character. Turning this off asks first. "
+            .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches below.")
 
     ---------------------------------------------------------------- raid crew
     Heading("Raid crew")
-    Note("Friends who run Poogey Tools or Poogey Raid. You both add each other, then see who the other whispered.")
+    Note("Group members with the addon can share who was asked. Only saved crew can receive recruiting text.")
     Row("Crew", "First names, separated by commas. Press Enter to save. Same as /poogey crew add <name>. "
-            .. "They have to add you too before anything is shared.", nil, nil, nil,
+            .. "Add each other for raid plans and recruiting text.", nil, nil, nil,
         function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
         function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end)
     Check("People in my group or raid who run the addon join my crew while we're grouped",
@@ -481,6 +504,9 @@ local function Build(parent)
 
     ns.Skin.Scroll(scroll)
     ns.Skin.Fonts(f, 0)
+    for _, cb in ipairs(checks) do
+        cb:SetHitRectInsets(0, -(cb.label:GetStringWidth() + 4), 0, 0)
+    end
     return host
 end
 
@@ -495,6 +521,10 @@ end
 -- box you're typing in.
 function ns.RefreshSettingsPanel()
     if not host or not host:IsVisible() or not ns.db then return end
+    local function state(v) return v and "|cff87e5a5on|r" or "|cffbbbbbboff|r" end
+    host.summary:SetText("History " .. state(ns.ChatsKeeping and ns.ChatsKeeping())
+        .. "    Auto-join crew " .. state(ns.CrewAutoGroup and ns.CrewAutoGroup())
+        .. "    Recruiting text " .. state(ns.CrewTalkSharing and ns.CrewTalkSharing()))
     for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
     for _, eb in ipairs(boxes) do
         if not eb:HasFocus() then

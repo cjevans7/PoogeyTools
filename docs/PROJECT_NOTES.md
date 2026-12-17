@@ -25,7 +25,9 @@ Main areas (one line each; README has the detail):
 - **Characters tab**: gold, reputation, cooldowns, bank contents, Enchanting
   recipe checklist (`/poogey book`) for every character on both accounts.
 - **Conversations window** (no tab of its own): work mode for selling enchants.
-  The Board collects buyers from chat, Conversations is a whisper client
+  Compact shows two Board posts and hides the right column. Full restores
+  the Recipe sender, group and trades. The Board collects buyers from chat.
+  Conversations is a whisper client
   with Trade buttons, canned whispers, the recipe sender, the mats helper
   next to the trade window, a ledger of every trade, Regulars, Break
   (short/long AFK), and Thanks when you finish a customer.
@@ -70,6 +72,9 @@ Main areas (one line each; README has the detail):
 - Layout changes need `ns.DB_VERSION` bumped in `Core.lua` plus a
   `migrations[n]` function. New optional fields need nothing.
 - Settings are in `ns.db.settings`; "default on" settings treat nil as on.
+  The Conversations history switch is account-wide. Turning it off clears
+  only the current character's chat log. Compact uses `chatsCompact` and
+  `chatsCompactSize`. Full keeps `chatsSize`.
 
 ## Two accounts, two PCs
 

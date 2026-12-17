@@ -33,8 +33,9 @@ characters in, or straight away from your other account once linked.
   **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
   switch between them, and remembers which one you used last.
-  Every tab has the same solid dark background and a row of stat tiles at
-  the top (hover a tile for the details). Drag the title to move,
+  A gold line marks the current tab. Its views sit to the right of the
+  divider. Hover a tab or tile for details. In a long choice list, scroll
+  or use **Prev** and **Next**. Click outside to close the list. Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
 - **Guide tab:** a short walk-through in nine topics: pick a topic on the
   left for what it's for and at most six steps. **More details** under the
@@ -73,9 +74,9 @@ characters in, or straight away from your other account once linked.
   orange skill = your skill is too low yet. **Search** matches recipe names
   and sources ("bracer", "Stratholme"; "ah" or "tradeable" for the ones you
   can buy, "bop" for the ones you can't). Tiles: have, missing, and missing
-  trainer recipes your skill already allows. With several enchanters, their
-  name buttons sit right of the search box (it opens on the character you're
-  on; with more than four, click the last button again for the next one).
+  trainer recipes your skill already allows. Click the name beside Search to choose
+  from this character and all your saved enchanters. Your choice lasts until
+  you log out or reload.
   Shift-click a recipe to put its name in the chat box you're typing in.
   Right-click a recipe to hide it
   (one that doesn't exist on your server, or you don't want); **Hidden** lists
@@ -160,6 +161,14 @@ characters in, or straight away from your other account once linked.
     `/poogey trade` opens it too. There is no Trade tab: the settings are on
     the **Settings** tab and the ad editor is its **Trade ad** view (the
     **Settings** and **Edit ad** buttons in Conversations open them).
+  - **Compact** hides the Recipe sender, trade history and group tools, leaving
+    two quick-reply Board posts. **See all** still opens the full list.
+    **Full** restores the right side and five posts. Each layout remembers
+    its size. **Pick recipes to send...** and `/poogey recipe` bring back Full.
+  - The top bar shows what will happen on clock-in, when Trade's automatic
+    invites and declines are paused, and if the game blocked auto-invites.
+    **History** shows the account's Conversations setting. **Crew text**
+    shows the recruiting text setting, paused while clocked in. Hover for details.
   - **Board** (the box under the Conversations list) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
@@ -204,19 +213,19 @@ characters in, or straight away from your other account once linked.
     list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Break**, **Post ad**, and on the right
-    **Edit ad** and **Settings**; clocking in opens this window and clocking
+    **Compact** or **Full**, **Edit ad** and **Settings**. Clocking in opens this window and clocking
     out closes it, so it is your main trade window. **Your group** (bottom
     right, while grouped) lists your party with their status and a
-    **Trade** button each. On the right, the whole conversation with times (their
-    Board post in grey), the buttons **Invite**/**Trade**, **Got you**,
-    **Ask**, then the canned whispers **Cru**, **Mats+tip** (your price message), **Tip** (a mid-trade tip reminder, the Tip? message), **Shout** (your party shout-out), **Thanks** and **Poor** (no-tip thank-you) in fixed spots (wording set on the Settings tab; recipes go through the Recipe sender on the right)
-    (greyed out when they don't fit; hover for exactly what they whisper),
-    and a reply box: type, Enter to whisper (or talk to your party). /commands
+    **Trade** button each. The middle shows the conversation with times
+    and their Board post in grey. The buttons **Invite**/**Trade**, **Got you**,
+    **Ask**, **Cru**, **Mats+tip** and **Tip** stay in fixed spots.
+    **Shout** shows its destination underneath, Party or Raid.
+    **Thanks** and **Poor** finish a customer. Hover for details, including
+    whether finishing will also post a shout-out. Type a reply and press Enter. /commands
     work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
     except ones the game blocks for addons (casting, targeting, using items).
-    The **Recipe
-    sender** is built into the right side of the window and always sends
-    to whoever you picked, or to your party chat when **Party** is picked
+    In Full view, check **To** in the **Recipe sender** on the right.
+    Selecting a conversation sets the recipient. **Party** sends to your group
     (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
     posts, each with its own **Got you** and **Ask** button (someone who
     joined your group gets **Trade** instead of Ask; Ctrl-click or
@@ -248,8 +257,10 @@ characters in, or straight away from your other account once linked.
     the same right-click menu as everywhere else (Invite, Send recipes, Thanks...).
     Your whispers are saved per character (50 lines with up to 30 people;
     after a quiet week they move to the Archive). **Keep whisper history**
-    on the Settings tab turns that off for the character you're on and
-    forgets what's saved there (it asks first).
+    under Settings > Conversations stops recording across the account when
+    unticked. Confirming also erases this character's saved Conversations and
+    Archive. Other characters keep their past chats. Trade requests can still
+    store recent messages. Raid crew sharing has separate switches.
     Ctrl-click (invite), Shift-click (whisper your Enchanting link) and
     Alt-click (remove: takes them off Requests and the Board and moves the
     conversation to the Archive) work on every name: the list, Board posts, Your group and
@@ -405,6 +416,8 @@ characters in, or straight away from your other account once linked.
     and stay on their request after you start talking, so the ask doesn't
     get lost. Someone can have several (up to 6). A linked formula is
     matched exactly. Shorthand like "+15 agi", "+9 str", "+100 hp" works.
+    For one known enchant, the chat header can say **Ready** or **Missing mats**
+    based on your bags. The mats helper also checks what the buyer offers.
     Tag colours:
     - **Green:** you know it and have the mats in your bags right now.
     - **Gold:** you know it but are short of mats, or the addon doesn't
@@ -693,8 +706,9 @@ characters in, or straight away from your other account once linked.
     week. Weeks run Tuesday to Monday. Four tiles sum it up: hours worked,
     trade gold, trade gold per hour, and trades.
   - The **All characters** and **All services** buttons after the weeks
-    pick what to count (click for the next choice, right-click for the
-    previous one). Time isn't split by
+    open lists. Pick a name or service, or select All to clear that filter.
+    Session rows always show whole sessions. The Characters view ignores both
+    filters, including in its totals. Time isn't split by
     service, so Portals gold per hour divides Portals gold by all the hours
     those characters worked.
   - **Best times** shows a grid, one row per weekday and one square per
@@ -757,8 +771,9 @@ characters in, or straight away from your other account once linked.
     long as the Sales tab's Record is on. Sessions from before this
     update show 0.
   - Untick **Record** to stop logging (the history is kept). **Reset**
-    erases it on this account (click twice), as does `/poogey sales reset`
-    typed twice.
+    asks before erasing every week, character and service on this account,
+    including hidden rows. Choose **Cancel** to keep everything.
+    The command `/poogey sales reset` still requires typing it twice.
   - **Two accounts:** linked accounts share their sales logs, so every
     view adds up both. Updates go across every 5 minutes while you work
     and when you stop. Reset only clears the account you're on; the other
@@ -822,7 +837,8 @@ characters in, or straight away from your other account once linked.
     10**, **Raid 20**, **Raid 40**; click to change), **For:** the dungeon
     you're building for (type brd, strat, mc... and press Enter; its posts
     go to the top, tick **Only these** to hide the rest), and **Me:** your
-    own role.
+    own role. Choose the size or role from a list. A **?** after a role
+    means it was guessed. Click your role or a group member to correct it.
   - The tiles count tanks, healers and DPS in your group (you included):
     green when full. Your group members are next to them; click one to
     change the role they're counted as. Rows that would fill an open slot
@@ -940,8 +956,10 @@ characters in, or straight away from your other account once linked.
   - A plan is forgotten 12 hours after its last change.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
-  Poogey Tools, which has a button that opens it). One page, under
-  headings:
+  Poogey Tools, which has a button that opens it). Click **Jump to section**
+  to go straight to a heading. You can click checkbox labels too. The top
+  line shows the settings for history, automatic crew membership and sharing
+  recruiting text.
   - **Your messages:** what each button whispers, one row per button in the
     order they sit in Conversations (Got you, Ask, Mats + tip, Cru, Tip,
     Thanks, Thanks for regulars, Poor, Heads-up, Shout-out). Hover a name for what it
@@ -957,7 +975,7 @@ characters in, or straight away from your other account once linked.
     Cooldowns ready box and the update notice.
   - **Windows:** the enchant popup and where it sits, the mats helper, the
     floating gold-per-hour window and the disenchant tooltip lines.
-  - **Conversations:** keep whisper history on this character.
+  - **Conversations:** Compact layout and account-wide whisper history.
   - **Raid crew:** your crew's names, whether group members with the addon
     join by themselves, whether to share everyone you whisper, and whether
     to use your crew's whisper wording during a raid plan.
@@ -1222,9 +1240,7 @@ has new ones; it never deletes anything from BugSack.
   only the main mobs, and Blizzard can move things in later patches. A
   recipe whose name differs in game shows as missing (right-click to hide it).
   English recipe names only. Only characters played on this PC/account
-  show: your other account's enchanters aren't synced. Four name buttons
-  fit (the one you're on always has one; the last button cycles through the
-  rest). The AH price needs Auctionator and is from your last scan. It only ever adds
+  show. Your other account's enchanters aren't synced. The AH price needs Auctionator and is from your last scan. It only ever adds
   recipes it reads; `/poogey adforget` clears a character that dropped
   Enchanting.
 - Bank view: a bank is only saved when you open it on that character, so

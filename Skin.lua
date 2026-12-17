@@ -53,8 +53,8 @@ end
 -- Drag-to-resize grip in the bottom-right corner. The size is saved in
 -- settings[sizeKey]; onDone runs after each resize (to save position too,
 -- since sizing can re-anchor the frame).
-function Skin.MakeResizable(frame, minW, minH, sizeKey, onDone)
-    frame:SetResizable(true)
+function Skin.ResizeMode(frame, minW, minH, sizeKey, defaultW, defaultH)
+    frame.poogeySizeKey = sizeKey
     local maxW, maxH = 1600, 1200
     if frame.SetResizeBounds then
         frame:SetResizeBounds(minW, minH, maxW, maxH)
@@ -64,10 +64,16 @@ function Skin.MakeResizable(frame, minW, minH, sizeKey, onDone)
     end
 
     local saved = ns.db.settings[sizeKey]
-    if type(saved) == "table" and saved[1] and saved[2] then
-        frame:SetSize(math.max(minW, saved[1]), math.max(minH, saved[2]))
+    local w = type(saved) == "table" and tonumber(saved[1]) or defaultW
+    local h = type(saved) == "table" and tonumber(saved[2]) or defaultH
+    if w and h then
+        frame:SetSize(math.min(maxW, math.max(minW, w)), math.min(maxH, math.max(minH, h)))
     end
+end
 
+function Skin.MakeResizable(frame, minW, minH, sizeKey, onDone)
+    frame:SetResizable(true)
+    Skin.ResizeMode(frame, minW, minH, sizeKey)
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -78,7 +84,7 @@ function Skin.MakeResizable(frame, minW, minH, sizeKey, onDone)
     grip:SetScript("OnMouseDown", function() frame:StartSizing("BOTTOMRIGHT") end)
     grip:SetScript("OnMouseUp", function()
         frame:StopMovingOrSizing()
-        ns.db.settings[sizeKey] = { math.floor(frame:GetWidth() + 0.5), math.floor(frame:GetHeight() + 0.5) }
+        ns.db.settings[frame.poogeySizeKey] = { math.floor(frame:GetWidth() + 0.5), math.floor(frame:GetHeight() + 0.5) }
         if onDone then onDone(frame) end
     end)
     frame.resizeGrip = grip
@@ -146,6 +152,119 @@ function Skin.Tile(parent, label, accent)
     Skin.Font(t.label)
     Skin.Font(t.num, 16)
     return t
+end
+
+-- A small down arrow drawn after skinning, independent of font coverage.
+function Skin.ChoiceButton(button)
+    local label = button:GetFontString()
+    if label then
+        label:SetWidth(button:GetWidth() - 22)
+        if label.SetWordWrap then label:SetWordWrap(false) end
+    end
+    for i = 0, 3 do
+        local line = button:CreateTexture(nil, "OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8x8")
+        line:SetVertexColor(1, 0.82, 0.35, 1)
+        line:SetSize(7 - 2 * i, 1)
+        line:SetPoint("CENTER", button, "RIGHT", -9, 1 - i)
+    end
+end
+
+-- One shared picker. Rows are { label, value, selected }; values may be nil
+-- for "All". The owner and any open menu go away together on tab changes.
+local picker
+local PAGE = 9
+local function DrawChoices(offset)
+    GameTooltip:Hide()
+    local p = picker
+    p.offset = math.max(0, math.min(offset, #p.items - PAGE))
+    for i, row in ipairs(p.rows) do
+        local item = p.items[p.offset + i]
+        row:SetShown(item ~= nil)
+        if item then
+            row:SetText((item[3] and "|cffffd100> |r" or "") .. item[1])
+        end
+    end
+    p.range:SetText((p.offset + 1) .. " - " .. math.min(#p.items, p.offset + PAGE) .. " / " .. #p.items)
+end
+
+local function MakePicker()
+    local p = CreateFrame("Frame", "PoogeyToolsChoices", UIParent)
+    p:Hide()
+    p:SetFrameStrata("FULLSCREEN_DIALOG")
+    p:SetAllPoints(UIParent)
+    p:EnableMouse(true)
+    p:SetScript("OnMouseDown", function(self) self:Hide() end)
+    table.insert(UISpecialFrames, "PoogeyToolsChoices")
+    local box = CreateFrame("Frame", nil, p)
+    p.box, p.rows = box, {}
+    box:SetClampedToScreen(true)
+    box:EnableMouse(true)
+    box:EnableMouseWheel(true)
+    box:SetScript("OnMouseWheel", ns.Safe(function(_, delta) DrawChoices(p.offset - delta) end))
+    Skin.DarkBg(box):SetVertexColor(0.05, 0.05, 0.07, 1)
+    local function Button(x, y, width, label, tip, click)
+        local b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+        b:SetSize(width, 22)
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetText(label)
+        b:SetScript("OnClick", ns.Safe(click))
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tip or ("Choose " .. self:GetText()))
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        Skin.Button(b)
+        return b
+    end
+    for i = 1, PAGE do
+        p.rows[i] = Button(4, -4 - (i - 1) * 24, 212, "", nil, function()
+            local item, choose = p.items[p.offset + i], p.choose
+            p:Hide()
+            if item then choose(item[2]) end
+        end)
+    end
+    local y = -4 - PAGE * 24
+    p.prev = Button(4, y, 54, "Prev", "Previous choices", function() DrawChoices(p.offset - PAGE) end)
+    p.next = Button(162, y, 54, "Next", "More choices", function() DrawChoices(p.offset + PAGE) end)
+    p.range = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    p.range:SetPoint("TOP", 0, y - 5)
+    Skin.Font(p.range)
+    p:SetScript("OnHide", function()
+        GameTooltip:Hide()
+        p.owner, p.items, p.choose = nil, nil, nil
+        if p:IsShown() then p:Hide() end   -- UIParent was hidden (Alt+Z)
+    end)
+    return p
+end
+
+function Skin.Choose(owner, items, choose)
+    if #items == 0 then return end
+    picker = picker or MakePicker()
+    local p = picker
+    GameTooltip:Hide()
+    if not owner.poogeyChoiceHook then
+        owner.poogeyChoiceHook = true
+        owner:HookScript("OnHide", function(self) if p.owner == self then p:Hide() end end)
+    end
+    p.owner, p.items, p.choose = owner, items, choose
+    local pages = #items > PAGE
+    p.prev:SetShown(pages)
+    p.next:SetShown(pages)
+    p.range:SetShown(pages)
+    local h = 6 + math.min(#items, PAGE) * 24 + (pages and 24 or 0)
+    p.box:SetSize(220, h)
+    p.box:ClearAllPoints()
+    if (owner:GetBottom() or 0) >= h then
+        p.box:SetPoint("TOPLEFT", owner, "BOTTOMLEFT")
+    else
+        p.box:SetPoint("BOTTOMLEFT", owner, "TOPLEFT")
+    end
+    local first = 1
+    for i, item in ipairs(items) do if item[3] then first = i end end
+    DrawChoices(math.floor((first - 1) / PAGE) * PAGE)
+    p:Show()
 end
 
 -- The solid dark panel background used on every tab.

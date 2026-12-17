@@ -33,7 +33,7 @@ local SECTIONS = {
             "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Group*, *Guide* and *Settings*.",
             "Log in each character once. An addon only sees the character you're playing, so alts fill in as you play them.",
             "Selling enchants? Type `/poogey in`. That clocks you in and opens *Conversations*, your trade window. `/poogey out` clocks out.",
-            "Every switch and message is on the *Settings* tab (`/poogey config`).",
+            "In *Settings* (`/poogey config`), use *Jump to section* for messages, automatic actions or privacy.",
             "Every button has a tooltip. Hover it to see exactly what it does.",
         },
         more = {
@@ -51,7 +51,7 @@ local SECTIONS = {
             "*Rep*: the big grinds side by side. Tick *All factions* for every faction anyone has met.",
             "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
-            "*Recipes*: open Enchanting once. *Missing* lists what you don't have and where to get it.",
+            "*Recipes*: open Enchanting once, then click the name to choose a character. *Missing* shows where to get recipes.",
         },
         more = {
             "Hide or delete a character under *Settings* > Characters.",
@@ -99,12 +99,12 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Top bar*: *Clock in*, *Break*, *Post ad*; on the right *Edit ad* and *Settings*.",
+            "*Clock in*, *Break* and *Post ad* are at the top. Check automatic invites, declines, history and crew text beside them.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (under the list): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
-            "*Chat* (middle): the whole conversation with whoever you picked. Type at the bottom and press Enter.",
-            "*Buttons above the chat*: *Invite* / *Trade*, *Got you*, *Ask*, then your canned whispers *Cru*, *Mats+tip*, *Tip*, *Shout* (party chat), *Thanks*, *Poor*.",
-            "*Right side*: the *Recipe sender*, *Trades with* them (one block per job: mats in, enchant, the mats it used, what's left over, and tip together), and *Your group* with a *Trade* button each.",
+            "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
+            "*Invite* or *Trade*, then use the whisper buttons. *Shout* goes to Party or Raid. *Thanks* and *Poor* finish the customer.",
+            "*Compact* keeps two Board posts and hides the right side. *Full* restores the *Recipe sender*, trade history and group tools.",
         },
         more = {
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* removes them. Right-click for the rest: send recipes, Enchanting link, Reopen, Block, Remove.",
@@ -114,7 +114,7 @@ local SECTIONS = {
             "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. Pick *Party* on the left to send to your group.",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
             "*Your group*: *Heads-up* tells a group of 4+ to get mats ready, *Book* posts your Enchanting link, *Leave* asks first.",
-            "Whisper history is saved per character. Turn it off under *Settings* > Conversations.",
+            "Turning history off in *Settings* > Conversations stops saving account-wide and clears this character's chats. Check *Raid crew* separately.",
             "Choose which chat posts reach the Board under *Settings* > Board.",
         },
         commands = {
@@ -139,11 +139,11 @@ local SECTIONS = {
         more = {
             "Only gold a buyer puts in a completed trade counts. Loot, vendor, mail and your own alts don't.",
             "*Sessions* lists each time you worked. *Characters* adds up every character on both accounts. *Customers* lists your repeat customers.",
-            "The two buttons after the weeks pick which character and which service (Enchants, Portals, Food & water, Other) to count.",
+            "Choose a character or service from the lists after the weeks. *Characters* shows everyone. Session rows show whole sessions.",
             "*Demand* counts whispers that name an enchant, and enchants you really put on an item. Board posts don't count.",
             "Click a column title to sort a table; click again to flip it.",
             "Weeks start Tuesday at midnight, your computer's time. Linked accounts share Sales and Demand.",
-            "Untick *Record* to stop logging; the history stays.",
+            "Untick *Record* to keep history and stop logging. *Reset* on Sales asks before erasing all weeks on this account.",
         },
         commands = {
             { "/poogey sales", "open the Sales view (`sales reset` twice erases it)" },
@@ -156,7 +156,7 @@ local SECTIONS = {
         steps = {
             "Open the *Group* tab. Posts that say LFG or LFM, or name a dungeon, show up, newest first.",
             "Pick a size (*Dungeon*, *Raid 10*...) and type the dungeon after *For:*, then press Enter.",
-            "Set *Me:* to your role. The tiles count tanks, healers and DPS; green means that slot is full.",
+            "Click *Me* or a group member to choose their role. A question mark means the addon guessed.",
             "Rows tinted green would fill an open slot. *T*, *H* and *D* show their role.",
             "Click *Whisper* to send your offer, *Invite* to invite. Click a row to open the conversation; Ctrl-click invites, Alt-click archives.",
             "If they answer \"inv\", \"yes\" or \"sure\", they're invited for you, once.",

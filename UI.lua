@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Characters (Gold / Rep / Cooldowns / Bank / Recipes) / Trade / Sales (Sales / Demand) / Group / Guide tabs.
+-- Main window with Characters, Sales, Group, Guide and Settings tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -303,6 +303,13 @@ local TAB_LIST = {
         { "settings", "Settings", 66, "Every switch and message in one place." },
         { "ad", "Trade ad", 70, "Edit your trade ad and pick which enchants it lists." } } },
 }
+local TAB_TIPS = {
+    chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
+    sales = "Review work, customers and earnings, or choose Demand on the right.",
+    group = "Find players and groups, read crew whispers and plan a raid.",
+    guide = "Read short walkthroughs and look up commands and key bindings.",
+    settings = "Change messages, automatic actions, windows and privacy, or edit your Trade ad on the right.",
+}
 local TAB_GAP = 4
 local TAB_BY_KEY, TAB_OF = {}, {}   -- tab key -> tab; tab or view key -> tab key
 for _, t in ipairs(TAB_LIST) do
@@ -351,6 +358,8 @@ function ns.RefreshUI()
         local btn = tabButtons[t[1]]
         btn:SetText(TabLabel(t[1], t[2]))
         ns.Skin.SetSelected(btn, t[1] == activeTab)
+        btn.activeLine:SetShown(t[1] == activeTab)
+        if t[1] == activeTab then frame.viewDivider:SetShown(t.views ~= nil) end
     end
     local view = CurrentView()
     for key, b in pairs(viewButtons) do
@@ -467,6 +476,14 @@ local function CreateWindow()
             if t[1] == "settings" then ns.db.settings.settingsView = "settings" end   -- the tab opens on Settings, not the ad
             ns.RefreshUI()
         end)
+        if btn.SetMotionScriptsWhileDisabled then btn:SetMotionScriptsWhileDisabled(true) end
+        btn:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(t[2], 1, 0.82, 0)
+            GameTooltip:AddLine(TAB_TIPS[t[1]], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
         tabButtons[t[1]] = btn
     end
 
@@ -483,6 +500,7 @@ local function CreateWindow()
                 b:SetSize(v[3], 20)
                 b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", x, -31)
                 x = x - v[3] - 2
+                if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
                 b.tab, b.label = t[1], v[2]
                 b:SetText(v[2])
                 b:SetScript("OnClick", function()
@@ -564,7 +582,21 @@ local function CreateWindow()
 
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     ns.Skin.Frame(frame)
-    for _, btn in pairs(tabButtons) do ns.Skin.Button(btn) end
+    for _, btn in pairs(tabButtons) do
+        ns.Skin.Button(btn)
+        local line = btn:CreateTexture(nil, "OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8x8")
+        line:SetVertexColor(1, 0.82, 0.2, 1)
+        line:SetPoint("BOTTOMLEFT", 3, 0)
+        line:SetPoint("BOTTOMRIGHT", -3, 0)
+        line:SetHeight(2)
+        btn.activeLine = line
+    end
+    frame.viewDivider = frame:CreateTexture(nil, "OVERLAY")
+    frame.viewDivider:SetTexture("Interface\\Buttons\\WHITE8x8")
+    frame.viewDivider:SetVertexColor(1, 1, 1, 0.35)
+    frame.viewDivider:SetSize(1, 18)
+    frame.viewDivider:SetPoint("TOPLEFT", tabX + 10, -32)
     for _, b in pairs(viewButtons) do ns.Skin.Button(b) end
     ns.Skin.Check(showAll)
     ns.Skin.Scroll(scroll)

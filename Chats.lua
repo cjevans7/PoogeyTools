@@ -388,7 +388,7 @@ end
 local function GroupNames()
     local out = {}
     if not (ns.API.InGroup and ns.API.InGroup()) or not UnitName then return out end
-    local raid = IsInRaid and IsInRaid()
+    local raid = ns.API.InRaid()
     local prefix, max = raid and "raid" or "party", raid and 40 or 4
     for i = 1, max do
         local n, realm = UnitName(prefix .. i)
@@ -635,9 +635,7 @@ end
 
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
--- Two groups: talking to them (Invite/Trade, Got you, Ask), then the
--- canned whispers. Plain text on all but the main action, so the row
--- reads calmly. (The Recipe sender on the right covers recipes.)
+-- Keep actions in fixed slots, with the group channel and finish actions marked.
 local BUTTONS = {
     { key = "inv", w = 50, text = "Invite" },
     { key = "gotyou", w = 54, text = "Got you" },
@@ -669,13 +667,17 @@ local function DrawButtons()
                 label = b.def.text   -- short, to fit
             end
             label = label or b.def.text
-            if b.def.key ~= "inv" or not ok then   -- one accent only: the main action, when it applies
+            if b.def.key ~= "inv" or not ok then
                 label = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
             end
+            if ok and b.def.key == "thanks" then label = "|cff70ef94Thanks|r" end
+            if ok and b.def.key == "shout" then label = "|cffffbd59Shout|r" end
             b:SetText(label)
             if ok then b:Enable() else b:Disable() end
         end
     end
+    win.channel:SetText(ns.API.InRaid() and "|cffffbd59Raid|r" or "|cffffbd59Party|r")
+    win.hints:SetShown(person and true or false)
 end
 
 local function DrawHeader()
@@ -690,12 +692,12 @@ local function DrawHeader()
         win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
         win.sub:SetText(ns.API.InGroup() and "Enter sends to your party (raid when you're in one)."
             or "|cff888888You're not in a group.|r")
-        win.to:SetText("Party:")
+        win.to:SetText(ns.API.InRaid() and "Raid:" or "Party:")
         return
     end
     if not selected then
         win.title:SetText("Conversations")
-        win.sub:SetText("")
+        win.sub:SetText("Pick a name. Ctrl-click to invite or right-click for more.")
         win.to:SetText("")
         return
     end
@@ -704,11 +706,19 @@ local function DrawHeader()
     if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(selected) end
     local stage = key and string.format("  |cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255),
         math.floor(b * 255), label) or ""
+    if not key and Unanswered(selected) then stage = "  |cffffd100Waiting|r" end
     if archived then stage = "  |cff888888archived " .. date("%d %b", archived) .. "|r" end
     win.title:SetText(ns.ClassColored(selected, c and c.class) .. stage)
     local wants = ns.TradeBuyer and (ns.TradeBuyer(selected)) or {}
     local names = {}
     for _, w in ipairs(wants) do names[#names + 1] = ns.EnchantLabel and ns.EnchantLabel(w) or w end
+    -- A single request has room for a plain-language bag check.
+    if #wants == 1 and not archived and key ~= "done" and key ~= "enchanted"
+            and ns.EnchantMatsStatus and ns.EnchantKnown and ns.EnchantKnown(wants[1]) then
+        local mats = ns.EnchantMatsStatus(wants[1])
+        if mats == "ready" then names[1] = names[1] .. "  |cff70ef94Ready|r"
+        elseif mats == "short" then names[1] = names[1] .. "  |cffffbd59Missing mats|r" end
+    end
     local regular = ns.RegularLine and ns.RegularLine(selected)
     win.sub:SetText((#names > 0 and ("Asked for: |cffffd100" .. table.concat(names, ", ") .. "|r")
         or "|cff888888No enchant named yet.|r") .. (regular and ("   |cff888888" .. regular .. "|r") or ""))
@@ -873,7 +883,7 @@ local function DrawBoard()
     box.empty:SetText(#posts > 0 and "" or (working and "No posts yet: buyers in trade chat show up here."
         or "Clock in to watch trade chat."))
     for i, row in ipairs(box.rows) do
-        local p = posts[i]
+        local p = (not win.compact or i <= 2) and posts[i] or nil
         row.post = p
         if p then
             local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
@@ -1262,12 +1272,27 @@ Refresh = function()
     DrawHeader()
     DrawButtons()
     DrawMessages()
-    DrawGroup()
+    if not win.compact then
+        DrawGroup()
+        DrawHistory()
+    end
     DrawBoard()
-    DrawHistory()
     -- Toolbar and the working timer in the title.
     local st = ns.GphState and ns.GphState()
     win.work:SetText(st and "Clock out" or "Clock in")
+    local invite, decline, blocked
+    if ns.TradeAutoState then invite, decline, blocked = ns.TradeAutoState() end
+    local auto = "Auto-invite " .. (blocked and "|cffff9955blocked|r" or invite and "on" or "off")
+        .. "    Auto-decline " .. (decline and "on" or "off")
+    if not st then
+        auto = "On clock-in: " .. auto:gsub("Auto%-", "")
+    elseif not st.running then
+        auto = "|cffffd100On break|r    Invite and decline paused"
+    end
+    win.auto:SetText(auto)
+    local sharing = ns.CrewTalkSharing and ns.CrewTalkSharing()
+    win.privacy:SetText("History " .. (Keeping() and "on" or "off") .. "    Crew text "
+        .. (sharing and (st and "paused" or "on") or "off"))
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
     if win.TitleText then
@@ -1440,7 +1465,7 @@ local function Send()
             ns.Print("you're not in a group, so there's no party to talk to.")
             return
         end
-        ok, err = pcall(ns.API.SendChat, text, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+        ok, err = pcall(ns.API.SendChat, text, ns.API.InRaid() and "RAID" or "PARTY")
     elseif selected then
         ok, err = pcall(ns.API.SendChat, text, "WHISPER", nil, selected)
     else
@@ -1475,6 +1500,35 @@ end
 local function SavePos(self)
     local point, _, relPoint, x, y = self:GetPoint()
     Settings().chatsWindow = { point, relPoint, x, y }
+end
+
+-- Full and compact share one window and selection, with separate saved sizes.
+function ns.ChatsSetCompact(compact)
+    if not ns.db then return end
+    Settings().chatsCompact = compact or nil
+    if not win or win.compact == compact then return end
+    win.compact = compact
+    win.mode:SetText(compact and "Full" or "Compact")
+    if compact then
+        if ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
+        win.group:Hide()
+        win.hist:Hide()
+    end
+    win.basketArea:SetShown(not compact)
+    win.right:ClearAllPoints()
+    win.right:SetPoint("TOPLEFT", win.listArea, "TOPRIGHT", 8, 24)
+    win.right:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", compact and -16 or -320, 8)
+    local boardHeight = compact and (20 + 2 * BOARD_ROW_H) or BOARD_H
+    win.board.drawn = nil
+    win.board:SetHeight(boardHeight)
+    win.listArea:SetPoint("BOTTOMLEFT", 8, 24 + boardHeight)
+    if compact then
+        ns.Skin.ResizeMode(win, 760, 420, "chatsCompactSize", 760, 480)
+    else
+        ns.Skin.ResizeMode(win, 1060, 540, "chatsSize", 1060, 600)
+        if win:IsShown() and ns.RecipeSenderEmbed then ns.RecipeSenderEmbed(win.basketArea, selected) end
+    end
+    Refresh()
 end
 
 local function Build()
@@ -1549,6 +1603,33 @@ local function Build()
     win.adEdit = TopBtn("Edit ad", 64, function() if ns.ShowTradeView then ns.ShowTradeView("ad") end end,
         "Edit your trade ad and pick which enchants it lists (opens the Settings tab on Trade ad).")
     win.adEdit:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
+
+    win.mode = TopBtn("Compact", 76, function() ns.ChatsSetCompact(not win.compact) end, function()
+        return win.compact and "Full view restores the Recipe sender, trades and group tools."
+            or "Compact view hides the right column and keeps two Board posts. Your chat and work stay open."
+    end)
+    win.mode:SetPoint("RIGHT", win.adEdit, "LEFT", -4, 0)
+    local status = CreateFrame("Frame", nil, win)
+    status:SetPoint("TOPLEFT", 248, -24)
+    status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
+    status:EnableMouse(true)
+    win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.auto:SetPoint("TOPLEFT")
+    win.auto:SetPoint("TOPRIGHT")
+    win.privacy = status:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    win.privacy:SetPoint("BOTTOMLEFT")
+    win.privacy:SetPoint("BOTTOMRIGHT")
+    for _, line in ipairs({ win.auto, win.privacy }) do
+        line:SetJustifyH("CENTER")
+        if line.SetWordWrap then line:SetWordWrap(false) end
+    end
+    Tip(status, "Trade and privacy", function()
+        return "Trade invites run only while working. Break pauses both. Change them in Settings > Automatic.\n"
+            .. "History saves Conversations per character. Trade requests are separate.\n"
+            .. "Crew text shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
+            .. "Post after an enchant in your group: " .. (ns.TradeSettings().shoutOnTrade == false and "off" or "on")
+            .. ". Change shout-outs in Settings > Your messages."
+    end)
 
     -- Left: filters, then the people.
     win.filters = {}
@@ -1914,6 +1995,22 @@ local function Build()
         win.buttons[#win.buttons + 1] = b
     end
 
+    -- The channel stays visible even when Shout is disabled.
+    win.hints = CreateFrame("Frame", nil, right)
+    win.hints:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -1)
+    win.hints:SetSize(440, 14)
+    local shortcuts = win.hints:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    shortcuts:SetPoint("LEFT")
+    shortcuts:SetText("|cffb5becbNames: Ctrl-click invites, right-click for more|r")
+    shortcuts:SetWidth(282)
+    shortcuts:SetJustifyH("LEFT")
+    if shortcuts.SetWordWrap then shortcuts:SetWordWrap(false) end
+    win.channel = win.hints:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    win.channel:SetPoint("TOP", win.buttons[7], "BOTTOM", 0, -2)
+    local finish = win.hints:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    finish:SetPoint("TOP", win.buttons[8], "BOTTOMRIGHT", 2, -2)
+    finish:SetText("Finish")
+
     -- Reply box at the bottom.
     win.to = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     win.to:SetPoint("BOTTOMLEFT", 2, 7)
@@ -1941,7 +2038,7 @@ local function Build()
     local bg = right:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
     bg:SetVertexColor(0.08, 0.08, 0.10, 1)
-    bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -6)
+    bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -19)
     bg:SetPoint("BOTTOMRIGHT", 0, 30)
     local smf = CreateFrame("ScrollingMessageFrame", nil, right)
     win.smf = smf
@@ -2010,7 +2107,7 @@ local function Build()
         shownSig = nil
         Prune()
         -- The Recipe sender moves in, for whoever is picked here.
-        if ns.RecipeSenderEmbed then
+        if not win.compact and ns.RecipeSenderEmbed then
             ns.RecipeSenderEmbed(win.basketArea, selected)
         end
         Refresh()
@@ -2092,7 +2189,7 @@ local function Build()
             return
         end
         if self.sentAt and GetTime() - self.sentAt < 10 then return end   -- no double posts
-        local ok, err = pcall(ns.API.SendChat, link, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+        local ok, err = pcall(ns.API.SendChat, link, ns.API.InRaid() and "RAID" or "PARTY")
         if not ok then ns.ReportError("send book: " .. tostring(err)) return end
         self.sentAt = GetTime()
     end)
@@ -2205,6 +2302,7 @@ local function Build()
         self.offset = o
         LayoutHistory()
     end))
+    ns.ChatsSetCompact(Settings().chatsCompact == true)
 end
 
 -- First time: beside the window it was opened from; after that, where you

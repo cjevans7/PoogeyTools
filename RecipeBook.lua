@@ -28,8 +28,7 @@ local panel
 local dataVer = 0        -- bumped when known recipes or skill change (redraw)
 local drawnSig
 local query = ""
-local pickedKey          -- character picked with the buttons (this session only)
-local moreIdx            -- which enchanter the last button shows, when there are more than fit
+local pickedKey          -- character picked this session
 local viewSig            -- filter/search/character last drawn (a change scrolls back to the top)
 
 ---------------------------------------------------------------------------
@@ -450,7 +449,6 @@ local FILTERS = {
     { "all", "All", "Every recipe, known and missing." },
     { "hidden", "Hidden", "Recipes you've hidden with a right-click. Right-click one here to show it again." },
 }
-local MAX_CHARS = 4
 
 local function Text(parent, template)
     local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
@@ -639,28 +637,29 @@ local function Build(parent)
     panel.hint:SetPoint("LEFT", box, "RIGHT", 10, 0)
     panel.hint:SetTextColor(0.6, 0.6, 0.6)
 
-    -- Character picker: one button per character with Enchanting saved,
-    -- right end of the search row.
-    panel.charButtons = {}
-    for i = 1, MAX_CHARS do
-        local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        b:SetSize(96, 22)
-        b:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4 - (MAX_CHARS - i) * 100, -34)
-        b:SetScript("OnClick", function(self)
-            -- The last button, clicked while it's already picked: the next
-            -- enchanter that didn't fit.
-            if self.more and pickedKey == self.key then moreIdx = (moreIdx or MAX_CHARS) + 1 end
-            pickedKey = self.nextKey and pickedKey == self.key and self.nextKey or self.key
+    -- Always show whose checklist this is, including when there's only one.
+    local pick = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    pick:SetSize(176, 22)
+    pick:SetPoint("TOPRIGHT", -4, -34)
+    pick:SetScript("OnClick", ns.Safe(function(self)
+        local chars = Characters()
+        local current = PickedChar(chars)
+        local choices = {}
+        for i, e in ipairs(chars) do
+            choices[i] = { ns.ClassColored(ns.CharFullName(e.c, e.key), e.c.class), e.key, e == current }
+        end
+        ns.Skin.Choose(self, choices, function(key)
+            pickedKey = key
             ns.RefreshRecipeBookPanel(true)
         end)
-        Tip(b, function(self)
-            return { self.fullName or "Character", "Show this character's Enchanting recipes.",
-                self.more and ("Click again for the next one: " .. self.more .. " more enchanter(s) don't fit here.") or nil }
-        end)
-        ns.Skin.Button(b)
-        b:Hide()
-        panel.charButtons[i] = b
-    end
+    end))
+    Tip(pick, function(self)
+        return { self.fullName or "Character", "Choose whose recipes to check. The list includes this character and your saved enchanters." }
+    end)
+    ns.Skin.Button(pick)
+    ns.Skin.ChoiceButton(pick)
+    panel.pick = pick
+    panel.hint:SetPoint("RIGHT", pick, "LEFT", -8, 0)
 
     panel.heads = {}
     for i, h in ipairs({ { "Recipe", "The recipe. Green: you have it. Grey: your skill is too low for it yet." },
@@ -722,7 +721,7 @@ function ns.RefreshRecipeBookPanel(force)
     local nKnown = 0
     for _ in pairs(known) do nKnown = nKnown + 1 end
     local sig = table.concat({ dataVer, filter, pick and pick.key or "", #chars, query, width, nHidden,
-        tostring(c and c.enchSkill), nKnown, tostring(moreIdx) }, "|")
+        tostring(c and c.enchSkill), nKnown }, "|")
     for k, b in pairs(panel.filters) do ns.Skin.SetSelected(b, k == filter) end
     if sig == drawnSig then return end
     drawnSig = sig
@@ -734,42 +733,8 @@ function ns.RefreshRecipeBookPanel(force)
         if panel.scroll.SetVerticalScroll then panel.scroll:SetVerticalScroll(0) end
     end
 
-    -- Character buttons (only when there's a choice). More enchanters than
-    -- buttons: the last button shows one of the rest, and clicking it again
-    -- moves on to the next.
-    local showChars = #chars > 1
-    local overflow = #chars > MAX_CHARS
-    if overflow then
-        for i = MAX_CHARS, #chars do
-            if chars[i] == pick then moreIdx = i end
-        end
-        if not moreIdx or moreIdx < MAX_CHARS or moreIdx > #chars then moreIdx = MAX_CHARS end
-    else
-        moreIdx = nil
-    end
-    for i, b in ipairs(panel.charButtons) do
-        local e = showChars and chars[(overflow and i == MAX_CHARS) and moreIdx or i]
-        b.more, b.nextKey = nil, nil
-        if e then
-            if overflow and i == MAX_CHARS then
-                b.more = #chars - MAX_CHARS
-                local nxt = chars[moreIdx + 1] or chars[MAX_CHARS]
-                b.nextKey = nxt and nxt.key
-            end
-            b.key = e.key
-            b.fullName = ns.CharFullName(e.c, e.key)
-            b:SetText(ns.ClassColored(type(e.c.name) == "string" and e.c.name or e.key, e.c.class))
-            ns.Skin.SetSelected(b, e == pick)
-            b:Show()
-        else
-            b:Hide()
-        end
-    end
-    local firstShown = showChars and math.min(#chars, MAX_CHARS) or 0
-    panel.hint:SetPoint("RIGHT", panel, "TOPRIGHT", -8 - firstShown * 100, -46)
-    -- Too squeezed by name buttons to read: the empty text and tile
-    -- tooltips say the same.
-    panel.hint:SetShown(panel:GetWidth() - 8 - firstShown * 100 - 230 >= 90)
+    panel.pick.fullName = ns.CharFullName(c, pick.key)
+    panel.pick:SetText(ns.ClassColored(panel.pick.fullName, c.class))
 
     local mySkill = c and type(c.enchSkill) == "number" and c.enchSkill or nil
     local unread = not HasRecipes(c)   -- Enchanting window never opened on this character
