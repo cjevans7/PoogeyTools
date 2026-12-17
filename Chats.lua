@@ -879,9 +879,11 @@ local function DrawBoard()
             row.text:SetText("|cffcccccc" .. text .. "|r")
             row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
             for _, b in ipairs(row.acts) do
+                -- Someone who joined your group gets Trade where Ask would be.
+                local k = (b.key == "ask" and p.party) and "inv" or b.key
                 local ok, label = false, nil
-                if ns.TradeAction then ok, label = ns.TradeAction(b.key, p.name) end
-                b:SetText(label or (b.key == "inv" and "Invite" or "Got you"))
+                if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
+                b:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
                 if ok then b:Enable() else b:Disable() end
             end
             row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
@@ -1106,6 +1108,7 @@ local function DrawHistory()
     for j = #jobs, 1, -1 do   -- newest job first
         local job = jobs[j]
         local got, gave, mats, matOrder, enchants, gaveItems, recipes, olds = 0, 0, {}, {}, {}, {}, {}, {}
+        local used, usedOrder, usedShow = {}, {}, {}
         for _, ev in ipairs(job.evs) do
             local e = ev.e
             if ev.old then
@@ -1131,6 +1134,15 @@ local function DrawHistory()
                 for _, it in ipairs(type(v.items) == "table" and v.items or {}) do
                     if type(it) == "string" then gaveItems[#gaveItems + 1] = it end
                 end
+                for _, it in ipairs(type(v.spent) == "table" and v.spent or {}) do
+                    if type(it) == "string" then   -- the mats your enchant used, added up like Got
+                        local q, rest = it:match("^(%d+)x (.+)$")
+                        q, rest = tonumber(q) or 1, rest or it
+                        local key = rest:match("|h%[(.-)%]|h") or rest   -- link or plain name: one line
+                        if not used[key] then used[key] = 0; usedOrder[#usedOrder + 1] = key; usedShow[key] = rest end
+                        used[key] = used[key] + q
+                    end
+                end
             end
         end
         local count = 0
@@ -1151,6 +1163,12 @@ local function DrawHistory()
             Row("text", "|cff40ff40Got|r")
             for _, rest in ipairs(matOrder) do
                 Row("small", (mats[rest] > 1 and (mats[rest] .. "x ") or "") .. rest)
+            end
+        end
+        if #usedOrder > 0 then
+            Row("text", "|cffff5050Used on enchants|r")
+            for _, rest in ipairs(usedOrder) do
+                Row("small", (used[rest] > 1 and (used[rest] .. "x ") or "") .. usedShow[rest])
             end
         end
         if #gaveItems > 0 then
@@ -1583,14 +1601,18 @@ local function Build()
         row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         row.bg:SetAllPoints()
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        -- Got you and Invite on every post, in the same spot on each row.
+        -- Got you and Ask on every post, in the same spot on each row
+        -- (Ctrl-click or right-click the row to invite; a plain click opens
+        -- them with every button). Someone who joined your group gets
+        -- Invite/Trade where Ask would be.
         row.acts = {}
         local prevA
-        for _, a in ipairs({ { "inv", "Invite", 50 }, { "gotyou", "Got you", 56 } }) do
-            local key = a[1]
+        for _, a in ipairs({ { "ask", "Ask", 50 }, { "gotyou", "Got you", 56 } }) do
+            local key0 = a[1]
             local b = Btn(row, a[2], a[3], 22, function()
                 local p = row.post
                 if not p then return end
+                local key = (key0 == "ask" and p.party) and "inv" or key0
                 local now = GetTime()
                 if now - (lastClick[key .. p.name] or 0) < CLICK_GAP then return end   -- a double-click sends once
                 lastClick[key .. p.name] = now
@@ -1602,21 +1624,25 @@ local function Build()
                 if ns.TradeRun then ns.TradeRun(key, p.name) end
                 -- Only this row's buttons update: the rows hold still under your mouse.
                 for _, ab in ipairs(row.acts) do
+                    local k = (ab.key == "ask" and p.party) and "inv" or ab.key
                     local ok, label = false, nil
-                    if ns.TradeAction then ok, label = ns.TradeAction(ab.key, p.name) end
-                    ab:SetText(label or (ab.key == "inv" and "Invite" or "Got you"))
+                    if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
+                    ab:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
                     if ok then ab:Enable() else ab:Disable() end
                 end
             end)
             if prevA then b:SetPoint("RIGHT", prevA, "LEFT", -3, 0) else b:SetPoint("RIGHT", -3, 0) end
             prevA = b
-            b.key = key
+            b.key = key0
             if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
             Tip(b, nil, function()
                 local p = row.post
                 if not p or not ns.TradeAction then return nil end
+                local key = (key0 == "ask" and p.party) and "inv" or key0
                 local ok, _, tip = ns.TradeAction(key, p.name)
-                return ok and tip or "Not right now (their request may be done, or no message is set in Settings)."
+                if ok then return tip end
+                if key == "ask" then return "No Ask message set. Write one on the Settings tab to use this." end
+                return "Not right now (their request may be done, or no message is set in Settings)."
             end)
             row.acts[#row.acts + 1] = b
         end

@@ -7,7 +7,8 @@ local _, ns = ...
 --
 -- Saved per character in chars[key].ledger = { [name] = { entries } }, each
 -- entry { t = time, got = { gold, items = { "2x Name", ... } },
--- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
+-- gave = { gold, items, enchant, on, spent = { "4x Illusion Dust", ... } },
+-- recipes = "Crusader, ..." }.
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
 local MAX_PEOPLE = 2000   -- the Archive in Conversations keeps everyone; trades are small
@@ -168,6 +169,12 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if Empty(s) then last.result = "nothing captured: the trade window read empty every time"; return end
     local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
     if type(name) ~= "string" then last.result = "no trade partner name"; return end
+    -- The mats your enchant used: only for the enchant you cast this trade.
+    if type(s.gave) == "table" and s.gave.enchant and not s.gave.spent and ns.TradeGivenEnchant
+            and ns.EnchantReagents then
+        local recipe, _, cast = ns.TradeGivenEnchant()
+        if cast and recipe then s.gave.spent = ns.EnchantReagents(recipe) end
+    end
     Add(name, { got = s.got, gave = s.gave })
     last.result = "saved under " .. name
 end)
@@ -187,6 +194,9 @@ ns.AddCommand("tradelog", "show what the trade list captured on your last trade 
             if Num(side.gold) > 0 then t[#t + 1] = (ns.LedgerGold and ns.LedgerGold(side.gold)) or tostring(side.gold) end
             for _, it in ipairs(side.items or {}) do t[#t + 1] = tostring(it) end
             if side.enchant then t[#t + 1] = "enchant " .. tostring(side.enchant) end
+            if type(side.spent) == "table" then
+                for _, it in ipairs(side.spent) do t[#t + 1] = "used " .. tostring(it) end
+            end
             return #t > 0 and table.concat(t, ", ") or "nothing"
         end
         ns.Print("  got: " .. List(s.got))

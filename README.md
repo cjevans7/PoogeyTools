@@ -218,12 +218,18 @@ characters in, or straight away from your other account once linked.
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
     (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
-    posts, each with its own **Invite**/**Trade** and **Got you** button. A
+    posts, each with its own **Got you** and **Ask** button (someone who
+    joined your group gets **Trade** instead of Ask; Ctrl-click or
+    right-click a post to invite them). A
     **Trades with ...** box on the right lists your trades with whoever you
     picked, one block per job: trades less than 10 minutes apart (mats, the
     enchant, the tip) count as one. Each block starts with the time, the
     gold and how many mats came in, then each enchant with the item it went
-    on in smaller text under it, then the mats one per line; a thin line
+    on in smaller text under it, then the mats one per line (**Got**), then
+    **Used on enchants**: what the enchants you cast during those trades
+    cost, from that recipe's reagents (only once your Enchanting window has
+    been opened on this PC, so the addon knows them; enchants it couldn't
+    tie to a cast don't count); a thin line
     separates jobs, and recipes you sent are a small grey note. Above it, a
     one-line total (trades, gold, items, enchants). Kept per character (the
     last 24 trades each; past a year, the last 5).

@@ -1348,9 +1348,12 @@ function ns.TradeLastOffer()
     return given.items or 0, given.money
 end
 
+-- A third value is true when the recipe is the one you actually cast this
+-- trade (not guessed from the effect text): Ledger.lua only counts the mats
+-- used then.
 function ns.TradeGivenEnchant()
     local text = given.text
-    if not text then return nil, nil end
+    if not text then return nil, nil, false end
     -- The enchant you cast this trade, when it fits what the window shows
     -- (a bare effect like "Agility" could be boots or gloves).
     local cast, recipe = given.cast, nil
@@ -1358,12 +1361,35 @@ function ns.TradeGivenEnchant()
             or (ns.EnchantLabel and ns.EnchantLabel(cast) == text)) then
         recipe = cast
     end
+    local matched = recipe ~= nil   -- what you cast is what's on their item
     recipe = recipe or KnownRecipe(text)
     if not recipe and type(given.cast) == "string" and given.cast:find("^Enchant ") then
         recipe = given.cast
     end
     if not recipe and text:find("^Enchant ") then recipe = text end
-    return recipe, recipe and (ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe) or text
+    return recipe, recipe and (ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe) or text,
+        matched
+end
+
+-- One cast's reagents for a recipe, as new "4x [Illusion Dust]" strings
+-- (the item's link when the game has it, else its name), or nil when the
+-- recipe or its mats aren't known (learned from your Enchanting window).
+function ns.EnchantReagents(recipe)
+    local list = MatsFor(recipe)
+    if not list then return nil end
+    local out = {}
+    for _, r in ipairs(list) do
+        if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+            local n = tonumber(r.count) or 1
+            local link
+            if tonumber(r.id) and GetItemInfo then
+                local ok, _, l = pcall(GetItemInfo, tonumber(r.id))
+                if ok and type(l) == "string" and not api.IsSecret(l) then link = l end
+            end
+            out[#out + 1] = (n > 1 and (n .. "x ") or "") .. (link or r.name)
+        end
+    end
+    return #out > 0 and out or nil
 end
 
 -- /poogey debug line.
