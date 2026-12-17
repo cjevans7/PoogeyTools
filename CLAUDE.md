@@ -19,6 +19,11 @@ Never silence a warning just to get a clean run.
 The user is a player, not a Lua developer. README.md is their manual: it is
 written in plain language and must stay accurate.
 
+These rules apply to every AI model working here (`AGENTS.md` points to
+this file). Project context for a newcomer, including the user's design
+preferences, is in `docs/PROJECT_NOTES.md`; keep it true when something
+it describes changes.
+
 ## How to work on a feature
 
 0. **Start from a clean commit.** The folder is a git repo. If `git status`
