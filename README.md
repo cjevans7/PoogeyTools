@@ -475,6 +475,10 @@ characters in, or straight away from your other account once linked.
     through. Their row's button goes back to **Ask**. Someone you already
     finished (Done) comes back to the top as New, since an invite means a
     new job. The same goes for join requests. Turn it off on the Settings tab.
+    With it off, or on a break, you get the game's normal popup, but the
+    inviter still goes into Conversations (top of the list, marked new)
+    with "(invited you to a group)"; a finished customer stays finished.
+    Off the clock, invites are left alone.
   - **Join requests:** while you're working, someone who asks to join your
     group (or whom a party member suggests) goes onto Requests with "(asked
     to join your group)", a sound and an **Ask** button on their row. You still accept

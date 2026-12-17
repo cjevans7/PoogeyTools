@@ -884,35 +884,64 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     Changed()
 end)
 
--- Someone invites you while you're working: turn it down and put them on
--- Requests, so you can whisper or invite them yourself. Your own
--- characters (either account) are let through. While paused, invites get
--- the game's normal popup and aren't added to Requests.
-ns.On("PARTY_INVITE_REQUEST", function(_, inviter)
-    if not Working() or Paused() or S().autoDecline == false then return end
+-- The game can give just the first name; the character's ID gives the full
+-- one ("Name-Realm", realm without spaces, as whispers have it) and the
+-- class, so they land on the same row as their whispers. `who` back
+-- unchanged when the ID can't be read (someone the client hasn't seen yet).
+local function FullNameFromGUID(who, guid)
+    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return who end
+    local ok, _, _, _, _, _, n, realm = pcall(GetPlayerInfoByGUID, guid)
+    if ok and type(n) == "string" and n ~= "" and not ns.API.IsSecret(n) and not ns.API.IsSecret(realm) then
+        return (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm:gsub("[%s%-]", "")) or n
+    end
+    return who
+end
+
+-- Someone invites you while you're clocked in: they always go on Requests
+-- and to the top of Conversations, so you can whisper or invite them
+-- yourself. Off a Break and with the switch on, the invite is also turned
+-- down for you. On a Break (or switch off) you get the game's normal popup,
+-- and a finished customer isn't reopened as a new job (you may be off doing
+-- a dungeon). Your own characters (either account) and groups you asked to
+-- join from the Group tab are let through untouched. Off the clock, nothing.
+local inviteNotedAt = {}   -- name -> GetTime() an invite was last noted
+ns.On("PARTY_INVITE_REQUEST", function(_, inviter, ...)
+    if not Working() then return end
     if type(inviter) ~= "string" or AnySecret(inviter) then return end
-    local name = ShortName(inviter)
-    if not name or IsOwnChar(name) then return end
+    local short = ShortName(inviter)
+    if not short or IsOwnChar(short) or IsOwnChar((short:match("^[^%s%-]+"))) then return end
     -- A group you asked to join from the Group tab: let the invite through.
     if ns.GroupContact and ns.GroupContact(inviter) then return end
-    ns.API.DeclineInvite()
+    local guid = select(6, ...)   -- inviterGUID (7th argument) where the client gives it
+    local class = ClassFromGUID(type(guid) == "string" and guid or nil)
+    local name = ShortName(FullNameFromGUID(inviter, guid)) or short
+    local decline = not Paused() and S().autoDecline ~= false
+    if decline then ns.API.DeclineInvite() end
+    local now = GetTime()
+    local key = name
     local reqs = Requests()
-    local req, key = FindRequest(name)   -- "Name" or "Name Realm": the same row
-    if req and key then name = key end
+    local req, found = FindRequest(name, class)   -- "Name" or "Name Realm": the same row
+    if req and found then key = found end
+    -- Re-invites within a minute: declined again, but noted once.
+    if inviteNotedAt[key] and now - inviteNotedAt[key] < AUTO_GAP then return end
+    inviteNotedAt[key] = now
     if not req then
-        req = { name = name, msgs = {}, status = "new", time = time() }
-        reqs[name] = req
+        req = { name = key, msgs = {}, status = "new", time = time() }
+        reqs[key] = req
         Trim(reqs, MAX_REQUESTS, function(r) return r.status == "done" end)
     end
-    req.class = req.class or (board[name] and board[name].class)
-    ReopenForInvite(req)
-    req.invited = time()
-    AddLine(req, INVITE_LINE, false)
-    local now = GetTime()
-    if not declinedAt[name] or now - declinedAt[name] >= AUTO_GAP then
-        declinedAt[name] = now
-        if ns.ChatsPing then ns.ChatsPing(name, req.class) end   -- top of Conversations, marked new (once a while)
-        ns.Print("declined a group invite from " .. name .. " (you're working; they're on Requests).")
+    req.class = class or req.class or (board[key] and board[key].class)
+    if decline then
+        ReopenForInvite(req)
+        req.invited = time()   -- they reached out: the row offers Ask (AskAfterInvite)
+        AddLine(req, INVITE_LINE, false)
+    else
+        AddLine(req, "|cffffff00(invited you to a group)|r", false)
+    end
+    if ns.ChatsPing then ns.ChatsPing(key, req.class) end   -- top of Conversations, marked new
+    if decline and (not declinedAt[key] or now - declinedAt[key] >= AUTO_GAP) then
+        declinedAt[key] = now
+        ns.Print("declined a group invite from " .. key .. " (you're working; they're in Conversations).")
     end
     Alert()
     Changed()
@@ -931,14 +960,8 @@ ns.On("GROUP_INVITE_CONFIRMATION", function()
     local kind, who, guid = ns.API.PendingJoinRequest()
     local line = kind and JOIN_LINES[kind]
     if not line then return end
-    -- The game can give just the first name here; the character's ID gives
-    -- the full one ("Name Realm"), so it lands on the same row as their whispers.
-    if guid and GetPlayerInfoByGUID then
-        local ok, _, _, _, _, _, n, realm = pcall(GetPlayerInfoByGUID, guid)
-        if ok and type(n) == "string" and n ~= "" and not ns.API.IsSecret(n) and not ns.API.IsSecret(realm) then
-            who = (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm) or n
-        end
-    end
+    -- The game can give just the first name here (see FullNameFromGUID).
+    who = FullNameFromGUID(who, guid)
     local name = ShortName(who)
     if not name or name == UnitName("player") or IsOwnChar(name) then return end
     local now = GetTime()

@@ -76,7 +76,7 @@ local SECTIONS = {
         },
         more = {
             "*Break*: click for a short break (tells your group, sets /afk, pauses work), Shift-click for a long one (pauses work, sets /dnd). It then says *Back*: press it when you return.",
-            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you with the inviter added to your list. A break stops both. Switch them off in *Settings* > Automatic.",
+            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. A break stops both. Anyone who invites you while you're clocked in goes in Conversations either way. Switch them off in *Settings* > Automatic.",
             "*Your ad*: press *Edit ad*. `{loc}` becomes where you are, `{enchants}` your ticked enchants. Shift-click *Post ad* posts early.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks.",

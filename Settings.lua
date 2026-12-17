@@ -356,14 +356,14 @@ local function Build(parent)
 
     --------------------------------------------------------------- automatic
     Heading("Automatic")
-    Note("Invites are only handled for you while you're clocked in and not on a break.")
+    Note("Invites are only answered for you while you're clocked in and not on a break. Anyone who invites you while you're clocked in is put in Conversations either way.")
     do
         local get, set = TradeOn("autoInvite")
         Check("Invite anyone who whispers just \"inv\" or \"invite\"", get, set,
             "A short whisper like \"inv\", \"inv pls\" or \"invite me\" gets an invite right away.")
         get, set = TradeOn("autoDecline")
-        Check("Decline group invites and put the inviter in Conversations", get, set,
-            "Their row comes up as New so you can Ask what they need. Your own characters still get through.")
+        Check("Decline group invites while I work", get, set,
+            "Turns the invite down for you and brings their row up as New so you can Ask what they need. Your own characters still get through. With this off (or on a break) you get the game's normal popup, and the inviter is still put in Conversations.")
         get, set = TradeOn("starSelf")
         Check("Remind me to put the star marker on myself when a group forms", get, set,
             "A chat line when you invite someone or a group forms while you work. Addons can't place the star: see /poogey star.")
