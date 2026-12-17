@@ -102,6 +102,14 @@ local function Pretty(name)
     return (s:sub(1, 1):upper() .. s:sub(2))
 end
 
+-- Test mode (RaidTest.lua): made-up players. Never whispered, invited or
+-- sent to the crew. ns.testPlayers[lowercase name] = true.
+ns.testPlayers = ns.testPlayers or {}
+function ns.IsTestPlayer(name)
+    local k = Key(name)
+    return k ~= nil and ns.testPlayers[k] == true
+end
+
 if not ns.CrewStore then
     -- Poogey Tools: kept with the rest of its saved data.
     function ns.CrewStore()
@@ -595,7 +603,7 @@ end
 -- A Poogey Tools button (Group tab) just whispered or invited `name`.
 -- kind: offer / join / ask; status: whispered / invited.
 function ns.CrewNoteSent(name, kind, status)
-    if not started then return end
+    if not started or ns.IsTestPlayer(name) then return end
     local k = Key(name)
     if not k or IsMember(name) then return end
     justNoted[k] = GetTime()
@@ -607,7 +615,7 @@ end
 ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if not started or type(text) ~= "string" or type(target) ~= "string" or IsSecret(text) or IsSecret(target) then return end
     local k = Key(target)
-    if not k or IsMember(target) or k == Key(UnitName("player")) then return end
+    if not k or IsMember(target) or k == Key(UnitName("player")) or ns.IsTestPlayer(target) then return end
     if not HaveCrew() then return end
     HeadsUp(target)
     for _, fn in ipairs(whisperHooks) do pcall(fn, "o", target, text) end
@@ -622,7 +630,7 @@ end)
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
     if not started or type(text) ~= "string" or type(sender) ~= "string" or IsSecret(text) or IsSecret(sender) then return end
     local k = Key(sender)
-    if not k or IsMember(sender) then return end
+    if not k or IsMember(sender) or ns.IsTestPlayer(sender) then return end
     if HaveCrew() then
         for _, fn in ipairs(whisperHooks) do pcall(fn, "i", sender, text) end
     end
@@ -755,6 +763,19 @@ function ns.CrewMyKind(name)
     local k = Key(name)
     local e = k and Entry(k, ME)
     return e and e.k or nil
+end
+
+-- Test mode: a made-up crew mate's contact (shown, never sent: only your
+-- own entries go out). clear = remove every entry by byName.
+function ns.CrewTestPut(target, byName, status, kind, age)
+    local tk, bk = Key(target), Key(byName)
+    if not tk or not bk or not STATUS_RANK[status] then return end
+    Put(tk, bk, { n = Pretty(target), by = Pretty(byName), at = time() - (age or 0), s = status, k = kind or "offer" })
+    Changed()
+end
+function ns.CrewTestClear(byName)
+    local bk = Key(byName)
+    if bk then ForgetFrom(bk) end
 end
 
 -- Is this player on your saved crew list?

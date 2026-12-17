@@ -115,6 +115,7 @@ end
 ---------------------------------------------------------------------------
 local function Invite(name)
     if not name or not Guard("inv " .. name) then return end
+    if ns.IsTestPlayer and ns.IsTestPlayer(name) then ns.Print(Pretty(name) .. " is a test player: no invite.") return end
     if ns.API.InGroupWith(name) then return end
     if not ns.API.CanInvite() then
         ns.Print("can't invite " .. Pretty(name) .. ": your group is full or you're not the leader.")
@@ -126,6 +127,10 @@ end
 local function Whisper(name, text)
     text = strtrim(tostring(text or ""))
     if not name or text == "" or not Guard("w " .. name .. text) then return false end
+    if ns.IsTestPlayer and ns.IsTestPlayer(name) then
+        ns.Print(Pretty(name) .. " is a test player: nothing was sent.")
+        return true
+    end
     local ok, err = pcall(ns.API.SendChat, text, "WHISPER", nil, name)
     if not ok then
         ns.ReportError("whispering " .. tostring(name) .. ": " .. tostring(err))
@@ -166,7 +171,7 @@ local function HideMenu() if menu then menu:Hide() end end
 local function OpenMenu(name, owner)
     if not menu then
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
-        menu:SetFrameStrata("DIALOG")
+        menu:SetFrameStrata("FULLSCREEN_DIALOG")
         menu:SetSize(170, 10)
         ns.Skin.DarkBg(menu)
         menu:EnableMouse(true)
@@ -174,14 +179,14 @@ local function OpenMenu(name, owner)
         -- Click anywhere else to close it.
         menu.catcher = CreateFrame("Button", nil, UIParent)
         menu.catcher:SetAllPoints(UIParent)
-        menu.catcher:SetFrameStrata("DIALOG")
-        menu.catcher:SetFrameLevel(1)
+        menu.catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+        menu.catcher:SetFrameLevel(19)
         if menu.catcher.RegisterForClicks then menu.catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         menu.catcher:SetScript("OnClick", function() menu:Hide() end)
         menu.catcher:Hide()
         menu:SetScript("OnShow", function() menu.catcher:Show() end)
         menu:SetScript("OnHide", function() menu.catcher:Hide() end)
-        menu:SetFrameLevel(10)
+        menu:SetFrameLevel(20)
         menu:Hide()
         if UISpecialFrames then table.insert(UISpecialFrames, "PoogeyToolsRaidMenu") end
     end

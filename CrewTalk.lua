@@ -196,7 +196,7 @@ local function Recruiting(dir, name, k)
 end
 
 local function OnWhisper(dir, name, text)
-    if not ns.CrewTalkSharing() then return end
+    if not ns.CrewTalkSharing() or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return end
     if not ns.CrewMembersText or ns.CrewMembersText() == "" then return end   -- no saved crew to share with
     if IsSecret(text) or IsSecret(name) or not ValidName(Short(name)) then return end
     local k = Key(name)
@@ -456,11 +456,20 @@ function ns.CrewTalkList()
     return out
 end
 
+-- Test mode: a made-up crew mate's line (never sent: W? answers only send yours).
+function ns.CrewTalkTestAdd(target, byName, dir, text, age)
+    local tk = Key(target)
+    if not tk then return end
+    Add(tk, target, Key(byName), Pretty(byName), dir, Plain(text, TEXT_MAX), time() - (age or 0))
+    Changed()
+end
+
 -- Ask online saved crew for their lines with this player (when you open
 -- it). At most once every 30 seconds per player.
 function ns.CrewTalkFetch(name)
     local tk = ValidName(Short(name)) and Key(name)
     if not tk or not ns.CrewBroadcastSaved or not ns.CrewTalkSharing() then return end
+    if ns.IsTestPlayer and ns.IsTestPlayer(name) then return end   -- test mode: never on the wire
     if fetched[tk] and time() - fetched[tk] < FETCH_GAP then return end
     if ns.CrewQueueRoom and ns.CrewQueueRoom() <= ROOM then return end
     fetched[tk] = time()

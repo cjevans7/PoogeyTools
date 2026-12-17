@@ -923,6 +923,11 @@ characters in, or straight away from your other account once linked.
   - `archive <name>` / `restore <name>` hides a player from the crew's raid
     lists for everyone (`archive` alone lists them). A whisper from them
     brings them back.
+  - `test` fills the Group tab with made-up players to try the screens
+    with nobody online: [TEST] posts on Find people, two made-up crew mates
+    (Fakekel, Fakedupp) who "asked" some of them, their conversations on
+    Whispers and, if a plan is on, roster marks. Nothing is ever whispered,
+    invited or sent to your crew about them. `test off` removes them.
   - A plan is forgotten 12 hours after its last change.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
@@ -1162,7 +1167,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
-| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`. Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |

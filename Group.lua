@@ -583,6 +583,11 @@ end
 -- Whisper `p` one of the canned lines. A second click within a few
 -- seconds sends nothing more.
 local function Send(p, which)
+    if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then
+        ns.Print(Short(p.name) .. " is a test player: nothing was sent.")
+        SetStatus(p, "whispered")
+        return
+    end
     local now = GetTime()
     local guardKey = p.name .. "|" .. which
     if lastSent[guardKey] and now - lastSent[guardKey] < SEND_GUARD then return end
@@ -601,6 +606,10 @@ local function Send(p, which)
 end
 
 local function Invite(p)
+    if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then
+        ns.Print(Short(p.name) .. " is a test player: no invite.")
+        return
+    end
     if ns.API.InGroupWith(p.name) then return end
     if not ns.API.CanInvite() then
         ns.Print("can't invite " .. Short(p.name) .. ": your group is full or you're not the leader.")
@@ -836,10 +845,11 @@ local STATUS_TEXT = {
     ingroup = "|cff40ff40In group|r",
 }
 
-local SOURCE_TAG = { whisper = "|cffff80ff[W]|r ", finder = "|cff66ccff[GF]|r " }
+local SOURCE_TAG = { whisper = "|cffff80ff[W]|r ", finder = "|cff66ccff[GF]|r ", test = "|cff00ffff[TEST]|r " }
 local SOURCE_TIP = {
     whisper = "They whispered you.",
     finder = "From the game's Group Finder. Search there again to refresh it.",
+    test = "A made-up test player (/poogey raid test). Nothing is ever sent to them.",
 }
 
 local function Age(t)
@@ -913,7 +923,10 @@ local MENU = {
       run = function(p) Send(p, "exp") end,
       tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" .. CrewTipLine(p) end },
     { label = function() return "Open a whisper" end,
-      run = function(p) ns.API.OpenWhisper(p.name) end,
+      run = function(p)
+          if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then ns.Print(Short(p.name) .. " is a test player.") return end
+          ns.API.OpenWhisper(p.name)
+      end,
       tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). A small box opens: type and press Enter." end },
     { label = function() return "Invite" end,
       ok = function(p) return not ns.API.InGroupWith(p.name) end,
@@ -1121,6 +1134,7 @@ local function MakeRow(parent, i)
         if not p then return end
         if mouse == "RightButton" then OpenMenu(p) return end
         if IsShiftKeyDown and IsShiftKeyDown() then
+            if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then ns.Print(Short(p.name) .. " is a test player.") return end
             ns.API.OpenWhisper(p.name)
             return
         end
@@ -1683,6 +1697,24 @@ end)
 
 -- For RaidPlan.lua (raid crew): tanks / healers / DPS in your group as the
 -- Group tab counts them (you included), and pointing the tab at a raid.
+-- Test mode: add made-up posts ({ name, class, text, age }), or remove them all.
+function ns.GroupTestPosts(list)
+    if not list then
+        for k, p in pairs(posts) do
+            if p.src == "test" then posts[k] = nil end
+        end
+        Changed()
+        return
+    end
+    for _, f in ipairs(list) do
+        local post = Parse(f.text, f.class)
+        if post then
+            post.class = f.class
+            AddPost(post, f.name, time() - (f.age or 0), "test")
+        end
+    end
+end
+
 -- Fill {role} {dungeon}... in a crew wording for this player (GroupRaid.lua's chips).
 function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name))

@@ -166,6 +166,7 @@ local function MarkMsgs(p, keys)
         local row = st.roster[pk]
         local e = type(row) == "table" and row[ME]
         if type(e) ~= "table" or type(e.at) ~= "number" then return end
+        if ns.IsTestPlayer and ns.IsTestPlayer(e.n) then return end   -- test mode: stays here
         local item = Clean(e.n, 24) .. "," .. (STATUSES[e.st] and e.st or "none") .. "," .. (ROLES[e.role] and e.role or "")
             .. "," .. math.max(0, now - e.at)
         if #cur + #item + 1 > MSG_MAX and cur ~= head then
@@ -194,6 +195,7 @@ local function LinkMsgs(p, keys)
         local row = st.links[pk]
         local e = type(row) == "table" and row[ME]
         if type(e) ~= "table" or type(e.at) ~= "number" then return end
+        if ns.IsTestPlayer and ns.IsTestPlayer(e.n) then return end
         local item = Clean(e.n, 24) .. "," .. Clean(e.g, 30) .. "," .. math.max(0, now - e.at)
         if #cur + #item + 1 > MSG_MAX and cur ~= head then
             msgs[#msgs + 1] = cur
@@ -221,6 +223,7 @@ local function ArchiveMsgs(keys)
         local row = st.archive[pk]
         local e = type(row) == "table" and row[ME]
         if type(e) ~= "table" or type(e.at) ~= "number" or now - e.at > KEEP then return end
+        if ns.IsTestPlayer and ns.IsTestPlayer(e.n) then return end
         local item = Clean(e.n, 24) .. "," .. (e.on and "1" or "0") .. "," .. math.max(0, now - e.at)
         if #cur + #item + 1 > MSG_MAX and cur ~= head then
             msgs[#msgs + 1] = cur
@@ -435,6 +438,14 @@ function ns.RaidLink(...)
         if ValidName(n) and Key(n) then names[#names + 1] = n end
     end
     if #names < 2 then return false end
+    if ns.IsTestPlayer then
+        local tests = 0
+        for _, n in ipairs(names) do if ns.IsTestPlayer(n) then tests = tests + 1 end end
+        if tests > 0 and tests < #names then
+            ns.Print("test players can only be linked to each other.")
+            return false
+        end
+    end
     local g
     for _, n in ipairs(names) do g = g or LinkOf(st, Key(n)) end
     g = g or (Key(names[1]) .. time() % 100000)
@@ -543,6 +554,33 @@ function ns.RaidMyPostAt()
     local p = ns.RaidPlan()
     if not p or type(p.posts) ~= "table" then return nil end
     return tonumber(p.posts[Key(Me())])
+end
+
+-- Test mode: a made-up crew mate's mark (never sent), or clear them all.
+function ns.RaidTestMark(name, status, role, byName, age)
+    local st = Store()
+    local pk, bk = Key(name), Key(byName)
+    if not ns.RaidPlan() or not st or not pk or not bk or not STATUSES[status] then return end
+    if type(st.roster[pk]) ~= "table" then st.roster[pk] = {} end
+    st.roster[pk][bk] = { n = Pretty(name), st = status, role = ROLES[role] and role or nil,
+        at = time() - (age or 0), by = Pretty(byName) }
+    Changed()
+end
+function ns.RaidTestClear()
+    local st = Store()
+    if not st then return end
+    for _, tbl in ipairs({ st.roster, st.links, st.archive }) do
+        for pk, row in pairs(tbl) do
+            local test = ns.IsTestPlayer and ns.IsTestPlayer(pk)
+            if type(row) == "table" then
+                for bk in pairs(row) do
+                    if test or (ns.IsTestPlayer and ns.IsTestPlayer(bk)) then row[bk] = nil end
+                end
+                if next(row) == nil then tbl[pk] = nil end
+            end
+        end
+    end
+    Changed()
 end
 
 -- Is this player on the plan's roster (marked coming / maybe / declined)?
@@ -1119,6 +1157,8 @@ function ns.RaidCommand(arg)
         if ns.RaidArchive(rest, verb == "archive") then
             ns.Print(Pretty(rest) .. (verb == "archive" and " archived for your crew." or " is back on your crew's lists."))
         end
+    elseif verb == "test" then
+        if ns.RaidTestRun then ns.RaidTestRun(rest) else ns.Print("test mode is only in Poogey Tools.") end
     elseif verb == "sr" then
         local w = rest:lower()
         local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)
