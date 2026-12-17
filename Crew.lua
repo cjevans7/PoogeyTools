@@ -18,7 +18,9 @@
 -- Nothing runs until the host calls ns.CrewStart() at login (the raid-only
 -- addon doesn't when Poogey Tools is loaded too, so only one answers).
 --
--- Only who / when / how they answered is shared, never what was said.
+-- This file shares who / when / how they answered. CrewTalk.lua (also in
+-- both addons) adds the text of recruiting conversations, through the
+-- whisper and forget hooks below.
 --
 -- Wire format (hidden addon whispers, prefix "PoogeyCrew", one message
 -- each, always under 255 bytes; every field untrusted and optional):
@@ -70,6 +72,9 @@ local pinged = {}       -- member key -> time() of our last whisper (for the off
 local inbound = {}      -- member key -> { minute, count }
 local extra = {}        -- 2-letter message kind -> handler (CrewRegister)
 local peerHooks = {}    -- CrewOnPeer callbacks
+local whisperHooks = {} -- CrewOnWhisper callbacks
+local forgetHooks = {}  -- CrewOnForget callbacks
+local inboundExtra = {} -- like inbound, for other modules' messages (own budget)
 local justNoted = {}    -- target key -> GetTime() a Group button logged a whisper
 local headsUp = {}      -- target key -> time() we last printed a heads-up
 local pending = {}      -- target key -> true: my entries to send on the next flush
@@ -414,12 +419,13 @@ end
 ---------------------------------------------------------------------------
 -- Receiving
 ---------------------------------------------------------------------------
-local function Allow(k, n)
+local function Allow(k, n, bucket)
+    bucket = bucket or inbound
     local minute = math.floor(time() / 60)
-    local b = inbound[k]
+    local b = bucket[k]
     if not b or b.minute ~= minute then
         b = { minute = minute, count = 0 }
-        inbound[k] = b
+        bucket[k] = b
     end
     if b.count + n > IN_PER_MIN then return false end
     b.count = b.count + n
@@ -458,6 +464,7 @@ local function ForgetFrom(fromKey)
             if next(row) == nil then st.log[tk] = nil end
         end
     end
+    for _, fn in ipairs(forgetHooks) do pcall(fn, fromKey) end
     Changed()
 end
 
@@ -526,7 +533,7 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
         if body then OnContacts(k, sender, body) end
     elseif kind == "X1" then
         ForgetFrom(k)
-    elseif extra[kind] and channel == "WHISPER" and Allow(k, 1) then
+    elseif extra[kind] and channel == "WHISPER" and Allow(k, 1, inboundExtra) then
         -- Another module's message (RaidPlan.lua). saved: on your saved
         -- crew list, not just someone in your group.
         extra[kind](k, sender, text, Members()[k] ~= nil)
@@ -603,6 +610,7 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if not k or IsMember(target) or k == Key(UnitName("player")) then return end
     if not HaveCrew() then return end
     HeadsUp(target)
+    for _, fn in ipairs(whisperHooks) do pcall(fn, "o", target, text) end
     if justNoted[k] and GetTime() - justNoted[k] < 5 then return end   -- the Group button logged it
     if not ns.CrewSharing() then return end
     if ns.API.InGroupWith(target) then return end   -- already in your group: not raid building
@@ -615,6 +623,9 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
     if not started or type(text) ~= "string" or type(sender) ~= "string" or IsSecret(text) or IsSecret(sender) then return end
     local k = Key(sender)
     if not k or IsMember(sender) then return end
+    if HaveCrew() then
+        for _, fn in ipairs(whisperHooks) do pcall(fn, "i", sender, text) end
+    end
     local e = Entry(k, ME)
     if e then
         local before = e.s
@@ -719,6 +730,31 @@ function ns.CrewBroadcastSaved(msgs)
     for k, to in pairs(online) do
         if m[k] then SendTo(to, msgs) end
     end
+end
+
+-- fn(dir "o"/"i", name, text) for every whisper to or from a player who
+-- isn't crew (CrewTalk.lua decides what of it to share).
+function ns.CrewOnWhisper(fn)
+    if type(fn) == "function" then whisperHooks[#whisperHooks + 1] = fn end
+end
+
+-- fn(byKey) when everything from byKey is forgotten ("@me" = your own:
+-- Forget mine), or they left the crew.
+function ns.CrewOnForget(fn)
+    if type(fn) == "function" then forgetHooks[#forgetHooks + 1] = fn end
+end
+
+-- How many more messages the send queue can take.
+function ns.CrewQueueRoom()
+    return MAX_QUEUE - #queue
+end
+
+-- How YOU first contacted this player in the last 2 hours: "offer",
+-- "join", "ask" (a Group button) or "manual"; nil if you haven't.
+function ns.CrewMyKind(name)
+    local k = Key(name)
+    local e = k and Entry(k, ME)
+    return e and e.k or nil
 end
 
 -- Is this player on your saved crew list?
@@ -865,6 +901,7 @@ function ns.CrewClearMine()
         end
     end
     wipe(pending)
+    for _, fn in ipairs(forgetHooks) do pcall(fn, ME) end
     for _, to in pairs((OnlineMembers())) do Queue(to, "X1") end
     Changed()
 end
@@ -890,6 +927,27 @@ function ns.CrewCommand(arg, cmd)
         ns.CrewSetSharing(on)
         ns.Print(on and "sharing who you whisper with your raid crew." or "not sharing your whispers any more (Group tab buttons still are).")
         Changed()
+    elseif verb == "msg" or verb == "msgs" then
+        if not ns.CrewMsgShare then return end
+        local name, text = rest:match("^(.-)%s*=%s*(.*)$")
+        if not name or name == "" then
+            local list = ns.CrewMsgs()
+            if #list == 0 then ns.Print("no crew messages yet.") end
+            for _, m in ipairs(list) do ns.Print("|cffffd100" .. m.name .. "|r (" .. m.by .. "): " .. m.text) end
+            ns.Print("  " .. cmd .. " msg <name> = <text> shares one with your crew (nothing after = deletes it).")
+            ns.CrewMsgsFetch()
+            return
+        end
+        local ok, why = ns.CrewMsgShare(name, text)
+        ns.Print(ok and (text == "" and ("deleted \"" .. name .. "\" for your crew.") or ("sent \"" .. name .. "\" to your crew."))
+            or why)
+    elseif verb == "text" then
+        if not ns.CrewTalkSetSharing then return end
+        local w = rest:lower()
+        if w == "on" or w == "off" then ns.CrewTalkSetSharing(w == "on") end
+        ns.Print(ns.CrewTalkSharing() and "your crew sees your whispers with players you're recruiting, and you see theirs."
+            or "whisper text isn't shared (only who was asked and their answer).")
+        Changed()
     elseif verb == "group" then
         local on = rest:lower() ~= "off"
         ns.CrewSetAutoGroup(on)
@@ -914,7 +972,7 @@ function ns.CrewCommand(arg, cmd)
         ns.Print("raid crew: " .. table.concat(parts, ", ") .. " (green = connected). "
             .. #ns.CrewList() .. " contacts in the last 2 hours. Sharing your whispers: "
             .. (ns.CrewSharing() and "on" or "off") .. ".")
-        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " group on|off, " .. cmd .. " clear (forget yours)")
+        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " text on|off, " .. cmd .. " msg <name> = <text>, " .. cmd .. " group on|off, " .. cmd .. " clear (forget yours)")
     end
 end
 

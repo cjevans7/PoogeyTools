@@ -6,10 +6,11 @@
 ## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_01
 ## SavedVariables: PoogeyRaidDB
 
-# Crew.lua and RaidPlan.lua are the same files as Poogey Tools' own: the
+# Crew.lua, RaidPlan.lua and CrewTalk.lua are the same files as Poogey Tools' own: the
 # release copies them in here. Don't edit a copy; edit the ones in the
 # Poogey Tools folder.
 RaidCore.lua
 Crew.lua
 RaidPlan.lua
+CrewTalk.lua
 RaidUI.lua

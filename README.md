@@ -838,7 +838,7 @@ characters in, or straight away from your other account once linked.
     whisper from them, and a "heads up" line in chat says who asked and
     what they answered.
   - Shared: who you whispered, when, and whether they answered, said yes,
-    said no, were invited or joined. Never what anyone said. Whispers from
+    said no, were invited or joined. The words go only with Crew conversations (below). Whispers from
     the Group tab are always shared; your other whispers are too unless you
     untick **Share everyone I whisper** (Settings, Raid crew) or type
     `/poogey crew share off`. Never shared: whispers to your own
@@ -849,6 +849,20 @@ characters in, or straight away from your other account once linked.
     crew's screens. Everything is forgotten after 2 hours.
   - Your crew has to be in your guild or your group, or online with the
     addon, to swap news. Crew mates are matched by first name.
+- **Crew conversations:** your saved crew (people you added by name, not
+  automatic group members) also sees the words of your recruiting
+  whispers, and you see theirs: players you whispered from a Group tab
+  button, players on the raid plan, and people who whisper you within 30
+  minutes of you posting the raid ad. Other chats, guildmates, Trade
+  customers and anything while you're clocked in are never shared. Links
+  show as plain [names]. Lines are kept 2 hours. `/poogey crew text off`
+  (or the tick box under **Raid crew** in Settings) stops it and takes
+  your lines off their screens; **Forget mine** (`/poogey crew clear`)
+  also clears them. The screen to read them is still being built.
+- **Crew messages:** shared copy-pastes. `/poogey crew msg Raid rules =
+  1 SR, MS > OS` sends it to your crew (`msg Raid rules =` deletes it for
+  everyone); `/poogey crew msg` lists them. Nothing is whispered to anyone
+  by itself.
 - **Raid plan** (`/poogey raid`): one plan your saved crew shares (people
   you added by name, not just group members). The screens for it are still
   being designed; for now it works by command.
@@ -874,6 +888,9 @@ characters in, or straight away from your other account once linked.
     while the plan is on; nobody's own Setup text changes, and nothing is
     whispered to anyone. Untick **Use my crew's offer...** under Raid crew
     on the Settings tab to always use your own.
+  - `archive <name>` / `restore <name>` hides a player from the crew's raid
+    lists for everyone (`archive` alone lists them). A whisper from them
+    brings them back.
   - A plan is forgotten 12 hours after its last change.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
@@ -1113,8 +1130,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
-| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`. Poogey Raid: `/praid raid ...` |
-| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `group on\|off` (group members with the addon join by themselves), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
+| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`. Poogey Raid: `/praid raid ...` |
+| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |

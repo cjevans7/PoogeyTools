@@ -1575,6 +1575,7 @@ ns.On("PLAYER_ENTERING_WORLD", function()
 end)
 
 ns.RAID_CMD = "/poogey raid"
+ns.CREW_CMD = "/poogey crew"
 ns.AddCommand("raid", "your crew's raid plan: bd|hyjal|ony [time], coming|maybe|no <name>, time, note, ad, post, end", function(arg)
     if ns.RaidCommand then ns.RaidCommand(arg) end
 end)
