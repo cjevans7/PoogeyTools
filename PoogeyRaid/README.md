@@ -16,9 +16,11 @@ same thing (`/poogey crew`) and Poogey Raid stays off.
 
 ## Use it
 
-1. Add each friend once: `/praid add Kel`. They add you too (`/praid add
-   YourName`, or `/poogey crew add YourName` in Poogey Tools). Nothing is
-   shared until you've both added each other.
+1. Anyone in your party or raid running Poogey Raid or Poogey Tools is in
+   your crew automatically while you're grouped (`/praid group off` turns
+   that off). To share before you're grouped, add each friend once:
+   `/praid add Kel`. They add you too (`/praid add YourName`, or `/poogey
+   crew add YourName` in Poogey Tools).
 2. Whisper people as usual while you build the raid. Your crew sees who
    you whispered and whether they answered, said yes, said no, were
    invited or joined. Never what anyone said.
@@ -37,5 +39,6 @@ to swap news. Everything is forgotten after 2 hours.
 | `/praid` | Open or close the window |
 | `/praid add <name>` / `remove <name>` | Add or remove a crew mate (first name) |
 | `/praid list` | List your crew and who's connected |
+| `/praid group off` / `group on` | Stop or start counting group members with the addon as crew |
 | `/praid share off` / `share on` | Stop or start sharing who you whisper (or the tick box in the window) |
 | `/praid clear` | Forget who you whispered, here and on your crew's screens (or **Forget mine**) |

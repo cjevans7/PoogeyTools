@@ -821,9 +821,12 @@ characters in, or straight away from your other account once linked.
 - **Raid crew:** friends building a raid with you can see who each of you
   already whispered, so nobody asks the same person twice. New, not yet
   tested in game.
-  - Add each friend once: `/poogey crew add Kel` (or type the names under
-    **Raid crew** on the Settings tab). They add you too; nothing is shared
-    until you both have. Friends who don't use Poogey Tools install the
+  - Anyone in your party or raid who runs the addon is in your crew
+    automatically while you're grouped (`/poogey crew group off`, or the
+    tick box under **Raid crew** on the Settings tab, turns that off).
+  - To share before you're grouped, add each friend once: `/poogey crew
+    add Kel` (or type the names under **Raid crew** on the Settings tab).
+    They add you too; nothing is shared until you both have. Friends who don't use Poogey Tools install the
     small **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
     releases page, `/praid` opens its window) and it works the same.
   - On the Group tab, a player a crew mate whispered in the last 2 hours
@@ -866,8 +869,8 @@ characters in, or straight away from your other account once linked.
   - **Windows:** the enchant popup and where it sits, the mats helper, the
     floating gold-per-hour window and the disenchant tooltip lines.
   - **Conversations:** keep whisper history on this character.
-  - **Raid crew:** your crew's names and whether to share everyone you
-    whisper with them.
+  - **Raid crew:** your crew's names, whether group members with the addon
+    join by themselves, and whether to share everyone you whisper.
   - **Characters:** **All factions** on the Rep view, and hide or delete
     characters.
   The tab's second view, **Trade ad**, is the ad editor.
@@ -1083,7 +1086,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
-| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
+| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `group on\|off` (group members with the addon join by themselves), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |
@@ -1110,8 +1113,8 @@ has new ones; it never deletes anything from BugSack.
 ## Known limits
 
 - Raid crew: crew mates are matched by first name, so two players with the
-  same first name and different surnames look like one person. Each
-  character a friend plays has to be added.
+  same first name and different surnames look like one person. Outside a
+  group, each character a friend plays has to be added.
 
 - PC sync: if you play on both PCs without a sync in between, the older
   session's Demand, Sales, regulars and chats on shared characters stay only

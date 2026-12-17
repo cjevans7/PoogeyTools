@@ -430,6 +430,11 @@ local function Build(parent)
             .. "They have to add you too before anything is shared.", nil, nil, nil,
         function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
         function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end)
+    Check("People in my group or raid who run the addon join my crew while we're grouped",
+        function() return ns.CrewAutoGroup and ns.CrewAutoGroup() or false end,
+        function(v) if ns.CrewSetAutoGroup then ns.CrewSetAutoGroup(v) end end,
+        "On: no need to add them. Anyone in your party or raid running Poogey Tools or Poogey Raid swaps who-was-asked with you "
+            .. "until one of you leaves the group. Off: only the names above.")
     Check("Share everyone I whisper with my crew (not just Group tab whispers)",
         function() return ns.CrewSharing and ns.CrewSharing() or false end,
         function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,

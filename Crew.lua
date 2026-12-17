@@ -22,12 +22,15 @@
 --
 -- Wire format (hidden addon whispers, prefix "PoogeyCrew", one message
 -- each, always under 255 bytes; every field untrusted and optional):
---   H1 <tab> proto <tab> version <tab> reply(0/1)   hello
+--   H1 <tab> proto <tab> version <tab> reply(0/1)   hello (also once to your
+--     party/raid channel when you join a group or log in: anyone there
+--     running the addon counts as crew while you're grouped)
 --   C1 <tab> name,status,kind,ageSecs;name,...      MY contacts (sender's own)
 --   X1                                              forget all my contacts
 -- Ages, not timestamps, so the two PCs' clocks don't matter.
 --
 -- Saved (ns.CrewStore()): { members = { [key] = "Name" }, share = nil (on) / false,
+--   autoGroup = nil (on) / false,
 --   log = { [targetKey] = { [byKey] = { n = "Name", by = "Kel", at, s = status, k = kind } } } }
 -- byKey "@me" = your own entries.
 
@@ -114,9 +117,34 @@ local function Members()
     return st and st.members or {}
 end
 
+-- Players in your party or raid whose addon spoke to us (they count as
+-- crew while you're grouped, when the group switch is on).
+local groupPeers = {}   -- key -> name
+
+-- Group members who run the addon count as crew (nil = on).
+function ns.CrewAutoGroup()
+    local st = Store()
+    return not (st and st.autoGroup == false)
+end
+
+function ns.CrewSetAutoGroup(on)
+    local st = Store()
+    if not st then return end
+    if on then st.autoGroup = nil else st.autoGroup = false end
+    if not on then wipe(groupPeers) elseif ns.CrewGroupHello then ns.CrewGroupHello(true) end
+end
+
+-- Anyone to share with: a saved crew mate, or a group member running the addon.
+local function HaveCrew()
+    return next(Members()) ~= nil or (ns.CrewAutoGroup() and next(groupPeers) ~= nil)
+end
+
+-- Saved crew, or (switch on) anyone in your party or raid right now.
 local function IsMember(name)
     local k = Key(name)
-    return k ~= nil and Members()[k] ~= nil
+    if k == nil then return false end
+    if Members()[k] ~= nil then return true end
+    return ns.CrewAutoGroup() and ns.API.InGroupWith(Short(name))
 end
 
 function ns.CrewSharing()
@@ -279,12 +307,13 @@ local function Pump()
 end
 
 local function Queue(to, text)
-    if not started or type(to) ~= "string" or #queue >= MAX_QUEUE then return end
+    if not started or type(to) ~= "string" or #queue >= MAX_QUEUE then return false end
     queue[#queue + 1] = { to = to, text = text }
     if not pumping then
         pumping = true
         Pump()
     end
+    return true
 end
 
 -- Members who are online right now, as far as we can tell: in your group,
@@ -302,6 +331,11 @@ local function OnlineMembers()
             out[k] = display
         elseif type(guild) == "table" and guild[k] then
             out[k] = guild[k]
+        end
+    end
+    if ns.CrewAutoGroup() then
+        for k, name in pairs(groupPeers) do
+            if not out[k] and ns.API.InGroupWith(Short(name)) then out[k] = name end
         end
     end
     return out, guild
@@ -334,8 +368,11 @@ local function Pack(keys)
     return msgs
 end
 
+-- false if the queue was full and some didn't go.
 local function SendTo(to, msgs)
+    if #queue + #msgs > MAX_QUEUE then return false end
     for _, m in ipairs(msgs) do Queue(to, m) end
+    return true
 end
 
 local function Snapshot(to)
@@ -351,7 +388,7 @@ local function Snapshot(to)
     table.sort(mine, function(a, b) return a[2] > b[2] end)
     local keys = {}
     for i = 1, math.min(#mine, SNAPSHOT_MAX) do keys[i] = mine[i][1] end
-    SendTo(to, Pack(keys))
+    return SendTo(to, Pack(keys))
 end
 
 local function Flush()
@@ -438,10 +475,18 @@ end
 ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     if not started then return end
     if IsSecret(prefix) or IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
-    if prefix ~= PREFIX or channel ~= "WHISPER" or type(text) ~= "string" or type(sender) ~= "string" then return end
+    if prefix ~= PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
     local k = Key(sender)
     if not k or k == Key(UnitName("player")) then return end
     local kind = text:sub(1, 2)
+    -- Party/raid channel: only the group hello, from someone in your group.
+    if channel ~= "WHISPER" then
+        if (channel ~= "PARTY" and channel ~= "RAID") or kind ~= "H1" then return end
+        if not ns.CrewAutoGroup() or not ns.API.InGroupWith(Short(sender)) then return end
+    end
+    if not Members()[k] and ns.CrewAutoGroup() and ns.API.InGroupWith(Short(sender)) then
+        groupPeers[k] = sender
+    end
     if not IsMember(sender) then
         -- Someone added you: say so once, so you can add them back.
         if kind == "H1" and not strangers[k] then
@@ -466,8 +511,9 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
             Hello(sender, true)
         end
         if not snapSent[k] or not wasOnline then
-            snapSent[k] = true
-            Snapshot(sender)
+            -- Only marked sent when it fit in the queue (a busy raid can
+            -- fill it); otherwise their next hello tries again.
+            snapSent[k] = Snapshot(sender) and true or nil
         end
         Changed()
     elseif kind == "C1" then
@@ -491,8 +537,9 @@ if ChatFrame_AddMessageEventFilter then
         local name = msg:match(notFound)
         local k = name and Key(name)
         local t = k and pinged[k]
-        if t and time() - t < 60 and Members()[k] then
+        if t and time() - t < 60 and (Members()[k] or groupPeers[k]) then
             heard[k] = nil
+            groupPeers[k] = nil   -- offline raid members still count as "in the raid"
             return true
         end
         return false
@@ -545,7 +592,7 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if not started or type(text) ~= "string" or type(target) ~= "string" or IsSecret(text) or IsSecret(target) then return end
     local k = Key(target)
     if not k or IsMember(target) or k == Key(UnitName("player")) then return end
-    if next(Members()) == nil then return end
+    if not HaveCrew() then return end
     HeadsUp(target)
     if justNoted[k] and GetTime() - justNoted[k] < 5 then return end   -- the Group button logged it
     if not ns.CrewSharing() then return end
@@ -564,15 +611,59 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
         local before = e.s
         NoteMine(sender, e.k or "manual", Answer(text))
         if e.s ~= before then ScheduleFlush() end
-    elseif next(Members()) ~= nil then
+    elseif HaveCrew() then
         HeadsUp(sender)
     end
 end)
 
+-- Group hello: one hidden message to your party or raid so anyone running
+-- the addon there answers and joins your crew while you're grouped.
+local lastGroupHello = 0
+local function GroupChannel()
+    local function Num(fn)
+        if not fn then return 0 end
+        local ok, v = pcall(fn)
+        if not ok or IsSecret(v) then return 0 end
+        return tonumber(v) or 0
+    end
+    local raid = false
+    if IsInRaid then
+        local ok, v = pcall(IsInRaid)
+        raid = ok and not IsSecret(v) and v and true or false
+    end
+    if raid or Num(GetNumRaidMembers) > 0 then return "RAID" end
+    if Num(GetNumGroupMembers) > 0 or Num(GetNumPartyMembers) > 0 then return "PARTY" end
+    return nil
+end
+
+local function GroupHello(force)
+    if not started or not ns.CrewAutoGroup() or not SendAddon then return end
+    local chan = GroupChannel()
+    if not chan or (not force and time() - lastGroupHello < 20) then return end
+    lastGroupHello = time()
+    local ver = ns.CrewHostVersion and ns.CrewHostVersion() or "?"
+    ver = tostring(ver):gsub("[\t;,]", ""):sub(1, 20)
+    pcall(SendAddon, PREFIX, "H1\t" .. PROTO .. "\t" .. ver .. "\t0", chan)
+end
+ns.CrewGroupHello = GroupHello
+
+local wasGrouped = false
 local function RosterChanged()
     if not started then return end
     local st = Store()
     if not st then return end
+    -- People who left your group stop counting as crew.
+    for k, name in pairs(groupPeers) do
+        if not ns.API.InGroupWith(Short(name)) then
+            groupPeers[k], heard[k], snapSent[k] = nil, nil, nil
+        end
+    end
+    -- You just joined a group: say hello to it once. Only the newcomer
+    -- does, so a raid full of addon users doesn't all answer each other
+    -- every time someone joins.
+    local inGroup = GroupChannel() ~= nil
+    if inGroup and not wasGrouped then C_Timer.After(3, ns.Safe(GroupHello)) end
+    wasGrouped = inGroup
     local any = false
     for tk, row in pairs(st.log) do
         local e = type(row) == "table" and row[ME]
@@ -658,13 +749,22 @@ function ns.CrewMembers()
     for k, display in pairs(Members()) do
         out[#out + 1] = { name = display, online = heard[k] ~= nil and now - heard[k].at < HEARD }
     end
+    if ns.CrewAutoGroup() then
+        for k, name in pairs(groupPeers) do
+            if not Members()[k] and ns.API.InGroupWith(Short(name)) then
+                out[#out + 1] = { name = Pretty(name), online = true, group = true }
+            end
+        end
+    end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
 
 function ns.CrewMembersText()
     local names = {}
-    for _, m in ipairs(ns.CrewMembers()) do names[#names + 1] = m.name end
+    for _, m in ipairs(ns.CrewMembers()) do
+        if not m.group then names[#names + 1] = m.name end
+    end
     return table.concat(names, ", ")
 end
 
@@ -746,23 +846,31 @@ function ns.CrewCommand(arg, cmd)
         ns.CrewSetSharing(on)
         ns.Print(on and "sharing who you whisper with your raid crew." or "not sharing your whispers any more (Group tab buttons still are).")
         Changed()
+    elseif verb == "group" then
+        local on = rest:lower() ~= "off"
+        ns.CrewSetAutoGroup(on)
+        ns.Print(on and "people in your group or raid who run the addon join your crew while you're grouped."
+            or "only the crew you added yourself; group members no longer join by themselves.")
+        Changed()
     elseif verb == "clear" then
         ns.CrewClearMine()
         ns.Print("forgot who you whispered, here and on your crew's screens.")
     else
         local list = ns.CrewMembers()
         if #list == 0 then
-            ns.Print("your raid crew is empty. " .. cmd .. " add <name> adds a friend who also runs Poogey Tools or Poogey Raid.")
+            ns.Print("your raid crew is empty. " .. cmd .. " add <name> adds a friend who also runs Poogey Tools or Poogey Raid"
+                .. (ns.CrewAutoGroup() and "; people in your group who run it join by themselves." or "."))
             return
         end
         local parts = {}
         for _, m in ipairs(list) do
-            parts[#parts + 1] = m.online and ("|cff40ff40" .. m.name .. "|r") or ("|cff999999" .. m.name .. "|r")
+            parts[#parts + 1] = (m.online and ("|cff40ff40" .. m.name .. "|r") or ("|cff999999" .. m.name .. "|r"))
+                .. (m.group and " (group)" or "")
         end
         ns.Print("raid crew: " .. table.concat(parts, ", ") .. " (green = connected). "
             .. #ns.CrewList() .. " contacts in the last 2 hours. Sharing your whispers: "
             .. (ns.CrewSharing() and "on" or "off") .. ".")
-        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " clear (forget yours)")
+        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " group on|off, " .. cmd .. " clear (forget yours)")
     end
 end
 
@@ -788,7 +896,11 @@ function ns.CrewStart()
     if not Store() then return end
     started = true
     Prune()
-    C_Timer.After(10, ns.Safe(Ping))
+    C_Timer.After(10, ns.Safe(function()
+        Ping()
+        wasGrouped = GroupChannel() ~= nil
+        GroupHello()   -- a /reload in a raid: say hello again
+    end))
     if C_Timer.NewTicker then
         C_Timer.NewTicker(PING_EVERY, ns.Safe(Ping))
     else

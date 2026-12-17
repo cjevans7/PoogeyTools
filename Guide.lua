@@ -167,12 +167,12 @@ local SECTIONS = {
             "Right-click a row to set their role or hide them. Alt-click hides, Ctrl-click invites.",
             "Change the whispers, and turn the auto-invite off, under *Setup* on the Group tab.",
             "Posts drop off after 20 minutes.",
-            "Raid crew: add friends with */poogey crew add Name* (they add you too). Rows a friend already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
+            "Raid crew: group members with the addon join by themselves; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the small *Poogey Raid* addon (`/praid`). Only who was asked and their answer is shared, never what was said.",
         },
         commands = {
             { "/poogey group", "open the Group tab (`group clear` empties it)" },
-            { "/poogey crew", "your raid crew (`add`, `remove`, `share on|off`, `clear`)" },
+            { "/poogey crew", "your raid crew (`add`, `remove`, `share on|off`, `group on|off`, `clear`)" },
         },
     },
     {
