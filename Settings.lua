@@ -286,11 +286,17 @@ local function Build(parent)
     Row("Thanks (regulars)", "Whispered instead of Thanks from a customer's 2nd visit. {n} becomes their visit number. Blank = use Thanks.", "regThanks")
     Row("Poor", "Your no-tip line, whispered by Poor instead of the thank-you. Blank = none, and hides Poor.", "noTip")
     Row("Heads-up", "Posted to party chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
-    Row("Shout-out", "Posted to party chat by Shout in Conversations after you enchant someone, a nudge if they forgot to tip. "
-        .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = none.", "partyShout")
+    local shoutTip = "Posted to party chat after you enchant someone in your group, a nudge if they forgot to tip. "
+        .. "Each post picks one of the filled Shout-out lines at random. "
+        .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = not used."
+    Row("Shout-out", shoutTip, "partyShout")
+    for i = 2, 5 do Row("Shout-out " .. i, shoutTip, "partyShout" .. i) end
+    Check("Post a shout-out after every trade where I put an enchant on someone in my group",
+        function() return S().shoutOnTrade ~= false end, function(v) S().shoutOnTrade = v end,
+        "Right after the trade goes through (the one you accepted), naming that trade's enchant. Off: only Shout, Thanks and Poor post it.")
     Check("Thanks and Poor also post the shout-out (if they're still in your group)",
         function() return S().shoutOnThanks ~= false end, function(v) S().shoutOnThanks = v end,
-        "Once per person per 15 minutes, only when the trade list saw an enchant you gave them. Off: only the Shout button posts it.")
+        "Only if none was posted for them in the last 15 minutes, and only when the trade list saw an enchant you gave them.")
 
     ------------------------------------------------------------------ breaks
     Heading("Breaks")

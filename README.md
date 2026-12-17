@@ -307,16 +307,17 @@ characters in, or straight away from your other account once linked.
     only ever whispers on your key press. **Poor** does the same with your
     no-tip message. Thanks is the one way to finish someone: it also
     covers people a finished trade already marked done.
-  - **Party shout-out:** a nudge for anyone who forgot to tip. **Shout**
+  - **Party shout-out:** a nudge for anyone who forgot to tip. Right after
+    each trade where you put an enchant on someone in your group, party
+    chat (raid in a raid) gets something like "Poogey gave Crusader to
+    Bob! GOATS AND KINGS TIP <3", one of up to five lines picked at random.
+    It only follows a trade you accepted, once per trade. **Shout**
     (button above the chat, or "Party shout-out" in the right-click menu)
-    posts to party chat (raid in a raid) something like "Poogey gave
-    Crusader + Boots Stam to Bob! GOATS AND KINGS TIP <3": the enchants
-    the trade list saw you put on their items in the last 3 hours.
-    **Thanks** and **Poor** post it too, once per
-    person per 15 minutes, if they're still in your group. Only ever on
-    your click or key press. Change the wording ({me}, {enchant}, {name})
-    or switch off the Thanks/Poor post under Settings > Your messages;
-    blank = never.
+    posts it again with every enchant the trade list saw you put on their
+    items in the last 3 hours. **Thanks** and **Poor** post it too if
+    nothing was posted for them in the last 15 minutes. Change the lines
+    ({me}, {enchant}, {name}; blank = not used) or switch off the
+    after-trade or Thanks/Poor post under Settings > Your messages.
   - **Tidy up:** someone marked done who already got a thank-you and has
     been quiet for 10 minutes moves to the Archive by itself. Nothing is
     sent. A new whisper brings them back.

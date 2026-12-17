@@ -177,6 +177,10 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     end
     Add(name, { got = s.got, gave = s.gave })
     last.result = "saved under " .. name
+    -- Trade.lua: the party shout-out for the enchant you just put on.
+    if type(s.gave) == "table" and type(s.gave.enchant) == "string" and ns.TradeShoutTrade then
+        ns.TradeShoutTrade(name, s.gave.enchant)
+    end
 end)
 
 ns.AddCommand("tradelog", "show what the trade list captured on your last trade (for bug reports)", function()
