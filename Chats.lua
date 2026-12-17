@@ -1108,6 +1108,7 @@ local function DrawHistory()
     for j = #jobs, 1, -1 do   -- newest job first
         local job = jobs[j]
         local got, gave, mats, matOrder, enchants, gaveItems, recipes, olds = 0, 0, {}, {}, {}, {}, {}, {}
+        local used, usedOrder, usedShow = {}, {}, {}
         for _, ev in ipairs(job.evs) do
             local e = ev.e
             if ev.old then
@@ -1133,6 +1134,15 @@ local function DrawHistory()
                 for _, it in ipairs(type(v.items) == "table" and v.items or {}) do
                     if type(it) == "string" then gaveItems[#gaveItems + 1] = it end
                 end
+                for _, it in ipairs(type(v.spent) == "table" and v.spent or {}) do
+                    if type(it) == "string" then   -- the mats your enchant used, added up like Got
+                        local q, rest = it:match("^(%d+)x (.+)$")
+                        q, rest = tonumber(q) or 1, rest or it
+                        local key = rest:match("|h%[(.-)%]|h") or rest   -- link or plain name: one line
+                        if not used[key] then used[key] = 0; usedOrder[#usedOrder + 1] = key; usedShow[key] = rest end
+                        used[key] = used[key] + q
+                    end
+                end
             end
         end
         local count = 0
@@ -1153,6 +1163,12 @@ local function DrawHistory()
             Row("text", "|cff40ff40Got|r")
             for _, rest in ipairs(matOrder) do
                 Row("small", (mats[rest] > 1 and (mats[rest] .. "x ") or "") .. rest)
+            end
+        end
+        if #usedOrder > 0 then
+            Row("text", "|cffff5050Used on enchants|r")
+            for _, rest in ipairs(usedOrder) do
+                Row("small", (used[rest] > 1 and (used[rest] .. "x ") or "") .. usedShow[rest])
             end
         end
         if #gaveItems > 0 then

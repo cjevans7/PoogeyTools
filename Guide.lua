@@ -104,7 +104,7 @@ local SECTIONS = {
             "*Board* (under the list): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat* (middle): the whole conversation with whoever you picked. Type at the bottom and press Enter.",
             "*Buttons above the chat*: *Invite* / *Trade*, *Got you*, *Ask*, then your canned whispers *Cru*, *Mats+tip*, *Tip*, *Thanks*, *Poor*.",
-            "*Right side*: the *Recipe sender*, *Trades with* them (one block per job: mats, enchant and tip together), and *Your group* with a *Trade* button each.",
+            "*Right side*: the *Recipe sender*, *Trades with* them (one block per job: mats in, enchant, the mats it used and tip together), and *Your group* with a *Trade* button each.",
         },
         more = {
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* removes them. Right-click for the rest: send recipes, Enchanting link, Reopen, Block, Remove.",
