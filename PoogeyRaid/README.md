@@ -32,6 +32,19 @@ same thing (`/poogey crew`) and Poogey Raid stays off.
 Your crew has to be in your guild or your group, or online with the addon,
 to swap news. Everything is forgotten after 2 hours.
 
+## Raid plan
+
+Crew you added by name (add everyone, and have them add you) share one raid
+plan. Type `/praid raid` to see it.
+
+- `/praid raid hyjal 9pm` (or `bd`, `ony`) starts or changes it. Anyone in
+  the crew can change it; the newest change wins.
+- `/praid raid coming Kel` (or `maybe`, `no`, `clear`) marks a player for
+  everyone. `/praid raid with Kel Dee` notes they came together.
+- `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
+  just did). `/praid raid ad <text>` changes its wording for everyone.
+- `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
+
 ## Commands
 
 | Command | What it does |

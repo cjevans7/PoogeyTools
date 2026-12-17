@@ -116,6 +116,49 @@ function api.GuildOnlineNames()
     return out
 end
 
+-- Chat sending and joined channels for RaidPlan.lua's ad, copied word for
+-- word from Compat.lua.
+function api.SendChat(msg, chatType, language, target)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    return send(msg, chatType, language, target)
+end
+
+local function Plain(v) return type(v) == "string" and not api.IsSecret(v) and v ~= "" end
+
+-- Every joined, active channel: list of { number, name }.
+function api.JoinedChannels()
+    local list, seen = {}, {}
+    local function add(num, name)
+        if api.IsSecret(num) then return end
+        num = tonumber(num)
+        if num and num > 0 and Plain(name) and not seen[num] then
+            seen[num] = true
+            list[#list + 1] = { num, name }
+        end
+    end
+    if GetChannelList then
+        -- (number, name, disabled) triples on newer clients, pairs on old
+        -- ones. Disabled = greyed out, e.g. Trade outside a city: skip it.
+        local n = select("#", GetChannelList())
+        local t = { GetChannelList() }
+        local step = (n % 3 == 0 and type(t[2]) == "string" and type(t[3]) ~= "number") and 3 or 2
+        for i = 1, n - 1, step do
+            if step == 3 and t[i + 2] == true then
+                -- Mark it seen so the GetChannelName loop can't re-add it.
+                if not api.IsSecret(t[i]) and tonumber(t[i]) then seen[tonumber(t[i])] = true end
+            else
+                add(t[i], t[i + 1])
+            end
+        end
+    end
+    for i = 1, (MAX_WOW_CHAT_CHANNELS or 20) do
+        local num, name = GetChannelName(i)
+        add(num, name)
+    end
+    table.sort(list, function(a, b) return a[1] < b[1] end)
+    return list
+end
+
 ---------------------------------------------------------------------------
 -- Saved data and the host hooks Crew.lua looks for
 ---------------------------------------------------------------------------
@@ -161,6 +204,7 @@ local function PoogeyToolsLoaded()
     return ok and v and not api.IsSecret(v) and true or false
 end
 
+ns.RAID_CMD = "/praid raid"
 ns.standDown = false
 ns.On("PLAYER_LOGIN", function()
     if PoogeyToolsLoaded() then
@@ -185,6 +229,15 @@ SlashCmdList.POOGEYRAID = ns.Safe(function(msg)
     end
     if msg == "" or msg:lower() == "show" then
         if ns.ToggleWindow then ns.ToggleWindow() end
+        return
+    end
+    local verb, rest = msg:match("^(%S+)%s*(.-)$")
+    if verb and verb:lower() == "raid" then
+        if ns.RaidCommand then
+            ns.RaidCommand(rest)
+        else
+            ns.Print("RaidPlan.lua is missing from the PoogeyRaid folder: install it from the PoogeyRaid release zip.")
+        end
         return
     end
     if ns.CrewCommand then ns.CrewCommand(msg, "/praid") end

@@ -68,6 +68,8 @@ local lastReply = {}    -- member key -> time() we answered their hello
 local strangers = {}    -- non-member key -> true once we told you about them
 local pinged = {}       -- member key -> time() of our last whisper (for the offline filter)
 local inbound = {}      -- member key -> { minute, count }
+local extra = {}        -- 2-letter message kind -> handler (CrewRegister)
+local peerHooks = {}    -- CrewOnPeer callbacks
 local justNoted = {}    -- target key -> GetTime() a Group button logged a whisper
 local headsUp = {}      -- target key -> time() we last printed a heads-up
 local pending = {}      -- target key -> true: my entries to send on the next flush
@@ -514,6 +516,9 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
             -- Only marked sent when it fit in the queue (a busy raid can
             -- fill it); otherwise their next hello tries again.
             snapSent[k] = Snapshot(sender) and true or nil
+            if snapSent[k] then
+                for _, fn in ipairs(peerHooks) do pcall(fn, sender, Members()[k] ~= nil) end
+            end
         end
         Changed()
     elseif kind == "C1" then
@@ -521,6 +526,10 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
         if body then OnContacts(k, sender, body) end
     elseif kind == "X1" then
         ForgetFrom(k)
+    elseif extra[kind] and channel == "WHISPER" and Allow(k, 1) then
+        -- Another module's message (RaidPlan.lua). saved: on your saved
+        -- crew list, not just someone in your group.
+        extra[kind](k, sender, text, Members()[k] ~= nil)
     end
 end)
 
@@ -682,6 +691,41 @@ end
 ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
 ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
+
+---------------------------------------------------------------------------
+-- For other modules (RaidPlan.lua) that share the crew's connection
+---------------------------------------------------------------------------
+-- fn(fromKey, fromName, text, saved) for crew messages starting with
+-- `kind` (2 letters, not H1/C1/X1). Rate-limited like the rest.
+function ns.CrewRegister(kind, fn)
+    if type(kind) == "string" and #kind == 2 and type(fn) == "function" then extra[kind] = fn end
+end
+
+-- fn(name, saved) when a crew mate's addon is heard for the first time
+-- (or again after a silence): the moment to send them a snapshot.
+function ns.CrewOnPeer(fn)
+    if type(fn) == "function" then peerHooks[#peerHooks + 1] = fn end
+end
+
+-- Queue msgs to one crew mate; false if the queue had no room for all.
+function ns.CrewSendTo(name, msgs)
+    return SendTo(name, msgs)
+end
+
+-- Queue msgs to every online SAVED crew mate (not automatic group peers).
+function ns.CrewBroadcastSaved(msgs)
+    local online = OnlineMembers()
+    local m = Members()
+    for k, to in pairs(online) do
+        if m[k] then SendTo(to, msgs) end
+    end
+end
+
+-- Is this player on your saved crew list?
+function ns.CrewIsSaved(name)
+    local k = Key(name)
+    return k ~= nil and Members()[k] ~= nil
+end
 
 ---------------------------------------------------------------------------
 -- What the windows show

@@ -1,0 +1,1008 @@
+-- PoogeyTools: Raid plan (shared by Poogey Tools and the raid-only addon)
+-- One raid plan per crew: which WoW Forever raid, when, a note, a shared
+-- LFG ad, and a roster of who's coming, maybe or not. Your SAVED crew
+-- (not players who only joined automatically from your group) share it
+-- over Crew.lua's connection, and anyone in the crew can change it; the
+-- newest change wins.
+--
+-- THIS FILE SHIPS IN TWO ADDONS (like Crew.lua): Poogey Tools loads it from
+-- its .toc after Crew.lua; the PoogeyRaid release zip gets a copy. It uses
+-- only Crew.lua's exports, ns.Print/Safe/On, ns.API.IsSecret/InGroupWith/
+-- SendChat/JoinedChannels, and these optional host hooks:
+--   ns.GroupComposition()        { tank, heal, dps } in your group (Poogey Tools)
+--   ns.GroupSetTarget(size, key) point the Group tab at the raid (Poogey Tools)
+--   ns.RaidPlanChanged()         redraw (the screens implement it)
+--   ns.RAID_CMD                  how to type the command, for chat lines
+-- No frames here: the screens are built separately.
+--
+-- Wire (crew whispers, prefix PoogeyCrew, each under 255 bytes, ages in seconds):
+--   P1 id raid startInMin|- age ended(0/1) by note
+--   A1 id textAge postAge|- postBy postChan ad
+--   R1 id name,status,role,age;...   (the sender's OWN marks; status "none" = cleared)
+--   L1 id name,group,age;...         (the sender's OWN "came with" links; group "" = alone)
+--   M1 id kind age by text           (crew wording for a canned whisper: kind offer|join)
+-- P1 also carries, appended later: lead (who started the plan), sr (soft
+-- reserves each: 0 = plain MS > OS, 1 or 2). Missing fields are fine.
+-- Saved in the crew store: plan = { id, raid, start, note, by, at, ended,
+--   ad, adTextAt, adAt, adBy, adChan, lead, sr, posts = { [key] = time },
+--   msgs = { offer = { text, by, at }, join = {...} } },
+--   links = { [playerKey] = { [byKey] = { n, g, at } } } ("came with": same g = joined together), roster = { [playerKey] = { [byKey] =
+--   { n, st, role, at } } }, adChannel (a channel number you picked).
+
+local _, ns = ...
+
+local KEEP = 12 * 60 * 60       -- a plan (and its marks) lasts this long after its last change
+local FLUSH_DELAY = 3
+local MATE_POSTED = 120         -- a crew mate posted the ad this recently: ask before posting again
+local POST_COOLDOWN = 30        -- your own repeat clicks
+local MSG_MAX = 240
+local ME = "@me"
+
+local RAIDS = {
+    { key = "bd", name = "Barrow Deeps", short = "Barrow", size = 10, bosses = 9 },
+    { key = "hyjal", name = "Hyjal Summit", short = "Hyjal", size = 20, bosses = 13 },
+    { key = "ony", name = "Onyxia's Lair", short = "Onyxia", size = 40, bosses = 1 },
+}
+local RAID_BY_KEY = {}
+for _, r in ipairs(RAIDS) do RAID_BY_KEY[r.key] = r end
+ns.RAID_LIST = RAIDS
+-- Slots per size, the same as the Group tab's Raid 10 / 20 / 40.
+local SLOTS = { [10] = { tank = 2, heal = 3, dps = 5 }, [20] = { tank = 3, heal = 5, dps = 12 },
+    [40] = { tank = 5, heal = 10, dps = 25 } }
+local STATUSES = { coming = true, maybe = true, declined = true, none = true }
+local ROLES = { tank = true, heal = true, dps = true }
+local ORDER = { ingroup = 1, coming = 2, maybe = 3, declined = 4 }
+local RAID_WORDS = { bd = "bd", barrow = "bd", deeps = "bd", ["barrow deeps"] = "bd", hyjal = "hyjal",
+    hs = "hyjal", summit = "hyjal", ["hyjal summit"] = "hyjal", ony = "ony", onyxia = "ony", onyxias = "ony" }
+
+local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret(v) or false end
+
+local function Short(name)
+    if type(name) ~= "string" then return nil end
+    return name:match("^[^%-]+") or name
+end
+local function Key(name)
+    local s = Short(name)
+    s = s and strtrim(s)
+    if not s or s == "" then return nil end
+    return s:lower()
+end
+local function Pretty(name)
+    local s = strtrim(Short(name) or "")
+    return (s:sub(1, 1):upper() .. s:sub(2))
+end
+local function Clean(s, max)
+    s = tostring(s or ""):gsub("[|\t\r\n]", ""):gsub("[;,]", " ")
+    return strtrim(s):sub(1, max)
+end
+-- Free text (notes, the ad): commas are fine, only tabs/pipes/newlines go.
+local function Text(s, max)
+    s = tostring(s or ""):gsub("[|\t\r\n]", "")
+    return strtrim(s):sub(1, max)
+end
+-- A character name the crew can receive: one word, no separators.
+local function ValidName(name)
+    return type(name) == "string" and name ~= "" and #name <= 24 and not name:find("[%s,;|]")
+end
+local function Me() return Pretty(UnitName("player") or "?") end
+
+local function Store()
+    local st = ns.CrewStore and ns.CrewStore()
+    if type(st) ~= "table" then return nil end
+    if type(st.roster) ~= "table" then st.roster = {} end
+    if type(st.links) ~= "table" then st.links = {} end
+    return st
+end
+
+local function Changed()
+    if ns.RaidPlanChanged then pcall(ns.RaidPlanChanged) end
+end
+
+-- The plan, ended or not, while it's under KEEP old; nil otherwise.
+local function RawPlan()
+    local st = Store()
+    local p = st and st.plan
+    if type(p) ~= "table" or type(p.at) ~= "number" or type(p.id) ~= "string" or not RAID_BY_KEY[p.raid] then
+        return nil
+    end
+    if p.at < time() - KEEP then
+        st.plan, st.roster = nil, {}
+        return nil
+    end
+    return p
+end
+
+-- The active plan (not ended), or nil.
+function ns.RaidPlan()
+    local p = RawPlan()
+    if not p or p.ended then return nil end
+    return p
+end
+
+function ns.RaidInfo(key) return RAID_BY_KEY[key] end
+
+---------------------------------------------------------------------------
+-- Sending (batched; saved crew only)
+---------------------------------------------------------------------------
+local dirtyPlan, dirtyAd, dirtyMarks, dirtyMsgs, dirtyLinks, flushing = false, false, {}, {}, {}, false
+local SHARED_KINDS = { offer = "offer whisper", join = "ask-to-join whisper" }
+
+local function PlanMsg(p)
+    local now = time()
+    local startIn = type(p.start) == "number" and tostring(math.floor((p.start - now) / 60 + 0.5)) or "-"
+    return "P1\t" .. p.id .. "\t" .. p.raid .. "\t" .. startIn .. "\t" .. math.max(0, now - p.at) .. "\t"
+        .. (p.ended and "1" or "0") .. "\t" .. Clean(p.by, 24) .. "\t" .. Text(p.note, 80)
+        .. "\t" .. Clean(p.lead, 24) .. "\t" .. (tonumber(p.sr) and tostring(p.sr) or "")
+end
+
+local function AdMsg(p)
+    local now = time()
+    return "A1\t" .. p.id .. "\t" .. math.max(0, now - (p.adTextAt or p.at)) .. "\t"
+        .. (type(p.adAt) == "number" and tostring(math.max(0, now - p.adAt)) or "-") .. "\t"
+        .. Clean(p.adBy, 24) .. "\t" .. Clean(p.adChan, 20) .. "\t" .. Text(p.ad, 140)
+end
+
+-- Crew wording for one canned whisper, or nil when there's none.
+local function SharedMsg(p, kind)
+    local m = type(p.msgs) == "table" and p.msgs[kind]
+    if type(m) ~= "table" or type(m.at) ~= "number" then return nil end
+    return "M1\t" .. p.id .. "\t" .. kind .. "\t" .. math.max(0, time() - m.at) .. "\t" .. Clean(m.by, 24)
+        .. "\t" .. Text(m.text, 150)
+end
+
+-- My marks (target keys in `keys`, or all of them) as R1 messages.
+local function MarkMsgs(p, keys)
+    local st = Store()
+    if not st then return {} end
+    local now = time()
+    local head = "R1\t" .. p.id .. "\t"
+    local msgs, cur = {}, head
+    local function Add(pk)
+        local row = st.roster[pk]
+        local e = type(row) == "table" and row[ME]
+        if type(e) ~= "table" or type(e.at) ~= "number" then return end
+        local item = Clean(e.n, 24) .. "," .. (STATUSES[e.st] and e.st or "none") .. "," .. (ROLES[e.role] and e.role or "")
+            .. "," .. math.max(0, now - e.at)
+        if #cur + #item + 1 > MSG_MAX and cur ~= head then
+            msgs[#msgs + 1] = cur
+            cur = head
+        end
+        cur = cur .. (cur == head and "" or ";") .. item
+    end
+    if keys then
+        for pk in pairs(keys) do Add(pk) end
+    else
+        for pk in pairs(st.roster) do Add(pk) end
+    end
+    if cur ~= head then msgs[#msgs + 1] = cur end
+    return msgs
+end
+
+-- My "came with" links as L1 messages (same chunking as marks).
+local function LinkMsgs(p, keys)
+    local st = Store()
+    if not st or type(st.links) ~= "table" then return {} end
+    local now = time()
+    local head = "L1\t" .. p.id .. "\t"
+    local msgs, cur = {}, head
+    local function Add(pk)
+        local row = st.links[pk]
+        local e = type(row) == "table" and row[ME]
+        if type(e) ~= "table" or type(e.at) ~= "number" then return end
+        local item = Clean(e.n, 24) .. "," .. Clean(e.g, 30) .. "," .. math.max(0, now - e.at)
+        if #cur + #item + 1 > MSG_MAX and cur ~= head then
+            msgs[#msgs + 1] = cur
+            cur = head
+        end
+        cur = cur .. (cur == head and "" or ";") .. item
+    end
+    if keys then
+        for pk in pairs(keys) do Add(pk) end
+    else
+        for pk in pairs(st.links) do Add(pk) end
+    end
+    if cur ~= head then msgs[#msgs + 1] = cur end
+    return msgs
+end
+
+local function Flush()
+    flushing = false
+    local p = RawPlan()
+    if not p or not ns.CrewBroadcastSaved then
+        dirtyPlan, dirtyAd = false, false
+        wipe(dirtyMarks)
+        wipe(dirtyMsgs)
+        wipe(dirtyLinks)
+        return
+    end
+    local msgs = {}
+    if dirtyPlan then msgs[#msgs + 1] = PlanMsg(p) end
+    if dirtyAd then msgs[#msgs + 1] = AdMsg(p) end
+    for kind in pairs(dirtyMsgs) do
+        local m = SharedMsg(p, kind)
+        if m then msgs[#msgs + 1] = m end
+    end
+    wipe(dirtyMsgs)
+    if next(dirtyMarks) then
+        for _, m in ipairs(MarkMsgs(p, dirtyMarks)) do msgs[#msgs + 1] = m end
+    end
+    if next(dirtyLinks) then
+        for _, m in ipairs(LinkMsgs(p, dirtyLinks)) do msgs[#msgs + 1] = m end
+    end
+    dirtyPlan, dirtyAd = false, false
+    wipe(dirtyMarks)
+    wipe(dirtyLinks)
+    if #msgs > 0 then ns.CrewBroadcastSaved(msgs) end
+end
+
+local function Schedule()
+    if flushing then return end
+    flushing = true
+    C_Timer.After(FLUSH_DELAY, ns.Safe(Flush))
+end
+
+-- A saved crew mate came online: send them the whole plan.
+if ns.CrewOnPeer then
+    ns.CrewOnPeer(function(name, saved)
+        if not saved or not ns.CrewSendTo then return end
+        local p = RawPlan()
+        if not p then return end
+        local msgs = { PlanMsg(p), AdMsg(p) }
+        for kind in pairs(SHARED_KINDS) do
+            local m = SharedMsg(p, kind)
+            if m then msgs[#msgs + 1] = m end
+        end
+        for _, m in ipairs(MarkMsgs(p)) do msgs[#msgs + 1] = m end
+        for _, m in ipairs(LinkMsgs(p)) do msgs[#msgs + 1] = m end
+        ns.CrewSendTo(name, msgs)
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Changing the plan yourself
+---------------------------------------------------------------------------
+local function NewPlan(raid)
+    local st = Store()
+    if not st then return nil end
+    local now = time()
+    st.plan = { id = (Key(UnitName("player")) or "x") .. ":" .. now, raid = raid, at = now, by = Me(), lead = Me() }
+    st.roster = {}
+    st.links = {}
+    return st.plan
+end
+
+-- fields: { raid = "bd"|"hyjal"|"ony", start = time or false (clear), note = text }.
+-- Starts a plan when there's none (needs a raid). Returns the plan or nil, why.
+function ns.RaidPlanSet(fields)
+    if type(fields) ~= "table" then return nil, "nothing to change" end
+    local p = ns.RaidPlan()
+    if fields.raid ~= nil and not RAID_BY_KEY[fields.raid] then return nil, "unknown raid" end
+    local sr = fields.sr ~= nil and tonumber(fields.sr) or nil
+    if fields.sr ~= nil and (not sr or sr < 0 or sr > 2) then return nil, "soft reserves: 0 (MS > OS), 1 or 2" end
+    if not p then
+        if not fields.raid then return nil, "no raid plan yet. Start one: " .. (ns.RAID_CMD or "/poogey raid") .. " bd|hyjal|ony" end
+        p = NewPlan(fields.raid)
+        if not p then return nil, "not ready yet" end
+        dirtyAd = true
+    end
+    if fields.raid then p.raid = fields.raid end
+    if fields.start == false then p.start = nil elseif type(fields.start) == "number" then p.start = fields.start end
+    if fields.note ~= nil then p.note = Text(fields.note, 80) end
+    if sr then p.sr = math.floor(sr) end
+    p.at, p.by, p.ended = time(), Me(), nil
+    dirtyPlan = true
+    if fields.raid and ns.GroupSetTarget then
+        local r = RAID_BY_KEY[fields.raid]
+        pcall(ns.GroupSetTarget, r.size, r.key)
+    end
+    Schedule()
+    Changed()
+    return p
+end
+
+function ns.RaidPlanEnd()
+    local p = ns.RaidPlan()
+    if not p then return false end
+    p.ended, p.at, p.by = true, time(), Me()
+    dirtyPlan = true
+    Schedule()
+    Changed()
+    return true
+end
+
+function ns.RaidSetAd(text)
+    local p = ns.RaidPlan()
+    if not p then return false end
+    p.ad = Text(text, 140)
+    p.adTextAt = time()
+    dirtyAd = true
+    Schedule()
+    Changed()
+    return true
+end
+
+-- Send new wording for a canned whisper (kind "offer" or "join") to the
+-- crew; "" clears it (everyone goes back to their own). Only from a click
+-- or command. Nothing is whispered to anyone: it's only the wording.
+function ns.RaidShareText(kind, text)
+    local p = ns.RaidPlan()
+    if not p or not SHARED_KINDS[kind] then return false end
+    if type(p.msgs) ~= "table" then p.msgs = {} end
+    p.msgs[kind] = { text = Text(text, 150), by = Me(), at = time() }
+    dirtyMsgs[kind] = true
+    Schedule()
+    Changed()
+    return true
+end
+
+-- The crew's wording for kind while a plan is active, for the Group tab's
+-- Whisper buttons. nil = use your own Setup text (also when you turned
+-- the crew's messages off). Returns text, by, at.
+function ns.RaidSharedText(kind)
+    local st = Store()
+    local p = ns.RaidPlan()
+    if not p or not st or st.useShared == false or type(p.msgs) ~= "table" then return nil end
+    local m = p.msgs[kind]
+    if type(m) ~= "table" or type(m.text) ~= "string" or m.text == "" then return nil end
+    return m.text, m.by, m.at
+end
+
+function ns.RaidUseShared()
+    local st = Store()
+    return not st or st.useShared ~= false
+end
+function ns.RaidSetUseShared(on)
+    local st = Store()
+    if not st then return end
+    if on then st.useShared = nil else st.useShared = false end
+    Changed()
+end
+
+-- "Came with": players who joined together (WoW Forever invites one at a
+-- time, so it's set by hand). Each player has at most one group id; the
+-- newest link anyone in the crew set wins.
+local function LinkOf(st, pk)
+    local row = st.links[pk]
+    local best
+    if type(row) == "table" then
+        for _, e in pairs(row) do
+            if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
+        end
+    end
+    return best and type(best.g) == "string" and best.g ~= "" and best.g or nil
+end
+
+local function SetLink(st, name, g)
+    local pk = ValidName(name) and Key(name)
+    if not pk then return end
+    local row = st.links[pk]
+    if type(row) ~= "table" then
+        row = {}
+        st.links[pk] = row
+    end
+    row[ME] = { n = Pretty(name), g = g or "", at = time() }
+    dirtyLinks[pk] = true
+end
+
+-- Link two (or more) players: they join the first one's group, or a new one.
+function ns.RaidLink(...)
+    local st = Store()
+    if not ns.RaidPlan() or not st then return false end
+    local names = {}
+    for i = 1, select("#", ...) do
+        local n = select(i, ...)
+        if ValidName(n) and Key(n) then names[#names + 1] = n end
+    end
+    if #names < 2 then return false end
+    local g
+    for _, n in ipairs(names) do g = g or LinkOf(st, Key(n)) end
+    g = g or (Key(names[1]) .. time() % 100000)
+    for _, n in ipairs(names) do SetLink(st, n, g) end
+    Schedule()
+    Changed()
+    return true
+end
+
+-- Take a player out of their "came with" group.
+function ns.RaidUnlink(name)
+    local st = Store()
+    if not ns.RaidPlan() or not st or not ValidName(name) then return false end
+    SetLink(st, name, "")
+    Schedule()
+    Changed()
+    return true
+end
+
+-- name -> list of the others they came with (only groups of 2 or more).
+local function LinkGroups(st)
+    local byGroup, of = {}, {}
+    for pk, row in pairs(st.links) do
+        local g = LinkOf(st, pk)
+        if g then
+            local best
+            for _, e in pairs(row) do
+                if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
+            end
+            byGroup[g] = byGroup[g] or {}
+            table.insert(byGroup[g], best.n or pk)
+            of[pk] = g
+        end
+    end
+    return byGroup, of
+end
+
+-- Mark a player for the plan: status coming / maybe / declined, or nil to
+-- clear your mark. role: tank / heal / dps or nil (keeps the one you set).
+function ns.RaidMark(name, status, role)
+    local p = ns.RaidPlan()
+    local st = Store()
+    local pk = ValidName(name) and Key(name)
+    if not p or not st or not pk then return false end
+    if status ~= nil and not STATUSES[status] then return false end
+    local row = st.roster[pk]
+    if type(row) ~= "table" then
+        row = {}
+        st.roster[pk] = row
+    end
+    local old = type(row[ME]) == "table" and row[ME] or nil
+    row[ME] = { n = Pretty(name), st = status or "none", role = ROLES[role] and role or (old and old.role) or nil,
+        at = time(), by = Me() }
+    dirtyMarks[pk] = true
+    Schedule()
+    Changed()
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Receiving (saved crew only)
+---------------------------------------------------------------------------
+-- When each crew mate last posted the ad (p.posts[key] = time), for "whose turn".
+local function NotePost(p, name, at)
+    local k = Key(name)
+    if not k or type(at) ~= "number" then return end
+    if type(p.posts) ~= "table" then p.posts = {} end
+    if (tonumber(p.posts[k]) or 0) < at then p.posts[k] = at end
+end
+
+local function Fields(text)
+    local out = {}
+    for f in (text .. "\t"):gmatch("([^\t]*)\t") do out[#out + 1] = f end
+    return out
+end
+
+local function OnPlan(_, fromName, text, saved)
+    if not saved then return end
+    local f = Fields(text)
+    local id, raid, startIn, age, ended, by, note, lead, sr = f[2], f[3], f[4], tonumber(f[5]), f[6], f[7], f[8], f[9], tonumber(f[10])
+    if type(id) ~= "string" or #id < 3 or #id > 40 or not RAID_BY_KEY[raid] or not age or age < 0 or age > KEEP then return end
+    local now = time()
+    local at = now - age
+    local st = Store()
+    if not st then return end
+    local cur = RawPlan()
+    if cur and (cur.at > at or (cur.at == at and cur.id >= id)) then return end
+    local newPlan = not cur or cur.id ~= id
+    local old = cur and { raid = cur.raid, start = cur.start } or nil
+    local mins = tonumber(startIn)
+    local start = (mins and mins > -720 and mins < 2880) and (now + mins * 60) or nil
+    if newPlan then
+        st.plan = { id = id, raid = raid, at = at }
+        st.roster = {}
+        st.links = {}
+    end
+    local p = st.plan
+    p.raid, p.start, p.at, p.ended = raid, start, at, ended == "1" or nil
+    p.by = Pretty(Clean((by and by ~= "") and by or fromName, 24))
+    p.note = Text(note, 80)
+    if sr and sr >= 0 and sr <= 2 then p.sr = math.floor(sr) end
+    -- Who started it (field 9; older senders don't have it).
+    if lead and lead ~= "" then p.lead = Pretty(Clean(lead, 24)) elseif newPlan then p.lead = p.by end
+    -- One chat line for news (not for the same plan arriving again at login).
+    local moved = old and old.start and start and math.abs(old.start - start) > 90
+    if not p.ended and (newPlan or (old and old.raid ~= raid) or moved or (old and (old.start == nil) ~= (start == nil))) then
+        local r = RAID_BY_KEY[raid]
+        ns.Print(p.by .. " planned " .. r.name .. " (" .. r.size .. ")"
+            .. (start and (" at " .. ns.RaidTimeText(start)) or "") .. ". " .. (ns.RAID_CMD or "/poogey raid") .. " for the plan.")
+    elseif p.ended and cur and not cur.ended then
+        ns.Print(p.by .. " ended the raid plan.")
+    end
+    Changed()
+end
+
+local function OnAd(_, fromName, text, saved)
+    if not saved then return end
+    local f = Fields(text)
+    local p = RawPlan()
+    if not p or f[2] ~= p.id then return end
+    local now = time()
+    local textAge, postAge = tonumber(f[3]), tonumber(f[4])
+    if textAge and textAge >= 0 and textAge <= KEEP and now - textAge > (p.adTextAt or 0) then
+        p.ad = Text(f[7], 140)
+        p.adTextAt = now - textAge
+    end
+    local postBy = Clean((f[5] and f[5] ~= "") and f[5] or fromName, 24)
+    if postAge and postAge >= 0 and postAge <= KEEP then NotePost(p, postBy, now - postAge) end
+    if postAge and postAge >= 0 and postAge <= KEEP and now - postAge > (p.adAt or 0) then
+        p.adAt = now - postAge
+        p.adBy = Pretty(Clean((f[5] and f[5] ~= "") and f[5] or fromName, 24))
+        p.adChan = Clean(f[6], 30)
+    end
+    Changed()
+end
+
+local function OnMarks(fromKey, fromName, text, saved)
+    if not saved then return end
+    local id, body = text:match("^R1\t([^\t]+)\t(.*)$")
+    local p = RawPlan()
+    local st = Store()
+    if not p or not st or id ~= p.id or not body then return end
+    local now = time()
+    for item in body:gmatch("[^;]+") do
+        local name, status, role, age = item:match("^([^,]+),([^,]*),([^,]*),(%d+)$")
+        age = tonumber(age)
+        if name and STATUSES[status] and age and age <= KEEP and #name <= 24 and not name:find("[%s|]") then
+            local pk = Key(name)
+            if pk then
+                local row = st.roster[pk]
+                if type(row) ~= "table" then
+                    row = {}
+                    st.roster[pk] = row
+                end
+                row[fromKey] = { n = Pretty(name), st = status, role = ROLES[role] and role or nil,
+                    at = now - age, by = Pretty(fromName) }
+            end
+        end
+    end
+    Changed()
+end
+
+local function OnLinks(fromKey, _, text, saved)
+    if not saved then return end
+    local id, body = text:match("^L1\t([^\t]+)\t(.*)$")
+    local p = RawPlan()
+    local st = Store()
+    if not p or not st or id ~= p.id or not body then return end
+    local now = time()
+    for item in body:gmatch("[^;]+") do
+        local name, g, age = item:match("^([^,]+),([^,]*),(%d+)$")
+        age = tonumber(age)
+        if name and age and age <= KEEP and #name <= 24 and #g <= 30 and not name:find("[%s|]") then
+            local pk = Key(name)
+            if pk then
+                local row = st.links[pk]
+                if type(row) ~= "table" then
+                    row = {}
+                    st.links[pk] = row
+                end
+                row[fromKey] = { n = Pretty(name), g = g, at = now - age }
+            end
+        end
+    end
+    Changed()
+end
+
+local function OnShared(_, fromName, text, saved)
+    if not saved then return end
+    local f = Fields(text)
+    local p = RawPlan()
+    local kind, age = f[3], tonumber(f[4])
+    if not p or f[2] ~= p.id or not SHARED_KINDS[kind] or not age or age < 0 or age > KEEP then return end
+    local at = time() - age
+    if type(p.msgs) ~= "table" then p.msgs = {} end
+    local cur = p.msgs[kind]
+    if type(cur) == "table" and type(cur.at) == "number" and cur.at >= at then return end
+    local by = Pretty(Clean((f[5] and f[5] ~= "") and f[5] or fromName, 24))
+    local t = Text(f[6], 150)
+    p.msgs[kind] = { text = t, by = by, at = at }
+    if not p.ended then
+        ns.Print(by .. (t == "" and (" cleared the crew's " .. SHARED_KINDS[kind] .. ".")
+            or (" changed the crew's " .. SHARED_KINDS[kind] .. ": \"" .. t .. "\"")))
+    end
+    Changed()
+end
+
+if ns.CrewRegister then
+    ns.CrewRegister("M1", OnShared)
+    ns.CrewRegister("L1", OnLinks)
+    ns.CrewRegister("P1", OnPlan)
+    ns.CrewRegister("A1", OnAd)
+    ns.CrewRegister("R1", OnMarks)
+end
+
+---------------------------------------------------------------------------
+-- Reading: roster and progress
+---------------------------------------------------------------------------
+-- Names in your party or raid (not you).
+local function GroupNames()
+    local out = {}
+    local function Num(fn)
+        if not fn then return 0 end
+        local ok, v = pcall(fn)
+        if not ok or IsSecret(v) then return 0 end
+        return tonumber(v) or 0
+    end
+    local raid = Num(GetNumRaidMembers)
+    if raid == 0 and IsInRaid then
+        local ok, v = pcall(IsInRaid)
+        if ok and not IsSecret(v) and v then raid = Num(GetNumGroupMembers) end
+    end
+    local unit, n = "raid", raid
+    if raid == 0 then unit, n = "party", math.max(Num(GetNumPartyMembers), Num(GetNumGroupMembers) - 1) end
+    local me = Key(UnitName("player"))
+    for i = 1, math.min(n, 40) do
+        local ok, name = pcall(UnitName, unit .. i)
+        if ok and type(name) == "string" and not IsSecret(name) and name ~= (UNKNOWNOBJECT or "Unknown")
+            and Key(name) and Key(name) ~= me then
+            out[#out + 1] = name
+        end
+    end
+    return out
+end
+
+-- Every player the plan knows about, sorted: in your group, coming, maybe,
+-- declined. Each: { name, status, role, by, at, inGroup, fromYes }.
+function ns.RaidRoster()
+    local out, seen = {}, {}
+    local st = Store()
+    local p = ns.RaidPlan()
+    if not p or not st then return out end
+    local inGroup = {}
+    for _, n in ipairs(GroupNames()) do inGroup[Key(n)] = n end
+    for pk, row in pairs(st.roster) do
+        local best
+        if type(row) == "table" then
+            for _, e in pairs(row) do
+                if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
+            end
+        end
+        if best and (best.st ~= "none" or inGroup[pk]) then
+            seen[pk] = true
+            out[#out + 1] = { name = best.n or pk, status = inGroup[pk] and "ingroup" or best.st, mark = best.st,
+                role = best.role, by = best.by or "?", at = best.at, inGroup = inGroup[pk] ~= nil }
+        end
+    end
+    for pk, n in pairs(inGroup) do
+        if not seen[pk] then
+            seen[pk] = true
+            out[#out + 1] = { name = Pretty(n), status = "ingroup", inGroup = true }
+        end
+    end
+    -- Crew contacts who said yes (or were invited) count as coming.
+    if ns.CrewList then
+        for _, c in ipairs(ns.CrewList()) do
+            local pk = Key(c.name)
+            if pk and not seen[pk] and (c.status == "said yes" or c.status == "invited") and c.at >= p.at - 3600 then
+                seen[pk] = true
+                out[#out + 1] = { name = c.name, status = "coming", by = c.by, at = c.at, fromYes = true }
+            end
+        end
+    end
+    -- "Came with": e.with = the others in their group (2 or more), e.group = its id.
+    local byGroup, of = LinkGroups(st)
+    for _, e in ipairs(out) do
+        local g = of[Key(e.name)]
+        if g and #byGroup[g] >= 2 then
+            e.group = g
+            e.with = {}
+            for _, n in ipairs(byGroup[g]) do
+                if Key(n) ~= Key(e.name) then e.with[#e.with + 1] = n end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        local oa, ob = ORDER[a.status] or 9, ORDER[b.status] or 9
+        if oa ~= ob then return oa < ob end
+        return a.name < b.name
+    end)
+    return out
+end
+
+local ROLE_LETTER = { tank = "T", heal = "H", dps = "D" }
+
+-- Whose turn it is to post the ad: of you and your online saved crew, the
+-- one who posted it least recently (never = first), ties by name.
+-- Returns that name and whether it's you.
+function ns.RaidAdTurn()
+    local p = ns.RaidPlan()
+    if not p then return nil, false end
+    local posts = type(p.posts) == "table" and p.posts or {}
+    local me = Me()
+    local best, bestAt = me, tonumber(posts[Key(me)]) or 0
+    if ns.CrewMembers then
+        for _, m in ipairs(ns.CrewMembers()) do
+            if m.online and not m.group and type(m.name) == "string" then
+                local at = tonumber(posts[Key(m.name)]) or 0
+                if at < bestAt or (at == bestAt and m.name:lower() < best:lower()) then best, bestAt = m.name, at end
+            end
+        end
+    end
+    return best, best == me
+end
+
+function ns.RaidPlanProgress()
+    local p = ns.RaidPlan()
+    if not p then return nil end
+    local r = RAID_BY_KEY[p.raid]
+    local res = { raid = r.key, raidName = r.name, short = r.short, size = r.size, inGroup = 1,
+        coming = 0, maybe = 0, declined = 0 }
+    local comingRoles = { tank = 0, heal = 0, dps = 0 }
+    for _, e in ipairs(ns.RaidRoster()) do
+        if e.status == "ingroup" then
+            res.inGroup = res.inGroup + 1
+        elseif e.status == "coming" then
+            res.coming = res.coming + 1
+            if ROLES[e.role] then comingRoles[e.role] = comingRoles[e.role] + 1 end
+        elseif e.status == "maybe" then
+            res.maybe = res.maybe + 1
+        elseif e.status == "declined" then
+            res.declined = res.declined + 1
+        end
+    end
+    local text = r.short .. " " .. math.min(res.inGroup, 99) .. "/" .. r.size
+        .. (res.coming > 0 and (", " .. res.coming .. " coming") or "")
+    if ns.GroupComposition then
+        local ok, comp = pcall(ns.GroupComposition)
+        if ok and type(comp) == "table" then
+            local slots = SLOTS[r.size]
+            res.need = {}
+            local bits = {}
+            res.roles = {}
+            for _, role in ipairs({ "tank", "heal", "dps" }) do
+                local have = (tonumber(comp[role]) or 0) + comingRoles[role]
+                res.roles[role] = { have = have, want = slots[role] }
+                local n = math.max(0, slots[role] - have)
+                res.need[role] = n
+                if n > 0 then bits[#bits + 1] = n .. ROLE_LETTER[role] end
+            end
+            if #bits > 0 then text = text .. ", need " .. table.concat(bits, " ") end
+        end
+    end
+    res.lead = p.lead or p.by
+    res.turnName, res.myTurn = ns.RaidAdTurn()
+    res.text = text
+    return res
+end
+
+---------------------------------------------------------------------------
+-- Times: "9pm", "9:30 pm", "21:00", "in 30", "45m", "now"
+---------------------------------------------------------------------------
+function ns.RaidTimeText(t)
+    if type(t) ~= "number" then return "" end
+    local s = date("%I:%M %p", t):gsub("^0", "")
+    return s
+end
+
+-- Returns a time, false for "none"/"clear", or nil if it can't be read.
+function ns.RaidParseTime(text)
+    text = strtrim(tostring(text or "")):lower()
+    if text == "" then return nil end
+    if text == "none" or text == "clear" or text == "-" then return false end
+    local now = time()
+    if text == "now" then return now end
+    local mins = text:match("^in%s*(%d+)%s*m?i?n?s?$") or text:match("^(%d+)%s*m$") or text:match("^(%d+)%s*min")
+    if mins then return now + tonumber(mins) * 60 end
+    local h, m, ap = text:match("^(%d%d?):(%d%d)%s*([ap]?)m?$")
+    if not h then
+        h, ap = text:match("^(%d%d?)%s*([ap])m?$")
+        m = "0"
+    end
+    h, m = tonumber(h), tonumber(m)
+    if not h or not m or m > 59 then return nil end
+    if ap == "p" and h < 12 then h = h + 12 elseif ap == "a" and h == 12 then h = 0 end
+    if h > 23 then return nil end
+    local d = date("*t", now)
+    d.hour, d.min, d.sec = h, m, 0
+    local t = time(d)
+    if t < now - 30 * 60 then t = t + 24 * 60 * 60 end   -- "9pm" after 9:30 pm means tomorrow
+    return t
+end
+
+---------------------------------------------------------------------------
+-- The shared LFG ad
+---------------------------------------------------------------------------
+local lastPost = 0
+
+local CHANNEL_NAMES = { "lookingforgroup", "world", "general" }
+
+-- Channel number and name to post in, or nil and why.
+local function AdChannel()
+    local st = Store()
+    local list = ns.API.JoinedChannels and ns.API.JoinedChannels() or {}
+    local want = st and tonumber(st.adChannel)
+    if want then
+        for _, ch in ipairs(list) do
+            if ch[1] == want then return ch[1], ch[2] end
+        end
+        return nil, "you're not in channel " .. want .. " (" .. (ns.RAID_CMD or "/poogey raid") .. " channel <number>, or channel clear)."
+    end
+    for _, n in ipairs(CHANNEL_NAMES) do
+        for _, ch in ipairs(list) do
+            if type(ch[2]) == "string" and ch[2]:lower():find(n, 1, true) == 1 then return ch[1], ch[2] end
+        end
+    end
+    return nil, "no LookingForGroup, World or General channel found. Join one, or pick one by number: "
+        .. (ns.RAID_CMD or "/poogey raid") .. " channel <number>."
+end
+
+-- The text that would go out: your saved ad, or one made from the plan.
+local function AdText(p)
+    if type(p.ad) == "string" and p.ad ~= "" then return p.ad end
+    local r = RAID_BY_KEY[p.raid]
+    local prog = ns.RaidPlanProgress()
+    local need = {}
+    if prog and prog.need then
+        if prog.need.tank > 0 then need[#need + 1] = prog.need.tank .. " tank" .. (prog.need.tank > 1 and "s" or "") end
+        if prog.need.heal > 0 then need[#need + 1] = prog.need.heal .. " healer" .. (prog.need.heal > 1 and "s" or "") end
+        if prog.need.dps > 0 then need[#need + 1] = prog.need.dps .. " DPS" end
+    end
+    return "LFM " .. r.name .. " (" .. (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size .. ")"
+        .. (#need > 0 and (", need " .. table.concat(need, ", ")) or "")
+        .. (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Whisper me!"
+end
+
+function ns.RaidAdInfo()
+    local p = ns.RaidPlan()
+    if not p then return nil end
+    local id, nameOrWhy = AdChannel()
+    local now = time()
+    return { text = AdText(p), custom = type(p.ad) == "string" and p.ad ~= "", at = p.adAt, by = p.adBy,
+        chan = p.adChan, channel = id, channelName = id and nameOrWhy or nil, channelWhy = (not id) and nameOrWhy or nil,
+        mateRecent = type(p.adAt) == "number" and now - p.adAt < MATE_POSTED and p.adBy ~= Me(),
+        cooldown = math.max(0, POST_COOLDOWN - (now - lastPost)) }
+end
+
+-- Post the ad once. Call it straight from a click or a typed command:
+-- public channels only accept messages then. force: post even though a
+-- crew mate just did (the second click). Returns true when sent, or
+-- false and a reason to show.
+function ns.RaidPostAd(force)
+    local p = ns.RaidPlan()
+    if not p then return false, "no raid plan yet." end
+    local info = ns.RaidAdInfo()
+    if info.cooldown > 0 then return false, "you just posted it; wait " .. info.cooldown .. "s." end
+    if info.mateRecent and not force then
+        return false, (info.by or "A crew mate") .. " posted it " .. math.floor((time() - info.at) / 60 + 0.5)
+            .. "m ago. Post again to send it anyway."
+    end
+    if not info.channel then return false, info.channelWhy end
+    local send = ns.API.SendChat
+    if not send then return false, "can't send chat on this client." end
+    local ok, err = pcall(send, info.text, "CHANNEL", nil, info.channel)
+    if not ok then return false, "couldn't post: " .. tostring(err) end
+    lastPost = time()
+    p.adAt, p.adBy, p.adChan = time(), Me(), Clean(info.channelName, 30)
+    NotePost(p, Me(), p.adAt)
+    dirtyAd = true
+    Schedule()
+    Changed()
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Command (/poogey raid ... and /praid ...)
+---------------------------------------------------------------------------
+local function Status()
+    local p = ns.RaidPlan()
+    local cmd = ns.RAID_CMD or "/poogey raid"
+    if not p then
+        ns.Print("no raid plan. Start one: " .. cmd .. " bd|hyjal|ony [time], e.g. " .. cmd .. " hyjal 9pm")
+        return
+    end
+    local prog = ns.RaidPlanProgress()
+    ns.Print(prog.text .. (p.start and (", starts " .. ns.RaidTimeText(p.start)) or "")
+        .. (p.note and p.note ~= "" and (". " .. p.note) or "") .. " |cff999999(set by " .. (p.by or "?") .. ")|r")
+    local parts = {}
+    for _, e in ipairs(ns.RaidRoster()) do
+        if e.status ~= "ingroup" then
+            parts[#parts + 1] = e.name .. " " .. e.status .. (e.with and (" (with " .. table.concat(e.with, ", ") .. ")") or "")
+        end
+    end
+    if #parts > 0 then ns.Print("  " .. table.concat(parts, ", ")) end
+    if p.sr then ns.Print("  loot: " .. (p.sr == 0 and "MS > OS, no soft reserves" or (p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each"))) end
+    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, offer|join <text>, ad <text>, post, channel <n>, end")
+end
+
+function ns.RaidCommand(arg)
+    local cmd = ns.RAID_CMD or "/poogey raid"
+    local verb, rest = strtrim(arg or ""):match("^(%S*)%s*(.-)$")
+    verb = (verb or ""):lower()
+    local raid = RAID_WORDS[verb]
+    if verb == "" then
+        Status()
+    elseif raid then
+        local start
+        if rest ~= "" then
+            start = ns.RaidParseTime(rest)
+            if start == nil then ns.Print("didn't understand the time \"" .. rest .. "\" (try 9pm, 21:00 or in 30).") return end
+        end
+        local p, why = ns.RaidPlanSet({ raid = raid, start = start })
+        if not p then ns.Print(why) return end
+        Status()
+    elseif verb == "time" then
+        local t = ns.RaidParseTime(rest)
+        if t == nil then ns.Print("didn't understand the time \"" .. rest .. "\" (try 9pm, 21:00, in 30 or none).") return end
+        local p, why = ns.RaidPlanSet({ start = t })
+        if not p then ns.Print(why) return end
+        Status()
+    elseif verb == "note" then
+        local p, why = ns.RaidPlanSet({ note = rest })
+        if not p then ns.Print(why) return end
+        Status()
+    elseif verb == "coming" or verb == "maybe" or verb == "no" or verb == "declined" or verb == "clear" then
+        if rest == "" then ns.Print("whose? " .. cmd .. " " .. verb .. " <name>") return end
+        local status = (verb == "no" or verb == "declined") and "declined" or (verb ~= "clear" and verb or nil)
+        rest = rest:match("^%S+")
+        if ns.RaidMark(rest, status) then
+            ns.Print(Pretty(rest) .. ": " .. (status or "mark cleared") .. ".")
+        else
+            ns.Print("no raid plan yet. Start one: " .. cmd .. " bd|hyjal|ony")
+        end
+    elseif verb == "with" then
+        local names = {}
+        for n in rest:gmatch("%S+") do names[#names + 1] = n end
+        if #names < 2 then ns.Print("who came together? " .. cmd .. " with <name> <name> ...") return end
+        if ns.RaidLink(unpack(names)) then
+            for i, n in ipairs(names) do names[i] = Pretty(n) end
+            ns.Print(table.concat(names, ", ") .. " came together.")
+        else
+            ns.Print("no raid plan yet.")
+        end
+    elseif verb == "alone" then
+        if rest == "" then ns.Print("whose? " .. cmd .. " alone <name>") return end
+        rest = rest:match("^%S+")
+        if ns.RaidUnlink(rest) then ns.Print(Pretty(rest) .. " isn't linked to anyone now.") else ns.Print("no raid plan yet.") end
+    elseif verb == "sr" then
+        local w = rest:lower()
+        local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)
+        local p, why = ns.RaidPlanSet({ sr = n or -1 })
+        if not p then ns.Print(why) return end
+        ns.Print(p.sr == 0 and "loot: no soft reserves, plain main spec over off spec."
+            or ("loot: " .. p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each."))
+    elseif verb == "offer" or verb == "join" then
+        local text = rest
+        if text:lower() == "clear" then text = "" end
+        if text == "" and rest:lower() ~= "clear" then
+            local t, by = ns.RaidSharedText(verb)
+            ns.Print(t and (by .. "'s " .. SHARED_KINDS[verb] .. " for the crew: \"" .. t .. "\"")
+                or ("no crew " .. SHARED_KINDS[verb] .. ". Send one: " .. cmd .. " " .. verb .. " <text> (clear to drop it)."))
+            return
+        end
+        if ns.RaidShareText(verb, text) then
+            ns.Print(text == "" and ("crew " .. SHARED_KINDS[verb] .. " cleared.") or ("sent your " .. SHARED_KINDS[verb] .. " to the crew."))
+        else
+            ns.Print("no raid plan yet.")
+        end
+    elseif verb == "shared" then
+        local w = rest:lower()
+        if w == "on" or w == "off" then ns.RaidSetUseShared(w == "on") end
+        ns.Print("crew wording for whispers: " .. (ns.RaidUseShared() and "used while a plan is on" or "off (always your own)") .. ".")
+    elseif verb == "ad" then
+        if ns.RaidSetAd(rest) then
+            ns.Print(rest == "" and "ad cleared: it's made from the plan now." or "ad saved for your crew.")
+        else
+            ns.Print("no raid plan yet.")
+        end
+    elseif verb == "post" then
+        local ok, why = ns.RaidPostAd(rest:lower() == "now")
+        if not ok then
+            ns.Print(why .. ((why and why:find("anyway")) and (" (" .. cmd .. " post now)") or ""))
+        end
+    elseif verb == "channel" then
+        local st = Store()
+        if not st then return end
+        if rest == "" or rest:lower() == "clear" then
+            st.adChannel = nil
+            ns.Print("the ad goes to LookingForGroup, World or General, whichever you're in first.")
+        elseif tonumber(rest) then
+            st.adChannel = tonumber(rest)
+            ns.Print("the ad goes to channel " .. rest .. ".")
+        else
+            ns.Print("type the channel's number, e.g. " .. cmd .. " channel 4")
+        end
+    elseif verb == "end" then
+        ns.Print(ns.RaidPlanEnd() and "raid plan ended (for your crew too)." or "no raid plan to end.")
+    else
+        ns.Print("raids: bd (Barrow Deeps, 10), hyjal (Hyjal Summit, 20), ony (Onyxia's Lair, 40).")
+        Status()
+    end
+end

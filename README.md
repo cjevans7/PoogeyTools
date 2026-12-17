@@ -849,6 +849,32 @@ characters in, or straight away from your other account once linked.
     crew's screens. Everything is forgotten after 2 hours.
   - Your crew has to be in your guild or your group, or online with the
     addon, to swap news. Crew mates are matched by first name.
+- **Raid plan** (`/poogey raid`): one plan your saved crew shares (people
+  you added by name, not just group members). The screens for it are still
+  being designed; for now it works by command.
+  - `/poogey raid hyjal 9pm` (or `bd`, `ony`; times like `21:00`, `in 30`)
+    starts or changes the plan: the raid, its size (Barrow Deeps 10, Hyjal
+    Summit 20, Onyxia 40) and start time. It also points the Group tab at
+    that raid. `time <when>`, `note <text>` and `end` change it. Anyone in
+    the crew can change it; the newest change wins.
+  - `/poogey raid` shows the plan: who's in the group, who's coming, maybe
+    or not, and which roles are still missing.
+  - `coming|maybe|no|clear <name>` marks a player for everyone. Anyone a
+    crew mate got a yes from (or invited) counts as coming.
+  - `with <name> <name>` notes players who came together (invites are one
+    at a time here, so it's by hand); `alone <name>` undoes it.
+  - `sr 0|1|2`: soft reserves each for loot (0 = plain main spec over off
+    spec).
+  - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
+    `post` posts it once in LookingForGroup (or World, or General; pick
+    another with `channel <number>`). If a crew mate posted it in the last
+    2 minutes you're asked first (`post now` sends anyway).
+  - `offer <text>` / `join <text>` send your crew new wording for the
+    Group tab's Whisper buttons (fill-ins work). Their buttons use it
+    while the plan is on; nobody's own Setup text changes, and nothing is
+    whispered to anyone. Untick **Use my crew's offer...** under Raid crew
+    on the Settings tab to always use your own.
+  - A plan is forgotten 12 hours after its last change.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
   Poogey Tools, which has a button that opens it). One page, under
@@ -870,7 +896,8 @@ characters in, or straight away from your other account once linked.
     floating gold-per-hour window and the disenchant tooltip lines.
   - **Conversations:** keep whisper history on this character.
   - **Raid crew:** your crew's names, whether group members with the addon
-    join by themselves, and whether to share everyone you whisper.
+    join by themselves, whether to share everyone you whisper, and whether
+    to use your crew's whisper wording during a raid plan.
   - **Characters:** **All factions** on the Rep view, and hide or delete
     characters.
   The tab's second view, **Trade ad**, is the ad editor.
@@ -1086,6 +1113,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
+| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`. Poogey Raid: `/praid raid ...` |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `group on\|off` (group members with the addon join by themselves), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
@@ -1115,6 +1143,9 @@ has new ones; it never deletes anything from BugSack.
 - Raid crew: crew mates are matched by first name, so two players with the
   same first name and different surnames look like one person. Outside a
   group, each character a friend plays has to be added.
+- Raid plan: only crew you added by name see and change it, and news goes
+  only between people who added each other. So everyone in the crew should
+  add everyone else, or some won't see a change.
 
 - PC sync: if you play on both PCs without a sync in between, the older
   session's Demand, Sales, regulars and chats on shared characters stay only

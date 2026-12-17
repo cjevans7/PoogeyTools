@@ -86,6 +86,9 @@ local DUNGEONS = {
     { "bwl", "Blackwing Lair", 60, 60, { "bwl", "blackwing" } },
     { "aq40", "Temple of AQ", 60, 60, { "aq40", "aq 40", "temple of aq", "temple of ahnqiraj" } },
     { "naxx", "Naxxramas", 60, 60, { "naxxramas", "naxx" } },
+    -- WoW Forever's own raids (Barrow Deeps 10, Hyjal Summit 20; Onyxia 40 is above).
+    { "bd", "Barrow Deeps", 60, 60, { "barrow deeps", "barrow", "deeps", "bd" } },
+    { "hyjal", "Hyjal Summit", 60, 60, { "hyjal summit", "hyjal", "mount hyjal", "summit" } },
 }
 local DUNGEON_BY_KEY = {}
 
@@ -384,7 +387,7 @@ end)
 -- The game's Group Finder: whatever your last search in its window found
 -- shows here too (read only; the addon never searches or signs up).
 ---------------------------------------------------------------------------
-local RAIDS = { zg = true, aq20 = true, mc = true, ony = true, bwl = true, aq40 = true, naxx = true }
+local RAIDS = { zg = true, aq20 = true, mc = true, ony = true, bwl = true, aq40 = true, naxx = true, bd = true, hyjal = true }
 local finderPending
 
 local function FinderPost(r)
@@ -552,13 +555,24 @@ local function Fill(template, p)
     return out:sub(1, 255)   -- the game won't send a longer whisper
 end
 
-local function Text(which)
+-- Your own wording (what Setup shows and saves).
+local function OwnText(which)
     local s = S()
     local t = strtrim(tostring(s[which] or ""))
     if t ~= "" then return t end
     if which == "offer" then return DEFAULT_OFFER end
     if which == "join" then return DEFAULT_JOIN end
     return DEFAULT_EXP
+end
+
+-- What a Whisper button sends: the raid crew's shared wording while a raid
+-- plan is on (RaidPlan.lua), otherwise your own.
+local function Text(which)
+    if ns.RaidSharedText then
+        local ok, t = pcall(ns.RaidSharedText, which)
+        if ok and type(t) == "string" and t ~= "" then return t end
+    end
+    return OwnText(which)
 end
 
 local function SetStatus(p, status)
@@ -622,7 +636,8 @@ local CORE_ROLES = Compile({ "tank", "tanks", "heal", "heals", "healer", "dps" }
 -- Dungeon words that are also everyday chat ("dm me", "1 st"): a whisper
 -- needs a clearer name, or an LFG/LFM word, to count.
 local AMBIGUOUS = { dm = true, st = true, gy = true, lib = true, arm = true, uld = true, vc = true,
-    cath = true, ruins = true, downs = true, sunken = true, tribute = true, ony = true, sm = true }
+    cath = true, ruins = true, downs = true, sunken = true, tribute = true, ony = true, sm = true,
+    bd = true, deeps = true, summit = true }
 local CLEAR_DUNGEON = {}
 for _, d in ipairs(DUNGEONS) do
     for _, w in ipairs(d[5]) do
@@ -1157,14 +1172,14 @@ local function MakeSetup(parent)
         local function Save(self)
             local v = strtrim(self:GetText() or "")
             S()[key] = (v ~= "" and v ~= default) and v or nil
-            self:SetText(Text(key))
+            self:SetText(OwnText(key))
             self:ClearFocus()
             Changed()
         end
         e:SetScript("OnEnterPressed", Save)
         e:SetScript("OnEditFocusLost", Save)
         e:SetScript("OnEscapePressed", function(self)
-            self:SetText(Text(key))
+            self:SetText(OwnText(key))
             self:ClearFocus()
         end)
         Tip(e, { title, help, "Fill-ins: {role} {dungeon} {myrole} {class} {level}. Clear the box and press Enter to go back to the default." })
@@ -1198,7 +1213,7 @@ local function MakeSetup(parent)
     f.done:SetPoint("BOTTOMRIGHT", -8, 8)
 
     f:SetScript("OnShow", function(self)
-        for _, e in ipairs({ self.offer, self.join, self.exp }) do e:SetText(Text(e.key)) end
+        for _, e in ipairs({ self.offer, self.join, self.exp }) do e:SetText(OwnText(e.key)) end
         self.auto:SetChecked(S().autoInvite ~= false)
     end)
     return f
@@ -1559,6 +1574,26 @@ ns.On("PLAYER_ENTERING_WORLD", function()
     if ns.CrewStart and ns.db then ns.CrewStart() end
 end)
 
+ns.RAID_CMD = "/poogey raid"
+ns.AddCommand("raid", "your crew's raid plan: bd|hyjal|ony [time], coming|maybe|no <name>, time, note, ad, post, end", function(arg)
+    if ns.RaidCommand then ns.RaidCommand(arg) end
+end)
+
 ns.AddCommand("crew", "your raid crew: friends who see who you've whispered (add|remove <name>, share on|off, clear)", function(arg)
     if ns.CrewCommand then ns.CrewCommand(arg, "/poogey crew") end
 end)
+
+-- For RaidPlan.lua (raid crew): tanks / healers / DPS in your group as the
+-- Group tab counts them (you included), and pointing the tab at a raid.
+function ns.GroupComposition()
+    local comp = Composition()
+    return { tank = #comp.tank, heal = #comp.heal, dps = #comp.dps }
+end
+
+-- size: 10, 20 or 40; key: a dungeon key ("bd", "hyjal", "ony").
+function ns.GroupSetTarget(size, key)
+    local idx = ({ [10] = 2, [20] = 3, [40] = 4 })[size]
+    if idx then S().preset = idx end
+    if key and DUNGEON_BY_KEY[key] then S().dungeon = key end
+    Changed()
+end

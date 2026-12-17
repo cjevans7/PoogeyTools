@@ -169,10 +169,13 @@ local SECTIONS = {
             "Posts drop off after 20 minutes.",
             "Raid crew: group members with the addon join by themselves; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the small *Poogey Raid* addon (`/praid`). Only who was asked and their answer is shared, never what was said.",
+            "Raid plan: */poogey raid hyjal 9pm* (or *bd*, *ony*) shares the raid, time, who's coming and who came together with your saved crew. Anyone in it can change it; the newest change wins.",
+            "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",
         },
         commands = {
             { "/poogey group", "open the Group tab (`group clear` empties it)" },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share on|off`, `group on|off`, `clear`)" },
+            { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `offer`, `post`, `end`)" },
         },
     },
     {

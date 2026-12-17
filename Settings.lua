@@ -440,6 +440,11 @@ local function Build(parent)
         function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,
         "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (never what was said). "
             .. "Left out: your own characters, Trade customers, enchant whispers, and anything while you're clocked in.")
+    Check("Use my crew's offer and ask-to-join wording while a raid plan is on",
+        function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
+        function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,
+        "On: when someone in your crew sends new wording (/poogey raid offer <text>), your Group tab Whisper buttons use it "
+            .. "until the raid plan ends. Your own Setup text is never changed. Off: always your own wording.")
 
     -------------------------------------------------------------- characters
     Heading("Characters")
