@@ -874,14 +874,30 @@ characters in, or straight away from your other account once linked.
   show as plain [names]. Lines are kept 2 hours. `/poogey crew text off`
   (or the tick box under **Raid crew** in Settings) stops it and takes
   your lines off their screens; **Forget mine** (`/poogey crew clear`)
-  also clears them. The screen to read them is still being built.
+  also clears them. Read them on the Group tab's **Whispers** view.
 - **Crew messages:** shared copy-pastes. `/poogey crew msg Raid rules =
   1 SR, MS > OS` sends it to your crew (`msg Raid rules =` deletes it for
   everyone); `/poogey crew msg` lists them. Nothing is whispered to anyone
   by itself.
 - **Raid plan** (`/poogey raid`): one plan your saved crew shares (people
-  you added by name, not just group members). The screens for it are still
-  being designed; for now it works by command.
+  you added by name, not just group members). On the Group tab, **Start a
+  raid plan** picks the raid. While a plan is on:
+  - A strip at the top shows the raid, start time and leader, how many
+    are in (and coming), tanks/healers/DPS against what the raid needs,
+    and whose turn it is to post the ad, with **Post ad** (asks before
+    posting again if a crew mate just did). It replaces the size button,
+    the For box and the tiles.
+  - Three views: **Find people** (the feed; the **Need** filter shows only
+    roles the raid is short of, and the "asked" column shows which crew
+    mate asked a player and what they said), **Whispers** (everyone the
+    crew talked to; click one for the whole conversation, crew message
+    buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
+    the raid, Declined, with Invite/Whisper; right-click for status and
+    **Came with...**; the plan and shared-messages cards on the right).
+  - On every list: click opens the conversation, Ctrl-click invites,
+    Alt-click archives for the whole crew.
+  - Group members who run the addon but aren't in your crew show as amber
+    "Name +" buttons on the crew line: click to add them.
   - `/poogey raid hyjal 9pm` (or `bd`, `ony`; times like `21:00`, `in 30`)
     starts or changes the plan: the raid, its size (Barrow Deeps 10, Hyjal
     Summit 20, Onyxia 40) and start time. It also points the Group tab at

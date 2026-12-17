@@ -33,6 +33,7 @@ Group.lua
 Crew.lua
 RaidPlan.lua
 CrewTalk.lua
+GroupRaid.lua
 Sync.lua
 Update.lua
 Errors.lua
