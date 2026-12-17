@@ -69,7 +69,7 @@ local SECTIONS = {
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
             "Press *Post ad* to post your ad to Trade. One click, one post; the button counts down until the next.",
-            "A buyer shows on the *Board* or whispers you. Click *Invite* or *Got you*, or click their name to chat.",
+            "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
             "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*.",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
@@ -101,7 +101,7 @@ local SECTIONS = {
         steps = {
             "*Top bar*: *Clock in*, *Break*, *Post ad*; on the right *Edit ad* and *Settings*.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
-            "*Board* (under the list): buyers from chat, newest first, each with *Invite* and *Got you*.",
+            "*Board* (under the list): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat* (middle): the whole conversation with whoever you picked. Type at the bottom and press Enter.",
             "*Buttons above the chat*: *Invite* / *Trade*, *Got you*, *Ask*, then your canned whispers *Cru*, *Mats+tip*, *Tip*, *Thanks*, *Poor*.",
             "*Right side*: the *Recipe sender*, *Trades with* them (one block per job: mats, enchant and tip together), and *Your group* with a *Trade* button each.",

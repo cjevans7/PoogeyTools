@@ -218,7 +218,9 @@ characters in, or straight away from your other account once linked.
     sender** is built into the right side of the window and always sends
     to whoever you picked, or to your party chat when **Party** is picked
     (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
-    posts, each with its own **Invite**/**Trade** and **Got you** button. A
+    posts, each with its own **Got you** and **Ask** button (someone who
+    joined your group gets **Trade** instead of Ask; Ctrl-click or
+    right-click a post to invite them). A
     **Trades with ...** box on the right lists your trades with whoever you
     picked, one block per job: trades less than 10 minutes apart (mats, the
     enchant, the tip) count as one. Each block starts with the time, the

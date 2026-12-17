@@ -879,9 +879,11 @@ local function DrawBoard()
             row.text:SetText("|cffcccccc" .. text .. "|r")
             row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
             for _, b in ipairs(row.acts) do
+                -- Someone who joined your group gets Trade where Ask would be.
+                local k = (b.key == "ask" and p.party) and "inv" or b.key
                 local ok, label = false, nil
-                if ns.TradeAction then ok, label = ns.TradeAction(b.key, p.name) end
-                b:SetText(label or (b.key == "inv" and "Invite" or "Got you"))
+                if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
+                b:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
                 if ok then b:Enable() else b:Disable() end
             end
             row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
@@ -1583,14 +1585,18 @@ local function Build()
         row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         row.bg:SetAllPoints()
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        -- Got you and Invite on every post, in the same spot on each row.
+        -- Got you and Ask on every post, in the same spot on each row
+        -- (Ctrl-click or right-click the row to invite; a plain click opens
+        -- them with every button). Someone who joined your group gets
+        -- Invite/Trade where Ask would be.
         row.acts = {}
         local prevA
-        for _, a in ipairs({ { "inv", "Invite", 50 }, { "gotyou", "Got you", 56 } }) do
-            local key = a[1]
+        for _, a in ipairs({ { "ask", "Ask", 50 }, { "gotyou", "Got you", 56 } }) do
+            local key0 = a[1]
             local b = Btn(row, a[2], a[3], 22, function()
                 local p = row.post
                 if not p then return end
+                local key = (key0 == "ask" and p.party) and "inv" or key0
                 local now = GetTime()
                 if now - (lastClick[key .. p.name] or 0) < CLICK_GAP then return end   -- a double-click sends once
                 lastClick[key .. p.name] = now
@@ -1602,21 +1608,25 @@ local function Build()
                 if ns.TradeRun then ns.TradeRun(key, p.name) end
                 -- Only this row's buttons update: the rows hold still under your mouse.
                 for _, ab in ipairs(row.acts) do
+                    local k = (ab.key == "ask" and p.party) and "inv" or ab.key
                     local ok, label = false, nil
-                    if ns.TradeAction then ok, label = ns.TradeAction(ab.key, p.name) end
-                    ab:SetText(label or (ab.key == "inv" and "Invite" or "Got you"))
+                    if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
+                    ab:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
                     if ok then ab:Enable() else ab:Disable() end
                 end
             end)
             if prevA then b:SetPoint("RIGHT", prevA, "LEFT", -3, 0) else b:SetPoint("RIGHT", -3, 0) end
             prevA = b
-            b.key = key
+            b.key = key0
             if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
             Tip(b, nil, function()
                 local p = row.post
                 if not p or not ns.TradeAction then return nil end
+                local key = (key0 == "ask" and p.party) and "inv" or key0
                 local ok, _, tip = ns.TradeAction(key, p.name)
-                return ok and tip or "Not right now (their request may be done, or no message is set in Settings)."
+                if ok then return tip end
+                if key == "ask" then return "No Ask message set. Write one on the Settings tab to use this." end
+                return "Not right now (their request may be done, or no message is set in Settings)."
             end)
             row.acts[#row.acts + 1] = b
         end
