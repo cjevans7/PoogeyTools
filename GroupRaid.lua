@@ -74,9 +74,10 @@ local function Tip(frame, lines)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function Button(parent, text, width, onClick, tip, rightClick)
+local BIG = 26   -- action buttons (Post ad, Invite, Send...): big and easy to hit
+local function Button(parent, text, width, onClick, tip, rightClick, height)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width, 20)
+    b:SetSize(width, height or 20)
     b:SetText(text)
     if rightClick and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Changed() end))
@@ -202,9 +203,14 @@ local function OpenMenu(name, owner)
         end },
         { "Unlink", function() ns.RaidUnlink(menu.name) end },
         { "Invite", function() Invite(menu.name) end },
-        { "Archive / restore", function() Archive(menu.name) end },
+        { ns.RaidArchived and ns.RaidArchived(name) and "Restore" or "Archive", function() Archive(menu.name) end },
     }
+    -- Without a plan, only what works without one.
+    if not (ns.RaidPlan and ns.RaidPlan()) then
+        items = { items[7], items[8] }
+    end
     menu.name = Pretty(name)
+    for _, b in ipairs(menu.items) do b:Hide() end
     for i, it in ipairs(items) do
         local b = menu.items[i]
         if not b then
@@ -220,7 +226,7 @@ local function OpenMenu(name, owner)
         local fn = it[2]
         b:SetScript("OnClick", ns.Safe(function()
             menu:Hide()
-            if ns.RaidPlan() or it[1] == "Invite" or it[1]:find("Archive") then fn() else ns.Print("start a raid plan first.") end
+            fn()
             Changed()
         end))
         b:Show()
@@ -258,7 +264,7 @@ local function BuildHead()
     head.start = Button(head, "Start a raid plan", 120, function()
         head.pick:SetShown(not head.pick:IsShown())
     end, { "Start a raid plan", "Pick the raid. Your saved crew sees the plan and can change it.",
-        "Crew only see the plan if you've added each other." })
+        "Crew only see the plan if you've added each other." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     head.pick = CreateFrame("Frame", nil, head)
     head.pick:SetPoint("LEFT", head.start, "RIGHT", 4, 0)
@@ -358,20 +364,20 @@ local function BuildStrip()
     strip.barBg = strip:CreateTexture(nil, "ARTWORK")
     strip.barBg:SetTexture("Interface\\Buttons\\WHITE8x8")
     strip.barBg:SetVertexColor(1, 1, 1, 0.1)
-    strip.barBg:SetSize(80, 4)
+    strip.barBg:SetSize(120, 6)
     strip.barBg:SetPoint("TOPLEFT", strip.count, "BOTTOMLEFT", 0, -4)
     strip.barComing = strip:CreateTexture(nil, "ARTWORK")
     strip.barComing:SetTexture("Interface\\Buttons\\WHITE8x8")
     strip.barComing:SetVertexColor(0.25, 1, 0.25, 0.35)
     strip.barComing:SetPoint("LEFT", strip.barBg, "LEFT")
-    strip.barComing:SetHeight(4)
+    strip.barComing:SetHeight(6)
     strip.bar = strip:CreateTexture(nil, "OVERLAY")
     strip.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
     strip.bar:SetVertexColor(0.25, 1, 0.25, 1)
     strip.bar:SetPoint("LEFT", strip.barBg, "LEFT")
-    strip.bar:SetHeight(4)
+    strip.bar:SetHeight(6)
     strip.roles = {}
-    local x = 268
+    local x = 306
     for _, r in ipairs({ "tank", "heal", "dps" }) do
         local t = Label(strip)
         t:SetPoint("TOPLEFT", x, -16)
@@ -379,7 +385,7 @@ local function BuildStrip()
         strip.roles[r] = t
     end
     strip.rolesHit = CreateFrame("Frame", nil, strip)
-    strip.rolesHit:SetPoint("TOPLEFT", 264, -6)
+    strip.rolesHit:SetPoint("TOPLEFT", 302, -6)
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what this raid size needs.",
@@ -407,7 +413,7 @@ local function BuildStrip()
         end
         lines[#lines + 1] = "Posts once per click. Change the words on the Roster view."
         return lines
-    end)
+    end, nil, BIG)
     strip.post:SetPoint("TOPRIGHT", -8, -4)
     strip.turn = Label(strip)
     strip.turn:SetPoint("TOPRIGHT", -8, -28)
@@ -422,7 +428,7 @@ local function DrawStrip(p, prog)
         .. ", led by " .. (prog.lead or p.by or "?"))
     local have = math.min(prog.inGroup, r.size)
     strip.count:SetText(have .. " / " .. r.size)
-    local w = 80
+    local w = 120
     strip.bar:SetWidth(math.max(1, w * have / r.size))
     strip.barComing:SetWidth(math.max(1, w * math.min(r.size, have + prog.coming) / r.size))
     local words = { tank = "tanks", heal = "healers", dps = "DPS" }
@@ -478,25 +484,28 @@ local function BuildTalk()
     v.title:SetPoint("TOPLEFT", 4, -6)
     v.pill = Label(right)
     v.pill:SetPoint("LEFT", v.title, "RIGHT", 8, 0)
-    v.invite = Button(right, "Invite", 60, function() Invite(selected) end, "Invite them to your group (one click, one invite).")
+    v.invite = Button(right, "Invite", 64, function() Invite(selected) end, "Invite them to your group (one click, one invite).", nil, BIG)
     v.invite:SetPoint("TOPRIGHT", 0, -2)
     v.marks = {}
     local prev = v.invite
-    for _, m in ipairs({ { "declined", "No" }, { "maybe", "Maybe" }, { "coming", "Coming" } }) do
-        local b = Button(right, m[2], 58, function()
+    for _, m in ipairs({ { "declined", "Declined" }, { "maybe", "Maybe" }, { "coming", "Coming" } }) do
+        local b = Button(right, m[2], m[1] == "declined" and 70 or 62, function()
             if not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
             ns.RaidMark(selected, m[1])
-        end, "Mark them " .. m[2]:lower() .. " on the raid plan, for your whole crew.")
+        end, "Mark them " .. m[2]:lower() .. " on the raid plan, for your whole crew.", nil, BIG)
         b:SetPoint("RIGHT", prev, "LEFT", -4, 0)
         prev = b
         v.marks[m[1]] = b
     end
+    v.pill:SetPoint("RIGHT", prev, "LEFT", -6, 0)
+    v.pill:SetJustifyH("LEFT")
+    if v.pill.SetWordWrap then v.pill:SetWordWrap(false) end
 
     local bg = right:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
     bg:SetVertexColor(0.08, 0.08, 0.10, 1)
-    bg:SetPoint("TOPLEFT", 0, -26)
-    bg:SetPoint("BOTTOMRIGHT", 0, 54)
+    bg:SetPoint("TOPLEFT", 0, -32)
+    bg:SetPoint("BOTTOMRIGHT", 0, 60)
     local smf = CreateFrame("ScrollingMessageFrame", nil, right)
     smf:SetPoint("TOPLEFT", bg, "TOPLEFT", 6, -4)
     smf:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", -6, 4)
@@ -526,8 +535,8 @@ local function BuildTalk()
         end, function(self)
             return self.msg and { self.msg.name, "\"" .. self.msg.text .. "\"", "By " .. (self.msg.by or "?")
                 .. ". Click: whisper it to " .. (selected or "them") .. " now. Shift-click: put it in the box to edit first." } or nil
-        end)
-        c:SetPoint("BOTTOMLEFT", (i - 1) * 94, 28)
+        end, nil, BIG)
+        c:SetPoint("BOTTOMLEFT", (i - 1) * 94, 30)
         c:Hide()
         v.chips[i] = c
     end
@@ -535,7 +544,8 @@ local function BuildTalk()
         v.editor:SetShown(not v.editor:IsShown())
         if ns.CrewMsgsFetch then ns.CrewMsgsFetch() end
     end, { "Crew messages", "Add or change the copy-pastes your whole crew shares (raid rules, where to meet...)." })
-    v.edit:SetPoint("BOTTOMRIGHT", 0, 28)
+    v.edit:SetPoint("BOTTOMRIGHT", 0, 30)
+    v.edit:SetHeight(BIG)
 
     v.reply = Edit(right, 100, 240)
     v.reply:SetPoint("BOTTOMLEFT", 6, 2)
@@ -548,13 +558,13 @@ local function BuildTalk()
     Tip(v.reply, "Type and press Enter to whisper them (from you). Your crew sees it in this conversation.")
     v.send = Button(right, "Send", 62, function()
         if selected and Whisper(selected, v.reply:GetText()) then v.reply:SetText("") end
-    end, "Whisper this to them now.")
-    v.send:SetPoint("BOTTOMRIGHT", 0, 2)
+    end, "Whisper this to them now.", nil, BIG)
+    v.send:SetPoint("BOTTOMRIGHT", 0, 0)
 
     -- Crew message editor (name + text, Send to crew).
     local ed = CreateFrame("Frame", nil, right)
-    ed:SetPoint("BOTTOMLEFT", 0, 52)
-    ed:SetPoint("BOTTOMRIGHT", 0, 52)
+    ed:SetPoint("BOTTOMLEFT", 0, 58)
+    ed:SetPoint("BOTTOMRIGHT", 0, 58)
     ed:SetHeight(76)
     ed:SetFrameLevel(right:GetFrameLevel() + 5)
     ns.Skin.DarkBg(ed)
@@ -611,17 +621,17 @@ end
 local function PersonRow(i)
     local v = talkView
     local b = CreateFrame("Button", nil, v)
-    b:SetSize(166, 26)
-    b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 27)
+    b:SetSize(166, 34)
+    b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 35)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
     b.bg:SetAllPoints()
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.name = Label(b, "GameFontHighlight")
-    b.name:SetPoint("TOPLEFT", 4, -2)
+    b.name:SetPoint("TOPLEFT", 4, -4)
     b.sub = Label(b)
-    b.sub:SetPoint("BOTTOMLEFT", 4, 2)
+    b.sub:SetPoint("BOTTOMLEFT", 4, 4)
     b.sub:SetWidth(158)
     b:SetScript("OnClick", ns.Safe(function(self, mouse)
         if not self.who then return end
@@ -656,7 +666,7 @@ local function DrawTalk()
         if a then arch = arch + 1 end
         if not a or v.showArch then list[#list + 1] = p end
     end
-    local maxRows = math.max(1, math.floor((v:GetHeight() - 30) / 27))
+    local maxRows = math.max(1, math.floor((v:GetHeight() - 30) / 35))
     local n = math.min(#list, MAX_PEOPLE, maxRows)
     for i = 1, n do
         local b = v.people[i] or PersonRow(i)
@@ -721,8 +731,11 @@ local function DrawTalk()
             local stamp = "|cff666666" .. date("%H:%M", l.at) .. "|r "
             local text = (l.text or ""):gsub("|", "||")
             if l.dir == "o" then
-                local who = l.mine and "|cff4da6ffYou|r" or ("|cffffd100" .. l.by .. "|r")
-                v.smf:AddMessage(stamp .. who .. ": " .. text, 0.8, 0.85, 1)
+                if l.mine then
+                    v.smf:AddMessage(stamp .. "|cffffd100You|r: " .. text, 1, 0.9, 0.6)
+                else
+                    v.smf:AddMessage(stamp .. "|cff66ccff" .. l.by .. "|r: " .. text, 0.72, 0.86, 1)
+                end
             else
                 v.smf:AddMessage(stamp .. "|cffff80ff" .. selected .. "|r |cff888888to " .. (l.mine and "you" or l.by) .. "|r: " .. text, 1, 0.75, 1)
             end
@@ -778,8 +791,9 @@ local function RosterRow(i)
     row.name = Label(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", row.role, "RIGHT", 4, 0)
     row.name:SetWidth(96)
-    row.status = Button(row, "", 84, function(self)
+    row.status = Button(row, "", 84, function(self, mouse)
         local r = self:GetParent()
+        if linkFrom then r:Click(mouse) return end
         if r.who then OpenMenu(r.who, self) end
     end, function(self)
         local e = self:GetParent().entry
@@ -791,8 +805,9 @@ local function RosterRow(i)
     row.with = Label(row)
     row.with:SetPoint("LEFT", row.status, "RIGHT", 8, 0)
     row.with:SetTextColor(0.7, 0.7, 0.7)
-    row.action = Button(row, "", 70, function(self)
+    row.action = Button(row, "", 72, function(self, mouse)
         local r = self:GetParent()
+        if linkFrom then r:Click(mouse) return end
         if not r.who then return end
         if r.entry and r.entry.status == "coming" then Invite(r.who) else ns.GroupRaidOpenTalk(r.who) end
     end, function(self)
@@ -800,7 +815,7 @@ local function RosterRow(i)
         if not r.entry then return nil end
         return r.entry.status == "coming" and ("Invite " .. r.who .. " (one click, one invite).")
             or ("Open the conversation with " .. r.who .. ".")
-    end)
+    end, nil, BIG)
     row.action:SetPoint("RIGHT", -4, 0)
     row.with:SetPoint("RIGHT", row.action, "LEFT", -6, 0)
     row:SetScript("OnClick", ns.Safe(function(self, mouse)
@@ -859,9 +874,24 @@ local function BuildRoster()
     local v = CreateFrame("Frame", nil, outer)
     rosterView = v
     v.rows = {}
+    -- "Came with...": a pinned line over the list while it waits for the click.
+    v.linkBar = CreateFrame("Frame", nil, v)
+    v.linkBar:SetPoint("TOPLEFT", 0, -2)
+    v.linkBar:SetPoint("TOPRIGHT", -(RIGHT_W + 30), -2)
+    v.linkBar:SetHeight(22)
+    local lbg = v.linkBar:CreateTexture(nil, "BACKGROUND")
+    lbg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    lbg:SetVertexColor(1, 0.63, 0, 0.18)
+    lbg:SetAllPoints()
+    v.linkBar.text = Label(v.linkBar)
+    v.linkBar.text:SetPoint("LEFT", 6, 0)
+    v.linkBar.text:SetTextColor(1, 0.75, 0.3)
+    v.linkBar:EnableMouse(true)
+    v.linkBar:SetScript("OnMouseUp", ns.Safe(function() linkFrom = nil Changed() end))
+    v.linkBar:Hide()
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidRosterScroll", v, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", -(RIGHT_W + 30), 28)
+    scroll:SetPoint("BOTTOMRIGHT", -(RIGHT_W + 30), 32)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(1, 1)
     scroll:SetScrollChild(content)
@@ -876,22 +906,19 @@ local function BuildRoster()
 
     -- Add someone by hand (whispered in normal chat, met in town...).
     v.add = Edit(v, 120, 24)
-    v.add:SetPoint("BOTTOMLEFT", 8, 4)
+    v.add:SetPoint("BOTTOMLEFT", 8, 6)
     Tip(v.add, "Type a name, then click Coming or Maybe to put them on the plan for the whole crew.")
     local prev = v.add
-    for _, m in ipairs({ { "coming", "Coming" }, { "maybe", "Maybe" }, { "declined", "No" } }) do
-        local b = Button(v, m[2], 62, function()
+    for _, m in ipairs({ { "coming", "Coming" }, { "maybe", "Maybe" }, { "declined", "Declined" } }) do
+        local b = Button(v, m[2], m[1] == "declined" and 70 or 62, function()
             local name = strtrim(v.add:GetText() or ""):match("^%S+")
             if not name then ns.Print("type a name first.") return end
             if not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
             if ns.RaidMark(name, m[1]) then v.add:SetText("") end
-        end, "Mark the typed name " .. m[2]:lower() .. " for the whole crew.")
+        end, "Mark the typed name " .. m[2]:lower() .. " for the whole crew.", nil, 24)
         b:SetPoint("LEFT", prev, "RIGHT", 6, 0)
         prev = b
     end
-    v.linkHint = Label(v)
-    v.linkHint:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-    v.linkHint:SetTextColor(1, 0.63, 0)
 
     -- Right column: plan card and shared messages card.
     local right = CreateFrame("Frame", nil, v)
@@ -906,7 +933,7 @@ local function BuildRoster()
     for _, r in ipairs(ns.RAID_LIST or {}) do
         local b = Button(plan, r.short .. " " .. r.size, 72, function() ns.RaidPlanSet({ raid = r.key }) end,
             "Switch the plan to " .. r.name .. " (" .. r.size .. ").")
-        b:SetPoint("TOPLEFT", x, -22)
+        b:SetPoint("TOPLEFT", x, -26)
         x = x + 75
         plan.raids[r.key] = b
     end
@@ -926,22 +953,30 @@ local function BuildRoster()
         Changed()
     end))
     Tip(plan.start, "Type 9pm, 21:00, in 30 or none and press Enter.")
+    plan.startHint = plan.start:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    plan.startHint:SetPoint("LEFT", 6, 0)
+    plan.startHint:SetText("9pm")
+    plan.start:HookScript("OnEditFocusGained", function() plan.startHint:Hide() end)
+    plan.start:HookScript("OnEditFocusLost", function()
+        plan.startHint:SetShown((plan.start:GetText() or "") == "")
+    end)
     local ll = Label(plan)
     ll:SetPoint("TOPLEFT", 8, -74)
-    ll:SetText("Loot")
-    plan.loot = Button(plan, "", 150, function(_, mouse)
-        local p = ns.RaidPlan()
-        if not p then return end
-        local n = (tonumber(p.sr) or 0) + (mouse == "RightButton" and -1 or 1)
-        if n < 0 then n = 2 elseif n > 2 then n = 0 end
-        ns.RaidPlanSet({ sr = n })
-    end, { "Loot rule", "Click to change: no soft reserves (main spec over off spec), 1 each, or 2 each. "
-        .. "/roll 100 = main spec, /roll 99 = off spec." }, true)
-    plan.loot:SetPoint("TOPLEFT", 50, -70)
+    ll:SetText("Reserves")
+    plan.loot = {}
+    local lx = 62
+    for n = 0, 2 do
+        local b = Button(plan, n == 0 and "None" or (n .. " each"), 54, function() ns.RaidPlanSet({ sr = n }) end,
+            { "Soft reserves per person", n == 0 and "None: plain main spec over off spec (/roll 100 main, /roll 99 off)."
+                or (n .. " soft reserve" .. (n > 1 and "s" or "") .. " each.") })
+        b:SetPoint("TOPLEFT", lx, -70)
+        lx = lx + 57
+        plan.loot[n] = b
+    end
     local nl = Label(plan)
     nl:SetPoint("TOPLEFT", 8, -98)
     nl:SetText("Note")
-    plan.note = Edit(plan, 104, 80)
+    plan.note = Edit(plan, 170, 80)
     plan.note:SetPoint("TOPLEFT", 50, -94)
     plan.note:SetScript("OnEnterPressed", ns.Safe(function(self)
         ns.RaidPlanSet({ note = self:GetText() or "" })
@@ -949,16 +984,16 @@ local function BuildRoster()
         Changed()
     end))
     Tip(plan.note, "A short note for the crew (press Enter).")
-    plan.endBtn = Button(plan, "End plan", 70, function(self)
+    plan.endBtn = Button(plan, "End plan", 120, function(self)
         if self.armed and GetTime() - self.armed < 5 then
             ns.RaidPlanEnd()
             self.armed = nil
         else
             self.armed = GetTime()
-            ns.Print("click End plan again to end it for the whole crew.")
+            C_Timer.After(5.1, ns.Safe(Changed))
         end
-    end, "End the raid plan for everyone (click twice).")
-    plan.endBtn:SetPoint("TOPRIGHT", -6, -94)
+    end, "End the raid plan for everyone. The first click asks, the second (within 5 seconds) ends it.")
+    plan.endBtn:SetPoint("TOPRIGHT", -4, -3)
 
     -- Shared messages: Ad | Offer | Ask to join.
     local msg = Card(right, "Shared messages", -128, 10)
@@ -1081,7 +1116,11 @@ local function DrawRoster(p)
             local inGroup = ns.API.InGroupWith(e.name)
             row.action:SetShown(not inGroup)
             row.action:SetText(e.status == "coming" and "|cff40ff40Invite|r" or "Whisper")
-            row.bg:SetVertexColor(1, 1, 1, e.archived and 0.02 or (i % 2 == 0 and 0.04 or 0.01))
+            if linkFrom and Key(linkFrom) == Key(e.name) then
+                row.bg:SetVertexColor(1, 0.63, 0, 0.25)
+            else
+                row.bg:SetVertexColor(1, 1, 1, e.archived and 0.02 or (i % 2 == 0 and 0.04 or 0.01))
+            end
             row.name:SetAlpha(e.archived and 0.5 or 1)
         else
             row.bg:SetVertexColor(0, 0, 0, 0)
@@ -1095,7 +1134,12 @@ local function DrawRoster(p)
     v.empty:SetText(p and "Nobody on the roster yet. Mark players Coming or Maybe from Whispers, the box below, "
         .. "or right-click a row. Anyone who says yes to a crew whisper counts as coming." or
         "No raid plan. Click Start a raid plan above. Crew only see the plan if you've added each other.")
-    v.linkHint:SetText(linkFrom and ("Click who " .. linkFrom .. " came with (right-click cancels)") or "")
+    if not p then linkFrom = nil end
+    v.linkBar:SetShown(linkFrom ~= nil)
+    v.linkBar.text:SetText(linkFrom and ("Click who " .. linkFrom .. " came with. Right-click or click here cancels.") or "")
+    v.scroll:ClearAllPoints()
+    v.scroll:SetPoint("TOPLEFT", 0, linkFrom and -26 or -2)
+    v.scroll:SetPoint("BOTTOMRIGHT", -(RIGHT_W + 30), 32)
 
     v.right:SetShown(p ~= nil)
     if not p then return end
@@ -1104,9 +1148,10 @@ local function DrawRoster(p)
     if not plan.start:HasFocus() then plan.start:SetText(p.start and ns.RaidTimeText(p.start) or "") end
     if not plan.note:HasFocus() then plan.note:SetText(p.note or "") end
     local sr = tonumber(p.sr) or 0
-    plan.loot:SetText(sr == 0 and "MS > OS (no SR)" or (sr .. " soft reserve" .. (sr > 1 and "s" or "") .. " each"))
+    for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
     local armed = plan.endBtn.armed and GetTime() - plan.endBtn.armed < 5
-    plan.endBtn:SetText(armed and "|cffff5050Sure?|r" or "End plan")
+    plan.endBtn:SetText(armed and "|cffffa000End for everyone?|r" or "End plan")
+    plan.startHint:SetShown(not plan.start:HasFocus() and (plan.start:GetText() or "") == "")
 
     local msg = v.msg
     for k, b in pairs(msg.tabs) do ns.Skin.SetSelected(b, msg.kind == k) end

@@ -910,7 +910,9 @@ characters in, or straight away from your other account once linked.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
   - `sr 0|1|2`: soft reserves each for loot (0 = plain main spec over off
-    spec).
+    spec). On the Roster view these are the None / 1 each / 2 each buttons.
+    End plan there asks first ("End for everyone?"); click it again within
+    5 seconds to end it for the whole crew.
   - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
     `post` posts it once in LookingForGroup (or World, or General; pick
     another with `channel <number>`). If a crew mate posted it in the last
