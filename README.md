@@ -229,7 +229,13 @@ characters in, or straight away from your other account once linked.
     **Used on enchants**: what the enchants you cast during those trades
     cost, from that recipe's reagents (only once your Enchanting window has
     been opened on this PC, so the addon knows them; enchants it couldn't
-    tie to a cast don't count); a thin line
+    tie to a cast don't count). Right under **Got**, in yellow, **Left
+    over**: their mats your enchants didn't use and you didn't hand back
+    (also "6 of theirs left over" in the block's top line), or "All their
+    mats used: nothing left over". It's only worked out when every enchant
+    in that job recorded its mats; otherwise it says it can't tell. Under
+    Used, **Beyond what they brought** lists mats the enchants needed past
+    what they gave you (yours); a thin line
     separates jobs, and recipes you sent are a small grey note. Above it, a
     one-line total (trades, gold, items, enchants). Kept per character (the
     last 24 trades each; past a year, the last 5).

@@ -1110,7 +1110,7 @@ local function DrawHistory()
     for j = #jobs, 1, -1 do   -- newest job first
         local job = jobs[j]
         local got, gave, mats, matOrder, enchants, gaveItems, recipes, olds = 0, 0, {}, {}, {}, {}, {}, {}
-        local used, usedOrder, usedShow = {}, {}, {}
+        local used, usedOrder, usedShow, withSpent = {}, {}, {}, 0
         for _, ev in ipairs(job.evs) do
             local e = ev.e
             if ev.old then
@@ -1136,6 +1136,7 @@ local function DrawHistory()
                 for _, it in ipairs(type(v.items) == "table" and v.items or {}) do
                     if type(it) == "string" then gaveItems[#gaveItems + 1] = it end
                 end
+                if type(v.enchant) == "string" and type(v.spent) == "table" then withSpent = withSpent + 1 end
                 for _, it in ipairs(type(v.spent) == "table" and v.spent or {}) do
                     if type(it) == "string" then   -- the mats your enchant used, added up like Got
                         local q, rest = it:match("^(%d+)x (.+)$")
@@ -1155,6 +1156,44 @@ local function DrawHistory()
         if got > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(got) end
         if gave > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gave) end
         if count > 0 then bits[#bits + 1] = count .. " mats in" end
+        -- Surplus: their mats minus what your enchants used, per mat (by
+        -- name: Got keeps links, Used may be plain names), less what you
+        -- handed back. Only when every enchant in the job recorded its mats:
+        -- a partial Used list would overstate it.
+        local spare, short, spareN = {}, {}, 0
+        local surplus = #usedOrder > 0 and #matOrder > 0 and withSpent >= #enchants
+        if surplus then
+            local gotBy = {}
+            for _, rest in ipairs(matOrder) do
+                local key = rest:match("|h%[(.-)%]|h") or rest
+                gotBy[key] = (gotBy[key] or 0) + mats[rest]
+            end
+            for _, it in ipairs(gaveItems) do   -- their spare mats you handed back aren't left over
+                local q, rest = it:match("^(%d+)x (.+)$")
+                q, rest = tonumber(q) or 1, rest or it
+                local key = rest:match("|h%[(.-)%]|h") or rest
+                if gotBy[key] then
+                    local back = math.min(q, math.max(0, gotBy[key] - (used[key] or 0)))
+                    gotBy[key] = gotBy[key] - back
+                end
+            end
+            local listed = {}
+            for _, rest in ipairs(matOrder) do
+                local key = rest:match("|h%[(.-)%]|h") or rest
+                local left = gotBy[key] - (used[key] or 0)
+                if left > 0 and not listed[key] and key ~= "an item" then   -- one line per mat
+                    listed[key] = true
+                    spare[#spare + 1] = (left > 1 and (left .. "x ") or "") .. rest
+                    spareN = spareN + left
+                end
+            end
+            for _, key in ipairs(usedOrder) do   -- used more than they brought: yours
+                local over = used[key] - (gotBy[key] or 0)
+                if over > 0 then short[#short + 1] = (over > 1 and (over .. "x ") or "") .. usedShow[key] end
+            end
+            if spareN > 0 then bits[#bits + 1] = "|cffffd100" .. spareN .. " of theirs left over|r"
+            else bits[#bits + 1] = "|cff40ff40all used|r" end
+        end
         if j < #jobs then Row("div") end
         Row("head", table.concat(bits, " |cff666666·|r "))
         for _, en in ipairs(enchants) do
@@ -1167,10 +1206,22 @@ local function DrawHistory()
                 Row("small", (mats[rest] > 1 and (mats[rest] .. "x ") or "") .. rest)
             end
         end
+        if surplus and #spare > 0 then
+            Row("text", "|cffffd100Left over (theirs, not used)|r")
+            for _, s in ipairs(spare) do Row("small", "|cffffd100" .. s .. "|r") end
+        elseif surplus then
+            Row("text", "|cff40ff40All their mats used: nothing left over|r")
+        elseif #usedOrder > 0 and #matOrder > 0 then
+            Row("small", "|cff888888Left over: can't tell (not every enchant recorded its mats)|r")
+        end
         if #usedOrder > 0 then
             Row("text", "|cffff5050Used on enchants|r")
             for _, rest in ipairs(usedOrder) do
                 Row("small", (used[rest] > 1 and (used[rest] .. "x ") or "") .. usedShow[rest])
+            end
+            if #short > 0 then
+                Row("text", "|cffff7070Beyond what they brought (yours)|r")
+                for _, s in ipairs(short) do Row("small", s) end
             end
         end
         if #gaveItems > 0 then
