@@ -134,7 +134,10 @@ written in plain language and must stay accurate.
 - Whispers (`SendChatMessage`), invites, trades etc. must only happen from a
   direct click or command by the user, never automatically from an event,
   and never in a loop. Sending messages from events can get the account
-  muted or flagged. Keep the "thank-you goes out once per person" style guards.
+  muted or flagged. One exception the user asked for (Dec 2026): the
+  party shout-out (Trade.lua) posts once when a trade you accepted
+  completes with an enchant on someone in your group; it has a Settings
+  switch. Keep the "thank-you goes out once per person" style guards.
 - No protected/secure functions from addon code (casting, targeting, moving,
   using items); they're blocked in combat and taint the UI.
 
