@@ -30,6 +30,7 @@ Sales.lua
 Ledger.lua
 Regulars.lua
 Group.lua
+Crew.lua
 Sync.lua
 Update.lua
 Errors.lua

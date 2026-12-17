@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Poogey Raid
+## Notes: Raid crew for building raids with friends: see who your crew already whispered (works with Poogey Tools).
+## Author: Poogey
+## Version: 2.12.0
+## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_01
+## SavedVariables: PoogeyRaidDB
+
+# Crew.lua is the same file as Poogey Tools' Crew.lua: the release copies
+# it in here. Don't edit a copy; edit the one in the Poogey Tools folder.
+RaidCore.lua
+Crew.lua
+RaidUI.lua

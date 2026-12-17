@@ -55,7 +55,8 @@ read_globals = {
     -- Groups and raid markers (all existence-checked in Compat.lua)
     "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
     "GetNumRaidMembers", "GetRaidTargetIndex",
-    "IsInRaid", "IsInGuild", "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
+    "IsInRaid", "IsInGuild", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",   -- guild roster (vanilla API; C_GuildInfo existence-checked)
+    "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
     "IsPartyLeader", "UnitInParty", "UnitInRaid", "DeclineGroup", "StaticPopup_Hide",
     "GetNextPendingInviteConfirmation", "GetInviteConfirmationInfo",
     -- Recipe reagents and the trade window (existence-checked)
@@ -94,4 +95,11 @@ read_globals = {
     -- Localized strings
     "ACCEPT", "DECLINE", "DELETE", "NO", "YES",
     "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_TRADE_COMPLETE",
+}
+
+-- PoogeyRaid/: the raid-only addon (its own saved variables and slash
+-- command). Its Crew.lua is copied in from the root by the release.
+files["PoogeyRaid/**"] = {
+    globals = { "PoogeyRaidDB", "SLASH_POOGEYRAID1" },
+    read_globals = { "IsAddOnLoaded" },
 }

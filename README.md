@@ -818,6 +818,34 @@ characters in, or straight away from your other account once linked.
   - While you're working trade, people you whispered from the Group tab
     don't land on Requests, and a group you asked to join can invite you
     (auto-decline lets them through).
+- **Raid crew:** friends building a raid with you can see who each of you
+  already whispered, so nobody asks the same person twice. New, not yet
+  tested in game.
+  - Add each friend once: `/poogey crew add Kel` (or type the names under
+    **Raid crew** on the Settings tab). They add you too; nothing is shared
+    until you both have. Friends who don't use Poogey Tools install the
+    small **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
+    releases page, `/praid` opens its window) and it works the same.
+  - On the Group tab, a player a crew mate whispered in the last 2 hours
+    gets a tag before their message, like **[Kel 4m: no]** (orange in the
+    first 15 minutes). The **Whisper** button turns orange too: the first
+    click only tells you who asked them, a second click sends. Hover the
+    row for every crew contact with them.
+  - Whisper someone a crew mate asked in the last 15 minutes, or get a
+    whisper from them, and a "heads up" line in chat says who asked and
+    what they answered.
+  - Shared: who you whispered, when, and whether they answered, said yes,
+    said no, were invited or joined. Never what anyone said. Whispers from
+    the Group tab are always shared; your other whispers are too unless you
+    untick **Share everyone I whisper** (Settings, Raid crew) or type
+    `/poogey crew share off`. Never shared: whispers to your own
+    characters, your linked account, Trade customers, enchant whispers,
+    and anything while you're clocked in.
+  - `/poogey crew` lists your crew (green = connected right now),
+    `/poogey crew clear` forgets who you whispered, here and on your
+    crew's screens. Everything is forgotten after 2 hours.
+  - Your crew has to be in your guild or your group, or online with the
+    addon, to swap news. Crew mates are matched by first name.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
   Poogey Tools, which has a button that opens it). One page, under
@@ -838,6 +866,8 @@ characters in, or straight away from your other account once linked.
   - **Windows:** the enchant popup and where it sits, the mats helper, the
     floating gold-per-hour window and the disenchant tooltip lines.
   - **Conversations:** keep whisper history on this character.
+  - **Raid crew:** your crew's names and whether to share everyone you
+    whisper with them.
   - **Characters:** **All factions** on the Rep view, and hide or delete
     characters.
   The tab's second view, **Trade ad**, is the ad editor.
@@ -1053,6 +1083,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
+| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |
@@ -1077,6 +1108,10 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey help [all]` | List the everyday commands in chat (`all`: every command) |
 
 ## Known limits
+
+- Raid crew: crew mates are matched by first name, so two players with the
+  same first name and different surnames look like one person. Each
+  character a friend plays has to be added.
 
 - PC sync: if you play on both PCs without a sync in between, the older
   session's Demand, Sales, regulars and chats on shared characters stay only

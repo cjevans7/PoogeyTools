@@ -859,6 +859,36 @@ function api.InGuild()
     return GroupCall(IsInGuild) and true or false
 end
 
+-- Guild members online now: { [lowercased first name] = name to whisper },
+-- or nil when this client can't tell (no guild, or no roster API). Asks
+-- the server for a fresh roster at most once a minute; the answer shows up
+-- on a later call. (Copied word for word in PoogeyRaid/RaidCore.lua: keep
+-- the two the same.)
+local guildAsked, guildCache, guildCacheAt = 0, nil, 0
+function api.GuildOnlineNames()
+    if not api.InGuild() then return nil end
+    local now = time()
+    if now - guildAsked >= 60 then
+        guildAsked = now
+        local ask = (C_GuildInfo and C_GuildInfo.GuildRoster) or _G.GuildRoster
+        if ask then pcall(ask) end
+    end
+    if guildCache and now - guildCacheAt < 5 then return guildCache end
+    if not GetNumGuildMembers or not GetGuildRosterInfo then return nil end
+    local ok, n = pcall(GetNumGuildMembers)
+    if not ok or api.IsSecret(n) or type(n) ~= "number" or n < 1 then return nil end
+    local out = {}
+    for i = 1, math.min(n, 1000) do
+        local ok2, name, _, _, _, _, _, _, _, online = pcall(GetGuildRosterInfo, i)
+        if ok2 and type(name) == "string" and not api.IsSecret(name) and not api.IsSecret(online) and online then
+            local short = name:match("^[^%-]+") or name
+            out[short:lower()] = short
+        end
+    end
+    guildCache, guildCacheAt = out, now
+    return out
+end
+
 -- True if your group is a raid (unknown: guessed from the raid size).
 function api.InRaid()
     local inRaid = GroupCall(IsInRaid)

@@ -151,6 +151,7 @@ local hidden = {}       -- Key(name) -> true (hidden this session)
 local roleOf = {}       -- short lowercase name -> role you set for them
 local contacts = {}     -- short lowercase name -> { at = time(), offer = bool }
 local lastSent = {}     -- name .. kind -> GetTime()
+local crewConfirm = {}  -- post key -> GetTime() of a Whisper click that only warned (crew mate asked them)
 local invitedAt = {}    -- short lowercase name -> GetTime() of an auto-invite
 local inviteBlocked     -- the game refused an auto-invite this session
 local dirty = 0
@@ -580,6 +581,7 @@ local function Send(p, which)
     -- Only an offer to a player looking for a group arms the auto-invite.
     Contact(p.name, which == "offer" and p.kind == "lfg")
     SetStatus(p, which == "exp" and "asked" or "whispered")
+    if ns.CrewNoteSent then ns.CrewNoteSent(p.name, which == "exp" and "ask" or which, "whispered") end
     Changed()
 end
 
@@ -592,6 +594,7 @@ local function Invite(p)
     if ns.API.Invite(p.name) then
         Contact(p.name, false)
         SetStatus(p, "invited")
+        if ns.CrewNoteSent then ns.CrewNoteSent(p.name, "offer", "invited") end
     end
     Changed()
 end
@@ -683,6 +686,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if ns.API.Invite(sender) then
         ns.Print("invited " .. Short(sender) .. " (they said \"" .. strtrim(text) .. "\").")
         if p then SetStatus(p, "invited") end
+        if ns.CrewNoteSent then ns.CrewNoteSent(sender, "offer", "invited") end
     end
 end)
 
@@ -859,14 +863,20 @@ local menu
 
 local function HideMenu() if menu then menu:Hide() end end
 
+-- "\nKel whispered them 4m ago (said no)." in orange, or "" (raid crew).
+local function CrewTipLine(p)
+    local mate = ns.CrewRecent and ns.CrewRecent(p.name)
+    return mate and ("\n|cffffa000" .. ns.CrewDescribe(mate) .. ".|r") or ""
+end
+
 local MENU = {
     { label = function() return "Whisper my line" end,
       run = function(p) Send(p, p.kind == "lfm" and "join" or "offer") end,
-      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text(p.kind == "lfm" and "join" or "offer"), p) .. "\"" end },
+      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text(p.kind == "lfm" and "join" or "offer"), p) .. "\"" .. CrewTipLine(p) end },
     { label = function() return "Ask about experience" end,
       ok = function(p) return p.kind == "lfg" end,
       run = function(p) Send(p, "exp") end,
-      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" end },
+      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" .. CrewTipLine(p) end },
     { label = function() return "Open a whisper" end,
       run = function(p) ns.API.OpenWhisper(p.name) end,
       tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). A small box opens: type and press Enter." end },
@@ -1027,6 +1037,9 @@ local function RowTooltip(row)
             .. " |cffaaaaaa- " .. src .. "|r", 1, 1, 1)
     end
     if p.reply then GameTooltip:AddLine("They said: \"" .. p.reply .. "\"", 0.3, 0.8, 1, true) end
+    if ns.CrewLines then
+        for _, line in ipairs(ns.CrewLines(p.name)) do GameTooltip:AddLine("Crew: " .. line, 1, 0.63, 0, true) end
+    end
     GameTooltip:AddLine("Posted " .. Age(p.time) .. (Age(p.time) == "now" and "" or " ago")
         .. ". Right-click for more, Ctrl-click to invite, Alt-click to hide.", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
@@ -1072,13 +1085,27 @@ local function MakeRow(parent, i)
             ns.API.OpenWhisper(p.name)
             return
         end
+        -- A crew mate asked them in the last 15 minutes: the first click
+        -- only says so, a second click within 5 seconds sends.
+        local mate = ns.CrewRecent and ns.CrewRecent(p.name)
+        if mate and not (crewConfirm[p.key] and GetTime() - crewConfirm[p.key] < 5) then
+            crewConfirm[p.key] = GetTime()
+            ns.Print("|cffffd100heads up:|r " .. ns.CrewDescribe(mate) .. ". Click Whisper again to send anyway.")
+            return
+        end
+        crewConfirm[p.key] = nil
         Send(p, p.kind == "lfm" and "join" or "offer")
     end, function(self)
         local p = posts[self:GetParent().post or ""]
         if not p then return nil end
         local which = p.kind == "lfm" and "join" or "offer"
-        return { "Whisper " .. Short(p.name), "Sends right now:\n\"" .. Fill(Text(which), p) .. "\"",
-            "Shift-click to open a blank whisper instead, right-click for more. Change the words under Setup." }
+        local lines = { "Whisper " .. Short(p.name), "Sends right now:\n\"" .. Fill(Text(which), p) .. "\"" }
+        local mate = ns.CrewRecent and ns.CrewRecent(p.name)
+        if mate then
+            lines[#lines + 1] = "|cffffa000" .. ns.CrewDescribe(mate) .. ". The first click only warns; click again to send.|r"
+        end
+        lines[#lines + 1] = "Shift-click to open a blank whisper instead, right-click for more. Change the words under Setup."
+        return lines
     end, true)
 
     row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
@@ -1417,6 +1444,9 @@ local function DrawRows(list)
         row.status:SetText(STATUS_TEXT[inGroup and "ingroup" or (p.status or "")]
             or ("|cff888888" .. Age(p.time) .. "|r"))
         local tag = SOURCE_TAG[p.src or ""] or ""
+        local crewTag, crewRecent = nil, false
+        if ns.CrewTag then crewTag, crewRecent = ns.CrewTag(p.name) end
+        if crewTag then tag = (crewRecent and "|cffffa000" or "|cff999999") .. "[" .. crewTag .. "]|r " .. tag end
         if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
         if p.src == "finder" then
             tag = tag .. ((p.activity and p.dungeons[1]) and (p.activity .. " ") or "")
@@ -1425,6 +1455,7 @@ local function DrawRows(list)
         row.msg:SetText(tag .. (p.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         row.invite:SetShown(p.kind == "lfg" and not inGroup)
         row.whisper:SetShown(not inGroup)
+        row.whisper:SetText(crewRecent and "|cffffa000Whisper|r" or "Whisper")
         row:Show()
     end
     for i = n + 1, #panel.rows do
@@ -1488,4 +1519,46 @@ ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its lis
         return
     end
     if ns.ShowTab then ns.ShowTab("group") end
+end)
+
+---------------------------------------------------------------------------
+-- Raid crew (Crew.lua does the work; this is Poogey Tools' side of it)
+---------------------------------------------------------------------------
+-- Whispers that aren't about building a group stay private: anything to
+-- your own characters, your linked account, Trade customers, enchant
+-- whispers, and everything while you're clocked in.
+function ns.CrewSkip(name, text)
+    local short = Short(name)
+    if not short then return true end
+    if ns.GphActive and ns.GphActive() then return true end
+    if ns.SyncOnline and ns.SyncOnline[short] then return true end
+    if ns.db and type(ns.db.chars) == "table" then
+        for _, c in pairs(ns.db.chars) do
+            if type(c) == "table" and c.name == short then return true end
+        end
+    end
+    if ns.TradeStageOf and ns.TradeStageOf(short) then return true end
+    if ns.TradeClosedRecently and ns.TradeClosedRecently(short) then return true end
+    if ns.RegularTag and ns.RegularTag(short) then return true end
+    if ns.TradeWantsFor then
+        local wants = ns.TradeWantsFor(short)
+        if type(wants) == "table" and #wants > 0 then return true end
+    end
+    if ns.EnchantsIn and type(text) == "string" and #(ns.EnchantsIn(Plain(text)) or {}) > 0 then return true end
+    return false
+end
+
+function ns.CrewChanged()
+    Changed()
+    if ns.RefreshGroupPanel then ns.RefreshGroupPanel() end
+end
+
+function ns.CrewHostVersion() return ns.AddonVersion() end
+
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if ns.CrewStart and ns.db then ns.CrewStart() end
+end)
+
+ns.AddCommand("crew", "your raid crew: friends who see who you've whispered (add|remove <name>, share on|off, clear)", function(arg)
+    if ns.CrewCommand then ns.CrewCommand(arg, "/poogey crew") end
 end)

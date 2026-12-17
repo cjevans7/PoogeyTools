@@ -41,7 +41,8 @@ foreach ($f in $files) {
     if ($f -eq $stubName) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
-$tracked = @($files | Where-Object { $_ -ne $stubName })
+$tracked = @($files | Where-Object { $_ -ne $stubName }) +
+    @('Crew.lua', 'PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid\RaidCore.lua', 'PoogeyRaid\RaidUI.lua', 'PoogeyRaid\README.md')
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -115,6 +116,36 @@ $releaseJson = '{"releases":[{"name":"PoogeyTools","version":"' + $version + '",
 Remove-Item -LiteralPath $stub -ErrorAction SilentlyContinue
 Write-Output "Built $zip ($($files.Count) files) and release.json"
 
+# Poogey Raid: the raid-only addon for friends. Its Crew.lua is the one in
+# this folder (one source), its version is Poogey Tools'. Not in
+# release.json, so WowUp keeps installing Poogey Tools.
+$raidZip = Join-Path $OutDir "PoogeyRaid-$version.zip"
+if (Test-Path $raidZip) { Remove-Item $raidZip }
+$raidFiles = @(
+    @('PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid/PoogeyRaid.toc'),
+    @('PoogeyRaid\RaidCore.lua', 'PoogeyRaid/RaidCore.lua'),
+    @('Crew.lua', 'PoogeyRaid/Crew.lua'),
+    @('PoogeyRaid\RaidUI.lua', 'PoogeyRaid/RaidUI.lua'),
+    @('PoogeyRaid\README.md', 'PoogeyRaid/README.md'))
+$raidToc = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyRaid-" + [guid]::NewGuid() + ".toc")
+$tocText = [IO.File]::ReadAllText((Join-Path $src 'PoogeyRaid\PoogeyRaid.toc')) -replace '(?m)^## Version:.*$', "## Version: $version"
+[IO.File]::WriteAllText($raidToc, $tocText)
+$stream = [IO.File]::Open($raidZip, [IO.FileMode]::CreateNew)
+try {
+    $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($pair in $raidFiles) {
+            $from = if ($pair[1] -eq 'PoogeyRaid/PoogeyRaid.toc') { $raidToc } else { Join-Path $src $pair[0] }
+            if (-not (Test-Path $from)) { throw "Missing file to package: $($pair[0])" }
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $pair[1])
+        }
+    }
+    finally { $archive.Dispose() }
+}
+finally { $stream.Dispose() }
+Remove-Item -LiteralPath $raidToc -ErrorAction SilentlyContinue
+Write-Output "Built $raidZip"
+
 if ($Publish) {
     Push-Location $src
     try {
@@ -123,13 +154,14 @@ if ($Publish) {
         if ((Invoke-Native 'git' @('push')) -ne 0) { throw "git push failed; nothing was published." }
         if (-not $Notes) { $Notes = "Poogey Tools $version for the WoW Forever client." }
         $Notes += "`n`n**Install:** download PoogeyTools-$version.zip below and unzip it into ``_forever_\Interface\AddOns``. " +
-            "Or, in WowUp, use **Get Addons > Install from URL** with $repoUrl"
+            "Or, in WowUp, use **Get Addons > Install from URL** with $repoUrl" +
+            "`n`n**Friends who only raid with you:** download PoogeyRaid-$version.zip instead and unzip it into the same folder (you get ``Interface\AddOns\PoogeyRaid``). ``/praid`` opens it."
         # Notes go through a file: Windows PowerShell 5.1 mangles double quotes
         # in arguments passed to programs.
         $notesFile = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-notes-" + [guid]::NewGuid() + ".md")
         [IO.File]::WriteAllText($notesFile, $Notes)
         try {
-            $code = Invoke-Native $gh @('release', 'create', "v$version", $zip, $json,
+            $code = Invoke-Native $gh @('release', 'create', "v$version", $zip, $raidZip, $json,
                 '--title', "Poogey Tools $version", '--notes-file', $notesFile, '--target', $commit)
         }
         finally { Remove-Item $notesFile -ErrorAction SilentlyContinue }

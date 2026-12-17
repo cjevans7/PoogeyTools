@@ -57,6 +57,18 @@ jobs:
             cp "$f" out/PoogeyTools/
           done
           (cd out && zip -qrX "PoogeyTools-$version.zip" PoogeyTools)
+          # Poogey Raid: the raid-only addon for friends. Its Crew.lua is
+          # the root Crew.lua (one source), its version is Poogey Tools'.
+          # Not in release.json: WowUp users of Poogey Tools must keep
+          # getting PoogeyTools; friends download this zip by hand.
+          mkdir -p out/PoogeyRaid
+          for f in PoogeyRaid/PoogeyRaid.toc PoogeyRaid/RaidCore.lua PoogeyRaid/RaidUI.lua PoogeyRaid/README.md; do
+            [ -f "$f" ] || { echo "Missing file to package: $f"; exit 1; }
+            cp "$f" out/PoogeyRaid/
+          done
+          cp Crew.lua out/PoogeyRaid/
+          sed -i "s/^## Version:.*/## Version: $version/" out/PoogeyRaid/PoogeyRaid.toc
+          (cd out && zip -qrX "PoogeyRaid-$version.zip" PoogeyRaid)
           # WowUp picks the zip by flavor: "forever" is the WoW Forever client
           # (older WowUp builds saw it as retail, "mainline"); "classic" covers
           # a folder added as Classic Era.
@@ -73,13 +85,15 @@ jobs:
             echo
             echo "**Install:** download PoogeyTools-$version.zip below and unzip it into \`_forever_\\Interface\\AddOns\`. You should end up with an \`Interface\\AddOns\\PoogeyTools\` folder. Or, in WowUp, use **Get Addons > Install from URL** with ${{ github.server_url }}/${{ github.repository }}"
             echo
+            echo "**Friends who only raid with you:** download PoogeyRaid-$version.zip instead and unzip it into the same folder (you get \`Interface\\AddOns\\PoogeyRaid\`). \`/praid\` opens it."
+            echo
             if [ -f RELEASE_NOTES.md ] && grep -qF "$version" RELEASE_NOTES.md; then
               cat RELEASE_NOTES.md
             else
               echo "::warning::RELEASE_NOTES.md doesn't mention $version; publishing without notes." >&2
             fi
           } > out/notes.md
-          gh release create "v$version" "out/PoogeyTools-$version.zip" out/release.json \
+          gh release create "v$version" "out/PoogeyTools-$version.zip" "out/PoogeyRaid-$version.zip" out/release.json \
             --title "Poogey Tools $version" --notes-file out/notes.md --target "${{ github.sha }}"
         env:
           GH_TOKEN: ${{ github.token }}

@@ -423,6 +423,19 @@ local function Build(parent)
         "Saves your whispers so they're still there after a /reload or next login. Unticking stops saving and forgets "
             .. "what's saved on THIS character, the Archive included (it asks first). Set it on each character.")
 
+    ---------------------------------------------------------------- raid crew
+    Heading("Raid crew")
+    Note("Friends who run Poogey Tools or Poogey Raid. You both add each other, then see who the other whispered.")
+    Row("Crew", "First names, separated by commas. Press Enter to save. Same as /poogey crew add <name>. "
+            .. "They have to add you too before anything is shared.", nil, nil, nil,
+        function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
+        function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end)
+    Check("Share everyone I whisper with my crew (not just Group tab whispers)",
+        function() return ns.CrewSharing and ns.CrewSharing() or false end,
+        function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,
+        "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (never what was said). "
+            .. "Left out: your own characters, Trade customers, enchant whispers, and anything while you're clocked in.")
+
     -------------------------------------------------------------- characters
     Heading("Characters")
     Check("Rep view: show every faction my characters have met",

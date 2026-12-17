@@ -1,0 +1,41 @@
+# Poogey Raid
+
+A small addon for building raids with friends on WoW Forever. It shows who
+anyone in your crew already whispered, and what they answered, so nobody
+asks the same person twice. It talks to friends who run Poogey Raid or the
+full Poogey Tools addon.
+
+## Install
+
+Unzip `PoogeyRaid-<version>.zip` into `_forever_\Interface\AddOns`. You
+should end up with an `Interface\AddOns\PoogeyRaid` folder. Log in (or
+`/reload`).
+
+If you also run Poogey Tools, you don't need this: Poogey Tools does the
+same thing (`/poogey crew`) and Poogey Raid stays off.
+
+## Use it
+
+1. Add each friend once: `/praid add Kel`. They add you too (`/praid add
+   YourName`, or `/poogey crew add YourName` in Poogey Tools). Nothing is
+   shared until you've both added each other.
+2. Whisper people as usual while you build the raid. Your crew sees who
+   you whispered and whether they answered, said yes, said no, were
+   invited or joined. Never what anyone said.
+3. `/praid` opens the window: your crew (green = connected right now) and
+   everyone the crew whispered in the last 2 hours, newest first.
+4. If you whisper someone a crew mate asked in the last 15 minutes, or
+   they whisper you, a "heads up" line in chat tells you who asked them.
+
+Your crew has to be in your guild or your group, or online with the addon,
+to swap news. Everything is forgotten after 2 hours.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/praid` | Open or close the window |
+| `/praid add <name>` / `remove <name>` | Add or remove a crew mate (first name) |
+| `/praid list` | List your crew and who's connected |
+| `/praid share off` / `share on` | Stop or start sharing who you whisper (or the tick box in the window) |
+| `/praid clear` | Forget who you whispered, here and on your crew's screens (or **Forget mine**) |

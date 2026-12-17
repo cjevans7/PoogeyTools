@@ -1,0 +1,803 @@
+-- PoogeyTools: Raid crew (shared by Poogey Tools and the raid-only addon)
+-- A crew is a short list of friends who also run Poogey Tools or Poogey
+-- Raid. Their addons tell each other who each of them has whispered while
+-- building a group, and how those players answered, so nobody spams the
+-- same person twice.
+--
+-- THIS FILE SHIPS IN TWO ADDONS. Poogey Tools loads it from its .toc; the
+-- raid-only addon (PoogeyRaid/ folder, built by the release) gets a copy
+-- of this same file. So it may only use this small host interface:
+--   ns.On, ns.Safe, ns.Print, ns.API.IsSecret, ns.API.InGroupWith,
+--   ns.API.GuildOnlineNames (optional), and ns.CrewStore() (the saved table;
+--   Poogey Tools' default is defined below).
+-- Optional host hooks, all guarded:
+--   ns.CrewSkip(name, text)  true: don't share this whisper (Trade customers...)
+--   ns.CrewChanged()         crew data changed: redraw
+--   ns.CrewHostVersion()     version string sent in hellos
+--   ns.CrewNewerSeen(ver, from)  a crew mate runs a newer version
+-- Nothing runs until the host calls ns.CrewStart() at login (the raid-only
+-- addon doesn't when Poogey Tools is loaded too, so only one answers).
+--
+-- Only who / when / how they answered is shared, never what was said.
+--
+-- Wire format (hidden addon whispers, prefix "PoogeyCrew", one message
+-- each, always under 255 bytes; every field untrusted and optional):
+--   H1 <tab> proto <tab> version <tab> reply(0/1)   hello
+--   C1 <tab> name,status,kind,ageSecs;name,...      MY contacts (sender's own)
+--   X1                                              forget all my contacts
+-- Ages, not timestamps, so the two PCs' clocks don't matter.
+--
+-- Saved (ns.CrewStore()): { members = { [key] = "Name" }, share = nil (on) / false,
+--   log = { [targetKey] = { [byKey] = { n = "Name", by = "Kel", at, s = status, k = kind } } } }
+-- byKey "@me" = your own entries.
+
+local _, ns = ...
+
+local PREFIX = "PoogeyCrew"
+local PROTO = 1
+local KEEP = 2 * 60 * 60          -- seconds a contact is remembered
+local RECENT = 15 * 60            -- "a crew mate just asked them" window
+local HEARD = 10 * 60             -- a member we heard from this recently is online
+local PING_EVERY = 5 * 60
+local FLUSH_DELAY = 5
+local SEND_INTERVAL = 0.35
+local MAX_QUEUE = 60
+local MAX_TOTAL = 300
+local MAX_PER_SENDER = 60
+local IN_PER_MIN = 100            -- entries accepted per sender per minute (a snapshot is up to 40)
+local SNAPSHOT_MAX = 40
+local MSG_MAX = 240
+local ME = "@me"
+
+local STATUS_RANK = { whispered = 1, replied = 2, no = 3, yes = 3, invited = 4, joined = 5 }
+local KINDS = { offer = true, join = true, ask = true, manual = true }
+local STATUS_TEXT = { whispered = "whispered", replied = "answered", yes = "said yes",
+    no = "said no", invited = "invited", joined = "joined" }
+
+local SendAddon = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+local RegisterPrefix = (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
+if RegisterPrefix then pcall(RegisterPrefix, PREFIX) end
+
+local started = false
+local heard = {}        -- member key -> { name = sender, at = time() }
+local snapSent = {}     -- member key -> true once our snapshot went out this session
+local lastReply = {}    -- member key -> time() we answered their hello
+local strangers = {}    -- non-member key -> true once we told you about them
+local pinged = {}       -- member key -> time() of our last whisper (for the offline filter)
+local inbound = {}      -- member key -> { minute, count }
+local justNoted = {}    -- target key -> GetTime() a Group button logged a whisper
+local headsUp = {}      -- target key -> time() we last printed a heads-up
+local pending = {}      -- target key -> true: my entries to send on the next flush
+local flushing = false
+local queue, pumping = {}, false
+
+local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret(v) or false end
+
+-- "Name-Surname" or "Name-Realm" -> "Name". Never compares the part after
+-- "-": on WoW Forever it's the surname, not a realm.
+local function Short(name)
+    if type(name) ~= "string" then return nil end
+    return name:match("^[^%-]+") or name
+end
+
+local function Key(name)
+    local s = Short(name)
+    s = s and strtrim(s)
+    if not s or s == "" then return nil end
+    return s:lower()
+end
+
+local function Pretty(name)
+    local s = strtrim(Short(name) or "")
+    return (s:sub(1, 1):upper() .. s:sub(2))
+end
+
+if not ns.CrewStore then
+    -- Poogey Tools: kept with the rest of its saved data.
+    function ns.CrewStore()
+        if not ns.db then return nil end
+        if type(ns.db.crew) ~= "table" then ns.db.crew = {} end
+        return ns.db.crew
+    end
+end
+
+local function Store()
+    local st = ns.CrewStore and ns.CrewStore()
+    if type(st) ~= "table" then return nil end
+    if type(st.members) ~= "table" then st.members = {} end
+    if type(st.log) ~= "table" then st.log = {} end
+    return st
+end
+
+local function Members()
+    local st = Store()
+    return st and st.members or {}
+end
+
+local function IsMember(name)
+    local k = Key(name)
+    return k ~= nil and Members()[k] ~= nil
+end
+
+function ns.CrewSharing()
+    local st = Store()
+    return not (st and st.share == false)
+end
+
+function ns.CrewSetSharing(on)
+    local st = Store()
+    if not st then return end
+    if on then st.share = nil else st.share = false end
+end
+
+local function Changed()
+    if ns.CrewChanged then pcall(ns.CrewChanged) end
+end
+
+---------------------------------------------------------------------------
+-- The log
+---------------------------------------------------------------------------
+-- Drops what's older than KEEP, then trims each sender to MAX_PER_SENDER
+-- and everything to MAX_TOTAL, oldest first.
+local function Prune()
+    local st = Store()
+    if not st then return end
+    local cutoff = time() - KEEP
+    local all, bySender = {}, {}
+    for tk, row in pairs(st.log) do
+        if type(row) ~= "table" then
+            st.log[tk] = nil
+        else
+            for bk, e in pairs(row) do
+                if type(e) ~= "table" or type(e.at) ~= "number" or e.at < cutoff then
+                    row[bk] = nil
+                else
+                    all[#all + 1] = { tk, bk, e.at }
+                    bySender[bk] = (bySender[bk] or 0) + 1
+                end
+            end
+            if next(row) == nil then st.log[tk] = nil end
+        end
+    end
+    local over = #all > MAX_TOTAL
+    for _, n in pairs(bySender) do if n > MAX_PER_SENDER then over = true end end
+    if not over then return end
+    table.sort(all, function(a, b) return a[3] > b[3] end)   -- newest first
+    local kept, perSender = 0, {}
+    for _, x in ipairs(all) do
+        local tk, bk = x[1], x[2]
+        perSender[bk] = (perSender[bk] or 0) + 1
+        if kept >= MAX_TOTAL or perSender[bk] > MAX_PER_SENDER then
+            local row = st.log[tk]
+            if row then
+                row[bk] = nil
+                if next(row) == nil then st.log[tk] = nil end
+            end
+        else
+            kept = kept + 1
+        end
+    end
+end
+
+local function Entry(targetKey, byKey)
+    local st = Store()
+    local row = st and st.log[targetKey]
+    local e = row and row[byKey]
+    if type(e) ~= "table" or type(e.at) ~= "number" or e.at < time() - KEEP then return nil end
+    return e
+end
+
+local function Put(targetKey, byKey, e)
+    local st = Store()
+    if not st then return end
+    local row = st.log[targetKey]
+    if type(row) ~= "table" then
+        row = {}
+        st.log[targetKey] = row
+    end
+    row[byKey] = e
+end
+
+-- Your own contact with `name` changed. Never lowers the status
+-- (a reply after an invite stays "invited"); yes and no replace each other.
+local function NoteMine(name, kind, status)
+    local tk = Key(name)
+    if not tk or not STATUS_RANK[status] then return end
+    local e = Entry(tk, ME)
+    local now = time()
+    if e then
+        if (STATUS_RANK[status] or 0) >= (STATUS_RANK[e.s] or 0) then e.s = status end
+        if kind ~= "manual" or not KINDS[e.k] then e.k = kind end
+        if status == "whispered" then e.at = now end
+    else
+        Put(tk, ME, { n = Pretty(name), by = "you", at = now, s = status, k = kind })
+    end
+    pending[tk] = true
+    Prune()
+    Changed()
+end
+
+-- The newest entry for `name` by a crew mate (not you) within `window`
+-- seconds (default KEEP), or nil.
+local function MateEntry(name, window)
+    local tk = Key(name)
+    local st = Store()
+    local row = tk and st and st.log[tk]
+    if type(row) ~= "table" then return nil end
+    local best
+    local since = time() - (window or KEEP)
+    for bk, e in pairs(row) do
+        if bk ~= ME and type(e) == "table" and type(e.at) == "number" and e.at >= since
+            and (not best or e.at > best.at) then
+            best = e
+        end
+    end
+    return best
+end
+
+local function Ago(t)
+    local d = math.max(0, time() - (t or 0))
+    if d < 60 then return "just now" end
+    if d < 3600 then return math.floor(d / 60) .. "m ago" end
+    return math.floor(d / 3600) .. "h ago"
+end
+
+local function Describe(e)
+    return (e.by or "?") .. " whispered " .. (e.n or "them") .. " " .. Ago(e.at)
+        .. ((e.s and e.s ~= "whispered") and (" (" .. (STATUS_TEXT[e.s] or e.s) .. ")") or "")
+end
+
+-- "Kel whispered Bob 4m ago (said no)" for a crew entry.
+ns.CrewDescribe = Describe
+
+---------------------------------------------------------------------------
+-- Sending
+---------------------------------------------------------------------------
+-- Result codes that mean "try again shortly" (newer clients return an enum;
+-- older ones return false on any failure). Same as Sync.lua.
+local RETRY = { [3] = true, [8] = true }   -- AddonMessageThrottle, ChannelThrottle
+
+local function Pump()
+    local item = queue[1]
+    if not item then
+        pumping = false
+        return
+    end
+    local ok, result = true, nil
+    if SendAddon then ok, result = pcall(SendAddon, PREFIX, item.text, "WHISPER", item.to) end
+    pinged[Key(item.to) or ""] = time()
+    if not ok or result == nil or result == true or result == 0 then
+        table.remove(queue, 1)   -- sent (or the call itself failed: don't retry that)
+        C_Timer.After(SEND_INTERVAL, ns.Safe(Pump))
+    else
+        item.tries = (item.tries or 0) + 1
+        if item.tries >= 5 or (type(result) == "number" and not RETRY[result]) then
+            table.remove(queue, 1)
+        end
+        C_Timer.After(1.5, ns.Safe(Pump))
+    end
+end
+
+local function Queue(to, text)
+    if not started or type(to) ~= "string" or #queue >= MAX_QUEUE then return end
+    queue[#queue + 1] = { to = to, text = text }
+    if not pumping then
+        pumping = true
+        Pump()
+    end
+end
+
+-- Members who are online right now, as far as we can tell: in your group,
+-- online in your guild, or heard from in the last few minutes.
+-- Returns { [key] = name to whisper }.
+local function OnlineMembers()
+    local out = {}
+    local guild = ns.API.GuildOnlineNames and ns.API.GuildOnlineNames() or nil
+    local now = time()
+    for k, display in pairs(Members()) do
+        local h = heard[k]
+        if h and now - h.at < HEARD then
+            out[k] = h.name
+        elseif ns.API.InGroupWith(display) then
+            out[k] = display
+        elseif type(guild) == "table" and guild[k] then
+            out[k] = guild[k]
+        end
+    end
+    return out, guild
+end
+
+local function Hello(to, reply)
+    local ver = ns.CrewHostVersion and ns.CrewHostVersion() or "?"
+    ver = tostring(ver):gsub("[\t;,]", ""):sub(1, 20)
+    Queue(to, "H1\t" .. PROTO .. "\t" .. ver .. "\t" .. (reply and "1" or "0"))
+end
+
+local function Field(s) return (tostring(s or ""):gsub("[,;\t|]", "")) end
+
+-- Packs my entries (target keys in `keys`) into as few messages as fit.
+local function Pack(keys)
+    local msgs, cur = {}, "C1\t"
+    local now = time()
+    for _, tk in ipairs(keys) do
+        local e = Entry(tk, ME)
+        if e then
+            local item = Field(e.n) .. "," .. Field(e.s) .. "," .. Field(e.k) .. "," .. math.max(0, now - e.at)
+            if #cur + #item + 1 > MSG_MAX and cur ~= "C1\t" then
+                msgs[#msgs + 1] = cur
+                cur = "C1\t"
+            end
+            cur = cur .. (cur == "C1\t" and "" or ";") .. item
+        end
+    end
+    if cur ~= "C1\t" then msgs[#msgs + 1] = cur end
+    return msgs
+end
+
+local function SendTo(to, msgs)
+    for _, m in ipairs(msgs) do Queue(to, m) end
+end
+
+local function Snapshot(to)
+    local st = Store()
+    if not st then return end
+    local mine = {}
+    for tk, row in pairs(st.log) do
+        local e = type(row) == "table" and row[ME]
+        if type(e) == "table" and type(e.at) == "number" and e.at >= time() - KEEP then
+            mine[#mine + 1] = { tk, e.at }
+        end
+    end
+    table.sort(mine, function(a, b) return a[2] > b[2] end)
+    local keys = {}
+    for i = 1, math.min(#mine, SNAPSHOT_MAX) do keys[i] = mine[i][1] end
+    SendTo(to, Pack(keys))
+end
+
+local function Flush()
+    flushing = false
+    if not started then return end
+    local keys = {}
+    for tk in pairs(pending) do keys[#keys + 1] = tk end
+    wipe(pending)
+    if #keys == 0 then return end
+    local msgs = Pack(keys)
+    if #msgs == 0 then return end
+    for _, to in pairs((OnlineMembers())) do SendTo(to, msgs) end
+end
+
+local function ScheduleFlush()
+    if flushing or not started then return end
+    flushing = true
+    C_Timer.After(FLUSH_DELAY, ns.Safe(Flush))
+end
+
+---------------------------------------------------------------------------
+-- Receiving
+---------------------------------------------------------------------------
+local function Allow(k, n)
+    local minute = math.floor(time() / 60)
+    local b = inbound[k]
+    if not b or b.minute ~= minute then
+        b = { minute = minute, count = 0 }
+        inbound[k] = b
+    end
+    if b.count + n > IN_PER_MIN then return false end
+    b.count = b.count + n
+    return true
+end
+
+local function OnContacts(fromKey, fromName, body)
+    local now = time()
+    local myKey = Key(UnitName("player"))
+    local any = false
+    for item in body:gmatch("[^;]+") do
+        local name, status, kind, age = item:match("^([^,]+),([^,]*),([^,]*),(%d+)$")
+        age = tonumber(age)
+        if name and STATUS_RANK[status] and age and age <= KEEP and #name <= 24 and not name:find("[%s|]")
+            and Allow(fromKey, 1) then
+            local tk = Key(name)
+            if tk and tk ~= myKey and tk ~= fromKey then
+                Put(tk, fromKey, { n = Pretty(name), by = Pretty(fromName), at = now - age,
+                    s = status, k = KINDS[kind] and kind or "manual" })
+                any = true
+            end
+        end
+    end
+    if any then
+        Prune()
+        Changed()
+    end
+end
+
+local function ForgetFrom(fromKey)
+    local st = Store()
+    if not st then return end
+    for tk, row in pairs(st.log) do
+        if type(row) == "table" then
+            row[fromKey] = nil
+            if next(row) == nil then st.log[tk] = nil end
+        end
+    end
+    Changed()
+end
+
+-- Is version a newer than b? ("2.13.0" vs "2.12.1")
+local function Newer(a, b)
+    local pa, pb = {}, {}
+    for n in tostring(a):gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+    for n in tostring(b):gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+    if #pa == 0 or #pb == 0 then return false end
+    for i = 1, math.max(#pa, #pb) do
+        local x, y = pa[i] or 0, pb[i] or 0
+        if x ~= y then return x > y end
+    end
+    return false
+end
+
+ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
+    if not started then return end
+    if IsSecret(prefix) or IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
+    if prefix ~= PREFIX or channel ~= "WHISPER" or type(text) ~= "string" or type(sender) ~= "string" then return end
+    local k = Key(sender)
+    if not k or k == Key(UnitName("player")) then return end
+    local kind = text:sub(1, 2)
+    if not IsMember(sender) then
+        -- Someone added you: say so once, so you can add them back.
+        if kind == "H1" and not strangers[k] then
+            strangers[k] = true
+            local n = Pretty(sender)
+            ns.Print(n .. " added you to their raid crew. Type /poogey crew add " .. n
+                .. " (Poogey Raid: /praid add " .. n .. ") to share who you've both whispered.")
+        end
+        return
+    end
+    -- Pings come every PING_EVERY once HEARD has passed: only a longer
+    -- silence means they went away and need our snapshot again.
+    local wasOnline = heard[k] and time() - heard[k].at < HEARD + PING_EVERY + 60
+    heard[k] = { name = sender, at = time() }
+    if kind == "H1" then
+        local _, ver, reply = text:match("^H1\t(%d+)\t([^\t]*)\t([01])")
+        if ver and ns.CrewNewerSeen and Newer(ver, ns.CrewHostVersion and ns.CrewHostVersion() or "0") then
+            pcall(ns.CrewNewerSeen, ver, Pretty(sender))
+        end
+        if reply ~= "1" and (not lastReply[k] or time() - lastReply[k] > 60) then
+            lastReply[k] = time()
+            Hello(sender, true)
+        end
+        if not snapSent[k] or not wasOnline then
+            snapSent[k] = true
+            Snapshot(sender)
+        end
+        Changed()
+    elseif kind == "C1" then
+        local body = text:match("^C1\t(.*)$")
+        if body then OnContacts(k, sender, body) end
+    elseif kind == "X1" then
+        ForgetFrom(k)
+    end
+end)
+
+-- Whispering a crew mate who went offline makes the game say "No player
+-- named X is currently playing": hide that for names we just pinged.
+local notFound
+if ERR_CHAT_PLAYER_NOT_FOUND_S then
+    local escaped = ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    notFound = "^" .. escaped:gsub("%%%%s", "(.+)") .. "$"
+end
+if ChatFrame_AddMessageEventFilter then
+    ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, msg)
+        if not notFound or type(msg) ~= "string" or IsSecret(msg) then return false end
+        local name = msg:match(notFound)
+        local k = name and Key(name)
+        local t = k and pinged[k]
+        if t and time() - t < 60 and Members()[k] then
+            heard[k] = nil
+            return true
+        end
+        return false
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Your whispers and their answers
+---------------------------------------------------------------------------
+local NO_WORDS = { no = true, nope = true, nah = true, dont = true, ["don't"] = true, ["not"] = true,
+    full = true, found = true, already = true, sorry = true, pass = true }
+local YES_WORDS = { inv = true, invite = true, invy = true, yes = true, yep = true, yeah = true, yea = true,
+    ya = true, y = true, sure = true, ok = true, okay = true, k = true, pls = true, plz = true, please = true,
+    down = true, ["i'm"] = true, im = true }
+
+local function Answer(text)
+    local plain = text:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local yes = false
+    for w in plain:gmatch("[%a']+") do
+        if NO_WORDS[w] then return "no" end
+        if YES_WORDS[w] then yes = true end
+    end
+    if yes and #strtrim(plain) <= 30 then return "yes" end
+    return "replied"
+end
+
+local function HeadsUp(name)
+    local k = Key(name)
+    if not k then return end
+    local e = MateEntry(name, RECENT)
+    if not e then return end
+    if headsUp[k] and time() - headsUp[k] < RECENT then return end
+    headsUp[k] = time()
+    ns.Print("|cffffd100heads up:|r " .. Describe(e) .. ".")
+end
+
+-- A Poogey Tools button (Group tab) just whispered or invited `name`.
+-- kind: offer / join / ask; status: whispered / invited.
+function ns.CrewNoteSent(name, kind, status)
+    if not started then return end
+    local k = Key(name)
+    if not k or IsMember(name) then return end
+    justNoted[k] = GetTime()
+    headsUp[k] = time()   -- the Whisper button already warned
+    NoteMine(name, KINDS[kind] and kind or "manual", status or "whispered")
+    ScheduleFlush()
+end
+
+ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
+    if not started or type(text) ~= "string" or type(target) ~= "string" or IsSecret(text) or IsSecret(target) then return end
+    local k = Key(target)
+    if not k or IsMember(target) or k == Key(UnitName("player")) then return end
+    if next(Members()) == nil then return end
+    HeadsUp(target)
+    if justNoted[k] and GetTime() - justNoted[k] < 5 then return end   -- the Group button logged it
+    if not ns.CrewSharing() then return end
+    if ns.API.InGroupWith(target) then return end   -- already in your group: not raid building
+    if ns.CrewSkip and ns.CrewSkip(target, text) then return end
+    NoteMine(target, "manual", "whispered")
+    ScheduleFlush()
+end)
+
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
+    if not started or type(text) ~= "string" or type(sender) ~= "string" or IsSecret(text) or IsSecret(sender) then return end
+    local k = Key(sender)
+    if not k or IsMember(sender) then return end
+    local e = Entry(k, ME)
+    if e then
+        local before = e.s
+        NoteMine(sender, e.k or "manual", Answer(text))
+        if e.s ~= before then ScheduleFlush() end
+    elseif next(Members()) ~= nil then
+        HeadsUp(sender)
+    end
+end)
+
+local function RosterChanged()
+    if not started then return end
+    local st = Store()
+    if not st then return end
+    local any = false
+    for tk, row in pairs(st.log) do
+        local e = type(row) == "table" and row[ME]
+        if type(e) == "table" and e.s ~= "joined" and type(e.n) == "string" and e.at >= time() - KEEP
+            and ns.API.InGroupWith(e.n) then
+            e.s = "joined"
+            pending[tk] = true
+            any = true
+        end
+    end
+    if any then
+        Changed()
+        ScheduleFlush()
+    end
+end
+ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
+ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
+ns.On("RAID_ROSTER_UPDATE", RosterChanged)
+
+---------------------------------------------------------------------------
+-- What the windows show
+---------------------------------------------------------------------------
+-- Short tag for a Group row: "Kel 4m: no", or nil when no crew mate
+-- contacted them in the last 2 hours. recent: within 15 minutes.
+function ns.CrewTag(name)
+    local e = MateEntry(name)
+    if not e then return nil end
+    local mins = math.floor(math.max(0, time() - e.at) / 60)
+    local s = e.s == "whispered" and "" or (": " .. (e.s == "replied" and "answered" or e.s))
+    return (e.by or "?") .. " " .. (mins < 1 and "now" or (mins .. "m")) .. s, time() - e.at < RECENT
+end
+
+-- Every crew contact with `name` (yours first), as tooltip lines.
+function ns.CrewLines(name)
+    local tk = Key(name)
+    local st = Store()
+    local row = tk and st and st.log[tk]
+    local lines = {}
+    if type(row) ~= "table" then return lines end
+    local list = {}
+    for bk, e in pairs(row) do
+        if type(e) == "table" and type(e.at) == "number" and e.at >= time() - KEEP then
+            list[#list + 1] = { bk == ME, e }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a[1] ~= b[1] then return a[1] end
+        return a[2].at > b[2].at
+    end)
+    for _, x in ipairs(list) do lines[#lines + 1] = Describe(x[2]) end
+    return lines
+end
+
+-- A crew mate whispered `name` in the last 15 minutes: their entry.
+function ns.CrewRecent(name)
+    return MateEntry(name, RECENT)
+end
+
+-- Every remembered contact, newest first: { name, by, at, status, mine }.
+function ns.CrewList()
+    local st = Store()
+    local out = {}
+    if not st then return out end
+    local cutoff = time() - KEEP
+    for _, row in pairs(st.log) do
+        if type(row) == "table" then
+            for bk, e in pairs(row) do
+                if type(e) == "table" and type(e.at) == "number" and e.at >= cutoff then
+                    out[#out + 1] = { name = e.n or "?", by = e.by or "?", at = e.at,
+                        status = STATUS_TEXT[e.s] or "?", mine = bk == ME }
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.at > b.at end)
+    return out
+end
+
+-- Members with whether we've heard from their addon lately, sorted.
+function ns.CrewMembers()
+    local out = {}
+    local now = time()
+    for k, display in pairs(Members()) do
+        out[#out + 1] = { name = display, online = heard[k] ~= nil and now - heard[k].at < HEARD }
+    end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+
+function ns.CrewMembersText()
+    local names = {}
+    for _, m in ipairs(ns.CrewMembers()) do names[#names + 1] = m.name end
+    return table.concat(names, ", ")
+end
+
+---------------------------------------------------------------------------
+-- Adding and removing crew
+---------------------------------------------------------------------------
+local function Add(name)
+    local k = Key(name)
+    if not k or #k < 2 or #k > 24 or k:find("[%s,;|]") then return false end
+    if k == Key(UnitName("player")) then return false end
+    local m = Members()
+    if m[k] then return true end
+    m[k] = Pretty(name)
+    -- Say hello if they look online (group or guild), so they hear about it.
+    local online = OnlineMembers()
+    if online[k] then Hello(online[k], false) end
+    return true
+end
+
+local function Remove(name)
+    local k = Key(name)
+    local m = Members()
+    if not k or not m[k] then return false end
+    m[k] = nil
+    heard[k], snapSent[k] = nil, nil
+    ForgetFrom(k)
+    return true
+end
+
+-- The Settings page's crew box: "Kel, Dupp".
+function ns.CrewSetMembersText(text)
+    local want = {}
+    for part in tostring(text or ""):gmatch("[^,%s]+") do
+        local k = Key(part)
+        if k then want[k] = part end
+    end
+    for k, display in pairs(Members()) do
+        if not want[k] then Remove(display) end
+    end
+    for k, part in pairs(want) do
+        if not Members()[k] then Add(part) end
+    end
+    Changed()
+end
+
+-- Forget your own contacts here and on your crew mates' screens.
+function ns.CrewClearMine()
+    local st = Store()
+    if not st then return end
+    for tk, row in pairs(st.log) do
+        if type(row) == "table" then
+            row[ME] = nil
+            if next(row) == nil then st.log[tk] = nil end
+        end
+    end
+    wipe(pending)
+    for _, to in pairs((OnlineMembers())) do Queue(to, "X1") end
+    Changed()
+end
+
+-- Slash command body, shared by /poogey crew and /praid. cmd = how to
+-- type it ("/poogey crew" or "/praid") for the help lines.
+function ns.CrewCommand(arg, cmd)
+    local verb, rest = strtrim(arg or ""):match("^(%S*)%s*(.-)$")
+    verb = (verb or ""):lower()
+    if verb == "add" and rest ~= "" then
+        if Add(rest) then
+            ns.Print(Pretty(rest) .. " is in your raid crew. They need to add you too (" .. cmd .. " add "
+                .. Pretty(UnitName("player") or "you") .. ") before anything is shared.")
+        else
+            ns.Print("can't add \"" .. rest .. "\": type just the character's first name.")
+        end
+        Changed()
+    elseif (verb == "remove" or verb == "del") and rest ~= "" then
+        ns.Print(Remove(rest) and (Pretty(rest) .. " left your raid crew.") or (Pretty(rest) .. " isn't in your raid crew."))
+        Changed()
+    elseif verb == "share" then
+        local on = rest:lower() ~= "off"
+        ns.CrewSetSharing(on)
+        ns.Print(on and "sharing who you whisper with your raid crew." or "not sharing your whispers any more (Group tab buttons still are).")
+        Changed()
+    elseif verb == "clear" then
+        ns.CrewClearMine()
+        ns.Print("forgot who you whispered, here and on your crew's screens.")
+    else
+        local list = ns.CrewMembers()
+        if #list == 0 then
+            ns.Print("your raid crew is empty. " .. cmd .. " add <name> adds a friend who also runs Poogey Tools or Poogey Raid.")
+            return
+        end
+        local parts = {}
+        for _, m in ipairs(list) do
+            parts[#parts + 1] = m.online and ("|cff40ff40" .. m.name .. "|r") or ("|cff999999" .. m.name .. "|r")
+        end
+        ns.Print("raid crew: " .. table.concat(parts, ", ") .. " (green = connected). "
+            .. #ns.CrewList() .. " contacts in the last 2 hours. Sharing your whispers: "
+            .. (ns.CrewSharing() and "on" or "off") .. ".")
+        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " clear (forget yours)")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Start (called once by the host at login)
+---------------------------------------------------------------------------
+local function Ping()
+    if not started then return end
+    local online = OnlineMembers()
+    local now = time()
+    for k, display in pairs(Members()) do
+        local h = heard[k]
+        if not (h and now - h.at < HEARD) then
+            -- Not seen in your group or guild: try anyway, once per ping
+            -- (a friend in another guild; the "not online" message is hidden).
+            Hello(online[k] or display, false)
+        end
+    end
+end
+
+function ns.CrewStart()
+    if started then return end
+    if not Store() then return end
+    started = true
+    Prune()
+    C_Timer.After(10, ns.Safe(Ping))
+    if C_Timer.NewTicker then
+        C_Timer.NewTicker(PING_EVERY, ns.Safe(Ping))
+    else
+        local function Again()
+            Ping()
+            C_Timer.After(PING_EVERY, ns.Safe(Again))
+        end
+        C_Timer.After(PING_EVERY, ns.Safe(Again))
+    end
+end
+
+function ns.CrewStarted() return started end
