@@ -1017,7 +1017,15 @@ characters in, or straight away from your other account once linked.
   the others a few seconds later, and when two people change the same
   thing the newest change wins. It only writes things down: it never gives, rolls for or disenchants an
   item, so hand the item over yourself.
-  - **Reserves:** pick a boss and an item (**Boss**, **Items**, click
+  - **How the pages read:** buttons with a small arrow open a list.
+    A greyed-out button can't be used right now, and its tooltip says
+    why. Once a raid has locked reserves or a drop, Loot opens on
+    **Drops & rolls**.
+  - **Reserves:** the left of the button row adds one reserve by hand,
+    the right (**Whole raid**) runs it for everyone, in the order of the
+    night: **Announce**, **Take !sr**, **Post list**, **Lock**. The list
+    is sorted by player. By hand: pick a boss and an item (**Boss**
+    opens that boss's **Items** list straight away; or click
     the item box and Shift-click an item, or type part of the item's
     name in the box), pick a **Player**, then
     **Reserve** (soft reserve; how many each player gets is the None / 1
@@ -1062,9 +1070,13 @@ characters in, or straight away from your other account once linked.
       click **Take !sr** to collect picks by whisper again.
     The list shows who still has to pick and items more than one player
     wants.
-  - **Drops & rolls:** **Last loot** lists the rare and better items from
+  - **Drops & rolls:** the **Next:** line at the top of the list says
+    what to click. The first button row is the drop and its roll, the
+    second is who gets it. **Last loot** lists the rare and better items from
     the last corpse you looted; pick one (or a boss and item) and click
-    **Add drop**, once per copy. **Start roll** announces the item and
+    **Add drop**, once per copy. A single waiting drop is selected by
+    itself; with several, click **Select** or anywhere on the drop's
+    line. **Start roll** announces the item and
     roll rules in raid or party chat, then watches chat for three
     minutes: `/roll 100` is main spec, `/roll 99` is off spec, main spec
     beats off spec, a player's first roll counts. On a reserved item only
@@ -1073,7 +1085,7 @@ characters in, or straight away from your other account once linked.
     new round for the tied players. When the three minutes
     are up no more rolls are taken, but the ones made stay until you
     click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
-    roll chat missed next to **Add roll** before the three minutes end. Outside a roll, pick a
+    roll chat missed under **Missed roll** (pick the **Player** first) before the three minutes end. Outside a roll, pick a
     **Player** and click **Award** to give it without a roll;
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
     first, and a saved result can't be changed. If a crew mate saves a

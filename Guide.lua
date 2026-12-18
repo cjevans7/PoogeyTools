@@ -176,7 +176,7 @@ local SECTIONS = {
             "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",
             "Set reserves on *Roster*. In *Loot*, click *Announce* to collect *!sr* picks. *Lock* and *Unlock* announce changes. *Post list* shares the list.",
             "On *Reserves*, click *Reply* to answer whispers asking for all soft reserves (`!srs`), their own (`!mysr`) or someone's picks (`!srs Kel`).",
-            "*Start roll* and *Reroll* announce in raid or party chat. *Award* records the winner. Hand over the item yourself. In practice, Shift-click *Simulate* for a tie.",
+            "Under *Drops & rolls* the *Next:* line says what to click, and greyed buttons say why in their tooltip. *Start roll* and *Reroll* announce in raid or party chat. *Award* only records the winner: hand over the item yourself. In practice, Shift-click *Simulate* for a tie.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },

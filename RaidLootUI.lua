@@ -44,7 +44,32 @@ local function Button(f, x, y, w, title, tip, fn)
         ns.RefreshRaidLoot()
     end, tip, false, 22)
     b:SetPoint("TOPLEFT", x, -y)
+    -- A greyed-out button still shows its tooltip.
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     return b
+end
+-- A thin upright line between two groups of buttons on one bar.
+local function Divider(f, x)
+    local t = f:CreateTexture(nil, "ARTWORK")
+    t:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t:SetVertexColor(1, 1, 1, 0.18)
+    t:SetSize(1, 18)
+    t:SetPoint("TOPLEFT", x, -2)
+end
+-- A tooltip that also says why its button is greyed out right now, and
+-- (named) which drop it would act on. Able() sets both for one button.
+local greyed, selected = {}, nil
+local function Tips(key, text, named)
+    return function()
+        local t = text
+        if named and selected then t = t .. "\n\nSelected: " .. selected end
+        if greyed[key] then t = t .. "\n\n|cffff7777Not now: " .. greyed[key] .. "|r" end
+        return t
+    end
+end
+local function Able(key, reason)
+    greyed[key] = reason or nil
+    ui[key]:SetEnabled(not reason)
 end
 local function Line(parent, x, y, right)
     local t = kit.label(parent)
@@ -116,11 +141,20 @@ local function Items(button, list, autoBoss)
     end
     Choose(button, opts, function(id) PickItem(id, autoBoss) end)
 end
+-- The loot list of the boss in the Boss box.
+local function BossItems(button)
+    for _, e in ipairs(plan and L.Tables(plan.raid) or {}) do
+        if e[1] == ui.boss:GetText() then Items(button, e[2]); return end
+    end
+    ns.Print("Choose a boss from the Boss list first.")
+end
 local function BuildInputs()
     local f = Bar(28, true)
     ui.inputs = f
-    Button(f, 4, 0, 52, "Boss", "Pick a boss to browse its loot, or type a boss in the box.", function(self)
+    local items
+    ns.Skin.ChoiceButton(Button(f, 4, 0, 62, "Boss", "Pick a boss: its loot list opens next. For anything else that dropped loot, type its name in the box.", function(self)
         local choices = {}
+        L.Warm(plan.raid)   -- ask for the item names now, for the list that opens next
         for _, e in ipairs(L.Tables(plan.raid)) do
             choices[#choices+1] = { e[1], e[1], ui.boss:GetText() == e[1] }
         end
@@ -128,19 +162,16 @@ local function BuildInputs()
             ui.boss:SetText(name)
             ui.boss:ClearFocus()
             ui.item:SetText("")
+            BossItems(items)   -- straight on to what this boss drops
         end)
-    end)
-    ui.boss = kit.edit(f, 144, 48)
-    ui.boss:SetPoint("TOPLEFT", 64, -1)
+    end))
+    ui.boss = kit.edit(f, 104, 48)
+    ui.boss:SetPoint("TOPLEFT", 74, -1)
     kit.tip(ui.boss, "Boss or other source for the next drop. You can type any name here.")
-    Button(f, 218, 0, 60, "Items", "Choose from what this boss can drop. If a line says Item and a number, its name is still loading: open the list again.", function(self)
-        for _, e in ipairs(L.Tables(plan.raid)) do
-            if e[1] == ui.boss:GetText() then Items(self, e[2]); return end
-        end
-        ns.Print("Choose a boss from the Boss list first.")
-    end)
-    ui.item = kit.edit(f, 96, 250)
-    ui.item:SetPoint("TOPLEFT", 286, -1)
+    items = Button(f, 186, 0, 66, "Items", "Choose from what the boss in the box can drop. If a line says Item and a number, its name is still loading: open the list again.", BossItems)
+    ns.Skin.ChoiceButton(items)
+    ui.item = kit.edit(f, 100, 250)
+    ui.item:SetPoint("TOPLEFT", 260, -1)
     kit.tip(ui.item, "The item. Pick it with Items or Last loot, click in this box and Shift-click the item in your bags or in chat, or type part of its name. A name that isn't on this raid's loot list is used as typed, for something the list doesn't have.")
     for _, box in ipairs({ ui.item, ui.boss }) do
         box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -151,57 +182,80 @@ local function BuildInputs()
             if ui.item:IsVisible() and ui.item:HasFocus() and L.Item(text) then PickItem(L.Item(text), true) end
         end)
     end
-    ui.seen = Button(f, 390, 0, 96, "Last loot", "Rare and better items from the last corpse or chest you looted in your group. The boss is filled in when the addon knows it: check it.", function(self)
+    ui.seen = Button(f, 368, 0, 112, "Last loot", "Rare and better items from the last corpse or chest you looted in your group. The boss is filled in when the addon knows it: check it.", function(self)
         Items(self, L.Seen(plan), true)
     end)
-    ui.itemText = Line(f, 492, 4, 4)
+    ns.Skin.ChoiceButton(ui.seen)
+    ui.itemText = Line(f, 486, 4, 4)
 
+    -- Reserves: one by hand on the left, the whole raid's on the right, in
+    -- the order of the night (announce, collect, post the list, lock).
     f = Bar(54, true)
     ui.sr = f
-    ui.srPlayer = Button(f, 4, 0, 108, "Player", "Choose yourself, a group member or a player marked Coming.", Who)
-    Button(f, 115, 0, 66, "Reserve", "Soft reserve the item above for this player. How many each player gets is set on Roster.", function()
+    ui.srPlayer = Button(f, 4, 0, 104, "Player", "Who the reserve is for: yourself, a group member or a player marked Coming.", Who)
+    ns.Skin.ChoiceButton(ui.srPlayer)
+    ui.reserve = Button(f, 111, 0, 66, "Reserve", Tips("reserve", "Soft reserve the item above for this player. How many each player gets is set on Roster."), function()
         Reserve(false)
     end)
-    Button(f, 184, 0, 90, "Hard reserve", "Keep the item above for this player only: nobody rolls on it. Doesn't count against their soft reserves.", function()
+    ui.hard = Button(f, 180, 0, 90, "Hard reserve", Tips("hard", "Keep the item above for this player only: nobody rolls on it. Doesn't count against their soft reserves."), function()
         Reserve(true)
     end)
-    ui.collect = Button(f, 277, 0, 86, "Take !sr", "While this is on, a whisper to you that says !sr and an item (its name or part of it, a link, or its number) from someone in your group or marked Coming adds their reserve. One item per whisper. Nothing is whispered back: chat tells you what was added, and a name that fits several items or none is not added. Click again to stop.", function()
+    Divider(f, 278)
+    local whole = kit.label(f)
+    whole:SetPoint("TOPLEFT", 286, -5)
+    whole:SetText("|cffaaaaaaWhole raid|r")
+    Button(f, 352, 0, 74, "Announce", "Post one line in raid or party chat. While reserves are open it says so and how to whisper one to you (and starts taking !sr whispers here). While they are locked it says they are locked. Anyone in the crew can click it, whenever they like. Never posts in practice.", function()
+        Say(L.Tell(run))
+    end)
+    ui.collect = Button(f, 429, 0, 76, "Take !sr", Tips("collect", "While this is on, a whisper to you that says !sr and an item (its name or part of it, a link, or its number) from someone in your group or marked Coming adds their reserve. One item per whisper. Nothing is whispered back: chat tells you what was added, and a name that fits several items or none is not added. Click again to stop."), function()
         if L.Demo() then ns.Print("Practice ignores all whispers."); return end
         if L.Locked(run) then ns.Print("Reserves are locked. Click Unlock first."); return end
         if L.Limit(plan) == 0 then ns.Print("Set 1 or 2 reserves each on Roster first."); return end
         L.Collect(run, not L.Open(run))
     end)
-    Button(f, 366, 0, 76, "Announce", "Post one line in raid or party chat. While reserves are open it says so and how to whisper one to you (and starts taking !sr whispers here). While they are locked it says they are locked. Anyone in the crew can click it, whenever they like. Never posts in practice.", function()
-        Say(L.Tell(run))
-    end)
-    Button(f, 445, 0, 70, "Post list", "Post every reserve in raid or party chat: each item with who reserved it, in as few lines as fit (8 at most). Anyone in the crew can click it. Never posts in practice.", function()
+    ui.post = Button(f, 508, 0, 66, "Post list", Tips("post", "Post every reserve in raid or party chat: each item with who reserved it, in as few lines as fit (8 at most). Anyone in the crew can click it. Never posts in practice."), function()
         Say(L.Post(run))
     end)
-    ui.lock = Button(f, 518, 0, 62, "Lock", "Lock or unlock reserves for your crew and announce the change in raid or party chat. Lookups still work. After unlocking, click Take !sr to collect again. Practice gives a private preview.", function()
+    ui.lock = Button(f, 577, 0, 58, "Lock", "Lock or unlock reserves for your crew and announce the change in raid or party chat. Lookups still work. After unlocking, click Take !sr to collect again. Practice gives a private preview.", function()
         Say(L.ToggleLockFromButton(run))
     end)
 
+    -- Drops: this bar is the drop and its roll, the next one is who gets it.
     f = Bar(54, true)
     ui.drops = f
-    ui.add = Button(f, 4, 0, 84, "Add drop", "Add the item above as a drop from the boss above. Add it once for each copy that dropped.", function()
+    ui.add = Button(f, 4, 0, 80, "Add drop", "Add the item above as a drop from the boss above. Add it once for each copy that dropped.", function()
         local i, why = L.Add(run, (ItemPicked()), ui.boss:GetText())
         if i then
             if not L.Active(run) then picked, player = i, nil end
             ui.item:SetText("")
         else ns.Print(why) end
     end)
-    ui.start = Button(f, 92, 0, 82, "Start roll", "Announce this drop and the roll rules in raid or party chat. Watch rolls for three minutes and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", function()
+    Divider(f, 92)
+    ui.start = Button(f, 100, 0, 78, "Start roll", Tips("start", "Announce the selected drop and the roll rules in raid or party chat. Watch rolls for three minutes and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", true), function()
         local a = L.Active(run)
         Say(L.StartFromButton(run, picked, a ~= nil))
     end)
-    ui.announce = Button(f, 178, 0, 86, "Announce", "Repeat the roll request in raid or party chat. Wait four seconds between posts.", function() Say(L.Announce(run)) end)
-    ui.simulate = Button(f, 178, 0, 86, "Simulate", "Roll for eligible practice players who haven't rolled yet. Shift-click in a fresh round to force a tie. Nothing goes to chat.", function()
+    ui.announce = Button(f, 181, 0, 76, "Announce", "Repeat the roll request in raid or party chat. Wait four seconds between posts.", function() Say(L.Announce(run)) end)
+    ui.simulate = Button(f, 181, 0, 76, "Simulate", "Roll for eligible practice players who haven't rolled yet. Shift-click in a fresh round to force a tie. Nothing goes to chat.", function()
         Say(L.Simulate(run, IsShiftKeyDown and IsShiftKeyDown()))
     end)
-    ui.roller = Button(f, 268, 0, 120, "Player", "Pick someone in your group, to type their roll in or to give them the drop without a roll. During a roll, Award goes to the highest roll.", Who)
-    ui.value = kit.edit(f, 62, 7)
-    ui.value:SetPoint("TOPLEFT", 396, -1)
-    kit.tip(ui.value, "Type a roll for the picked player, like 87 (main spec) or 87/99 (off spec). Only a player's first roll counts.")
+    ui.stop = Button(f, 260, 0, 72, "Stop roll", Tips("stop", "Throw away this round's rolls. The drop stays open, with no result."), function() L.Stop() end)
+    ui.round = Line(f, 342, 5, 4)
+
+    f = Bar(80, true)
+    ui.finish = f
+    ui.roller = Button(f, 4, 0, 112, "Player", "Who gets the selected drop when there's no roll, or whose missed roll you are typing in. During a roll, Award goes to the highest roll instead.", Who)
+    ns.Skin.ChoiceButton(ui.roller)
+    ui.award = Button(f, 119, 0, 68, "Award", Tips("award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", true), function() Confirm("Award") end)
+    ui.de = Button(f, 190, 0, 86, "Disenchant", Tips("de", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", true), function() Confirm("DE") end)
+    ui.unclaimed = Button(f, 279, 0, 90, "Unclaimed", Tips("unclaimed", "Write down that nobody took the selected drop. Asks first.", true), function() Confirm("Unclaimed") end)
+    Divider(f, 377)
+    local missed = kit.label(f)
+    missed:SetPoint("TOPLEFT", 385, -5)
+    missed:SetText("|cffaaaaaaMissed roll|r")
+    ui.value = kit.edit(f, 56, 7)
+    ui.value:SetPoint("TOPLEFT", 456, -1)
+    kit.tip(ui.value, "A roll that chat missed: pick the Player, type their roll here, like 87 (main spec) or 87/99 (off spec), and press Enter. Only a player's first roll counts.")
     local function EnterRoll()
         local v, max = ui.value:GetText():match("^(%d+)/(%d+)$")
         local ok, why = L.Roll(run, player, tonumber(v or ui.value:GetText()), tonumber(max) or 100)
@@ -209,15 +263,7 @@ local function BuildInputs()
         Say(ok, why)
     end
     ui.value:SetScript("OnEnterPressed", ns.Safe(EnterRoll))
-    ui.addRoll = Button(f, 466, 0, 72, "Add roll", "Add a missed roll for the picked player before the three minutes are up. Works in practice.", EnterRoll)
-    Button(f, 542, 0, 92, "Stop roll", "Throw away this round's rolls. The drop stays open, with no result.", function() L.Stop() end)
-
-    f = Bar(80, true)
-    ui.finish = f
-    Button(f, 4, 0, 68, "Award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", function() Confirm("Award") end)
-    Button(f, 76, 0, 86, "Disenchant", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", function() Confirm("DE") end)
-    Button(f, 166, 0, 90, "Unclaimed", "Write down that nobody took the selected drop. Asks first.", function() Confirm("Unclaimed") end)
-    ui.round = Line(f, 264, 4, 4)
+    ui.addRoll = Button(f, 518, 0, 66, "Add roll", Tips("addRoll", "Add the typed roll for the picked player, before the three minutes are up. Works in practice."), EnterRoll)
 end
 
 local function RunLabel(r)
@@ -351,9 +397,19 @@ local function Row(text, action, fn, hint, record, item)
             if r.down == r.record and r.fn then r.fn() end
         end)
         r.btn:HookScript("OnMouseDown", function() r.down = r.record end)
+        -- A row marked "whole" (a drop to select) also takes a click
+        -- anywhere on its line. Never set for a row that removes something.
+        r:SetScript("OnMouseDown", function() r.rowDown = r.record end)
+        r:SetScript("OnMouseUp", ns.Safe(function()
+            local same = r.whole and r.fn and r.rowDown ~= nil and r.rowDown == r.record
+            r.rowDown = nil
+            if not same or run ~= L.Current() then return end
+            r.fn()
+            ns.RefreshRaidLoot()
+        end))
         ui.rows[i] = r
     end
-    r.fn, r.text, r.hint, r.record, r.item = fn, text, hint, record, item
+    r.fn, r.text, r.hint, r.record, r.item, r.whole = fn, text, hint, record, item, nil
     r.btn:SetShown(fn ~= nil)
     r.btn:SetText(action or "")
     r.label:SetPoint("TOPLEFT", fn and 88 or 5, -6)
@@ -367,6 +423,13 @@ local function Reserves()
     ui.collect:SetText(L.Open(run) and "Stop !sr" or "Take !sr")
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
     ui.srPlayer:SetText(player or "Pick player")
+    local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
+    local off = limit == 0 and "this raid has no soft reserves. Choose 1 each or 2 each on Roster."
+    local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
+    Able("reserve", rolling or locked or off)
+    Able("hard", rolling or locked)
+    Able("collect", rolling or (not L.Open(run) and (locked or off)))
+    Able("post", #run.picks == 0 and "there are no reserves to post yet.")
     for _, r in ipairs(run.picks) do
         if not r.hard then used[r.name] = (used[r.name] or 0) + 1 end
         totals[r.item] = (totals[r.item] or 0) + 1
@@ -377,8 +440,13 @@ local function Reserves()
     end
     table.sort(missing)
     local k = run.lock
-    Row((L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. k.by) or "") .. "|r: no changes until someone clicks Unlock")
-        or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r" or "Open")) .. "   " .. limit .. " each   " .. #missing .. " still to pick")
+    local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. k.by) or "") .. "|r: no changes until someone clicks Unlock"))
+        or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r") or "Open"
+    if limit == 0 then
+        Row(state .. "   |cffffd100No soft reserves|r: set 1 or 2 each on Roster. Hard reserve still works.")
+    else
+        Row(state .. "   " .. limit .. " each   " .. #missing .. " still to pick")
+    end
     for _, q in ipairs(L.Requests(run)) do
         Row(q.label, q.page == 1 and "Reply" or ("Next " .. q.page),
             function() Say(L.Reply(q)) end, "Whisper one page of soft reserves to " .. q.sender .. ". Click again for each remaining page. Requests expire after ten minutes.", q)
@@ -390,51 +458,113 @@ local function Reserves()
     if #missing > 0 and not L.Locked(run) then
         for i = 1, #missing, 4 do Row("|cffffd100Waiting|r   " .. table.concat(missing, ", ", i, math.min(i+3, #missing))) end
     end
-    for _, r in ipairs(run.picks) do
+    -- Shown by player, so someone's two picks sit together. Names are read
+    -- once before sorting: one that loads halfway would confuse the sort.
+    local shown = {}
+    for i, r in ipairs(run.picks) do
+        shown[i] = { r = r, name = tostring(r.name), hard = r.hard and 0 or 1, at = tonumber(r.at) or 0, i = i }
+    end
+    table.sort(shown, function(x, y)
+        if x.name ~= y.name then return x.name < y.name end
+        if x.hard ~= y.hard then return x.hard < y.hard end
+        if x.at ~= y.at then return x.at < y.at end
+        return x.i < y.i
+    end)
+    for _, s in ipairs(shown) do
+        local r = s.r
         local flag = r.hard and "|cffffa050Hard reserve|r" or "Reserve"
         if totals[r.item] > 1 then flag = flag .. "  |cffffd100" .. totals[r.item] .. " want this|r" end
-        if not r.hard and used[r.name] > limit then flag = flag .. "  |cffff7777Too many|r" end
+        if not r.hard and limit == 0 then flag = flag .. "  |cff888888ignored: soft reserves are off|r"
+        elseif not r.hard and used[r.name] > limit then flag = flag .. "  |cffff7777Too many|r" end
         if select(3, L.Reserved(run, r.item, limit)) then flag = flag .. "  |cffff7777Clash: remove one|r" end
         Row(r.name .. "   " .. flag .. "   " .. L.Show(r.item), "Remove",
             function() Say(L.Remove(run, r)) end, "Remove this reserve. Not during a roll, and not while reserves are locked.", r, r.item)
     end
-    if #run.picks == 0 and not L.Locked(run) then Row("Pick a boss and an item above, then a player, and click Reserve. The number each gets is set on Roster.") end
+    if #run.picks == 0 and not L.Locked(run) then
+        if limit > 0 and not L.Demo() and not L.Open(run) then
+            Row("|cffffd100Next:|r click Announce, so players whisper you !sr and an item. Reserves they send show up here.")
+        end
+        Row("To add one yourself: Boss, Items, then Player, then Reserve or Hard reserve.")
+    end
 end
 
 local function DropText(i, d, plain)
     return "Drop " .. i .. "   " .. d.boss .. "   /   " .. (plain and L.Label(d.item) or L.Show(d.item))
 end
 local MODE = { ["MS/OS"] = "Open roll", SR = "Reserved by", HR = "Hard reserved for", Tie = "Tiebreak" }
+local KIND = { ["MS/OS"] = "open roll", SR = "reserved", HR = "hard reserved", Tie = "tiebreak" }
+-- What to click next for the selected drop, as the first line of the list.
+local function NextStep(a, leaders, names, mode, blocked)
+    local demo, tied, first = L.Demo(), #leaders > 1, leaders[1]
+    if blocked then return blocked end
+    if tied then
+        return demo and "Tie! Click Reroll, then Simulate for the tied players."
+            or ("Tie between " .. table.concat(leaders, ", ") .. ": click Reroll, and only they roll again.")
+    elseif not a then
+        if mode == "HR" then return "Hard reserved for " .. tostring(names[1]) .. ": pick them under Player, then click Award." end
+        return demo and "Click Start roll, then Simulate. Shift-click Simulate to practice a tie."
+            or "Click Start roll to ask for rolls in chat. No roll needed? Pick a Player, then click Award."
+    elseif first then
+        local lead = first .. " leads with " .. tostring(a.rolls[first] and a.rolls[first].roll) .. ". "
+        if demo then return lead .. "Click Award to save it in practice History." end
+        -- A saved result can't be changed: no nudge to award while rolls still come in.
+        return lead .. (a.closed and "Rolling is closed: click Award to save it." or "Wait for the other rolls, then click Award.")
+    elseif a.closed then
+        return "Nobody rolled. Click Disenchant or Unclaimed, or Stop roll to give it by hand."
+    end
+    return demo and "Click Simulate for practice rolls, or pick a Player and add a roll by hand."
+        or ("Waiting for rolls: /roll 100 main spec" .. (a.mode == "MS/OS" and ", /roll 99 off spec" or "")
+            .. ". Chat missed one? Use Missed roll.")
+end
 local function Drops()
     local a = L.Active(run)
-    if a then picked = a.i end
+    local pending = {}
+    for _, i in ipairs(L.Drops(run)) do
+        if not run.drops[i].result then pending[#pending+1] = i end
+    end
+    if a then
+        picked = a.i
+    else
+        -- A drop that got its result is no longer selected, and the player
+        -- picked for it is not carried over to the next drop.
+        if picked and not (run.drops[picked] and not run.drops[picked].result) then picked, player = nil, nil end
+        -- Only one drop is waiting: it needs no Select click.
+        if not picked and #pending == 1 then picked = pending[1] end
+    end
     local leaders = L.Leaders(a)
     local tied = #leaders > 1
+    local d = run.drops[picked]
+    local open = d ~= nil and not d.result
     ui.roller:SetText(player or "Pick player")
     ui.start:SetText(tied and "Reroll" or "Start roll")
-    ui.start:SetEnabled(not a or tied)
-    ui.addRoll:SetEnabled(a ~= nil and not a.closed)
     ui.announce:SetShown(not L.Demo())
     ui.announce:SetEnabled(a ~= nil and not a.closed and not L.Demo())
     ui.simulate:SetShown(L.Demo())
     ui.simulate:SetEnabled(a ~= nil and not a.closed)
-    local d = run.drops[picked]
-    if not d or d.result then
-        ui.round:SetText("Select a drop below.")
+    Able("stop", not a and "no roll is running.")
+    Able("addRoll", (not a and "no roll is running.") or (a.closed and "rolling is closed."))
+    selected = open and ("Drop " .. picked .. "  " .. L.Show(d.item)) or nil
+    if not open then
+        local none = #pending > 0 and "select a drop first." or "add a drop first."
+        Able("start", none)
+        for _, key in ipairs({ "award", "de", "unclaimed" }) do Able(key, none) end
+        ui.round:SetText("")
+        if #pending > 0 then Row("|cffffd100Next:|r click Select on the drop you want to roll for or give out.") end
     else
-        local names, mode = L.Reserved(run, d.item, L.Limit(plan))
-        local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
-        local status = "Drop " .. picked .. "  " .. (a and (MODE[a.mode] .. "  " .. clock) or MODE[mode])
-        if tied then status = status .. "   |cffffd100Tie: " .. table.concat(leaders, ", ") .. "|r"
-        elseif leaders[1] then status = status .. "   Leading: " .. leaders[1] .. "  " .. a.rolls[leaders[1]].roll
-        else status = status .. "   " .. L.Show(d.item) end
-        ui.round:SetText(status)
-        if L.Demo() then
-            if tied then Row("Tie! Click Reroll, then Simulate for the tied players.")
-            elseif not a then Row("Click Start roll, then Simulate. Shift-click Simulate to practice a tie.")
-            elseif not leaders[1] and not a.closed then Row("Click Simulate for practice rolls, or pick a player and add a roll by hand.")
-            elseif leaders[1] then Row("Click Award to record the winner in practice History.") end
+        local names, mode, clash = L.Reserved(run, d.item, L.Limit(plan))
+        -- The save buttons are lit exactly when the save would go through:
+        -- the same check the popup makes, and its words when it wouldn't.
+        local blocked
+        for key, result in pairs({ award = "Award", de = "DE", unclaimed = "Unclaimed" }) do
+            local q, no = L.Decision(run, picked, result, player)
+            Able(key, not q and (no or "not possible right now."))
         end
+        if clash then blocked = "Two reserves clash on this item. Remove one on Reserves first." end
+        Able("start", (a and not tied and "a roll is already running.") or (not a and blocked)
+            or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. ". Pick them under Player and click Award.")))
+        local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
+        ui.round:SetText("Drop " .. picked .. "   " .. (a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
+        Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked))
         if a and a.mode == "Tie" then Row("Only these roll again: " .. table.concat(a.names, ", ")) end
         if #names > 0 then Row(MODE[mode] .. "   " .. table.concat(names, ", ")) end
         if a then
@@ -452,21 +582,19 @@ local function Drops()
             end
         end
     end
-    local pending = 0
-    for _, i in ipairs(L.Drops(run)) do
+    for _, i in ipairs(pending) do
         local drop = run.drops[i]
-        if not drop.result then
-            pending = pending + 1
-            local names, mode = L.Reserved(run, drop.item, L.Limit(plan))
-            local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. table.concat(names, ", ")
-            Row(i == picked and "|cffffd100" .. title .. "|r" or title, i == picked and "Selected" or "Select", function()
-                if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
-                picked, player = i, nil
-                ui.scroll:SetVerticalScroll(0)
-            end, "Select this drop, to roll on it or save its result.", drop, drop.item)
-        end
+        local names, mode = L.Reserved(run, drop.item, L.Limit(plan))
+        local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. table.concat(names, ", ")
+        Row(i == picked and "|cffffd100" .. title .. "|r" or title, i == picked and "Selected" or "Select", function()
+            if i == picked then return end
+            if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
+            picked, player = i, nil
+            ui.scroll:SetVerticalScroll(0)
+        end, "Select this drop, to roll on it or save its result. Clicking anywhere on its line does the same.", drop, drop.item)
+        ui.rows[ui.used].whole = true
     end
-    if pending == 0 then
+    if #pending == 0 then
         if L.Demo() then Row("See History for results. Pick a boss and item, then click Add drop to practice again.")
         else Row("Click Last loot for what just dropped, or pick a boss and an item above. Then click Add drop.") end
     end
@@ -508,7 +636,10 @@ function ns.RefreshRaidLoot()
     if key ~= previous then
         previous, player, picked = key, nil, nil
         history = run or L.Runs()[1]
-        ShowPage(edit and "sr" or "history")
+        -- Mid-raid (reserves locked, or something already dropped) the
+        -- page to be on is Drops & rolls, after a /reload too.
+        local raiding = run and (L.Locked(run) or next(run.drops) ~= nil)
+        ShowPage(edit and (raiding and "drops" or "sr") or "history")
         if L.Demo() then page, picked = "drops", 1 end
         for _, e in ipairs({ ui.boss, ui.item, ui.value, ui.csv, ui.filter }) do
             e:ClearFocus()
