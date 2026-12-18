@@ -83,7 +83,9 @@ plan. Type `/praid raid` to see it.
   (saved as you type).
 - `/praid raid need shaman mage`: ask for classes; the ad adds "LF Shaman,
   Mage" until one of each is in the raid (`need off shaman`, `need clear`).
-  Or the **Classes** buttons on Roster, which also count each class in the
+  A spec works too (`need resto shaman`); it counts as here when someone of
+  that class in the raid has the matching role on the roster.
+  Or the **Classes** buttons on Roster (right-click one for a spec), which also count each class in the
   raid; the line under them lists raid buffs nobody there brings.
 - Raid groups: on Roster, the number button on a row plans that player's
   raid group, and **Groups** shows the roster as those groups. **Fill

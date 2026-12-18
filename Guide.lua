@@ -158,7 +158,7 @@ local SECTIONS = {
             "For a dungeon, pick a size and type its name under *For*. For a raid, click *Start a raid plan*.",
             "Choose your role with *Me*. Green rows fill open slots. Click *Whisper* to send an offer or *Invite* to invite.",
             "*Whispers* lists who whispered you about the raid; green is new. Reply in the box or click *Ad* or *Offer a spot*. Mark recruits *Coming* or *Maybe*.",
-            "On *Roster*, click a role to correct it for everyone. Type numbers under *Want* and click a class under *Classes* to ask for it in the ad.",
+            "On *Roster*, click a role to correct it for everyone. Type numbers under *Want* and click a class under *Classes* to ask for it in the ad (right-click for a spec).",
             "Try `/poogey loot test`. Click *Start roll*, *Simulate*, then *Award*. Leave with `/poogey loot test off`.",
         },
         more = {

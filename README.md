@@ -997,9 +997,15 @@ characters in, or straight away from your other account once linked.
   - `need shaman mage`: ask for classes. The ad made from the plan adds
     "LF Shaman, Mage" until one of each is in the raid (a custom ad
     wording is left alone). `need off shaman` stops asking for one, `need
-    clear` for all, `need` alone lists them. Shared with the plan. On the
+    clear` for all, `need` alone lists them. Shared with the plan. A spec
+    works too: `need resto shaman` puts "LF Resto Shaman" in the ad (up to
+    8 asks). The game doesn't show anyone's spec, so a spec counts as here
+    when someone of that class in the raid has the role it plays set on
+    the roster (a healer Shaman for Resto); for a class that only does
+    damage, any of the class counts. On the
     Roster view: the **Classes** buttons show how many of each class are in
-    the raid now; click one to ask for it (gold = asked). The line under
+    the raid now; click one to ask for it (gold = asked), right-click it
+    to choose a spec. The line under
     them lists the raid buffs nobody in the raid brings: Fortitude
     (Priest), Intellect (Mage), Mark of the Wild (Druid), Blessings
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
@@ -1415,6 +1421,10 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
+  that has them. A crew mate on an older build sees it as any Shaman, and
+  while anyone in the crew is on an older build a spec ask can turn back
+  into any Shaman for everyone.
 - Raid loot: if a roll starts too soon after another post, it still
   takes rolls. Wait four seconds between posts and click **Announce**
   to retry. **Lock** or **Unlock** clicked within four seconds of

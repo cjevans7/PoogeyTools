@@ -73,40 +73,92 @@ end
 -- out from who is in the raid, never from the buffs on anyone). A plan's
 -- asks (p.asks = { SHAMAN = true }) go on the wire in P1 field 13 as one
 -- letter per class, "-" for none.
+--
+-- A spec can be asked for too ("Resto Shaman"): p.asks.SHAMAN3, on the wire
+-- the class letter and the spec's number ("S3"). THE ORDER OF EACH specs
+-- LIST IS WIRE FORMAT: never reorder or insert, only append. A build from
+-- before specs reads "S3" as any Shaman. The addon can't see anyone's
+-- spec, so a spec counts as here by class and roster role (roles below).
+local T, H, D = { tank = true }, { heal = true }, { dps = true }
+local function Spec(name, full, roles, alt) return { name = name, full = full, roles = roles, alt = alt } end
 local CLASSES = {
-    { token = "WARRIOR", letter = "W", name = "Warrior", buff = "Battle Shout", short = "Shout" },
-    { token = "PALADIN", letter = "P", name = "Paladin", buff = "Blessings", short = "Blessings" },
-    { token = "HUNTER", letter = "H", name = "Hunter" },
-    { token = "ROGUE", letter = "R", name = "Rogue" },
-    { token = "PRIEST", letter = "I", name = "Priest", buff = "Power Word: Fortitude", short = "Fortitude" },
-    { token = "SHAMAN", letter = "S", name = "Shaman", buff = "Totems", short = "Totems" },
-    { token = "MAGE", letter = "M", name = "Mage", buff = "Arcane Intellect", short = "Intellect" },
-    { token = "WARLOCK", letter = "L", name = "Warlock", buff = "Healthstones and summons", short = "Healthstones" },
-    { token = "DRUID", letter = "D", name = "Druid", buff = "Mark of the Wild", short = "Mark" },
+    { token = "WARRIOR", letter = "W", name = "Warrior", buff = "Battle Shout", short = "Shout",
+        specs = { Spec("Arms", "arms", D), Spec("Fury", "fury", D), Spec("Prot", "protection", T) } },
+    { token = "PALADIN", letter = "P", name = "Paladin", buff = "Blessings", short = "Blessings",
+        specs = { Spec("Holy", "holy", H), Spec("Prot", "protection", T), Spec("Ret", "retribution", D) } },
+    { token = "HUNTER", letter = "H", name = "Hunter",
+        specs = { Spec("BM", "beastmastery", D, "bm"), Spec("MM", "marksmanship", D, "mm"), Spec("Survival", "survival", D) } },
+    { token = "ROGUE", letter = "R", name = "Rogue",
+        specs = { Spec("Assassination", "assassination", D), Spec("Combat", "combat", D), Spec("Subtlety", "subtlety", D) } },
+    { token = "PRIEST", letter = "I", name = "Priest", buff = "Power Word: Fortitude", short = "Fortitude",
+        specs = { Spec("Disc", "discipline", H), Spec("Holy", "holy", H), Spec("Shadow", "shadow", D) } },
+    { token = "SHAMAN", letter = "S", name = "Shaman", buff = "Totems", short = "Totems",
+        specs = { Spec("Ele", "elemental", D), Spec("Enh", "enhancement", D), Spec("Resto", "restoration", H) } },
+    { token = "MAGE", letter = "M", name = "Mage", buff = "Arcane Intellect", short = "Intellect",
+        specs = { Spec("Arcane", "arcane", D), Spec("Fire", "fire", D), Spec("Frost", "frost", D) } },
+    { token = "WARLOCK", letter = "L", name = "Warlock", buff = "Healthstones and summons", short = "Healthstones",
+        specs = { Spec("Affliction", "affliction", D), Spec("Demo", "demonology", D), Spec("Destro", "destruction", D, "destro") } },
+    { token = "DRUID", letter = "D", name = "Druid", buff = "Mark of the Wild", short = "Mark",
+        specs = { Spec("Balance", "balance", D, "boomkin"), Spec("Feral", "feral", { tank = true, dps = true }),
+            Spec("Resto", "restoration", H) } },
 }
 local CLASS_BY_TOKEN, CLASS_BY_LETTER = {}, {}
-for _, c in ipairs(CLASSES) do CLASS_BY_TOKEN[c.token], CLASS_BY_LETTER[c.letter] = c, c end
+for _, c in ipairs(CLASSES) do
+    CLASS_BY_TOKEN[c.token], CLASS_BY_LETTER[c.letter] = c, c
+    -- Every spec the same role (a Mage is always DPS): any of the class will do.
+    c.pure = true
+    for _, s in ipairs(c.specs) do
+        if s.roles ~= c.specs[1].roles then c.pure = false end
+    end
+end
 ns.RAID_CLASSES = CLASSES
+local ASK_MAX = 8   -- 8 asks x 2 characters: field 13 stays within the 16 a receiver takes
+-- "SHAMAN" -> class entry; "SHAMAN3" -> class entry, 3. nil if it's neither.
+local function AskInfo(key)
+    if type(key) ~= "string" then return nil end
+    local token, n = key:match("^(%u+)(%d?)$")
+    local c = token and CLASS_BY_TOKEN[token]
+    if not c then return nil end
+    if n == "" then return c end
+    n = tonumber(n)
+    if not c.specs[n] then return nil end
+    return c, n
+end
+local function AskName(c, n)
+    return n and (c.specs[n].name .. " " .. c.name) or c.name
+end
+ns.RaidAskName = AskName
 local function AsksCode(p)
     local out = ""
     if type(p) == "table" and type(p.asks) == "table" then
         for _, c in ipairs(CLASSES) do
             if p.asks[c.token] then out = out .. c.letter end
+            for n in ipairs(c.specs) do
+                if p.asks[c.token .. n] then out = out .. c.letter .. n end
+            end
         end
     end
     return out ~= "" and out or "-"
 end
--- "SM" -> { SHAMAN = true, MAGE = true }; nil when there are none.
+-- "S3M" -> { SHAMAN3 = true, MAGE = true }; nil when there are none.
 local function ParseAsks(v)
     local out
-    for letter in v:gmatch(".") do
+    for letter, n in v:gmatch("(%a)(%d?)") do
         local c = CLASS_BY_LETTER[letter]
-        if c then
+        if c and (n == "" or c.specs[tonumber(n)]) then
             out = out or {}
-            out[c.token] = true
+            out[c.token .. n] = true
         end
     end
     return out
+end
+-- A spec of this class from a typed word: "resto", "prot", "bm", "destro".
+local function SpecFromWord(c, w)
+    w = tostring(w or ""):lower()
+    if #w < 2 then return nil end
+    for n, s in ipairs(c.specs) do
+        if s.full:sub(1, #w) == w or s.alt == w or s.name:lower() == w then return n end
+    end
 end
 -- A class from what someone typed: "shaman", "Shamans", "sham", "lock".
 local function ClassFromWord(w)
@@ -486,8 +538,23 @@ function ns.RaidPlanSet(fields)
             .. "/" .. (tonumber(fields.slots.dps) or -1))
         if not slots then return nil, "tanks, healers and DPS: whole numbers from 0 to " .. SLOT_MAX .. " (not all 0)" end
     end
-    -- ask = a class token with on = true/false; asks = false drops them all.
-    if fields.ask ~= nil and not CLASS_BY_TOKEN[fields.ask] then return nil, "unknown class" end
+    -- ask = "SHAMAN" (any) or "SHAMAN3" (a spec) with on = true/false;
+    -- asks = false drops them all. Any and a spec of one class don't mix:
+    -- the newer ask replaces the other, and "SHAMAN" off drops its specs too.
+    local askClass, askSpec
+    if fields.ask ~= nil then
+        askClass, askSpec = AskInfo(fields.ask)
+        if not askClass then return nil, "unknown class or spec" end
+        if fields.on and p and type(p.asks) == "table" and not p.asks[fields.ask] then
+            local n = 0
+            for key in pairs(p.asks) do
+                local c, s = AskInfo(key)
+                -- What this ask would replace doesn't count.
+                if c and not (c == askClass and (askSpec == nil or s == nil)) then n = n + 1 end
+            end
+            if n >= ASK_MAX then return nil, "the ad can ask for " .. ASK_MAX .. " classes or specs at most. Drop one first." end
+        end
+    end
     if not p then
         if not fields.raid then return nil, "no raid plan yet. Start one: " .. (ns.RAID_CMD or "/poogey raid") .. " bd|hyjal|ony" end
         p = NewPlan(fields.raid)
@@ -501,8 +568,13 @@ function ns.RaidPlanSet(fields)
     if fields.raid then p.raid = fields.raid end
     if slots then p.slots = slots elseif fields.slots == false then p.slots = nil end
     if fields.asks == false then p.asks = nil end
-    if fields.ask then
+    if askClass then
         local asks = type(p.asks) == "table" and p.asks or {}
+        if askSpec then
+            if fields.on then asks[askClass.token] = nil end
+        else
+            for n in ipairs(askClass.specs) do asks[askClass.token .. n] = nil end
+        end
         asks[fields.ask] = fields.on and true or nil
         p.asks = next(asks) and asks or nil
     end
@@ -1348,10 +1420,14 @@ function ns.RaidPlanProgress()
     local res = { raid = r.key, raidName = r.name, short = r.short, size = r.size, inGroup = 1,
         coming = 0, maybe = 0, declined = 0 }
     local counts = { tank = 0, heal = 0, dps = 0 }
-    local classes = {}
+    local classes, sure = {}, {}   -- sure[class][role]: someone here with a role that was set, not guessed
     for _, e in ipairs(ns.RaidRoster()) do
         if e.status == "ingroup" and CLASS_BY_TOKEN[e.class or ""] then
             classes[e.class] = (classes[e.class] or 0) + 1
+            if ROLES[e.role] and not e.guessedRole then
+                sure[e.class] = sure[e.class] or {}
+                sure[e.class][e.role] = true
+            end
         end
         if (e.status == "ingroup" or e.status == "coming") and ROLES[e.role] then
             counts[e.role] = counts[e.role] + 1
@@ -1381,15 +1457,36 @@ function ns.RaidPlanProgress()
     end
     if #bits > 0 then text = text .. ", need " .. table.concat(bits, " ") end
     -- Classes in the raid now, the buffs nobody here brings, and the
-    -- classes the crew asked for that still aren't here (CLASSES entries).
+    -- classes and specs the crew asked for that still aren't here.
+    --   asked[key]    exactly what is asked ("SHAMAN", "SHAMAN3")
+    --   askedAny[tok] the class or any of its specs is asked
+    --   asking        { name = "Resto Shaman", class = entry, spec = n } still wanted
+    --   hereAsk[key]  an asked one that is here
     res.classes, res.asked, res.missing, res.asking = classes, {}, {}, {}
+    res.askedAny, res.hereAsk = {}, {}
     local asks = type(p.asks) == "table" and p.asks or {}
     for _, c in ipairs(CLASSES) do
         local here = (classes[c.token] or 0) > 0
         if c.buff and not here then res.missing[#res.missing + 1] = c end
         if asks[c.token] then
-            res.asked[c.token] = true
-            if not here then res.asking[#res.asking + 1] = c end
+            res.asked[c.token], res.askedAny[c.token] = true, true
+            if here then res.hereAsk[c.token] = true else res.asking[#res.asking + 1] = { name = c.name, class = c } end
+        end
+        for n, s in ipairs(c.specs) do
+            local key = c.token .. n
+            if asks[key] then
+                res.asked[key], res.askedAny[c.token] = true, true
+                -- A spec is here when one of the class is, in a role the
+                -- spec plays that someone set (a guess from the class
+                -- doesn't count), or always when the class has one role.
+                local got = here and c.pure
+                if here and not got and sure[c.token] then
+                    for role in pairs(s.roles) do
+                        if sure[c.token][role] then got = true end
+                    end
+                end
+                if got then res.hereAsk[key] = true else res.asking[#res.asking + 1] = { name = AskName(c, n), class = c, spec = n } end
+            end
         end
     end
     res.lead = p.lead or p.by
@@ -1638,7 +1735,7 @@ function ns.RaidCommand(arg)
     elseif verb == "group" or verb == "groups" then
         if ns.RaidSubsCommand then ns.RaidSubsCommand(rest, cmd) else ns.Print("raid groups aren't loaded.") end
     elseif verb == "need" or verb == "class" or verb == "classes" then
-        -- need shaman mage | need off shaman | need clear | need (lists them)
+        -- need shaman mage | need resto shaman | need off shaman | need clear | need (lists them)
         local w = rest:lower()
         local p = ns.RaidPlan()
         local why
@@ -1647,21 +1744,35 @@ function ns.RaidCommand(arg)
             p, why = ns.RaidPlanSet({ asks = false })
             if not p then ns.Print(why) return end
         elseif w ~= "" then
-            local on, found = true, {}
-            for word in w:gmatch("[%a]+") do
+            -- A class word alone is any of that class; a word before it
+            -- that isn't a class is its spec ("resto shaman").
+            local on, found, words = true, {}, {}
+            for word in w:gmatch("[%a]+") do words[#words + 1] = word end
+            local i = 1
+            while i <= #words do
+                local word = words[i]
                 if word == "off" or word == "no" or word == "not" then
                     on = false
                 else
-                    local c = ClassFromWord(word)
+                    -- A spec and its class first ("sha priest" is Shadow
+                    -- Priest, not Shaman and Priest), then a class alone.
+                    local c = words[i + 1] and ClassFromWord(words[i + 1])
+                    local spec = c and SpecFromWord(c, word)
+                    if spec then
+                        i = i + 1
+                    else
+                        c = ClassFromWord(word)
+                    end
                     if not c then
-                        ns.Print("don't know the class \"" .. word .. "\". " .. cmd .. " need shaman mage, need off shaman, need clear")
+                        ns.Print("don't know \"" .. word .. "\". " .. cmd .. " need shaman mage, need resto shaman, need off shaman, need clear")
                         return
                     end
-                    found[#found + 1] = { c, on }
+                    found[#found + 1] = { c.token .. (spec or ""), on }
                 end
+                i = i + 1
             end
             for _, f in ipairs(found) do
-                p, why = ns.RaidPlanSet({ ask = f[1].token, on = f[2] })
+                p, why = ns.RaidPlanSet({ ask = f[1], on = f[2] })
                 if not p then ns.Print(why) return end
             end
         end
@@ -1669,7 +1780,13 @@ function ns.RaidCommand(arg)
         local asked, miss = {}, {}
         for _, c in ipairs(CLASSES) do
             if prog and prog.asked[c.token] then
-                asked[#asked + 1] = c.name .. ((prog.classes[c.token] or 0) > 0 and " (here)" or "")
+                asked[#asked + 1] = c.name .. (prog.hereAsk[c.token] and " (here)" or "")
+            end
+            for n in ipairs(c.specs) do
+                local key = c.token .. n
+                if prog and prog.asked[key] then
+                    asked[#asked + 1] = AskName(c, n) .. (prog.hereAsk[key] and " (here)" or "")
+                end
             end
         end
         for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short .. " (" .. c.name .. ")" end

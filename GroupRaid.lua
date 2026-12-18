@@ -1312,33 +1312,61 @@ local function BuildRoster()
     -- in the ad (shared with the plan). Under it, the buffs nobody brings.
     local cl = Label(plan)
     cl:SetPoint("TOPLEFT", 8, -146)
-    cl:SetText("Classes |cff888888(click one to ask for it)|r")
+    cl:SetText("Classes |cff888888(click to ask, right-click for a spec)|r")
     plan.classes = {}
     local function ClassTip(self)
         local c = self.class
         local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
         local n = prog and prog.classes[c.token] or 0
-        local asked = prog and prog.asked[c.token]
         local lines = { c.name, "In the raid now: " .. n .. "." }
         lines[#lines + 1] = c.buff and ("Brings " .. c.buff .. ".") or "Brings no raid-wide buff."
-        if asked then
-            lines[#lines + 1] = n > 0 and "|cff40ff40The crew asked for one and has one.|r Click to stop asking."
-                or "|cffffd100The crew is asking for one:|r the ad says LF " .. c.name .. " until one joins. Click to stop asking."
+        if prog and prog.askedAny[c.token] then
+            -- Each thing asked for of this class, and whether it's here.
+            local function Line(key, name)
+                if not prog.asked[key] then return end
+                lines[#lines + 1] = prog.hereAsk[key] and ("|cff40ff40Asked for and here:|r " .. name .. ".")
+                    or ("|cffffd100Asking for:|r " .. name .. ". The ad says LF " .. name .. " until one joins.")
+            end
+            Line(c.token, c.name)
+            for s in ipairs(c.specs) do Line(c.token .. s, ns.RaidAskName(c, s)) end
+            lines[#lines + 1] = "Click to stop asking. Right-click to choose a spec."
         else
-            lines[#lines + 1] = "Click to ask for a " .. c.name .. " in the ad, for the whole crew."
+            lines[#lines + 1] = "Click to ask for a " .. c.name .. " in the ad, for the whole crew. Right-click to ask for a spec."
         end
+        lines[#lines + 1] = c.pure and ("|cff888888The game doesn't show anyone's spec, so any " .. c.name
+                .. " in the raid counts for a spec.|r")
+            or ("|cff888888The game doesn't show anyone's spec, so a spec counts as here when a "
+                .. c.name .. " in the raid has the role it plays set on the roster.|r")
         local info = ns.RaidAdInfo and ns.RaidAdInfo()
         if info and info.custom then
             lines[#lines + 1] = "|cffffa000The ad has crew wording, so classes aren't added to it. Clear the ad's wording to use them.|r"
         end
         return lines
     end
-    for i, c in ipairs(ns.RAID_CLASSES or {}) do
-        local b = Button(plan, c.name, 72, function()
-            local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
-            local p, why = ns.RaidPlanSet({ ask = c.token, on = not (prog and prog.asked[c.token]) })
+    -- Right-click: any of the class, or one of its specs (each pick turns
+    -- that one on or off; right-click again for another spec).
+    local function SpecMenu(self)
+        local c = self.class
+        local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+        local asked = prog and prog.asked or {}
+        local options = { { "Any " .. c.name, c.token, asked[c.token] and true or false } }
+        for s in ipairs(c.specs) do
+            options[#options + 1] = { ns.RaidAskName(c, s), c.token .. s, asked[c.token .. s] and true or false }
+        end
+        ns.Skin.Choose(self, options, function(key)
+            local now = ns.RaidPlanProgress and ns.RaidPlanProgress()
+            local p, why = ns.RaidPlanSet({ ask = key, on = not (now and now.asked[key]) })
             if not p then ns.Print(why) end
-        end, ClassTip)
+            Acted()
+        end)
+    end
+    for i, c in ipairs(ns.RAID_CLASSES or {}) do
+        local b = Button(plan, c.name, 72, function(self, mouse)
+            if mouse == "RightButton" then SpecMenu(self) return end
+            local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+            local p, why = ns.RaidPlanSet({ ask = c.token, on = not (prog and prog.askedAny[c.token]) })
+            if not p then ns.Print(why) end
+        end, ClassTip, true)
         b.class = c
         b:SetPoint("TOPLEFT", 6 + ((i - 1) % 3) * 75, -162 - math.floor((i - 1) / 3) * 22)
         b.asked = b:CreateTexture(nil, "ARTWORK")
@@ -1749,7 +1777,7 @@ local function DrawRoster(p)
     for token, b in pairs(plan.classes) do
         local here = prog and prog.classes and prog.classes[token] or 0
         b:SetText(ns.ClassColored(b.class.name, token) .. (here > 0 and (" " .. here) or " |cff8080800|r"))
-        b.asked:SetShown((prog and prog.asked and prog.asked[token]) and true or false)
+        b.asked:SetShown((prog and prog.askedAny and prog.askedAny[token]) and true or false)
     end
     local miss = {}
     for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short end
