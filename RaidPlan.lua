@@ -20,7 +20,8 @@
 --   Z1 name,on(1/0),age;...         (the sender's OWN archive clicks; no plan id: works without a plan)
 --   M1 id kind age by text           (crew wording for a canned whisper: kind offer|join)
 -- P1 also carries, appended later: lead (who started the plan), sr (soft
--- reserves each: 0 = plain MS > OS, 1 or 2). Missing fields are fine.
+-- reserves each: 0 = plain MS > OS, 1 or 2), guest, slots "t/h/d", asks
+-- (one letter per class asked for, "-" = none). Missing fields are fine.
 -- Saved in the crew store: plan = { id, raid, start, note, by, at, ended,
 --   ad, adTextAt, adAt, adBy, adChan, lead, sr, posts = { [key] = time },
 --   msgs = { offer = { text, by, at }, join = {...} } },
@@ -65,6 +66,54 @@ local function PlanSlots(p, size)
         if t and h and d then return { tank = t, heal = h, dps = d }, true end
     end
     return SLOTS[size], false
+end
+-- Classes the crew can ask for, and the raid buff each one brings (worked
+-- out from who is in the raid, never from the buffs on anyone). A plan's
+-- asks (p.asks = { SHAMAN = true }) go on the wire in P1 field 13 as one
+-- letter per class, "-" for none.
+local CLASSES = {
+    { token = "WARRIOR", letter = "W", name = "Warrior", buff = "Battle Shout", short = "Shout" },
+    { token = "PALADIN", letter = "P", name = "Paladin", buff = "Blessings", short = "Blessings" },
+    { token = "HUNTER", letter = "H", name = "Hunter" },
+    { token = "ROGUE", letter = "R", name = "Rogue" },
+    { token = "PRIEST", letter = "I", name = "Priest", buff = "Power Word: Fortitude", short = "Fortitude" },
+    { token = "SHAMAN", letter = "S", name = "Shaman", buff = "Totems", short = "Totems" },
+    { token = "MAGE", letter = "M", name = "Mage", buff = "Arcane Intellect", short = "Intellect" },
+    { token = "WARLOCK", letter = "L", name = "Warlock", buff = "Healthstones and summons", short = "Healthstones" },
+    { token = "DRUID", letter = "D", name = "Druid", buff = "Mark of the Wild", short = "Mark" },
+}
+local CLASS_BY_TOKEN, CLASS_BY_LETTER = {}, {}
+for _, c in ipairs(CLASSES) do CLASS_BY_TOKEN[c.token], CLASS_BY_LETTER[c.letter] = c, c end
+ns.RAID_CLASSES = CLASSES
+local function AsksCode(p)
+    local out = ""
+    if type(p) == "table" and type(p.asks) == "table" then
+        for _, c in ipairs(CLASSES) do
+            if p.asks[c.token] then out = out .. c.letter end
+        end
+    end
+    return out ~= "" and out or "-"
+end
+-- "SM" -> { SHAMAN = true, MAGE = true }; nil when there are none.
+local function ParseAsks(v)
+    local out
+    for letter in v:gmatch(".") do
+        local c = CLASS_BY_LETTER[letter]
+        if c then
+            out = out or {}
+            out[c.token] = true
+        end
+    end
+    return out
+end
+-- A class from what someone typed: "shaman", "Shamans", "sham", "lock".
+local function ClassFromWord(w)
+    w = tostring(w or ""):lower():gsub("s$", "")
+    if #w < 3 then return nil end
+    if w == "lock" then return CLASS_BY_TOKEN.WARLOCK end
+    for _, c in ipairs(CLASSES) do
+        if c.name:lower():sub(1, #w) == w then return c end
+    end
 end
 local STATUSES = { coming = true, maybe = true, declined = true, none = true }
 local ROLES = { tank = true, heal = true, dps = true }
@@ -159,6 +208,7 @@ local function PlanMsg(p)
         .. "\t" .. (p.guest and "1" or "")   -- 11: I hold this as a guest of the group
         .. "\t" .. (type(p.slots) == "table" and ((tonumber(p.slots.tank) or 0) .. "/" .. (tonumber(p.slots.heal) or 0)
             .. "/" .. (tonumber(p.slots.dps) or 0)) or "")   -- 12: the crew's own tank/heal/DPS numbers
+        .. "\t" .. AsksCode(p)   -- 13: classes the crew asks for ("-" = none)
 end
 
 local function AdMsg(p, saved)
@@ -381,6 +431,8 @@ function ns.RaidPlanSet(fields)
             .. "/" .. (tonumber(fields.slots.dps) or -1))
         if not slots then return nil, "tanks, healers and DPS: whole numbers from 0 to " .. SLOT_MAX .. " (not all 0)" end
     end
+    -- ask = a class token with on = true/false; asks = false drops them all.
+    if fields.ask ~= nil and not CLASS_BY_TOKEN[fields.ask] then return nil, "unknown class" end
     if not p then
         if not fields.raid then return nil, "no raid plan yet. Start one: " .. (ns.RAID_CMD or "/poogey raid") .. " bd|hyjal|ony" end
         p = NewPlan(fields.raid)
@@ -393,6 +445,12 @@ function ns.RaidPlanSet(fields)
     end
     if fields.raid then p.raid = fields.raid end
     if slots then p.slots = slots elseif fields.slots == false then p.slots = nil end
+    if fields.asks == false then p.asks = nil end
+    if fields.ask then
+        local asks = type(p.asks) == "table" and p.asks or {}
+        asks[fields.ask] = fields.on and true or nil
+        p.asks = next(asks) and asks or nil
+    end
     if fields.start == false then p.start = nil elseif type(fields.start) == "number" then p.start = fields.start end
     if fields.note ~= nil then p.note = Text(fields.note, 80) end
     if sr then p.sr = math.floor(sr) end
@@ -802,6 +860,9 @@ local function OnPlan(_, fromName, text, saved, peer)
     elseif newPlan or (old and RAID_BY_KEY[old.raid] and RAID_BY_KEY[old.raid].size ~= RAID_BY_KEY[raid].size) then
         p.slots = nil   -- an older sender switched the raid size
     end
+    -- Field 13, the classes the crew asks for: missing (an older sender)
+    -- keeps what we have. Only letters we know count.
+    if type(f[13]) == "string" and f[13] ~= "" and #f[13] <= 16 then p.asks = ParseAsks(f[13]) end
     -- Who started it (field 9; older senders don't have it).
     if lead and lead ~= "" then p.lead = Pretty(Clean(lead, 24)) elseif newPlan then p.lead = p.by end
     -- One chat line for news (not for the same plan arriving again at login).
@@ -970,7 +1031,11 @@ function ns.RaidRoster()
     if not p or not st then return out end
     local inGroup, classes = {}, {}
     local mk = Key(UnitName("player"))
-    if mk then inGroup[mk] = Me() end
+    if mk then
+        inGroup[mk] = Me()
+        local okC, _, mine = pcall(UnitClass, "player")
+        if okC and type(mine) == "string" and not IsSecret(mine) then classes[mk] = mine end
+    end
     for _, m in ipairs(ns.API.GroupMembers()) do
         local k = Key(m.name)
         if k then inGroup[k], classes[k] = m.name, m.class end
@@ -1010,6 +1075,7 @@ function ns.RaidRoster()
         end
     end
     for _, e in ipairs(out) do
+        if e.inGroup then e.class = classes[Key(e.name)] end
         if not e.role and e.inGroup and ns.GroupRoleOf then
             e.role, e.guessedRole = ns.GroupRoleOf(e.name, classes[Key(e.name)])
         elseif not e.role and e.status == "coming" and ns.GroupRecruitRole then
@@ -1067,7 +1133,11 @@ function ns.RaidPlanProgress()
     local res = { raid = r.key, raidName = r.name, short = r.short, size = r.size, inGroup = 1,
         coming = 0, maybe = 0, declined = 0 }
     local counts = { tank = 0, heal = 0, dps = 0 }
+    local classes = {}
     for _, e in ipairs(ns.RaidRoster()) do
+        if e.status == "ingroup" and CLASS_BY_TOKEN[e.class or ""] then
+            classes[e.class] = (classes[e.class] or 0) + 1
+        end
         if (e.status == "ingroup" or e.status == "coming") and ROLES[e.role] then
             counts[e.role] = counts[e.role] + 1
         end
@@ -1095,6 +1165,18 @@ function ns.RaidPlanProgress()
         if n > 0 then bits[#bits + 1] = n .. ROLE_LETTER[role] end
     end
     if #bits > 0 then text = text .. ", need " .. table.concat(bits, " ") end
+    -- Classes in the raid now, the buffs nobody here brings, and the
+    -- classes the crew asked for that still aren't here (CLASSES entries).
+    res.classes, res.asked, res.missing, res.asking = classes, {}, {}, {}
+    local asks = type(p.asks) == "table" and p.asks or {}
+    for _, c in ipairs(CLASSES) do
+        local here = (classes[c.token] or 0) > 0
+        if c.buff and not here then res.missing[#res.missing + 1] = c end
+        if asks[c.token] then
+            res.asked[c.token] = true
+            if not here then res.asking[#res.asking + 1] = c end
+        end
+    end
     res.lead = p.lead or p.by
     res.turnName, res.myTurn = ns.RaidAdTurn()
     res.text = text
@@ -1173,8 +1255,11 @@ local function AdText(p)
         if prog.need.heal > 0 then need[#need + 1] = prog.need.heal .. " healer" .. (prog.need.heal > 1 and "s" or "") end
         if prog.need.dps > 0 then need[#need + 1] = prog.need.dps .. " DPS" end
     end
+    local lf = {}
+    for _, c in ipairs(prog and prog.asking or {}) do lf[#lf + 1] = c.name end
     return "LFM " .. r.name .. " (" .. (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size .. ")"
         .. (#need > 0 and (", need " .. table.concat(need, ", ")) or "")
+        .. (#lf > 0 and (", LF " .. table.concat(lf, ", ")) or "")
         .. (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Whisper me!"
 end
 
@@ -1237,7 +1322,7 @@ local function Status()
     end
     if #parts > 0 then ns.Print("  " .. table.concat(parts, ", ")) end
     if p.sr then ns.Print("  loot: " .. (p.sr == 0 and "MS > OS, no soft reserves" or (p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each"))) end
-    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, offer|join <text>, ad <text>, post, channel <n>, end")
+    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, need <class> [class], offer|join <text>, ad <text>, post, channel <n>, end")
 end
 
 function ns.RaidCommand(arg)
@@ -1319,6 +1404,46 @@ function ns.RaidCommand(arg)
         if not p then ns.Print(why) return end
         local sl = PlanSlots(p, RAID_BY_KEY[p.raid].size)
         ns.Print("the crew wants " .. sl.tank .. " tanks, " .. sl.heal .. " healers, " .. sl.dps .. " DPS.")
+    elseif verb == "need" or verb == "class" or verb == "classes" then
+        -- need shaman mage | need off shaman | need clear | need (lists them)
+        local w = rest:lower()
+        local p = ns.RaidPlan()
+        local why
+        if not p then ns.Print("no raid plan yet. Start one: " .. cmd .. " bd|hyjal|ony") return end
+        if w == "clear" or w == "none" or w == "reset" then
+            p, why = ns.RaidPlanSet({ asks = false })
+            if not p then ns.Print(why) return end
+        elseif w ~= "" then
+            local on, found = true, {}
+            for word in w:gmatch("[%a]+") do
+                if word == "off" or word == "no" or word == "not" then
+                    on = false
+                else
+                    local c = ClassFromWord(word)
+                    if not c then
+                        ns.Print("don't know the class \"" .. word .. "\". " .. cmd .. " need shaman mage, need off shaman, need clear")
+                        return
+                    end
+                    found[#found + 1] = { c, on }
+                end
+            end
+            for _, f in ipairs(found) do
+                p, why = ns.RaidPlanSet({ ask = f[1].token, on = f[2] })
+                if not p then ns.Print(why) return end
+            end
+        end
+        local prog = ns.RaidPlanProgress()
+        local asked, miss = {}, {}
+        for _, c in ipairs(CLASSES) do
+            if prog and prog.asked[c.token] then
+                asked[#asked + 1] = c.name .. ((prog.classes[c.token] or 0) > 0 and " (here)" or "")
+            end
+        end
+        for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short .. " (" .. c.name .. ")" end
+        ns.Print(#asked > 0 and ("the crew asks for: " .. table.concat(asked, ", ") .. ".")
+            or ("no class asked for. " .. cmd .. " need shaman mage adds some to the ad."))
+        ns.Print(#miss > 0 and ("  buffs nobody in the raid brings: " .. table.concat(miss, ", ") .. ".")
+            or "  every raid buff has its class in the raid.")
     elseif verb == "sr" then
         local w = rest:lower()
         local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)

@@ -413,7 +413,7 @@ local function BuildStrip()
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
-        .. "(change it under Want on the Roster view, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
+        .. "(type new numbers under Want on the Roster view, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
         "Amber means short, green means full. Click a role on Roster to correct it for the crew." })
     strip.post = Button(strip, "Post ad", 110, function(self)
         local info = ns.RaidAdInfo()
@@ -999,12 +999,12 @@ local function BuildRoster()
     side:SetPoint("BOTTOMRIGHT", -26, 2)
     side:SetWidth(RIGHT_W)
     local right = CreateFrame("Frame", nil, side)
-    right:SetSize(RIGHT_W, 300)
+    right:SetSize(RIGHT_W, 426)
     side:SetScrollChild(right)
-    side:SetScript("OnSizeChanged", function(_, _, h) right:SetHeight(math.max(300, h or 0)) end)
+    side:SetScript("OnSizeChanged", function(_, _, h) right:SetHeight(math.max(426, h or 0)) end)
     ns.Skin.Scroll(side)
     v.right = side
-    local plan = Card(right, "Raid plan", 0, 148)
+    local plan = Card(right, "Raid plan", 0, 274)
     v.plan = plan
     plan.guest = Label(plan)
     plan.guest:SetPoint("TOPLEFT", 8, -28)
@@ -1070,15 +1070,30 @@ local function BuildRoster()
     rl:SetPoint("TOPLEFT", 8, -122)
     rl:SetText("Want")
     plan.slots = {}
-    local function SaveSlots()
+    -- Saved as you type (it used to need Enter, and anything else quietly
+    -- put the old number back). Nothing is sent when the numbers are the
+    -- ones the plan already has.
+    -- Only the box you're typing in is read; the other two numbers come
+    -- from the plan. A number the plan refuses (over 40, or all three 0)
+    -- puts back what the box had when you clicked into it.
+    local function SaveSlots(role, box)
+        local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+        if not prog or not prog.roles then return end
         local vals = {}
-        for _, role in ipairs({ "tank", "heal", "dps" }) do vals[role] = tonumber(plan.slots[role]:GetText() or "") end
+        for _, r in ipairs({ "tank", "heal", "dps" }) do vals[r] = prog.roles[r] and prog.roles[r].want end
+        local typed = tonumber(box:GetText() or "")
+        if not typed or typed == vals[role] then return end   -- an emptied box keeps its number
+        vals[role] = typed
         local p, why = ns.RaidPlanSet({ slots = vals })
-        if not p then ns.Print(why) end
-        for _, b in pairs(plan.slots) do b:ClearFocus() end
-        Acted()
+        if p then return end
+        ns.Print(why)
+        if box.before and box.before ~= prog.roles[role].want then
+            vals[role] = box.before
+            ns.RaidPlanSet({ slots = vals })
+        end
     end
     local sx = 46
+    local slotBoxes = {}
     for _, role in ipairs({ { "tank", "T", "Tanks" }, { "heal", "H", "Healers" }, { "dps", "D", "DPS" } }) do
         local l = Label(plan)
         l:SetPoint("TOPLEFT", sx, -122)
@@ -1086,11 +1101,28 @@ local function BuildRoster()
         local b = Edit(plan, 26, 2)
         b:SetNumeric(true)
         b:SetPoint("TOPLEFT", sx + 12, -118)
-        b:SetScript("OnEnterPressed", ns.Safe(SaveSlots))
-        b:SetScript("OnEscapePressed", function(self) self:ClearFocus() Acted() end)
-        Tip(b, role[3] .. " the crew wants. Type a number and press Enter; it changes the plan for the whole crew.")
+        b:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        b:SetScript("OnTextChanged", ns.Safe(function(self, typed)
+            if not typed then return end   -- the screen filling the box in
+            SaveSlots(role[1], self)
+            Acted()
+        end))
+        b:HookScript("OnEditFocusGained", function(self)
+            self.before = tonumber(self:GetText() or "")
+            self:HighlightText()
+        end)
+        b:HookScript("OnEditFocusLost", ns.Safe(function(self)
+            self:HighlightText(0, 0)
+            Acted()   -- an emptied or refused box gets the plan's number back
+        end))
+        Tip(b, role[3] .. " the crew wants. Type a number: it's saved as you type and changes the plan "
+            .. "for the whole crew. Tab goes to the next box.")
         plan.slots[role[1]] = b
+        slotBoxes[#slotBoxes + 1] = b
         sx = sx + 44
+    end
+    for i, b in ipairs(slotBoxes) do
+        b:SetScript("OnTabPressed", function() slotBoxes[i % #slotBoxes + 1]:SetFocus() end)
     end
     plan.slotsReset = Button(plan, "Default", 52, function()
         local p, why = ns.RaidPlanSet({ slots = false })
@@ -1098,6 +1130,68 @@ local function BuildRoster()
         Acted()
     end, "Back to this raid size's numbers (10: 2/3/5, 20: 3/5/12, 40: 5/10/25).")
     plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -118)
+    -- Classes: how many of each are in the raid; click one to ask for it
+    -- in the ad (shared with the plan). Under it, the buffs nobody brings.
+    local cl = Label(plan)
+    cl:SetPoint("TOPLEFT", 8, -146)
+    cl:SetText("Classes |cff888888(click one to ask for it)|r")
+    plan.classes = {}
+    local function ClassTip(self)
+        local c = self.class
+        local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+        local n = prog and prog.classes[c.token] or 0
+        local asked = prog and prog.asked[c.token]
+        local lines = { c.name, "In the raid now: " .. n .. "." }
+        lines[#lines + 1] = c.buff and ("Brings " .. c.buff .. ".") or "Brings no raid-wide buff."
+        if asked then
+            lines[#lines + 1] = n > 0 and "|cff40ff40The crew asked for one and has one.|r Click to stop asking."
+                or "|cffffd100The crew is asking for one:|r the ad says LF " .. c.name .. " until one joins. Click to stop asking."
+        else
+            lines[#lines + 1] = "Click to ask for a " .. c.name .. " in the ad, for the whole crew."
+        end
+        local info = ns.RaidAdInfo and ns.RaidAdInfo()
+        if info and info.custom then
+            lines[#lines + 1] = "|cffffa000The ad has crew wording, so classes aren't added to it. Clear the ad's wording to use them.|r"
+        end
+        return lines
+    end
+    for i, c in ipairs(ns.RAID_CLASSES or {}) do
+        local b = Button(plan, c.name, 72, function()
+            local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+            local p, why = ns.RaidPlanSet({ ask = c.token, on = not (prog and prog.asked[c.token]) })
+            if not p then ns.Print(why) end
+        end, ClassTip)
+        b.class = c
+        b:SetPoint("TOPLEFT", 6 + ((i - 1) % 3) * 75, -162 - math.floor((i - 1) / 3) * 22)
+        b.asked = b:CreateTexture(nil, "ARTWORK")
+        b.asked:SetTexture("Interface\\Buttons\\WHITE8x8")
+        b.asked:SetVertexColor(1, 0.82, 0, 0.3)
+        b.asked:SetPoint("TOPLEFT", 1, -1)
+        b.asked:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.asked:Hide()
+        plan.classes[c.token] = b
+    end
+    plan.buffs = CreateFrame("Frame", nil, plan)
+    plan.buffs:SetPoint("TOPLEFT", 8, -230)
+    plan.buffs:SetSize(RIGHT_W - 16, 38)
+    plan.buffs:EnableMouse(true)
+    plan.buffs.text = Label(plan.buffs)
+    plan.buffs.text:SetAllPoints()
+    plan.buffs.text:SetJustifyV("TOP")
+    if plan.buffs.text.SetWordWrap then plan.buffs.text:SetWordWrap(true) end
+    Tip(plan.buffs, function()
+        local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+        if not prog then return nil end
+        local lines = { "Raid buffs", "Worked out from the classes in the raid now, not from the buffs on anyone." }
+        for _, c in ipairs(ns.RAID_CLASSES or {}) do
+            if c.buff then
+                local n = prog.classes[c.token] or 0
+                lines[#lines + 1] = (n > 0 and "|cff40ff40" or "|cffffa000") .. c.buff .. "|r: "
+                    .. (n > 0 and (n .. " " .. c.name) or ("no " .. c.name))
+            end
+        end
+        return lines
+    end)
     plan.endBtn = Button(plan, "End plan", 120, function(self)
         local p = ns.RaidPlan()
         if not p then return end
@@ -1116,7 +1210,7 @@ local function BuildRoster()
     plan.endBtn:SetPoint("TOPRIGHT", -4, -3)
 
     -- Shared messages: Ad | Offer | Ask to join.
-    local msg = Card(right, "Shared messages", -152, 10)
+    local msg = Card(right, "Shared messages", -278, 10)
     msg:SetPoint("BOTTOMRIGHT", 0, 0)
     v.msg = msg
     msg.kind = "ad"
@@ -1280,6 +1374,15 @@ local function DrawRoster(p)
         if not b:HasFocus() then b:SetText(want and tostring(want) or "") end
     end
     plan.slotsReset:SetShown(prog and prog.customSlots or false)
+    for token, b in pairs(plan.classes) do
+        local here = prog and prog.classes and prog.classes[token] or 0
+        b:SetText(ns.ClassColored(b.class.name, token) .. (here > 0 and (" " .. here) or " |cff8080800|r"))
+        b.asked:SetShown((prog and prog.asked and prog.asked[token]) and true or false)
+    end
+    local miss = {}
+    for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short end
+    plan.buffs.text:SetText(#miss > 0 and ("|cffffa000No buff from:|r " .. table.concat(miss, ", "))
+        or "|cff40ff40Every raid buff has its class here.|r")
     local sr = tonumber(p.sr) or 0
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
     local btn = plan.endBtn

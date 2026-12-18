@@ -974,7 +974,19 @@ characters in, or straight away from your other account once linked.
     0-40; `slots reset` goes back to the raid size's 2/3/5, 3/5/12 or
     5/10/25). Shared with the plan; the strip, the Need filter, the ad,
     Find people's green "fits an open slot" rows and the Whisper's role
-    all use it. On the Roster view: the **Want** T / H / D boxes (Enter saves).
+    all use it. On the Roster view: the **Want** T / H / D boxes (saved as
+    you type; Tab goes to the next box).
+  - `need shaman mage`: ask for classes. The ad made from the plan adds
+    "LF Shaman, Mage" until one of each is in the raid (a custom ad
+    wording is left alone). `need off shaman` stops asking for one, `need
+    clear` for all, `need` alone lists them. Shared with the plan. On the
+    Roster view: the **Classes** buttons show how many of each class are in
+    the raid now; click one to ask for it (gold = asked). The line under
+    them lists the raid buffs nobody in the raid brings: Fortitude
+    (Priest), Intellect (Mage), Mark of the Wild (Druid), Blessings
+    (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
+    summons (Warlock). It goes by class only, not by the buffs people have
+    on them, and counts only players already in the raid.
   - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
     `post` posts it once in LookingForGroup (or World, or General; pick
     another with `channel <number>`). If a crew mate posted it in the last
@@ -1324,7 +1336,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
-| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |

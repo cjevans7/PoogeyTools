@@ -158,7 +158,7 @@ local SECTIONS = {
             "For a dungeon, pick a size and type its name under *For*. For a raid, click *Start a raid plan*.",
             "Choose your role with *Me*. Green rows fill open slots. Click *Whisper* to send an offer or *Invite* to invite.",
             "Click a name to open *Whispers*. Scroll the names to find older chats. Mark recruits *Coming* or *Maybe*.",
-            "On *Roster*, click a role to correct it for everyone. Set *Want* and press Enter to update *Need* and the ad.",
+            "On *Roster*, click a role to correct it for everyone. Type numbers under *Want* and click a class under *Classes* to ask for it in the ad.",
             "Try `/poogey loot test`. Click *Start roll*, *Simulate*, then *Award*. Leave with `/poogey loot test off`.",
         },
         more = {
@@ -170,6 +170,7 @@ local SECTIONS = {
             "Posts drop off after 20 minutes.",
             "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`): the same screens. Your saved crew also reads your recruiting whispers (Raid Builder buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
+            "*Classes* counts who is in the raid now. The line under it lists raid buffs with no class here to bring them.",
             "The count shows who's in the group plus those coming. A single role in a post fills a slot when marked *Coming*. Pick missing roles on *Roster*.",
             "Guests can *Leave plan* without ending it for others. Only the starter or saved crew can switch raids or end the plan.",
             "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",
@@ -180,7 +181,7 @@ local SECTIONS = {
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
-            { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `post`, `end` and `test`." },
+            { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `need shaman`, `post`, `end` and `test`." },
             { "/poogey group clear", "empty the Find people list" },
             { "/poogey loot", "open Raid Builder > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },

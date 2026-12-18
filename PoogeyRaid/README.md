@@ -72,7 +72,12 @@ plan. Type `/praid raid` to see it.
   just did). `/praid raid ad <text>` changes its wording for everyone.
 - `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
 - `/praid raid slots 3 5 12`: how many tanks, healers and DPS the crew wants
-  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster.
+  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster
+  (saved as you type).
+- `/praid raid need shaman mage`: ask for classes; the ad adds "LF Shaman,
+  Mage" until one of each is in the raid (`need off shaman`, `need clear`).
+  Or the **Classes** buttons on Roster, which also count each class in the
+  raid; the line under them lists raid buffs nobody there brings.
 - `/praid raid archive Kel` hides a player from the crew's lists for everyone
   (`restore Kel` brings them back; so does a whisper from them).
 
