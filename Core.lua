@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612180323
+ns.BUILD = 202612180334
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 

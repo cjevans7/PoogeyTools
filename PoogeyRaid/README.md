@@ -23,8 +23,8 @@ same thing (its Group tab) and Poogey Raid stays off.
 2. `/praid` opens the window. Along the top: **Find people** (LFG posts
    from chat, with who in your crew already asked each player),
    **Whispers** (everyone the crew is talking to, in one conversation per
-   player), **Roster** (the raid plan: coming, maybe, declined, who came
-   with whom) and **Loot** (reserves, rolls and history).
+   player), **Roster** (the raid plan: you, whoever started it, coming,
+   maybe, declined, who came with whom) and **Loot** (reserves, rolls and history).
 3. Whisper people from Find people or Whispers. Your crew sees who you
    asked and what they answered, so nobody asks the same person twice.
    Click a player for their conversation, Ctrl-click to invite, Alt-click

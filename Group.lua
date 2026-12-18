@@ -1840,6 +1840,18 @@ function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name))
 end
 
+-- The role the Group tab gives a player: yours (Me: button or your class),
+-- or a group member's guess from their class. nil for anyone else.
+function ns.GroupRoleOf(name)
+    local k = Key(name)
+    if not k then return nil end
+    if k == Key(UnitName("player")) then return (MyRole()) end
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        if Key(m.name) == k then return RoleFor(m.name, m.class) end
+    end
+    return nil
+end
+
 function ns.GroupComposition()
     local comp = Composition()
     return { tank = #comp.tank, heal = #comp.heal, dps = #comp.dps }

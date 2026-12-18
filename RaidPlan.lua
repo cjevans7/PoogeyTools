@@ -929,7 +929,7 @@ end
 -- Every player the plan knows about, sorted: in your group, coming, maybe,
 -- declined. Each: { name, status, role, by, at, inGroup, fromYes }.
 function ns.RaidRoster()
-    local out, seen = {}, {}
+    local out, seen, removed = {}, {}, {}
     local st = Store()
     local p = ns.RaidPlan()
     if not p or not st then return out end
@@ -942,6 +942,7 @@ function ns.RaidRoster()
                 if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
             end
         end
+        if best and best.st == "none" then removed[pk] = true end
         if best and (best.st ~= "none" or inGroup[pk]) then
             seen[pk] = true
             out[#out + 1] = { name = best.n or pk, status = inGroup[pk] and "ingroup" or best.st, mark = best.st,
@@ -952,6 +953,33 @@ function ns.RaidRoster()
         if not seen[pk] then
             seen[pk] = true
             out[#out + 1] = { name = Pretty(n), status = "ingroup", inGroup = true }
+        end
+    end
+    -- You're always on it, at the top (counted with the group).
+    local mk = Key(UnitName("player"))
+    if mk then
+        local mine
+        for _, e in ipairs(out) do if Key(e.name) == mk then mine = e end end
+        if not mine then
+            mine = { name = Me(), inGroup = true }
+            out[#out + 1] = mine
+            seen[mk] = true
+        end
+        mine.status, mine.me, mine.inGroup = "ingroup", true, true
+    end
+    -- Whoever started the plan is coming unless they say otherwise.
+    local lk = type(p.lead) == "string" and Key(p.lead) or nil
+    if lk and not seen[lk] and not removed[lk] then
+        seen[lk] = true
+        out[#out + 1] = { name = Pretty(p.lead), status = "coming", by = Pretty(p.lead), at = p.at, lead = true }
+    end
+    -- Roles the Group tab guesses for you and your group, until someone sets one.
+    if ns.GroupRoleOf then
+        for _, e in ipairs(out) do
+            if not e.role and e.status == "ingroup" then
+                local ok, r = pcall(ns.GroupRoleOf, e.name)
+                if ok and ROLES[r] then e.role, e.guessedRole = r, true end
+            end
         end
     end
     -- Crew contacts who said yes (or were invited) count as coming.
@@ -1019,7 +1047,7 @@ function ns.RaidPlanProgress()
     local comingRoles = { tank = 0, heal = 0, dps = 0 }
     for _, e in ipairs(ns.RaidRoster()) do
         if e.status == "ingroup" then
-            res.inGroup = res.inGroup + 1
+            if not e.me then res.inGroup = res.inGroup + 1 end
         elseif e.status == "coming" then
             res.coming = res.coming + 1
             if ROLES[e.role] then comingRoles[e.role] = comingRoles[e.role] + 1 end

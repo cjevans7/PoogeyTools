@@ -115,8 +115,10 @@ end
 ---------------------------------------------------------------------------
 -- Actions (each only from a click)
 ---------------------------------------------------------------------------
+local function IsMe(name) return name ~= nil and Key(name) == Key(UnitName("player")) end
+
 local function Invite(name)
-    if not name or not Guard("inv " .. name) then return end
+    if not name or IsMe(name) or not Guard("inv " .. name) then return end
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then ns.Print(Pretty(name) .. " is a test player: no invite.") return end
     if ns.API.InGroupWith(name) then return end
     if not ns.API.CanInvite() then
@@ -144,7 +146,7 @@ local function Whisper(name, text)
 end
 
 local function Archive(name)
-    if not ns.RaidArchive then return end
+    if not ns.RaidArchive or IsMe(name) then return end
     ns.RaidArchive(Short(name), not ns.RaidArchived(name))
 end
 
@@ -171,6 +173,7 @@ local menu
 local function HideMenu() if menu then menu:Hide() end end
 
 local function OpenMenu(name, owner)
+    if IsMe(name) then return end   -- nothing on the menu is for yourself
     if not menu then
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -808,6 +811,9 @@ local function RosterRow(i)
     end, function(self)
         local e = self:GetParent().entry
         if not e then return nil end
+        if e.me then return { "You", "You're always on your roster. Your role is the Me: button on Find people "
+            .. "(right-click to set one for the crew)." } end
+        if e.lead then return { "Leading", e.name .. " started this plan, so they count as coming. Click to mark them otherwise." } end
         return { STATUS_WORD[e.status] or "", e.by and ("Set by " .. e.by .. (e.at and (", " .. ns.RaidTimeText(e.at)) or "")) or
             (e.fromYes and "Said yes to a crew whisper." or "In your group."), "Click to change it for the whole crew." }
     end, true)
@@ -842,6 +848,8 @@ local function RosterRow(i)
                 ns.Print(linkFrom .. " and " .. self.who .. " came together.")
             end
             linkFrom = nil
+        elseif self.entry and self.entry.me then
+            return
         elseif IsAltKeyDown and IsAltKeyDown() then
             Archive(self.who)
         elseif IsControlKeyDown and IsControlKeyDown() then
@@ -1144,8 +1152,10 @@ local function DrawRoster(p)
         row.bar:Hide()
         if e then
             row.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
+            row.role:SetAlpha(e.guessedRole and 0.6 or 1)
             row.name:SetText(e.name)
-            row.status:SetText("|cff" .. (STATUS_COLOR[e.status] or "aaaaaa") .. (STATUS_WORD[e.status] or e.status) .. "|r")
+            row.status:SetText("|cff" .. (STATUS_COLOR[e.status] or "aaaaaa")
+                .. (e.me and "You" or (e.lead and "Leading") or STATUS_WORD[e.status] or e.status) .. "|r")
             row.with:SetText(e.with and ("with " .. table.concat(e.with, ", ")) or "")
             if e.group then
                 if not colorOf[e.group] then
@@ -1156,7 +1166,7 @@ local function DrawRoster(p)
                 row.bar:SetVertexColor(c[1], c[2], c[3], 0.9)
                 row.bar:Show()
             end
-            local inGroup = ns.API.InGroupWith(e.name)
+            local inGroup = e.me or ns.API.InGroupWith(e.name)
             row.action:SetShown(not inGroup)
             row.action:SetText(e.status == "coming" and "|cff40ff40Invite|r" or "Whisper")
             if linkFrom and Key(linkFrom) == Key(e.name) then

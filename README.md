@@ -931,6 +931,10 @@ characters in, or straight away from your other account once linked.
     buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
     **Came with...**; the plan and shared-messages cards on the right).
+    You're always on it ("You"), and whoever started the plan counts as
+    coming ("Leading") until someone marks them otherwise. Dimmed role
+    letters are the Group tab's guesses (your Me: button, group members'
+    classes).
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
