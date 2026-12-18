@@ -46,7 +46,7 @@ local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret
 
 local function Short(name)
     if type(name) ~= "string" then return nil end
-    return name:match("^[^%-]+") or name
+    return name:match("^[^%-%s]+") or name
 end
 local function Key(name)
     local s = Short(name)

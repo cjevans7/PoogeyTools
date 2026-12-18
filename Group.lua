@@ -170,7 +170,7 @@ end
 local function Changed() dirty = dirty + 1 end
 
 local function Short(name)
-    return type(name) == "string" and (name:match("^[^%-]+") or name) or nil
+    return type(name) == "string" and (name:match("^[^%-%s]+") or name) or nil
 end
 local function Key(name)
     local s = Short(name)
@@ -811,6 +811,10 @@ local function Visible(comp)
     local d = TargetDungeon()
     local open, mine = OpenSlots(comp), MyRole()
     local list = {}
+    -- For the empty list: how many posts each filter hides by itself
+    -- (they'd show if only that one were relaxed), and how many aren't
+    -- hidden with "Hide" at all.
+    local why = { dungeon = 0, role = 0, kind = 0, arch = 0, any = 0 }
     for _, p in pairs(posts) do
         local okKind = show == "both" or p.kind == show
         local okRole = roleFilter == "all" or p.roles[roleFilter]
@@ -823,10 +827,20 @@ local function Visible(comp)
         end
         local arch = ns.RaidArchived and ns.RaidArchived(p.name)
         if arch then archived = archived + 1 end
-        if okKind and okRole and not hidden[p.key] and (not arch or showArchived) then
-            p.fits = Fits(p, open, mine)
-            p.dmatch = d ~= nil and MatchesDungeon(p, d)
-            if not d or p.dmatch or s.allDungeons then list[#list + 1] = p end
+        if not hidden[p.key] then
+            local okArch = not arch or showArchived
+            local dmatch = d ~= nil and MatchesDungeon(p, d)
+            local okDungeon = not d or dmatch or s.allDungeons
+            why.any = why.any + 1
+            if okKind and okRole and okArch and not okDungeon then why.dungeon = why.dungeon + 1 end
+            if okKind and not okRole and okArch and okDungeon then why.role = why.role + 1 end
+            if not okKind and okRole and okArch and okDungeon then why.kind = why.kind + 1 end
+            if okKind and okRole and not okArch and okDungeon then why.arch = why.arch + 1 end
+            if okKind and okRole and okArch then
+                p.fits = Fits(p, open, mine)
+                p.dmatch = dmatch
+                if okDungeon then list[#list + 1] = p end
+            end
         end
     end
     table.sort(list, function(a, b)
@@ -834,7 +848,7 @@ local function Visible(comp)
         if a.fits ~= b.fits then return a.fits end
         return a.time > b.time
     end)
-    return list, archived
+    return list, archived, why
 end
 
 local STATUS_TEXT = {
@@ -1472,6 +1486,13 @@ local function Build(parent)
     panel.empty:SetPoint("RIGHT", content, "RIGHT", -8, 0)
     if panel.empty.SetWordWrap then panel.empty:SetWordWrap(true) end
     panel.empty:SetTextColor(0.6, 0.6, 0.6)
+    -- Under "N posts are hidden...": one click undoes the filter that hides them.
+    panel.fix = Button(content, "", 170, function(self)
+        if self.run then self.run() end
+    end, function(self) return self.tip end)
+    panel.fix:SetHeight(26)
+    panel.fix:SetPoint("TOPLEFT", panel.empty, "BOTTOMLEFT", 0, -8)
+    panel.fix:Hide()
 
     panel.setup = MakeSetup(panel)
     panel:SetScript("OnHide", HideMenu)
@@ -1552,7 +1573,49 @@ local function DrawTiles(comp)
     panel.more:SetText(#members > MAX_CHIPS and ("+" .. (#members - MAX_CHIPS) .. " more") or "")
 end
 
-local function DrawRows(list)
+-- Why the list is empty although there are posts: the text, and the one
+-- button that brings them back (label, what it does, tooltip).
+local function EmptyReason(why)
+    local s = S()
+    local function Posts(n) return n == 1 and "1 post is hidden" or (n .. " posts are hidden") end
+    if why.dungeon > 0 then
+        local d = TargetDungeon()
+        local name = d and d[2] or "that dungeon"
+        local n = why.dungeon
+        local planOn = ns.RaidPlan and ns.RaidPlan() ~= nil
+        return Posts(n) .. ": " .. (n == 1 and "it isn't" or "none are") .. " for " .. name
+            .. (planOn and ", and only posts for your raid are shown." or ", and \"Only these\" is ticked."),
+            n == 1 and "Show it" or ("Show all " .. n),
+            function() S().allDungeons = true end,
+            "Shows posts for every dungeon and raid, with " .. name .. " first."
+                .. (planOn and "" or " Same as unticking \"Only these\".")
+    end
+    if why.role > 0 then
+        return Posts(why.role) .. " by the role filter.", "Show all roles",
+            function() S().role = "all" end, "Same as clicking All in the role filter."
+    end
+    if why.kind > 0 then
+        local groups = (s.show or "lfg") == "lfm"
+        return Posts(why.kind) .. ": you're showing only " .. (groups and "groups" or "players") .. ", and "
+            .. (why.kind == 1 and "it's a " .. (groups and "player" or "group") or "they're " .. (groups and "players" or "groups")) .. ".",
+            "Show players and groups", function() S().show = "both" end, "Same as clicking Both."
+    end
+    if why.arch > 0 then
+        return Posts(why.arch) .. ": your crew archived " .. (why.arch == 1 and "that player" or "those players") .. ".",
+            "Show archived", function() showArchived = true end,
+            "Shows archived players again, dimmed. Same as clicking Archived."
+    end
+    if why.any > 0 then
+        return Posts(why.any) .. " by more than one filter.", "Show everything", function()
+            local st = S()
+            st.allDungeons, st.role, st.show = true, "all", "both"
+            showArchived = true
+        end, "Shows every dungeon, every role, players and groups, and archived players."
+    end
+    return "Every post here is one you hid with Hide. They stay hidden until you /reload or new ones come in."
+end
+
+local function DrawRows(list, why)
     local content = panel.content
     content:SetWidth(math.max(panel.scroll:GetWidth(), 1))
     local n = math.min(#list, MAX_ROWS)
@@ -1603,9 +1666,18 @@ local function DrawRows(list)
         panel.rows[i].post = nil
     end
     content:SetHeight(math.max(n * ROW_H, 1))
+    panel.fix:Hide()
     if n == 0 then
         local any = next(posts) ~= nil
-        panel.empty:SetText(any and "Nothing matches these filters right now."
+        local text, label, run, tip
+        if any then text, label, run, tip = EmptyReason(why or { dungeon = 0, role = 0, kind = 0, arch = 0, any = 0 }) end
+        if label then
+            panel.fix:SetText(label)
+            panel.fix.run, panel.fix.tip = run, { label, tip }
+            panel.fix:Show()
+            content:SetHeight(120)   -- room for the text and the button, so the button can be clicked
+        end
+        panel.empty:SetText(any and text
             or "No group posts yet. Posts from LookingForGroup, General and Trade chat that mention LFG, LFM or a dungeon show up here (the last 20 minutes), along with LFG whispers and what your last search in the game's Group Finder found. Join the LookingForGroup channel to see the most.")
         panel.empty:Show()
     else
@@ -1652,14 +1724,14 @@ function ns.RefreshGroupPanel()
 
     local comp = Composition()
     if not planOn then DrawTiles(comp) end
-    local list, archived = Visible(comp)
+    local list, archived, why = Visible(comp)
     panel.archived:SetShown(archived > 0)
     panel.archived:SetText((showArchived and "Hide" or "Archived") .. " (" .. archived .. ")")
     local total = 0
     for _ in pairs(posts) do total = total + 1 end
     panel.count:SetText(#list .. " shown" .. (total > #list and (" of " .. total) or ""))
     panel.count:SetShown(archived == 0 or panel:GetWidth() >= 730)
-    DrawRows(list)
+    DrawRows(list, why)
 end
 
 ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its list", function(arg)

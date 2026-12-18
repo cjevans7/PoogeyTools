@@ -83,11 +83,12 @@ local queue, pumping = {}, false
 
 local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret(v) or false end
 
--- "Name-Surname" or "Name-Realm" -> "Name". Never compares the part after
--- "-": on WoW Forever it's the surname, not a realm.
+-- "Name-Surname", "Name Surname" or "Name-Realm" -> "Name". Never compares
+-- the part after "-" or the space: on WoW Forever it's the surname, not a
+-- realm, and the client hands names over in either form.
 local function Short(name)
     if type(name) ~= "string" then return nil end
-    return name:match("^[^%-]+") or name
+    return name:match("^[^%-%s]+") or name
 end
 
 local function Key(name)
