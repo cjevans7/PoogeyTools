@@ -33,6 +33,7 @@ local view = "find"
 local selected            -- the player open in Whispers
 local drafts = {}         -- unsent replies stay with their recipient
 local linkFrom            -- "Came with...": waiting for the second player
+local EditShared          -- (kind) open Ad / Offer / Ask to join for editing on Roster; set in BuildRoster
 local lastClick = {}
 local dirty, drawnSig = 0, nil
 
@@ -135,20 +136,39 @@ local function Invite(name)
     if ns.API.Invite(name) and ns.CrewNoteSent then ns.CrewNoteSent(name, "offer", "invited") end
 end
 
-local function Whisper(name, text)
+-- Is this player someone the crew is recruiting (so the crew reads the
+-- conversation)? A [TEST] player never is.
+local function Recruit(name)
+    if not name or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false end
+    local kind = ns.CrewMyKind and ns.CrewMyKind(name)
+    if kind and kind ~= "manual" then return true end
+    if ns.RaidOnRoster and ns.RaidOnRoster(name) then return true end
+    local k = Key(name)
+    for _, t in ipairs(ns.CrewTalkList and ns.CrewTalkList() or {}) do
+        if Key(t.name) == k then return true end
+    end
+    return false
+end
+
+-- recruit: a raid message (Ad, Offer, Ask to join), so it counts as
+-- recruiting. A reply you typed only does when they already are a recruit.
+local function Whisper(name, text, recruit)
     text = strtrim(tostring(text or ""))
     if not name or text == "" then return false end
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then
         return ns.RaidTestWhisper and ns.RaidTestWhisper(name, text)
     end
     if not Guard("w " .. name .. text) then return false end
+    recruit = recruit or Recruit(name)
+    if ns.RaidInboxOpen then ns.RaidInboxOpen(name) end   -- keep this conversation in Whispers
     local ok, err = pcall(ns.API.SendChat, text, "WHISPER", nil, name)
     if not ok then
         ns.ReportError("whispering " .. tostring(name) .. ": " .. tostring(err))
         return false
     end
-    -- Counts as a recruiting whisper, so the conversation is shared.
-    if ns.CrewNoteSent then ns.CrewNoteSent(name, "offer", "whispered") end
+    -- A recruiting whisper: the crew sees who you asked (and the words,
+    -- if you share them). Anything else stays on your screen.
+    if recruit and ns.CrewNoteSent then ns.CrewNoteSent(name, recruit == "join" and "join" or "offer", "whispered") end
     return true
 end
 
@@ -269,7 +289,8 @@ local function BuildHead()
     head.tabs = {}
     local x = 4
     for _, t in ipairs({ { "find", "Find people", "Posts from LookingForGroup and other channels, and whispers that look like LFG." },
-        { "talk", "Whispers", "Every player your crew talked to, with the whole conversation." },
+        { "talk", "Whispers", "Everyone who whispered you about the raid and every player your crew talked to. "
+            .. "A green number means whispers you haven't opened yet." },
         { "roster", "Roster", "Who's coming to the raid plan, and the plan itself." },
         { "loot", "Loot", "Reserves, drops and rolls for the raid plan, and who got what in past raids." } }) do
         if t[1] ~= "loot" or ns.BuildRaidLoot then
@@ -319,6 +340,8 @@ end
 
 local function DrawHead(planOn)
     for k, b in pairs(head.tabs) do ns.Skin.SetSelected(b, view == k) end
+    local unread = ns.RaidInboxUnread and ns.RaidInboxUnread() or 0
+    head.tabs.talk:SetText(unread > 0 and ("Whispers |cff40ff40(" .. unread .. ")|r") or "Whispers")
     head.start:SetShown(not planOn and not (view == "loot" and ns.RaidLoot and ns.RaidLoot.Demo()))
     local names, adds = {}, {}
     for _, m in ipairs(ns.CrewMembers and ns.CrewMembers() or {}) do
@@ -493,15 +516,34 @@ local function BuildTalk()
     listBg:SetPoint("BOTTOMLEFT", 0, 0)
     listBg:SetWidth(170)
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidPeopleScroll", v, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 0, -2)
+    scroll:SetPoint("TOPLEFT", 0, -28)
     scroll:SetPoint("BOTTOMLEFT", 0, 30)
     scroll:SetWidth(146)
     v.list = CreateFrame("Frame", nil, scroll)
     v.list:SetSize(146, 1)
     scroll:SetScrollChild(v.list)
     ns.Skin.Scroll(scroll)
+    -- Start a conversation with anyone: type a name, press Enter.
+    v.to = Edit(v, 152, 24)
+    v.to:SetPoint("TOPLEFT", 10, -4)
+    v.to.hint = v.to:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    v.to.hint:SetPoint("LEFT", 4, 0)
+    v.to.hint:SetText("Whisper someone: name")
+    v.to:HookScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+    v.to:HookScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
+    v.to:SetScript("OnEnterPressed", ns.Safe(function(self)
+        local name = strtrim(self:GetText() or ""):match("^[^%s%-]+")
+        self:SetText("")
+        self:ClearFocus()
+        if not name or #name > 24 or name:find("[,;|]") then return end
+        if IsMe(name) then ns.Print("that's you.") return end
+        ns.GroupRaidOpenTalk(name)
+        v.reply:SetFocus()
+    end))
+    Tip(v.to, { "Whisper someone", "Type a player's name and press Enter to open a conversation with them here. "
+        .. "Nothing is sent until you type a message or click one of the message buttons." })
     v.empty = Label(v)
-    v.empty:SetPoint("TOPLEFT", 8, -8)
+    v.empty:SetPoint("TOPLEFT", 8, -34)
     v.empty:SetWidth(156)
     if v.empty.SetWordWrap then v.empty:SetWordWrap(true) end
     v.empty:SetTextColor(0.6, 0.6, 0.6)
@@ -557,19 +599,33 @@ local function BuildTalk()
     -- Crew message chips: click = whisper it now, Shift-click = edit first.
     v.chips = {}
     for i = 1, 6 do
-        local c = Button(right, "", 90, function(self)
-            if not self.msg or not selected then return end
-            local text = self.msg.fill and ns.GroupFillText and ns.GroupFillText(self.msg.text, selected) or self.msg.text
+        local c = Button(right, "", 90, function(self, mouse)
+            local m = self.msg
+            if not m or not selected then return end
+            if mouse == "RightButton" then
+                -- Change the wording: raid messages on Roster, crew messages right here.
+                if m.kind then
+                    EditShared(m.kind)
+                else
+                    v.editor.name:SetText(m.name or "")
+                    v.editor.text:SetText(m.text or "")
+                    v.editor:Show()
+                    v.editor.text:SetFocus()
+                end
+                return
+            end
+            local text = m.fill and ns.GroupFillText and ns.GroupFillText(m.text, selected) or m.text
             if IsShiftKeyDown and IsShiftKeyDown() then
                 v.reply:SetText(text)
                 v.reply:SetFocus()
                 return
             end
-            Whisper(selected, text)
+            Whisper(selected, text, m.kind)
         end, function(self)
-            return self.msg and { self.msg.name, "\"" .. self.msg.text .. "\"", "By " .. (self.msg.by or "?")
-                .. ". Click: whisper it to " .. (selected or "them") .. " now. Shift-click: put it in the box to edit first." } or nil
-        end, nil, BIG)
+            return self.msg and { self.msg.name, "\"" .. self.msg.text .. "\"", (self.msg.by or "?")
+                .. ". Click: whisper it to " .. (selected or "them") .. " now. Shift-click: put it in the box to edit first. "
+                .. "Right-click: change the wording." } or nil
+        end, true, BIG)
         c:SetPoint("BOTTOMLEFT", (i - 1) * 94, 30)
         c:Hide()
         v.chips[i] = c
@@ -589,7 +645,8 @@ local function BuildTalk()
         self:ClearFocus()
         Acted()
     end))
-    Tip(v.reply, "Press Enter to whisper them (from you). Your crew sees it in this conversation. A [TEST] player replies only on your screen.")
+    Tip(v.reply, "Press Enter to whisper them (from you). The line under their name says whether your crew reads this "
+        .. "conversation. A [TEST] player replies only on your screen.")
     v.send = Button(right, "Send", 62, function()
         if selected and Whisper(selected, v.reply:GetText()) then v.reply:SetText("") end
     end, "Whisper this to them now. A [TEST] player replies locally.", nil, BIG)
@@ -605,7 +662,7 @@ local function BuildTalk()
     ed:EnableMouse(true)
     ed.hint = Label(ed)
     ed.hint:SetPoint("TOPLEFT", 6, -4)
-    ed.hint:SetText("Crew message: pick a chip's name to change it, or type a new name. Empty text deletes it for everyone.")
+    ed.hint:SetText("Crew message: right-click a button to change it, or type a new name. Empty text deletes it for everyone.")
     ed.hint:SetTextColor(0.7, 0.7, 0.7)
     ed.name = Edit(ed, 110, 24)
     ed.name:SetPoint("TOPLEFT", 8, -20)
@@ -659,6 +716,12 @@ local function People()
         end
     end
     for _, t in pairs(ns.RaidTestChats or {}) do add(t.name, t.at, "You", t.status) end
+    -- Your own inbox: whispers about the raid, crew or no crew.
+    for _, t in ipairs(ns.RaidInboxList and ns.RaidInboxList() or {}) do
+        add(t.name, t.at)
+        local e = seen[Key(t.name) or ""]
+        if e then e.new = t.new end
+    end
     for _, t in ipairs(ns.CrewTalkList and ns.CrewTalkList() or {}) do add(t.name, t.at, t.by) end
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do add(c.name, c.at, c.mine and "You" or c.by, c.status) end
     table.sort(out, function(a, b) return a.at > b.at end)
@@ -707,23 +770,31 @@ end
 
 local function DrawTalk()
     local v = talkView
+    -- Looking at a conversation reads it (the tab's count follows on the next tick).
+    if selected and ns.RaidInboxSeen and ns.RaidInboxSeen(selected) then Changed() end
     local all = People()
     local list, arch = {}, 0
+    local found = false
     for _, p in ipairs(all) do
         local a = ns.RaidArchived and ns.RaidArchived(p.name)
         if a then arch = arch + 1 end
         if not a or v.showArch then list[#list + 1] = p end
+        if selected and Key(p.name) == Key(selected) then found = true end
     end
+    -- A conversation you just opened by name has no lines yet: show it on top.
+    if selected and not found then table.insert(list, 1, { name = selected, at = nil, fresh = true }) end
     local n = #list
     v.list:SetHeight(math.max(1, n * 35 + 2))
     for i = 1, n do
         local b = v.people[i] or PersonRow(i)
         local p = list[i]
         b.who = p.name
-        b.name:SetText(p.name)
+        local new = tonumber(p.new) or 0
+        b.name:SetText(new > 0 and ("|cff40ff40" .. p.name .. "|r") or p.name)
         local archived = ns.RaidArchived and ns.RaidArchived(p.name)
-        b.sub:SetText("|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
-            .. (p.status and p.status ~= "whispered" and (": " .. p.status) or "") .. "|r")
+        b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
+            .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
+            .. (p.status and p.status ~= "whispered" and (": " .. p.status) or "") .. "|r"))
         if selected and Key(selected) == Key(p.name) then
             b.bg:SetVertexColor(0.45, 0.5, 1, 0.25)
         else
@@ -733,7 +804,8 @@ local function DrawTalk()
     end
     for i = n + 1, #v.people do v.people[i]:Hide() v.people[i].who = nil end
     v.empty:SetShown(#list == 0)
-    v.empty:SetText("Nobody yet. Players you or your crew whisper while recruiting show up here, with the whole conversation.")
+    v.empty:SetText("Nobody yet. Players who whisper you while a raid plan is on, and anyone you or your crew whisper "
+        .. "while recruiting, show up here. Type a name above to start.")
     v.archBtn:SetShown(arch > 0)
     v.archBtn:SetText((v.showArch and "Hide archived" or "Archived") .. " (" .. arch .. ")")
 
@@ -760,6 +832,11 @@ local function DrawTalk()
         pill = pill .. ((time() - talking.at < 15 * 60) and "|cffffa000" or "|cff999999")
             .. (talking.mine and "You" or talking.by) .. " " .. (talking.mine and "are" or "is") .. " talking to them, " .. Age(talking.at) .. "|r"
     end
+    -- Who reads this conversation: your saved crew for recruits (when you
+    -- share the words), otherwise nobody but you.
+    local shared = Recruit(selected) and ns.CrewTalkSharing and ns.CrewTalkSharing()
+        and ns.CrewMembersText and ns.CrewMembersText() ~= ""
+    pill = pill .. (pill ~= "" and "  " or "") .. (shared and "|cff66ccffYour crew reads this|r" or "|cff888888Only you see this|r")
     v.pill:SetText(test and (chat and chat.status or "Practice") or pill)
     v.invite:SetShown(not ns.API.InGroupWith(selected))
     local planOn = ns.RaidPlan() ~= nil
@@ -769,6 +846,24 @@ local function DrawTalk()
     end
 
     local lines = ns.CrewTalk and ns.CrewTalk(selected) or {}
+    -- Your own side comes from your inbox when it has this player (it keeps
+    -- every line, shared or not); the crew's lines are added around it.
+    local own = ns.RaidInboxLines and ns.RaidInboxLines(selected) or {}
+    if #own > 0 then
+        local first = own[1].at
+        local merged = {}
+        for _, l in ipairs(lines) do
+            -- Lines of yours from before the inbox started are kept too.
+            if not l.mine or (type(l.at) == "number" and l.at < first - 30) then merged[#merged + 1] = l end
+        end
+        for _, l in ipairs(own) do merged[#merged + 1] = l end
+        for i, l in ipairs(merged) do l.order = i end
+        table.sort(merged, function(a, b)
+            if a.at ~= b.at then return a.at < b.at end
+            return a.order < b.order
+        end)
+        lines = merged
+    end
     local sig = selected .. #lines .. (lines[#lines] and lines[#lines].at or 0)
     if chat then
         for _, line in ipairs(chat.lines) do lines[#lines + 1] = line end
@@ -780,8 +875,8 @@ local function DrawTalk()
         if test then
             v.smf:AddMessage("|cff00ffffPractice only. Type below for a simulated reply. Nothing goes to this player or your crew.|r")
         elseif #lines == 0 then
-            v.smf:AddMessage("|cff888888No words shared about " .. selected .. " yet. Only who asked and what they answered, "
-                .. "or the conversation happened before sharing started. Type below to whisper them.|r")
+            v.smf:AddMessage("|cff888888No whispers with " .. selected .. " here yet. Type below, or click a message button, "
+                .. "to whisper them.|r")
         end
         for _, l in ipairs(lines) do
             local stamp = "|cff666666" .. date("%H:%M", l.at) .. "|r "
@@ -799,11 +894,21 @@ local function DrawTalk()
     end
 
     -- Chips: offer/join wording plus the crew messages.
+    -- Raid messages first: the ad (while a plan is on), then Offer a spot
+    -- and Ask to join in the crew's wording, or your own from Setup.
     local msgs = {}
-    if ns.RaidSharedText then
-        for _, k in ipairs({ "offer", "join" }) do
-            local t, by = ns.RaidSharedText(k)
-            if t then msgs[#msgs + 1] = { name = k == "offer" and "Offer a spot" or "Ask to join", text = t, by = by, fill = true } end
+    local ad = ns.RaidAdInfo and ns.RaidAdInfo()
+    if ad and type(ad.text) == "string" and ad.text ~= "" then
+        msgs[#msgs + 1] = { name = "Ad", text = ad.text, by = ad.custom and "The crew's ad" or "The ad, made from the plan", kind = "ad" }
+    end
+    for _, k in ipairs({ "offer", "join" }) do
+        local t, by = nil, nil
+        if ns.RaidSharedText then t, by = ns.RaidSharedText(k) end
+        local crew = t ~= nil
+        if not t and ns.GroupText and (k == "offer" or not ad) then t = ns.GroupText(k) end
+        if type(t) == "string" and t ~= "" then
+            msgs[#msgs + 1] = { name = k == "offer" and "Offer a spot" or "Ask to join", text = t,
+                by = crew and ((by or "?") .. "'s wording for the crew") or "Your own wording", fill = true, kind = k }
         end
     end
     for _, m in ipairs(ns.CrewMsgs and ns.CrewMsgs() or {}) do msgs[#msgs + 1] = m end
@@ -1213,47 +1318,200 @@ local function BuildRoster()
     local msg = Card(right, "Shared messages", -278, 10)
     msg:SetPoint("BOTTOMRIGHT", 0, 0)
     v.msg = msg
+    msg.title:SetText("Messages")
     msg.kind = "ad"
     msg.tabs = {}
-    x = 6
-    for _, k in ipairs({ { "ad", "Ad" }, { "offer", "Offer" }, { "join", "Ask to join" } }) do
-        local b = Button(msg, k[2], k[1] == "join" and 86 or 60, function() msg.kind = k[1] msg.editing = false end,
-            k[1] == "ad" and "The LFG ad the crew posts." or (k[1] == "offer" and "The Whisper button's offer to a player."
-                or "The Whisper button's ask to a group."))
-        b:SetPoint("TOPLEFT", x, -24)
-        x = x + (k[1] == "join" and 90 or 64)
-        msg.tabs[k[1]] = b
-    end
-    msg.text = Label(msg)
-    msg.text:SetPoint("TOPLEFT", 8, -50)
-    msg.text:SetPoint("RIGHT", msg, "RIGHT", -8, 0)
-    msg.text:SetPoint("BOTTOM", msg, "BOTTOM", 0, 40)
-    if msg.text.SetWordWrap then msg.text:SetWordWrap(true) end
-    msg.text:SetJustifyV("TOP")
-    msg.by = Label(msg)
-    msg.by:SetPoint("BOTTOMLEFT", 8, 28)
-    msg.by:SetPoint("RIGHT", msg, "RIGHT", -8, 0)
-    msg.by:SetTextColor(0.6, 0.6, 0.6)
-    msg.box = Edit(msg, 200, 150)
-    msg.box:SetPoint("TOPLEFT", 10, -54)
-    msg.box:SetPoint("RIGHT", msg, "RIGHT", -8, 0)
-    msg.box:Hide()
-    msg.box:SetScript("OnEnterPressed", function() if msg.editBtn then msg.editBtn:Click() end end)
-    msg.editBtn = Button(msg, "Edit", 60, function()
-        if msg.editing then
-            local text = msg.box:GetText() or ""
-            if msg.kind == "ad" then ns.RaidSetAd(text) else ns.RaidShareText(msg.kind, text) end
-            msg.editing = false
-        else
-            msg.editing = true
-            msg.box:SetText(msg.current or "")
-            msg.box:SetFocus()
+    -- The card: the words in a box (Edit opens it with those words in it),
+    -- then how to send them: Post ad and its channel, and Whisper it to a name.
+    do
+        -- Room for all of that, however tall the plan card above is.
+        local MSG_MIN = 214
+        local function Fit()
+            local _, _, _, _, top = msg:GetPoint(1)
+            right:SetHeight(math.max(right:GetHeight() or 0, MSG_MIN - (tonumber(top) or 0)))
         end
-    end, function()
-        return msg.editing and "Save and send the new wording to every connected crew mate. Empty = back to the default."
-            or "Change the wording for the whole crew. Nothing is sent to any player."
-    end)
-    msg.editBtn:SetPoint("BOTTOMRIGHT", -6, 4)
+        side:HookScript("OnSizeChanged", Fit)
+        Fit()
+
+        local tx = 6
+        for _, k in ipairs({ { "ad", "Ad", "The LFG ad the crew posts in a channel." },
+            { "offer", "Offer", "What a Whisper button tells a player you want: an offer of a spot." },
+            { "join", "Ask to join", "What a Whisper button tells a group you'd like to join." } }) do
+            local b = Button(msg, k[2], k[1] == "join" and 86 or 60, function()
+                msg.kind, msg.editing, msg.wantEdit = k[1], false, nil
+            end, k[3])
+            b:SetPoint("TOPLEFT", tx, -24)
+            tx = tx + (k[1] == "join" and 90 or 64)
+            msg.tabs[k[1]] = b
+        end
+
+        local frame = CreateFrame("Frame", nil, msg, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        frame:SetPoint("TOPLEFT", 6, -48)
+        frame:SetPoint("BOTTOMRIGHT", -6, 84)
+        if frame.SetBackdrop then
+            frame:SetBackdrop({
+                bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                tile = true, tileSize = 16, edgeSize = 12,
+                insets = { left = 3, right = 3, top = 3, bottom = 3 },
+            })
+            frame:SetBackdropColor(0, 0, 0, 0.6)
+        end
+        ns.Skin.Panel(frame)
+        msg.text = Label(frame)
+        msg.text:SetPoint("TOPLEFT", 7, -6)
+        msg.text:SetPoint("BOTTOMRIGHT", -7, 6)
+        if msg.text.SetWordWrap then msg.text:SetWordWrap(true) end
+        msg.text:SetJustifyV("TOP")
+        local box = CreateFrame("EditBox", nil, frame)
+        box:SetMultiLine(true)
+        box:SetAutoFocus(false)
+        box:SetFontObject(ChatFontNormal)
+        box:SetMaxLetters(150)
+        box:SetPoint("TOPLEFT", 7, -6)
+        box:SetPoint("BOTTOMRIGHT", -7, 6)
+        box:Hide()
+        msg.box = box
+
+        -- Chat is one line: line breaks become spaces.
+        local function OneLine(s) return strtrim((tostring(s or ""):gsub("[\r\n]+", " "))) end
+        local function Cancel()
+            msg.editing, msg.wantEdit = false, nil
+            box:ClearFocus()
+        end
+        local function Save()
+            if not msg.editing then return end
+            local text = OneLine(box:GetText())
+            Cancel()
+            -- Words you didn't change stay what they were (an ad made from
+            -- the plan keeps updating itself).
+            if text == OneLine(msg.orig) then return end
+            local ok
+            if msg.kind == "ad" then ok = ns.RaidSetAd(text) else ok = ns.RaidShareText(msg.kind, text) end
+            if not ok then
+                ns.Print("couldn't save: only saved crew can change the wording, while a raid plan is on.")
+            elseif msg.kind ~= "ad" and text ~= "" and ns.RaidUseShared and not ns.RaidUseShared() then
+                ns.Print("saved for your crew. Your own Whisper buttons keep your Setup wording, because you turned the crew's wording off.")
+            end
+        end
+        box:SetScript("OnEnterPressed", ns.Safe(function() Save() Acted() end))
+        box:SetScript("OnEscapePressed", ns.Safe(function() Cancel() Acted() end))
+        frame:EnableMouse(true)
+        frame:SetScript("OnMouseDown", ns.Safe(function()
+            if msg.editing then box:SetFocus() return end
+            local p = ns.RaidPlan and ns.RaidPlan()
+            if not p or ns.RaidGuest(p) then return end
+            msg.wantEdit = true
+            Acted()
+        end))
+        Tip(frame, function()
+            return (not msg.editing) and "Click to change these words. The box opens with the words you see now." or nil
+        end)
+
+        msg.by = Label(msg)
+        msg.by:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 2, -3)
+        msg.by:SetPoint("BOTTOMRIGHT", msg, "BOTTOMRIGHT", -8, 56)
+        if msg.by.SetWordWrap then msg.by:SetWordWrap(true) end
+        msg.by:SetJustifyV("TOP")
+        msg.by:SetTextColor(0.6, 0.6, 0.6)
+
+        -- Row 1, reading: Edit | Post ad | channel. Editing: Save | Cancel | Reset.
+        msg.editBtn = Button(msg, "Edit", 42, function() msg.wantEdit = true end,
+            "Change these words. The box opens with the words you see now, so you only fix what you want. "
+                .. "Nothing is sent to any player.")
+        msg.editBtn:SetPoint("BOTTOMLEFT", 6, 30)
+        msg.post = Button(msg, "Post ad", 64, function()
+            -- The strip's Post ad button, so both share one "posted just now" guard.
+            local fn = strip and strip.post:GetScript("OnClick")
+            if fn then fn(strip.post, "LeftButton") end
+        end, function()
+            local info = ns.RaidAdInfo and ns.RaidAdInfo()
+            if not info then return nil end
+            local lines = { "Post the ad", info.channel and ("Posts it once in " .. info.channel .. ". " .. (info.channelName or "") .. ".")
+                or ("|cffff6060" .. (info.channelWhy or "no channel") .. "|r") }
+            if info.mateRecent then
+                lines[#lines + 1] = "|cffffa000" .. (info.by or "A crew mate") .. " posted it " .. Age(info.at) .. ". The first click only warns.|r"
+            end
+            return lines
+        end)
+        msg.post:SetPoint("LEFT", msg.editBtn, "RIGHT", 3, 0)
+        msg.chan = Button(msg, "", 110, function(self)
+            local list, picked = {}, nil
+            if ns.RaidAdChannels then list, picked = ns.RaidAdChannels() end
+            local options = { { "Automatic (LFG, World or General)", 0, picked == nil } }
+            for _, ch in ipairs(list) do
+                options[#options + 1] = { ch[1] .. ". " .. tostring(ch[2]), ch[1], picked == ch[1] }
+            end
+            ns.Skin.Choose(self, options, function(num)
+                if ns.RaidSetAdChannel then ns.RaidSetAdChannel(num ~= 0 and num or nil) end
+                Acted()
+            end)
+        end, { "Where the ad goes", "Choose the chat channel Post ad uses. Automatic takes LookingForGroup, World or General, "
+            .. "whichever you're in first. This is your own choice, not the crew's." })
+        msg.chan:SetPoint("LEFT", msg.post, "RIGHT", 3, 0)
+        ns.Skin.ChoiceButton(msg.chan)
+        local cfs = msg.chan:GetFontString()
+        if cfs then
+            cfs:SetWidth(100)
+            if cfs.SetWordWrap then cfs:SetWordWrap(false) end
+        end
+        msg.save = Button(msg, "Save", 58, Save, function()
+            return msg.kind == "ad" and "Save these words as the crew's ad and send them to every connected crew mate. Nothing is posted yet."
+                or "Save these words for the whole crew's Whisper buttons, for this raid. Nothing is whispered to any player."
+        end)
+        msg.save:SetPoint("BOTTOMLEFT", 6, 30)
+        msg.cancel = Button(msg, "Cancel", 58, Cancel, "Close the box and keep the words as they were.")
+        msg.cancel:SetPoint("LEFT", msg.save, "RIGHT", 3, 0)
+        msg.reset = Button(msg, "Reset", 58, function()
+            local kind = msg.kind
+            Cancel()
+            if kind == "ad" then ns.RaidSetAd("") else ns.RaidShareText(kind, "") end
+        end, function()
+            return msg.kind == "ad" and "Drop the crew's wording. The ad is made from the plan again and keeps up as people join."
+                or "Drop the crew's wording. Everyone goes back to their own from Setup."
+        end)
+        msg.reset:SetPoint("LEFT", msg.cancel, "RIGHT", 3, 0)
+
+        -- Row 2: whisper the message on this tab to one player.
+        msg.to = Edit(msg, 126, 24)
+        msg.to:SetPoint("BOTTOMLEFT", 12, 6)
+        msg.to.hint = msg.to:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        msg.to.hint:SetPoint("LEFT", 4, 0)
+        msg.to.hint:SetText("Whisper it to: name")
+        msg.to:HookScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+        msg.to:HookScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
+        local function SendTo()
+            local name = strtrim(msg.to:GetText() or ""):match("^[^%s%-]+")
+            if not name or #name > 24 or name:find("[,;|]") then ns.Print("type the player's name first.") return end
+            if IsMe(name) then ns.Print("that's you.") return end
+            local text = msg.shown or ""
+            if msg.kind ~= "ad" and ns.GroupFillText then text = ns.GroupFillText(text, name) end
+            if Whisper(Pretty(name), text, msg.kind) then
+                msg.to:SetText("")
+                msg.to:ClearFocus()
+                msg.to.hint:Show()
+            end
+        end
+        msg.to:SetScript("OnEnterPressed", ns.Safe(function() SendTo() Acted() end))
+        Tip(msg.to, "Type a player's name, then press Enter or click Whisper to send them the message on this tab, once.")
+        msg.send = Button(msg, "Whisper", 76, SendTo, function()
+            return { "Whisper it", "Sends the message on this tab to the name in the box, once. The saved words go out, "
+                .. "not ones you're still editing. The conversation then shows on the Whispers page." }
+        end)
+        msg.send:SetPoint("BOTTOMRIGHT", -6, 4)
+    end
+
+    EditShared = function(kind)
+        local p = ns.RaidPlan and ns.RaidPlan()
+        if not p then
+            ns.Print(kind == "ad" and "start a raid plan first: the ad belongs to it."
+                or "no raid plan is on, so this is your own wording. Change it under Setup on Find people.")
+            return
+        end
+        if ns.RaidGuest(p) then ns.Print("only saved crew can change the wording.") return end
+        msg.kind, msg.editing, msg.wantEdit = kind, false, true
+        view = "roster"
+    end
 end
 
 local function DrawRoster(p)
@@ -1358,7 +1616,10 @@ local function DrawRoster(p)
     v.scroll:SetPoint("BOTTOMRIGHT", -(SIDE_W + 30), 32)
 
     v.right:SetShown(p ~= nil)
-    if not p then return end
+    if not p then
+        v.msg.editing, v.msg.wantEdit = false, nil   -- half-typed words don't follow you to the next plan
+        return
+    end
     local plan = v.plan
     local guest = ns.RaidGuest(p)
     plan.guest:SetShown(guest)
@@ -1392,26 +1653,62 @@ local function DrawRoster(p)
     plan.startHint:SetShown(not plan.start:HasFocus() and (plan.start:GetText() or "") == "")
 
     local msg = v.msg
-    if guest then msg.editing = false end
-    msg.editBtn:SetShown(not guest)
+    if guest then msg.editing, msg.wantEdit = false, nil end
     for k, b in pairs(msg.tabs) do ns.Skin.SetSelected(b, msg.kind == k) end
-    local text, by
-    if msg.kind == "ad" then
-        local info = ns.RaidAdInfo()
-        text = info and info.text or ""
-        by = info and info.custom and "Crew wording" or "Made from the plan"
-        if info and info.at then by = by .. ". " .. (info.by or "?") .. " posted it " .. Age(info.at) .. (info.chan and (" in " .. info.chan) or "") end
+    local kind = msg.kind
+    local info = ns.RaidAdInfo()
+    -- shown: the words that go out now. custom: the crew set them.
+    local shown, custom, by
+    if kind == "ad" then
+        shown = info and info.text or ""
+        custom = info and info.custom or false
+        by = custom and "The crew's wording." or "Made from the plan; keeps up as people join."
+        if info and info.at then
+            by = by .. " " .. (info.by or "?") .. " posted it " .. Age(info.at) .. (info.chan and (" in " .. info.chan) or "") .. "."
+        end
     else
-        local t, who, when = ns.RaidSharedText(msg.kind)
-        text = t or "|cff888888(each of you uses your own wording from Setup)|r"
-        by = t and (who .. "'s wording, sent " .. Age(when)) or ""
+        local t, who, when = ns.RaidSharedText(kind)
+        custom = t ~= nil
+        shown = t or (ns.GroupText and ns.GroupText(kind)) or ""
+        by = t and ((who or "?") .. "'s wording for the crew, sent " .. Age(when) .. ".")
+            or "Your own wording, from Setup. Each of you uses your own."
     end
-    msg.current = msg.kind == "ad" and (p.ad or "") or (ns.RaidSharedText(msg.kind) or "")
-    msg.text:SetShown(not msg.editing)
-    msg.box:SetShown(msg.editing)
-    msg.text:SetText(text)
-    msg.by:SetText(guest and "Only saved crew can edit wording." or by or "")
-    msg.editBtn:SetText(msg.editing and "Send to crew" or "Edit")
+    shown = tostring(shown or "")
+    msg.shown, msg.custom = shown, custom
+    local starting = msg.wantEdit and not guest
+    msg.wantEdit = nil
+    if starting then msg.editing, msg.orig = true, shown end
+    local editing = msg.editing and true or false
+    msg.text:SetShown(not editing)
+    msg.box:SetShown(editing)
+    if starting then
+        -- Open with the words on screen in it, cursor at the end.
+        msg.box:SetMaxLetters(kind == "ad" and 140 or 150)
+        msg.box:SetText(shown)
+        msg.orig = msg.box:GetText() or shown   -- what the box really holds (it may have cut long words)
+        msg.box:SetFocus()
+        if msg.box.SetCursorPosition then msg.box:SetCursorPosition(#shown) end
+    end
+    msg.text:SetText((shown:gsub("|", "||")))
+    if editing then
+        by = kind == "ad" and "Enter saves it for the crew. Your own words stop the numbers updating; Reset brings that back."
+            or "Enter saves it for the crew, for this raid. {role} and {dungeon} are filled in for each player."
+    elseif guest then
+        by = "Only saved crew can change the wording. You can still send it."
+    end
+    msg.by:SetText(by or "")
+    msg.editBtn:SetShown(not editing and not guest)
+    msg.save:SetShown(editing)
+    msg.cancel:SetShown(editing)
+    msg.reset:SetShown(editing and custom)
+    local adRow = kind == "ad" and not editing
+    msg.post:SetShown(adRow)
+    msg.chan:SetShown(adRow)
+    if adRow then
+        local adArmed = strip.post.armed and GetTime() - strip.post.armed < 5
+        msg.post:SetText(adArmed and "|cffffa000Anyway?|r" or (info and info.mateRecent and "|cffffa000Post ad|r" or "Post ad"))
+        msg.chan:SetText(info and info.channel and ("in " .. tostring(info.channelName or info.channel)) or "|cffff6060no channel|r")
+    end
 end
 
 ---------------------------------------------------------------------------

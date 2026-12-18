@@ -184,6 +184,7 @@ it describes changes.
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode behind Conversations: Board posts, requests, canned whispers, right-click menu (no window of its own) |
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
+| `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `Sync.lua` | cross-account sync over addon whispers |

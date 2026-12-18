@@ -33,6 +33,7 @@ Group.lua
 Crew.lua
 RaidPlan.lua
 CrewTalk.lua
+RaidInbox.lua
 RaidLootData.lua
 RaidLoot.lua
 RaidLootUI.lua

@@ -1903,6 +1903,13 @@ function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name), name)
 end
 
+-- The wording a Whisper button uses now for "offer" or "join": the crew's
+-- while a raid plan is on, otherwise your own from Setup.
+function ns.GroupText(which)
+    if which ~= "offer" and which ~= "join" then return nil end
+    return Text(which)
+end
+
 -- RaidPlan supplies the class from its one pass over the group.
 function ns.GroupRoleOf(name, class)
     if Key(name) == Key(UnitName("player")) then return MyRole() end

@@ -88,7 +88,7 @@ Main areas (one line each; README has the detail):
   level; new helpers go in `do ... end` blocks or their own file.
 - The CLAUDE.md file table describes the main files. Files it doesn't list
   say what they do in their first comment lines (Bank, Brb = Break, Crew,
-  CrewTalk, Disenchant, Errors, Group, GroupRaid, Keybinds, RaidLoot,
+  CrewTalk, RaidInbox, Disenchant, Errors, Group, GroupRaid, Keybinds, RaidLoot,
   RaidLootData, RaidLootUI, RaidPlan, RaidTest, RecipeBasket = recipe sender, RecipeBook, RecipeData, Regulars,
   TradeAds, TradeDemand, TradeMats).
 

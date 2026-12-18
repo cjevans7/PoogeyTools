@@ -1244,6 +1244,22 @@ local function AdChannel()
         .. (ns.RAID_CMD or "/poogey raid") .. " channel <number>."
 end
 
+-- Pick the channel the ad goes to by its number (yours only, not the
+-- crew's); nil = back to LookingForGroup, World or General by itself.
+function ns.RaidSetAdChannel(num)
+    local st = Store()
+    if not st then return end
+    st.adChannel = tonumber(num)
+    Changed()
+end
+
+-- Channels the ad could go to: list of { number, name }, and the number
+-- you picked (nil = automatic).
+function ns.RaidAdChannels()
+    local st = Store()
+    return ns.API.JoinedChannels and ns.API.JoinedChannels() or {}, st and tonumber(st.adChannel) or nil
+end
+
 -- The text that would go out: your saved ad, or one made from the plan.
 local function AdText(p)
     if type(p.ad) == "string" and p.ad ~= "" then return p.ad end

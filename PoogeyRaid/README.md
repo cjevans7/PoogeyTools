@@ -31,7 +31,12 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
 3. Whisper people from Find people or Whispers. Your crew sees who you
    asked and what they answered, so nobody asks the same person twice.
    Click a player for their conversation, Ctrl-click to invite, Alt-click
-   to archive them for everyone.
+   to archive them for everyone. Anyone who whispers you while a raid plan
+   is on shows in **Whispers** too (green when new, kept 2 hours, only on
+   your screen unless they're a recruit). Type a name above the list to
+   whisper anyone. On **Roster**, the **Messages** card has the ad and
+   whisper wording: **Edit** changes it, **Post ad** posts it, **Whisper
+   it to** sends it to one player.
 4. **Crew settings** (top right of the window) has your crew's names and
    what you share with them, the same switches as Poogey Tools.
 5. `/praid raid test` adds made-up players. Whisper **Fakeleader** under

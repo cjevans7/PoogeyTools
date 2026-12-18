@@ -936,11 +936,11 @@ characters in, or straight away from your other account once linked.
     crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
     buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
-    **Came with...**; the plan and shared-messages cards on the right).
+    **Came with...**; the plan and Messages cards on the right).
     You're always on it ("You"), and whoever started the plan counts as
     coming ("Leading") until someone marks them otherwise. Scroll the
     roster for the full list, even in a 40-player raid. In a short window
-    you can also scroll the plan and shared messages on the right.
+    you can also scroll the plan and Messages on the right.
   - Click the **T**, **H**, **D** or **?** beside a name on Roster to
     choose Tank, Healer or DPS for this raid. Your crew sees the change.
     A player you mark Coming counts toward their chosen role or the
@@ -948,6 +948,24 @@ characters in, or straight away from your other account once linked.
     Dim letters are guesses for group members. Once someone joins, they
     count just once. The **+** beside the group size shows how many more
     are coming.
+  - **Whispers** also lists anyone who whispers you while a raid plan is
+    on, and anyone you whispered from Raid Builder, even with no crew.
+    New ones are green and the tab shows a count, like **Whispers (2)**.
+    Type a name in the box above the list and press Enter to start a
+    conversation with anyone. The buttons over the reply box send the
+    **Ad**, **Offer a spot** or **Ask to join** in one click (Shift-click
+    puts it in the box to edit first, right-click changes the wording).
+    The line beside the name says **Only you see this** or **Your crew
+    reads this**: only recruiting conversations are shared. These whispers
+    are kept for 2 hours on the character that had them, and not while
+    you're clocked in.
+  - The **Messages** card on Roster holds the **Ad**, **Offer** and **Ask
+    to join** wording. **Edit** (or a click on the words) opens the box
+    with the current words in it; **Save** or Enter keeps them for the
+    crew for this raid, **Reset** goes back to the automatic ad or
+    everyone's own wording. **Post ad** posts in the channel you pick
+    beside it, and **Whisper it to** sends the message on that tab to the
+    name you type, once.
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
