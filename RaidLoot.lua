@@ -1163,6 +1163,7 @@ function L.Roll(run, player, roll, max)
     local a = L.Active(run)
     local name = Name(player)
     if not a then return nil, "Start a roll first." end
+    if a.closed then return nil, "Rolling closed. Award, reroll a tie or stop the roll." end
     if not name then return nil, "Pick a player first." end
     if not L.Members(true)[name] then return nil, "Only group members can roll." end
     if a.mode ~= "MS/OS" and not a.allow[name] then return nil, name .. " can't roll in this round." end
@@ -1195,6 +1196,7 @@ function L.Announce(run)
     local a = L.Active(run)
     if Testing() then return nil, "Practice never posts to chat." end
     if not a or not api.InGroup() then return nil, "Start a roll first, in a group." end
+    if a.closed then return nil, "Rolling closed. Start a new roll before announcing." end
     if a.limit ~= L.Limit(Writable(run)) then return nil, "The number of reserves each changed. Stop this roll first." end
     if lastPost and GetTime() - lastPost < 4 then return nil, "Wait a moment before posting again." end
     local d = run.drops[a.i]
@@ -1368,7 +1370,7 @@ function L.Confirm(q)
 end
 
 function L.Demo() return demo ~= nil end
-ns.AddCommand("loot", "open Group > Loot; test starts a private practice raid, test off leaves it", function(arg)
+ns.AddCommand("loot", "open Raid Builder > Loot; test starts a private practice raid, test off leaves it", function(arg)
     arg = strtrim(arg or ""):lower()
     if arg == "test" then
         if active and L.Active(active.run) then ns.Print("Stop the current roll first.") return end

@@ -12,7 +12,7 @@ should end up with an `Interface\AddOns\PoogeyRaid` folder. Log in (or
 `/reload`).
 
 If you also run Poogey Tools, you don't need this: Poogey Tools does the
-same thing (its Group tab) and Poogey Raid stays off.
+same thing (its Raid Builder tab) and Poogey Raid stays off.
 
 ## Use it
 
@@ -36,7 +36,9 @@ same thing (its Group tab) and Poogey Raid stays off.
    what you share with them, the same switches as Poogey Tools.
 5. To try it alone: `/praid raid test` adds made-up players (nothing is
    ever sent to them), `/praid loot test` practises loot. Add `off` to
-   remove them.
+   remove them. Raid test adds samples to your current screens. Posting
+   an ad and editing the plan still affect your real crew. In Loot, enter
+   missed rolls before the three-minute timer ends.
 
 Your crew has to be in your guild or your group, or online with the addon,
 to swap news. Who-whispered-whom is forgotten after 2 hours.
@@ -47,9 +49,14 @@ Crew you added by name (add everyone, and have them add you) share one raid
 plan. Type `/praid raid` to see it.
 
 - `/praid raid hyjal 9pm` (or `bd`, `ony`) starts or changes it. Anyone in
-  the crew can change it; the newest change wins.
+  the crew can adjust the numbers, time and note. Only the starter or
+  saved crew can switch raids or end the plan for everyone. Guests can
+  click **Leave plan** or use `/praid raid end` to leave just the plan.
 - `/praid raid coming Kel` (or `maybe`, `no`, `clear`) marks a player for
-  everyone. `/praid raid with Kel Dee` notes they came together.
+  everyone. Coming counts a single role from their post. On **Roster**,
+  click a role or **?** to set it for your crew. Scroll for the rest of
+  the roster or older conversations in **Whispers**.
+  `/praid raid with Kel Dee` notes they came together.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone.
 - `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).

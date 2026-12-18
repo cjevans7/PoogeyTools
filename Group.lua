@@ -1,5 +1,5 @@
 -- PoogeyTools: Group
--- The Group tab: a group finder built from chat.
+-- The Raid Builder tab: a group finder built from chat.
 --
 --   * Feed: LFG / LFM posts from any chat channel (LookingForGroup, General,
 --     Trade...), LFG-looking whispers, and the game's Group Finder results
@@ -26,7 +26,6 @@ local EXPIRE = 20 * 60          -- seconds a post stays on the feed
 local CONTACT_TIME = 10 * 60    -- how long a whisper from this tab counts as "talking to them"
 local SEND_GUARD = 10           -- seconds: a double-click doesn't whisper twice
 local ROW_H = 22
-local MAX_ROWS = 40             -- rows drawn (the feed is capped anyway)
 local MAX_CHIPS = 4             -- group member buttons next to the tiles
 
 local DEFAULT_OFFER = "Hey! Need a {role} for {dungeon}, want an invite?"
@@ -168,6 +167,7 @@ local function S()
 end
 
 local function Changed() dirty = dirty + 1 end
+ns.InvalidateGroupFeed = Changed
 -- A click or key press of yours changed something: redraw on the next
 -- frame instead of waiting for the once-a-second tick. Never call this from
 -- drawing code (Draw*, Layout, OnShow, OnTextChanged): it would redraw
@@ -229,7 +229,7 @@ local function MyClass()
 end
 
 local function MyRole()
-    local r = S().myRole
+    local r = (ns.RaidMarkedRole and ns.RaidMarkedRole(UnitName("player"))) or S().myRole
     if r == "tank" or r == "heal" or r == "dps" then return r, false end
     local cr = CLASS_ROLES[MyClass() or ""]
     return cr and cr.guess or "dps", true
@@ -488,17 +488,20 @@ ns.On("LFG_LIST_SEARCH_RESULT_UPDATED", FinderChanged)
 ---------------------------------------------------------------------------
 -- Your group: who fills which slot
 ---------------------------------------------------------------------------
-local function RoleFor(name, class)
+-- Never fill a raid slot from a class guess before the player joins.
+function ns.GroupRecruitRole(name)
     local k = Key(name)
-    if k and roleOf[k] then return roleOf[k], false end
-    -- What they said in their LFG post, if it was one role.
-    for full, p in pairs(posts) do
-        if Key(full) == k and p.kind == "lfg" and not p.guessed then
-            local only, n = nil, 0
-            for r in pairs(p.roles) do only, n = r, n + 1 end
-            if n == 1 then return only, false end
-        end
-    end
+    if not k then return end
+    if roleOf[k] then return roleOf[k] end
+    local p = posts[k]
+    if not p or p.kind ~= "lfg" or p.guessed or (p.src ~= "finder" and time() - p.time > EXPIRE) then return end
+    local role = next(p.roles)
+    if role and not next(p.roles, role) then return role end
+end
+
+local function RoleFor(name, class)
+    local role = ns.GroupRecruitRole(name)
+    if role then return role, false end
     local cr = CLASS_ROLES[class or ""]
     return cr and cr.guess or "dps", true
 end
@@ -546,7 +549,7 @@ local function Contact(name, offer)
     contacts[k] = c
 end
 
--- True if you whispered this player from the Group tab in the last few
+-- True if you whispered this player from the Raid Builder tab in the last few
 -- minutes. Trade.lua uses it to keep their replies off Requests and to let
 -- their group invite through while you're working.
 function ns.GroupContact(name)
@@ -555,10 +558,15 @@ function ns.GroupContact(name)
 end
 
 -- The canned line for this post, with {role}, {dungeon} etc. filled in.
-local function Fill(template, p)
+local function ChosenRole(name)
+    return (ns.RaidMarkedRole and ns.RaidMarkedRole(name)) or roleOf[Key(name)]
+end
+
+local function Fill(template, p, name)
     local s = S()
-    local tank, open = nil, OpenSlots(Composition())
-    if p and p.roles then
+    local tank = (not p or p.kind == "lfg") and ChosenRole(p and p.name or name)
+    if not tank and p and p.roles then
+        local open = OpenSlots(Composition())
         for _, r in ipairs(ROLES) do
             if p.roles[r] and open[r] > 0 then tank = r break end
         end
@@ -566,7 +574,8 @@ local function Fill(template, p)
             for _, r in ipairs(ROLES) do if p.roles[r] then tank = r break end end
         end
     end
-    local d = TargetDungeon() or (p and p.dungeons and p.dungeons[1])
+    local plan = ns.RaidPlan and ns.RaidPlan()
+    local d = (plan and DUNGEON_BY_KEY[plan.raid]) or TargetDungeon() or (p and p.dungeons and p.dungeons[1])
     local my = MyRole()
     local _, classLoc = MyClass()
     local values = {
@@ -750,7 +759,10 @@ end
 ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
 ns.On("ADDON_ACTION_BLOCKED", OnBlocked)
 
-local function RosterChanged() Changed() end
+local function RosterChanged()
+    Changed()
+    if ns.RaidPlanChanged then ns.RaidPlanChanged() end
+end
 ns.On("GROUP_ROSTER_UPDATE", RosterChanged)
 ns.On("PARTY_MEMBERS_CHANGED", RosterChanged)
 ns.On("RAID_ROSTER_UPDATE", RosterChanged)
@@ -811,10 +823,10 @@ end
 
 -- True if this post fills a hole: a player whose role you still need, or
 -- a group that needs your role.
-local function Fits(p, open, mine)
-    if p.kind == "lfm" then return p.roles[mine] == true end
+local function Fits(p, roles, open, mine)
+    if p.kind == "lfm" then return roles[mine] == true end
     for _, r in ipairs(ROLES) do
-        if p.roles[r] and open[r] > 0 then return true end
+        if roles[r] and open[r] > 0 then return true end
     end
     return false
 end
@@ -845,11 +857,14 @@ local function Visible(comp)
     local why = { dungeon = 0, role = 0, kind = 0, arch = 0, any = 0 }
     for _, p in pairs(posts) do
         local okKind = show == "both" or p.kind == show
-        local okRole = roleFilter == "all" or p.roles[roleFilter]
+        local choice = p.kind == "lfg" and ChosenRole(p.name)
+        local roles = choice and { [choice] = true } or p.roles
+        p.shownRoles, p.shownGuess = roles, not choice and p.guessed
+        local okRole = roleFilter == "all" or roles[roleFilter]
         if need then
             okRole = false
             for _, rr in ipairs(ROLES) do
-                if p.roles[rr] and (need[rr] or 0) > 0 then okRole = true end
+                if roles[rr] and (need[rr] or 0) > 0 then okRole = true end
             end
             if p.kind == "lfm" then okRole = true end
         end
@@ -865,7 +880,7 @@ local function Visible(comp)
             if not okKind and okRole and okArch and okDungeon then why.kind = why.kind + 1 end
             if okKind and okRole and not okArch and okDungeon then why.arch = why.arch + 1 end
             if okKind and okRole and okArch then
-                p.fits = Fits(p, open, mine)
+                p.fits = Fits(p, roles, open, mine)
                 p.dmatch = dmatch
                 if okDungeon then list[#list + 1] = p end
             end
@@ -956,6 +971,11 @@ local function CrewTipLine(p)
     return mate and ("\n|cffffa000" .. ns.CrewDescribe(mate) .. ".|r") or ""
 end
 
+local function SetRecruitRole(p, role)
+    roleOf[Key(p.name)] = role
+    if ns.RaidSetRole then ns.RaidSetRole(p.name, role) end
+end
+
 local MENU = {
     { label = function() return "Whisper my line" end,
       run = function(p) Send(p, p.kind == "lfm" and "join" or "offer") end,
@@ -975,14 +995,14 @@ local MENU = {
       run = Invite,
       tip = function(p) return "Invite " .. Short(p.name) .. " to your group. (Ctrl-click the row does the same.)" end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.tank .. "Tank|r" end,
-      run = function(p) roleOf[Key(p.name)] = "tank" end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a tank once they join (this session)." end },
+      run = function(p) SetRecruitRole(p, "tank") end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as a tank this session and update their role on the raid roster." end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.heal .. "Healer|r" end,
-      run = function(p) roleOf[Key(p.name)] = "heal" end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a healer once they join (this session)." end },
+      run = function(p) SetRecruitRole(p, "heal") end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as a healer this session and update their role on the raid roster." end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.dps .. "DPS|r" end,
-      run = function(p) roleOf[Key(p.name)] = "dps" end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as DPS once they join (this session)." end },
+      run = function(p) SetRecruitRole(p, "dps") end,
+      tip = function(p) return "Count " .. Short(p.name) .. " as DPS this session and update their role on the raid roster." end },
     { label = function() return "|cffff6060Hide|r" end,
       run = function(p) hidden[p.key] = true end,
       tip = function(p) return "Hide " .. Short(p.name) .. "'s posts until you /reload. (Alt-click the row archives them for your crew instead.)" end },
@@ -1109,8 +1129,8 @@ local function RowTooltip(row)
     if p.kind == "lfm" then
         GameTooltip:AddLine("A group looking for more. Needs: " .. RolePills(p.roles), 0.8, 0.8, 0.8, true)
     else
-        local how = p.guessed and " (guessed from their class)" or ""
-        GameTooltip:AddLine("Looking for a group as: " .. RolePills(p.roles) .. how, 0.8, 0.8, 0.8, true)
+        local how = p.shownGuess and " (guessed from their class)" or ""
+        GameTooltip:AddLine("Looking for a group as: " .. RolePills(p.shownRoles or p.roles) .. how, 0.8, 0.8, 0.8, true)
     end
     for _, d in ipairs(p.dungeons) do
         local lv = d[3] == d[4] and tostring(d[3]) or (tostring(d[3]) .. "-" .. tostring(d[4]))
@@ -1319,7 +1339,7 @@ local function DungeonBoxText()
     return d and d[2] or ""
 end
 
-local outer   -- the whole Group tab; panel (Find people) sits inside it under the raid header
+local outer   -- the whole Raid Builder tab; panel (Find people) sits inside it under the raid header
 local function Build(parent)
     outer = CreateFrame("Frame", nil, parent)
     ns.Skin.DarkBg(outer)
@@ -1420,6 +1440,7 @@ local function Build(parent)
                 roleOf[Key(member)] = role
             else
                 S().myRole = role
+                if ns.RaidSetRole then ns.RaidSetRole(UnitName("player"), role) end
             end
             Changed()
             ns.RefreshGroupPanel()
@@ -1658,7 +1679,7 @@ end
 local function DrawRows(list, why)
     local content = panel.content
     content:SetWidth(math.max(panel.scroll:GetWidth(), 1))
-    local n = math.min(#list, MAX_ROWS)
+    local n = #list
     for i = 1, n do
         local row = panel.rows[i]
         if not row then
@@ -1676,7 +1697,7 @@ local function DrawRows(list, why)
             row.bg:SetVertexColor(0, 0, 0, 0)
         end
         row.name:SetText(ns.ClassColored(Short(p.name), p.class))
-        row.roles:SetText(RolePills(p.roles, p.guessed, p.kind == "lfm"))
+        row.roles:SetText(RolePills(p.shownRoles, p.shownGuess, p.kind == "lfm"))
         local d = p.dungeons[1]
         local dt = d and d[2] or p.activity or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
         if #p.dungeons > 1 then dt = dt .. " |cff888888+" .. (#p.dungeons - 1) .. "|r" end
@@ -1777,7 +1798,7 @@ end
 -- Poogey Raid loads this file too: its /praid has its own "group" (the
 -- crew's auto-join switch), crew and raid commands and its own start.
 if not ns.POOGEY_RAID then
-ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its list", function(arg)
+ns.AddCommand("group", "open the Raid Builder tab (LFG finder); 'clear' empties its list", function(arg)
     if (arg or ""):lower() == "clear" then
         wipe(posts)
         Changed()
@@ -1840,11 +1861,11 @@ ns.AddCommand("crew", "your raid crew: friends who see who you've whispered (add
 end)
 end
 
--- For RaidPlan.lua (raid crew): tanks / healers / DPS in your group as the
--- Group tab counts them (you included), and pointing the tab at a raid.
 -- Test mode: add made-up posts ({ name, class, text, age }), or remove them all.
 function ns.GroupTestPosts(list)
     if not list then
+        HideMenu()
+        for k in pairs(ns.testPlayers or {}) do roleOf[k], hidden[k], crewConfirm[k] = nil, nil, nil end
         for k, p in pairs(posts) do
             if p.src == "test" then posts[k] = nil end
         end
@@ -1862,24 +1883,13 @@ end
 
 -- Fill {role} {dungeon}... in a crew wording for this player (GroupRaid.lua's chips).
 function ns.GroupFillText(text, name)
-    return Fill(tostring(text or ""), PostFor(name))
+    return Fill(tostring(text or ""), PostFor(name), name)
 end
 
--- The role the Group tab gives a player: yours (Me: button or your class),
--- or a group member's guess from their class. nil for anyone else.
-function ns.GroupRoleOf(name)
-    local k = Key(name)
-    if not k then return nil end
-    if k == Key(UnitName("player")) then return (MyRole()) end
-    for _, m in ipairs(ns.API.GroupMembers()) do
-        if Key(m.name) == k then return RoleFor(m.name, m.class) end
-    end
-    return nil
-end
-
-function ns.GroupComposition()
-    local comp = Composition()
-    return { tank = #comp.tank, heal = #comp.heal, dps = #comp.dps }
+-- RaidPlan supplies the class from its one pass over the group.
+function ns.GroupRoleOf(name, class)
+    if Key(name) == Key(UnitName("player")) then return MyRole() end
+    return RoleFor(name, class)
 end
 
 -- size: 10, 20 or 40; key: a dungeon key ("bd", "hyjal", "ony").

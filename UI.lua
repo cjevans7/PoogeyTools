@@ -1,5 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Characters, Sales, Group, Guide and Settings tabs.
+-- Main window with Characters, Sales, Raid Builder, Guide and Settings tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -297,7 +297,7 @@ local TAB_LIST = {
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
-    { "group", "Group", 54 },
+    { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
     { "settings", "Settings", 66, setting = "settingsView", views = {
         { "settings", "Settings", 66, "Every switch and message in one place." },
@@ -306,11 +306,11 @@ local TAB_LIST = {
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
-    group = "Find players and groups, read crew whispers, plan a raid and hand out its loot.",
+    group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, or edit your Trade ad on the right.",
 }
-local TAB_GAP = 4
+local TAB_GAP = 3
 local TAB_BY_KEY, TAB_OF = {}, {}   -- tab key -> tab; tab or view key -> tab key
 for _, t in ipairs(TAB_LIST) do
     TAB_BY_KEY[t[1]] = t
@@ -490,7 +490,7 @@ local function CreateWindow()
     -- View switches for tabs with views (Characters: Gold / Rep /
     -- Cooldowns / Bank / Recipes; Sales: Sales / Demand), right-aligned in
     -- the tab row, shown only on their own tab. At the 680 minimum width
-    -- the tabs end at ~350 and the longest switch starts at ~390.
+    -- the last tab ends at 372 and the longest switch starts at 394.
     for _, t in ipairs(TAB_LIST) do
         if t.views then
             local x = -12

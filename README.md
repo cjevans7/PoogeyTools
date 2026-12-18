@@ -28,7 +28,7 @@ characters in, or straight away from your other account once linked.
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
   Five tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
-  **Sales** (Sales and Demand), **Group**, **Guide** and **Settings**
+  **Sales** (Sales and Demand), **Raid Builder**, **Guide** and **Settings**
   (Settings and Trade ad). Selling enchants happens in its own window,
   **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
@@ -816,8 +816,9 @@ characters in, or straight away from your other account once linked.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead. A grey ? means some mats
     had no AH price, so there's no fair comparison yet.
-- **Group tab** (`/poogey group`): a group finder built from chat. New
-  and rough: tell Claude what to change.
+- **Raid Builder tab** (`/poogey group`): find a dungeon group or put a raid
+  together with your crew. **Find people** scrolls through all matching
+  posts, up to 80 at a time.
   - Posts from LookingForGroup, General and Trade chat that say LFG, LFM or
     name a dungeon or raid show up as rows, one per player, newest first.
     So do whispers that look like an LFG offer or ask ("can heal for brd,
@@ -855,10 +856,10 @@ characters in, or straight away from your other account once linked.
     invites them (Ctrl-click the row does the same). Right-click a row to
     ask about their experience, set their role, or hide them (Alt-click).
   - When someone you sent your offer to answers with a short yes ("inv",
-    "yes pls", "sure"), they're invited once. Switch it off under **Setup** on the Group tab,
+    "yes pls", "sure"), they're invited once. Switch it off under **Setup** on the Raid Builder tab,
     where you can also change all three whispers. Fill-ins: {role},
     {dungeon}, {myrole}, {class}, {level}.
-  - While you're working trade, people you whispered from the Group tab
+  - While you're working trade, people you whispered from the Raid Builder tab
     don't land on Requests, and a group you asked to join can invite you
     (auto-decline lets them through).
 - **Raid crew:** friends building a raid with you can see who each of you
@@ -869,19 +870,22 @@ characters in, or straight away from your other account once linked.
     tick box under **Raid crew** on the Settings tab, turns that off).
     They share the raid plan, its roster marks and the loot list with
     you, and can change them, until one of you leaves the group. A few
-    things stay with friends you added by name: ending the plan (the
-    player who started it can always end it), the shared ad and whisper
+    things stay with friends you added by name: switching raids or ending the plan (the
+    player who started it can always do both), the shared ad and whisper
     wording, the archive and recruiting whisper text. If you join a
     group that has a plan while you have none going, you get theirs (it stays
-    until it's ended, you start your own, or your own crew sends theirs); if you have your own plan going, you keep
+    until it ends, you leave it, or your own crew sends theirs); if you have your own plan going, you keep
     yours and chat says so once.
+    On a guest plan, click **Leave plan** twice to close it for you alone.
+    You stay in the group. Use it before starting your own raid.
+    `/poogey raid end` also leaves a guest plan on your screen only.
   - To share before you're grouped, add each friend once: `/poogey crew
     add Kel` (or type the names under **Raid crew** on the Settings tab).
     They add you too; nothing is shared until you both have. Friends who don't use Poogey Tools install the
     **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
     releases page, `/praid` opens its window): it has the same Find people,
     Whispers, Roster and Loot screens, test mode and crew switches.
-  - On the Group tab, a player a crew mate whispered in the last 2 hours
+  - On the Raid Builder tab, a player a crew mate whispered in the last 2 hours
     gets a tag before their message, like **[Kel 4m: no]** (orange in the
     first 15 minutes). The **Whisper** button turns orange too: the first
     click only tells you who asked them, a second click sends. Hover the
@@ -891,7 +895,7 @@ characters in, or straight away from your other account once linked.
     what they answered.
   - Shared: who you whispered, when, and whether they answered, said yes,
     said no, were invited or joined. The words go only with Crew conversations (below). Whispers from
-    the Group tab are always shared; your other whispers are too unless you
+    the Raid Builder tab are always shared; your other whispers are too unless you
     untick **Share everyone I whisper** (Settings, Raid crew) or type
     `/poogey crew share off`. Never shared: whispers to your own
     characters, your linked account, Trade customers, enchant whispers,
@@ -903,23 +907,23 @@ characters in, or straight away from your other account once linked.
     addon, to swap news. Crew mates are matched by first name.
 - **Crew conversations:** your saved crew (people you added by name, not
   automatic group members) also sees the words of your recruiting
-  whispers, and you see theirs: players you whispered from a Group tab
+  whispers, and you see theirs: players you whispered from a Raid Builder tab
   button, players on the raid plan, and people who whisper you within 30
   minutes of you posting the raid ad. Other chats, guildmates, Trade
   customers and anything while you're clocked in are never shared. Links
   show as plain [names]. Lines are kept 2 hours. `/poogey crew text off`
   (or the tick box under **Raid crew** in Settings) stops it and takes
   your lines off their screens; **Forget mine** (`/poogey crew clear`)
-  also clears them. Read them on the Group tab's **Whispers** view.
+  also clears them. Read them on the Raid Builder tab's **Whispers** view.
 - **Crew messages:** shared copy-pastes. `/poogey crew msg Raid rules =
   1 SR, MS > OS` sends it to your crew (`msg Raid rules =` deletes it for
   everyone); `/poogey crew msg` lists them. Nothing is whispered to anyone
   by itself.
 - **Crew name:** `/poogey crew name the boys` names your crew for everyone
   in it (the newest name wins; `name none` takes it off). It shows in
-  gold before the crew list at the top of the Group tab.
+  gold before the crew list at the top of the Raid Builder tab.
 - **Raid plan** (`/poogey raid`): one plan your crew shares (friends you
-  added, and group members running the addon while you're grouped). On the Group tab, **Start a
+  added, and group members running the addon while you're grouped). On the Raid Builder tab, **Start a
   raid plan** picks the raid. While a plan is on:
   - A strip at the top shows the raid, start time and leader, how many
     are in (and coming), tanks/healers/DPS against what the raid needs,
@@ -929,32 +933,42 @@ characters in, or straight away from your other account once linked.
   - Four views (the fourth, **Loot**, is described below): **Find people** (the feed; the **Need** filter shows only
     roles the raid is short of, and the "asked" column shows which crew
     mate asked a player and what they said), **Whispers** (everyone the
-    crew talked to; click one for the whole conversation, crew message
+    crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
     buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
     **Came with...**; the plan and shared-messages cards on the right).
     You're always on it ("You"), and whoever started the plan counts as
-    coming ("Leading") until someone marks them otherwise. Dimmed role
-    letters are the Group tab's guesses (your Me: button, group members'
-    classes).
+    coming ("Leading") until someone marks them otherwise. Scroll the
+    roster for the full list, even in a 40-player raid. In a short window
+    you can also scroll the plan and shared messages on the right.
+  - Click the **T**, **H**, **D** or **?** beside a name on Roster to
+    choose Tank, Healer or DPS for this raid. Your crew sees the change.
+    A player you mark Coming counts toward their chosen role or the
+    single role in their post. A **?** leaves the slot open until you pick.
+    Dim letters are guesses for group members. Once someone joins, they
+    count just once. The **+** beside the group size shows how many more
+    are coming.
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
     "Name +" buttons on the crew line: click to add them.
   - `/poogey raid hyjal 9pm` (or `bd`, `ony`; times like `21:00`, `in 30`)
     starts or changes the plan: the raid, its size (Barrow Deeps 10, Hyjal
-    Summit 20, Onyxia 40) and start time. It also points the Group tab at
+    Summit 20, Onyxia 40) and start time. It also points the Raid Builder tab at
     that raid. `time <when>`, `note <text>` and `end` change it. Anyone in
-    the crew can change it; the newest change wins.
+    the crew can update the numbers, note and time. Only the starter or
+    saved crew can switch raids or end the plan for everyone.
   - `/poogey raid` shows the plan: who's in the group, who's coming, maybe
     or not, and which roles are still missing.
   - `coming|maybe|no|clear <name>` marks a player for everyone. Anyone a
-    crew mate got a yes from (or invited) counts as coming.
+    crew mate got a yes from (or invited) counts as coming. **Remove
+    from the roster** or `clear` keeps that earlier yes from putting them
+    straight back. Mark them Coming again to restore their place.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
   - `sr 0|1|2`: soft reserves each for loot (0 = plain main spec over off
     spec). On the Roster view these are the None / 1 each / 2 each buttons.
-    End plan there asks first ("End for everyone?"); click it again within
+    For the starter and saved crew, End plan asks first ("End for everyone?"); click it again within
     5 seconds to end it for the whole crew.
   - `slots 3 5 12`: how many tanks, healers and DPS the crew wants (each
     0-40; `slots reset` goes back to the raid size's 2/3/5, 3/5/12 or
@@ -966,20 +980,22 @@ characters in, or straight away from your other account once linked.
     another with `channel <number>`). If a crew mate posted it in the last
     2 minutes you're asked first (`post now` sends anyway).
   - `offer <text>` / `join <text>` send your crew new wording for the
-    Group tab's Whisper buttons (fill-ins work). Their buttons use it
+    Raid Builder tab's Whisper buttons (fill-ins work). Their buttons use it
     while the plan is on; nobody's own Setup text changes, and nothing is
     whispered to anyone. Untick **Use my crew's offer...** under Raid crew
     on the Settings tab to always use your own.
   - `archive <name>` / `restore <name>` hides a player from the crew's raid
     lists for everyone (`archive` alone lists them). A whisper from them
     brings them back.
-  - `test` fills the Group tab with made-up players to try the screens
+  - `test` fills the Raid Builder tab with made-up players to try the screens
     with nobody online: [TEST] posts on Find people, two made-up crew mates
     (Fakekel, Fakedupp) who "asked" some of them, their conversations on
     Whispers and, if a plan is on, roster marks. Nothing is ever whispered,
-    invited or sent to your crew about them. `test off` removes them.
+    invited or sent to your crew about them. `test off` removes them and
+    clears any open test reply. This adds examples to your current screens.
+    **Post ad** and changes to the raid plan itself are still real.
   - A plan is forgotten 12 hours after its last change.
-- **Raid loot** (Group tab > **Loot**, or `/poogey loot`): reserves, drops
+- **Raid loot** (Raid Builder tab > **Loot**, or `/poogey loot`): reserves, drops
   and rolls for the raid plan. **Everyone in your crew** (friends you added, and anyone in your group
   running Poogey Tools) can change
   it: add reserves and drops, run a roll and save who won. Changes reach
@@ -1033,7 +1049,7 @@ characters in, or straight away from your other account once linked.
     button into **Reroll** for the tied players. When the three minutes
     are up no more rolls are taken, but the ones made stay until you
     click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
-    roll chat missed next to **Add roll**. Outside a roll, pick a
+    roll chat missed next to **Add roll** before the three minutes end. Outside a roll, pick a
     **Player** and click **Award** to give it without a roll;
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
     first, and a saved result can't be changed. If a crew mate saves a
@@ -1290,9 +1306,9 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
-| `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
-| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
-| `/poogey loot [test\|test off]` | Open Group > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
+| `/poogey group [clear]` | Open Raid Builder (Find people, Whispers, Roster and Loot); `clear` empties its list |
+| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey loot [test\|test off]` | Open Raid Builder > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
@@ -1337,7 +1353,7 @@ has new ones; it never deletes anything from BugSack.
   typed items or the lock, and an older build on your other PC drops
   typed items from the saved list: update every PC before using them. Rolls are read from chat by whoever clicked
   Start roll, so a roll made while they were loading is missed: add it
-  by hand. Drop numbers ("Drop 3") are each player's own and can
+  by hand before the timer ends. Drop numbers ("Drop 3") are each player's own and can
   differ between crew mates; the boss and item are the same. Everyone
   needs the same Poogey Tools version for loot to sync.
 - Raid crew: crew mates are matched by first name ("Kel", "Kel-Surname"
@@ -1391,13 +1407,13 @@ has new ones; it never deletes anything from BugSack.
   /reload clears it. Saved whispers end up in your SavedVariables file
   (and in OneDrive if you use PC sync); untick **Keep whisper history** (Settings tab) if you'd
   rather not keep them.
-- Group tab: it reads English chat only, and its roles and dungeons are
+- Raid Builder tab: it reads English chat only, and its roles and dungeons are
   guesses from words like "tank", "heals", "brd". Kill history can't be
   read on this client (no achievements). Group Finder listings only show
   if your client has the game's Group Finder (`/poogey debug` says). GearScore only shows when TacoTip
   or GearScoreLite has already inspected that player; the addon doesn't
   inspect anyone itself. While you're working trade with auto-decline on,
-  only the player you whispered from the Group tab gets through: an invite
+  only the player you whispered from the Raid Builder tab gets through: an invite
   from someone else in their group is still declined.
 - Disenchant results on tooltips come from the classic-era disenchant tables
   (warcraft.wiki.gg, by item level), not from what this server really drops.

@@ -50,6 +50,7 @@ local function Off()
     for _, m in ipairs(MATES) do if ns.CrewTestClear then ns.CrewTestClear(m) end end
     -- Conversations: CrewOnForget (via CrewTestClear) drops the mates' lines.
     if ns.RaidTestClear then ns.RaidTestClear() end
+    if ns.ClearRaidTestSelection then ns.ClearRaidTestSelection() end
     Mark(false)
     local st = Store()
     if st then st.testOn = nil end

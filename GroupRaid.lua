@@ -1,5 +1,5 @@
--- PoogeyTools: the raid crew screens on the Group tab (also ships in Poogey Raid)
--- Adds, on top of the Group tab's Find people list (Group.lua):
+-- PoogeyTools: the raid crew screens on the Raid Builder tab (also ships in Poogey Raid)
+-- Adds, on top of the Raid Builder tab's Find people list (Group.lua):
 --   * a header: view switch Find people | Whispers | Roster | Loot, and the crew
 --     line (green = connected, amber "Name +" = in your group with the addon
 --     but not in your saved crew: click to add);
@@ -18,10 +18,9 @@ local _, ns = ...
 local HEAD_H = 26
 local STRIP_H = 46
 local ROW_H = 30
-local MAX_ROSTER = 40
-local MAX_PEOPLE = 30
 local CLICK_GAP = 1.5
 local RIGHT_W = 236
+local SIDE_W = RIGHT_W + 24   -- space for the plan scrollbar in short windows
 
 local STATUS_COLOR = { coming = "ffd100", maybe = "aaaaaa", declined = "ff5050", ingroup = "40ff40" }
 local STATUS_WORD = { coming = "Coming", maybe = "Maybe", declined = "Declined", ingroup = "In the raid" }
@@ -188,6 +187,7 @@ local function OpenMenu(name, owner)
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
         menu:SetSize(170, 10)
+        menu:SetClampedToScreen(true)
         ns.Skin.DarkBg(menu)
         menu:EnableMouse(true)
         menu.items = {}
@@ -413,7 +413,7 @@ local function BuildStrip()
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
         .. "(change it under Want on the Roster view, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
-        "Amber: still short. Green: full. Roles of people in your group come from the Find people list's guesses." })
+        "Amber means short, green means full. Click a role on Roster to correct it for the crew." })
     strip.post = Button(strip, "Post ad", 110, function(self)
         local info = ns.RaidAdInfo()
         local force = info and info.mateRecent and self.armed and GetTime() - self.armed < 5
@@ -435,7 +435,8 @@ local function BuildStrip()
         if info.mateRecent then
             lines[#lines + 1] = "|cffffa000" .. (info.by or "A crew mate") .. " posted it " .. Age(info.at) .. ". The first click only warns.|r"
         end
-        lines[#lines + 1] = "Posts once per click. Change the words on the Roster view."
+        lines[#lines + 1] = ns.RaidGuest(ns.RaidPlan()) and "Posts the suggested ad once. Only saved crew can edit it."
+            or "Posts once per click. Change the words on the Roster view."
         return lines
     end, nil, BIG)
     strip.post:SetPoint("TOPRIGHT", -8, -4)
@@ -451,7 +452,7 @@ local function DrawStrip(p, prog)
     strip.when:SetText((p.start and ("Starts " .. ns.RaidTimeText(p.start)) or "No start time")
         .. ", led by " .. (prog.lead or p.by or "?"))
     local have = math.min(prog.inGroup, r.size)
-    strip.count:SetText(have .. " / " .. r.size)
+    strip.count:SetText(have .. "/" .. r.size .. (prog.coming > 0 and ("  +" .. prog.coming) or ""))
     local w = 120
     strip.bar:SetWidth(math.max(1, w * have / r.size))
     strip.barComing:SetWidth(math.max(1, w * math.min(r.size, have + prog.coming) / r.size))
@@ -490,6 +491,14 @@ local function BuildTalk()
     listBg:SetPoint("TOPLEFT", 0, 0)
     listBg:SetPoint("BOTTOMLEFT", 0, 0)
     listBg:SetWidth(170)
+    local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidPeopleScroll", v, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -2)
+    scroll:SetPoint("BOTTOMLEFT", 0, 30)
+    scroll:SetWidth(146)
+    v.list = CreateFrame("Frame", nil, scroll)
+    v.list:SetSize(146, 1)
+    scroll:SetScrollChild(v.list)
+    ns.Skin.Scroll(scroll)
     v.empty = Label(v)
     v.empty:SetPoint("TOPLEFT", 8, -8)
     v.empty:SetWidth(156)
@@ -644,8 +653,8 @@ end
 
 local function PersonRow(i)
     local v = talkView
-    local b = CreateFrame("Button", nil, v)
-    b:SetSize(166, 34)
+    local b = CreateFrame("Button", nil, v.list)
+    b:SetSize(142, 34)
     b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 35)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -656,7 +665,8 @@ local function PersonRow(i)
     b.name:SetPoint("TOPLEFT", 4, -4)
     b.sub = Label(b)
     b.sub:SetPoint("BOTTOMLEFT", 4, 4)
-    b.sub:SetWidth(158)
+    b.name:SetWidth(134)
+    b.sub:SetWidth(134)
     b:SetScript("OnClick", ns.Safe(function(self, mouse)
         if not self.who then return end
         if mouse == "RightButton" then OpenMenu(self.who, self) return end
@@ -690,8 +700,8 @@ local function DrawTalk()
         if a then arch = arch + 1 end
         if not a or v.showArch then list[#list + 1] = p end
     end
-    local maxRows = math.max(1, math.floor((v:GetHeight() - 30) / 35))
-    local n = math.min(#list, MAX_PEOPLE, maxRows)
+    local n = #list
+    v.list:SetHeight(math.max(1, n * 35 + 2))
     for i = 1, n do
         local b = v.people[i] or PersonRow(i)
         local p = list[i]
@@ -809,9 +819,22 @@ local function RosterRow(i)
     row.bar:SetWidth(3)
     row.head = Label(row, "GameFontNormal")
     row.head:SetPoint("LEFT", 6, 0)
-    row.role = Label(row)
-    row.role:SetPoint("LEFT", 8, 0)
-    row.role:SetWidth(12)
+    row.head:SetPoint("RIGHT", -6, 0)
+    row.role = Button(row, "?", 38, function(self)
+        local e, plan = row.entry, ns.RaidPlan()
+        if not e or not plan then return end
+        local options = {}
+        for index, choice in ipairs({ { "Tank", "tank" }, { "Healer", "heal" }, { "DPS", "dps" } }) do
+            options[index] = { choice[1], choice[2], choice[2] == e.role }
+        end
+        ns.Skin.Choose(self, options, function(role)
+            if ns.RaidPlan() ~= plan or row.who ~= e.name then return end
+            ns.RaidSetRole(e.name, role)
+            Acted()
+        end)
+    end, "Choose Tank, Healer or DPS for this raid. Your crew sees the change. A question mark means no role yet.")
+    row.role:SetPoint("LEFT", 4, 0)
+    ns.Skin.ChoiceButton(row.role)
     row.name = Label(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", row.role, "RIGHT", 4, 0)
     row.name:SetWidth(96)
@@ -822,8 +845,7 @@ local function RosterRow(i)
     end, function(self)
         local e = self:GetParent().entry
         if not e then return nil end
-        if e.me then return { "You", "You're always on your roster. Your role is the Me: button on Find people "
-            .. "(right-click to set one for the crew)." } end
+        if e.me then return { "You", "You're always on your roster. Click your role on the left to change it for this raid." } end
         if e.lead then return { "Leading", e.name .. " started this plan, so they count as coming. Click to mark them otherwise." } end
         return { STATUS_WORD[e.status] or "", e.by and ("Set by " .. e.by .. (e.at and (", " .. ns.RaidTimeText(e.at)) or "")) or
             (e.fromYes and "Said yes to a crew whisper." or "In your group."), "Click to change it for the whole crew." }
@@ -906,7 +928,7 @@ local function BuildRoster()
     -- "Came with...": a pinned line over the list while it waits for the click.
     v.linkBar = CreateFrame("Frame", nil, v)
     v.linkBar:SetPoint("TOPLEFT", 0, -2)
-    v.linkBar:SetPoint("TOPRIGHT", -(RIGHT_W + 30), -2)
+    v.linkBar:SetPoint("TOPRIGHT", -(SIDE_W + 30), -2)
     v.linkBar:SetHeight(22)
     local lbg = v.linkBar:CreateTexture(nil, "BACKGROUND")
     lbg:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -920,7 +942,7 @@ local function BuildRoster()
     v.linkBar:Hide()
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidRosterScroll", v, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", -(RIGHT_W + 30), 32)
+    scroll:SetPoint("BOTTOMRIGHT", -(SIDE_W + 30), 32)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(1, 1)
     scroll:SetScrollChild(content)
@@ -950,13 +972,21 @@ local function BuildRoster()
     end
 
     -- Right column: plan card and shared messages card.
-    local right = CreateFrame("Frame", nil, v)
-    right:SetPoint("TOPRIGHT", -2, -2)
-    right:SetPoint("BOTTOMRIGHT", -2, 2)
-    right:SetWidth(RIGHT_W)
-    v.right = right
+    local side = CreateFrame("ScrollFrame", "PoogeyToolsRaidPlanScroll", v, "UIPanelScrollFrameTemplate")
+    side:SetPoint("TOPRIGHT", -26, -2)
+    side:SetPoint("BOTTOMRIGHT", -26, 2)
+    side:SetWidth(RIGHT_W)
+    local right = CreateFrame("Frame", nil, side)
+    right:SetSize(RIGHT_W, 300)
+    side:SetScrollChild(right)
+    side:SetScript("OnSizeChanged", function(_, _, h) right:SetHeight(math.max(300, h or 0)) end)
+    ns.Skin.Scroll(side)
+    v.right = side
     local plan = Card(right, "Raid plan", 0, 148)
     v.plan = plan
+    plan.guest = Label(plan)
+    plan.guest:SetPoint("TOPLEFT", 8, -28)
+    plan.guest:SetText("Guest plan - raid set by the crew")
     plan.raids = {}
     local x = 6
     for _, r in ipairs(ns.RAID_LIST or {}) do
@@ -1047,14 +1077,20 @@ local function BuildRoster()
     end, "Back to this raid size's numbers (10: 2/3/5, 20: 3/5/12, 40: 5/10/25).")
     plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -118)
     plan.endBtn = Button(plan, "End plan", 120, function(self)
-        if self.armed and GetTime() - self.armed < 5 then
-            ns.RaidPlanEnd()
+        local p = ns.RaidPlan()
+        if not p then return end
+        if self.armed and self.plan == p and self.guest == ns.RaidGuest(p) and GetTime() - self.armed < 5 then
+            local _, why = ns.RaidPlanEnd()
+            if why then ns.Print(why) end
             self.armed = nil
         else
-            self.armed = GetTime()
+            self.armed, self.plan, self.guest = GetTime(), p, ns.RaidGuest(p)
             C_Timer.After(5.1, ns.Safe(Changed))
         end
-    end, "End the raid plan for everyone. The first click asks, the second (within 5 seconds) ends it.")
+    end, function()
+        return ns.RaidGuest(ns.RaidPlan()) and "Leave this plan on your screen only. Click twice within 5 seconds. You stay in the group."
+            or "End the raid plan for everyone. Click twice within 5 seconds to confirm."
+    end)
     plan.endBtn:SetPoint("TOPRIGHT", -4, -3)
 
     -- Shared messages: Ad | Offer | Ask to join.
@@ -1151,7 +1187,7 @@ local function DrawRoster(p)
             for _, e in ipairs(archived) do items[#items + 1] = { entry = e } end
         end
     end
-    local n = math.min(#items, MAX_ROSTER)
+    local n = #items
     for i = 1, n do
         local row = v.rows[i] or RosterRow(i)
         local it = items[i]
@@ -1197,18 +1233,23 @@ local function DrawRoster(p)
     v.empty:SetShown(n == 0)
     v.empty:SetText(p and "Nobody on the roster yet. Mark players Coming or Maybe from Whispers, the box below, "
         .. "or right-click a row. Anyone who says yes to a crew whisper counts as coming." or
-        "No raid plan. Click Start a raid plan above. Crew only see the plan if you've added each other.")
+        "No raid plan. Click Start a raid plan above. Saved friends and group members with the addon can share it.")
     if not p then linkFrom = nil end
     v.linkBar:SetShown(linkFrom ~= nil)
     v.linkBar.text:SetText(linkFrom and ("Click who " .. linkFrom .. " came with. Right-click or click here cancels.") or "")
     v.scroll:ClearAllPoints()
     v.scroll:SetPoint("TOPLEFT", 0, linkFrom and -26 or -2)
-    v.scroll:SetPoint("BOTTOMRIGHT", -(RIGHT_W + 30), 32)
+    v.scroll:SetPoint("BOTTOMRIGHT", -(SIDE_W + 30), 32)
 
     v.right:SetShown(p ~= nil)
     if not p then return end
     local plan = v.plan
-    for k, b in pairs(plan.raids) do ns.Skin.SetSelected(b, p.raid == k) end
+    local guest = ns.RaidGuest(p)
+    plan.guest:SetShown(guest)
+    for k, b in pairs(plan.raids) do
+        b:SetShown(not guest)
+        ns.Skin.SetSelected(b, p.raid == k)
+    end
     if not plan.start:HasFocus() then plan.start:SetText(p.start and ns.RaidTimeText(p.start) or "") end
     if not plan.note:HasFocus() then plan.note:SetText(p.note or "") end
     local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
@@ -1219,11 +1260,15 @@ local function DrawRoster(p)
     plan.slotsReset:SetShown(prog and prog.customSlots or false)
     local sr = tonumber(p.sr) or 0
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
-    local armed = plan.endBtn.armed and GetTime() - plan.endBtn.armed < 5
-    plan.endBtn:SetText(armed and "|cffffa000End for everyone?|r" or "End plan")
+    local btn = plan.endBtn
+    local armed = btn.armed and btn.plan == p and btn.guest == guest and GetTime() - btn.armed < 5
+    if guest then btn:SetText(armed and "|cffffa000Leave plan?|r" or "Leave plan")
+    else btn:SetText(armed and "|cffffa000End for everyone?|r" or "End plan") end
     plan.startHint:SetShown(not plan.start:HasFocus() and (plan.start:GetText() or "") == "")
 
     local msg = v.msg
+    if guest then msg.editing = false end
+    msg.editBtn:SetShown(not guest)
     for k, b in pairs(msg.tabs) do ns.Skin.SetSelected(b, msg.kind == k) end
     local text, by
     if msg.kind == "ad" then
@@ -1240,7 +1285,7 @@ local function DrawRoster(p)
     msg.text:SetShown(not msg.editing)
     msg.box:SetShown(msg.editing)
     msg.text:SetText(text)
-    msg.by:SetText(by or "")
+    msg.by:SetText(guest and "Only saved crew can edit wording." or by or "")
     msg.editBtn:SetText(msg.editing and "Send to crew" or "Edit")
 end
 
@@ -1277,7 +1322,35 @@ function ns.OpenRaidLoot()
     if ns.ShowTab then ns.ShowTab("group") end
 end
 
-function ns.RaidPlanChanged() Changed() end
+function ns.RaidPlanChanged()
+    Changed()
+    if ns.InvalidateGroupFeed then ns.InvalidateGroupFeed() end
+end
+
+-- Called after the sample contacts and marks are gone, while their names
+-- are still guarded. No old row or reply may target a former test player.
+function ns.ClearRaidTestSelection()
+    HideMenu()
+    if ns.IsTestPlayer(linkFrom) then linkFrom = nil end
+    if ns.IsTestPlayer(selected) then
+        selected = nil
+        if talkView then
+            talkView.reply:ClearFocus()
+            talkView.reply:SetText("")
+            talkView.right:Hide()
+        end
+    end
+    if rosterView and ns.IsTestPlayer(rosterView.add:GetText()) then rosterView.add:SetText("") end
+    for _, rows in ipairs({ talkView and talkView.people or {}, rosterView and rosterView.rows or {} }) do
+        for _, row in ipairs(rows) do
+            if ns.IsTestPlayer(row.who) then
+                row.who, row.entry = nil, nil
+                row:Hide()
+            end
+        end
+    end
+    Acted()
+end
 
 function ns.GroupRaidRefresh()
     if not outer then return end

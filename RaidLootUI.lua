@@ -1,4 +1,4 @@
--- Group > Loot. Fixed controls above a reusable list. Nothing here gives items.
+-- Raid Builder > Loot. Fixed controls above a reusable list. Nothing here gives items.
 local _, ns = ...
 local L = ns.RaidLoot
 local ui, kit, run, plan, edit, picked, player, history, previous
@@ -194,7 +194,7 @@ local function BuildInputs()
         local a = L.Active(run)
         Say(L.Begin(run, picked, a ~= nil))
     end)
-    Button(f, 178, 0, 86, "Announce", "Post one line in raid or party chat asking for rolls on this drop. Never posts in practice.", function() Say(L.Announce(run)) end)
+    ui.announce = Button(f, 178, 0, 86, "Announce", "Post one line in raid or party chat asking for rolls on this drop. Never posts in practice.", function() Say(L.Announce(run)) end)
     ui.roller = Button(f, 268, 0, 120, "Player", "Pick someone in your group, to type their roll in or to give them the drop without a roll. During a roll, Award goes to the highest roll.", Who)
     ui.value = kit.edit(f, 62, 7)
     ui.value:SetPoint("TOPLEFT", 396, -1)
@@ -206,7 +206,7 @@ local function BuildInputs()
         Say(ok, why)
     end
     ui.value:SetScript("OnEnterPressed", ns.Safe(EnterRoll))
-    Button(f, 466, 0, 72, "Add roll", "Add the typed roll for the picked player, if chat missed it. Works in practice.", EnterRoll)
+    ui.addRoll = Button(f, 466, 0, 72, "Add roll", "Add a missed roll for the picked player before the three minutes are up. Works in practice.", EnterRoll)
     Button(f, 542, 0, 92, "Stop roll", "Throw away this round's rolls. The drop stays open, with no result.", function() L.Stop() end)
 
     f = Bar(80, true)
@@ -403,6 +403,8 @@ local function Drops()
     ui.roller:SetText(player or "Pick player")
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.start:SetEnabled(not a or tied)
+    ui.addRoll:SetEnabled(a ~= nil and not a.closed)
+    ui.announce:SetEnabled(a ~= nil and not a.closed and not L.Demo())
     local d = run.drops[picked]
     if not d or d.result then
         ui.round:SetText("Select a drop below.")

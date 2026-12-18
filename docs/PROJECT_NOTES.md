@@ -33,9 +33,13 @@ Main areas (one line each; README has the detail):
   (short/long AFK), and Thanks when you finish a customer.
 - **Sales tab**: hours worked, gold per hour/day per service, and Demand
   (what buyers asked for, week by week).
-- **Group tab**: a group finder built from LFG chat, plus the raid crew
+- **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
+  The tab and Guide keep the `group` key and `/poogey group`. Roles
+  travel in the existing R1 marks and feed the counts on Roster, Need
+  and the ad. Guests can leave a plan locally. Only saved crew get the
+  ad wording and offer/join text, including in login snapshots.
   Poogey Raid has full parity: it loads the SAME files (its .toc lists
   them; the release copies them from the root) and only adds RaidCore.lua
   (a Core.lua-lite shim, `ns.POOGEY_RAID`, `ns.db = PoogeyRaidDB`, /praid
@@ -148,7 +152,7 @@ by hand.
   the two PCs may behave differently until then.
 - The recipe checklist (`/poogey book`) is not synced between accounts yet;
   it would need a new Sync field.
-- Most of the raid crew, raid plan and Group > Loot work (Dec 17-18) is
+- Most of the raid crew, raid plan and Raid Builder > Loot work (Dec 17-18) is
   on `live` but not yet tested in game, and not in a release.
 
 ## What the owner likes (design preferences)
@@ -159,7 +163,7 @@ by hand.
   Often-used actions stay as buttons, not hidden in menus. Right-click menus
   are for the full list. Popups must not cover his Enchanting book.
 - Put new views inside existing tabs; there are five tabs (Characters,
-  Sales, Group, Guide, Settings); trade work lives in Conversations. Every new setting goes on the
+  Sales, Raid Builder, Guide, Settings); trade work lives in Conversations. Every new setting goes on the
   Settings page under its heading.
 - Every button has a tooltip that says exactly what it does.
 - One name per thing: the trade window is **Conversations**, finishing a

@@ -30,7 +30,7 @@ local SECTIONS = {
         id = "start", title = "Start here",
         summary = "Poogey's toolbox: every alt's gold, rep and cooldowns in one window, plus a trade window for selling enchants.",
         steps = {
-            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Group*, *Guide* and *Settings*.",
+            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Raid Builder*, *Guide* and *Settings*.",
             "Log in each character once. An addon only sees the character you're playing, so alts fill in as you play them.",
             "Selling enchants? Type `/poogey in`. That clocks you in and opens *Conversations*, your trade window. `/poogey out` clocks out.",
             "In *Settings* (`/poogey config`), use *Jump to section* for messages, automatic actions or privacy.",
@@ -151,33 +151,34 @@ local SECTIONS = {
         },
     },
     {
-        id = "group", title = "Group finder", tab = "group",
-        summary = "Find players for a dungeon or raid from chat, and whisper or invite them in one click.",
+        id = "group", title = "Raid Builder", tab = "group",
+        summary = "Find a dungeon group or build a raid with your crew, from the first whisper to the last drop.",
         steps = {
-            "Open the *Group* tab. Posts that say LFG or LFM, or name a dungeon, show up, newest first.",
-            "Pick a size (*Dungeon*, *Raid 10*...) and type the dungeon after *For:*, then press Enter.",
-            "Click *Me* or a group member to choose their role. A question mark means the addon guessed.",
-            "Rows tinted green would fill an open slot. *T*, *H* and *D* show their role.",
-            "Click *Whisper* to send your offer, *Invite* to invite. Click a row to open the conversation; Ctrl-click invites, Alt-click archives.",
-            "If they answer \"inv\", \"yes\" or \"sure\", they're invited for you, once.",
+            "Open *Raid Builder* and check *Find people* for players or groups from chat.",
+            "For a dungeon, pick a size and type its name under *For*. For a raid, click *Start a raid plan*.",
+            "Choose your role with *Me*. Green rows fill open slots. Click *Whisper* to send an offer or *Invite* to invite.",
+            "Click a name to open *Whispers*. Scroll the names to find older chats. Mark recruits *Coming* or *Maybe*.",
+            "On *Roster*, click a role to correct it for everyone. Set *Want* and press Enter to update *Need* and the ad.",
+            "Use *Loot* for reserves and rolls. Try it with `/poogey loot test`. Leave practice with `/poogey loot test off`.",
         },
         more = {
             "Join the LookingForGroup channel to see the most posts.",
             "*Players* shows people looking for a group, *Groups* shows groups looking for more.",
-            "Right-click a row to set their role or hide them.",
-            "Change the whispers, and turn the auto-invite off, under *Setup* on the Group tab.",
+            "Right-click a post to set a role or hide it. Ctrl-click invites. Alt-click archives.",
+            "A short yes to your offer triggers one invite. Change the whispers or turn off auto-invite under *Setup*.",
             "Posts drop off after 20 minutes.",
             "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
-            "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`): the same screens. Your saved crew also reads your recruiting whispers (Group buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
-            "Raid plan: *Start a raid plan* at the top of the tab (or */poogey raid hyjal 9pm*). The strip shows the count, roles and whose turn it is to post the ad. *Roster* lists who's coming; *Whispers* shows every crew conversation with a player.",
+            "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`): the same screens. Your saved crew also reads your recruiting whispers (Raid Builder buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
+            "The count shows who's in the group plus those coming. A single role in a post fills a slot when marked *Coming*. Pick missing roles on *Roster*.",
+            "Guests can *Leave plan* without ending it for others. Only the starter or saved crew can switch raids or end the plan.",
             "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",
-            "*Loot* (next to Roster): anyone in your crew adds reserves and drops, clicks *Start roll* and *Award*, and everyone's list follows. *Announce* tells the raid to whisper *!sr item name* (or a link); *Lock* closes reserves for the whole crew; *Post list* posts them. It only writes down who won: hand the item over yourself. *History* keeps the last ten raids. Try it safely with */poogey loot test*.",
+            "Set reserves on *Roster*. In *Loot*, click *Announce* to collect *!sr* whispers, *Lock* to close reserves and *Post list* to share them. Enter missed rolls before the three minutes end. *Award* records the winner. Hand over the item yourself.",
         },
         commands = {
-            { "/poogey group", "open the Group tab (`group clear` empties it)" },
+            { "/poogey group", "open the Raid Builder tab (`group clear` empties it)" },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
             { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `slots 3 5 12`, `offer`, `post`, `end`; `test` adds made-up players to try it)" },
-            { "/poogey loot", "open Group > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
+            { "/poogey loot", "open Raid Builder > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },
     },
     {
@@ -247,6 +248,7 @@ local SECTIONS = {
 -- Topics from before the Guide was shortened: `/poogey guide board` and a
 -- saved last topic still land on the topic that covers them now.
 local OLD_IDS = {
+    ["group finder"] = "group", raidbuilder = "group",
     gold = "chars", rep = "chars", cd = "chars", bank = "chars", recipes = "chars",
     work = "selling", tags = "selling", popup = "selling", invite = "selling", ad = "selling", regulars = "selling",
     board = "window", chats = "window",
@@ -266,7 +268,7 @@ local BINDINGS = {
     { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }
 
-local TAB_NAMES = { gold = "Characters", sales = "Sales", group = "Group", settings = "Settings" }
+local TAB_NAMES = { gold = "Characters", sales = "Sales", group = "Raid Builder", settings = "Settings" }
 
 ---------------------------------------------------------------------------
 -- Text helpers
