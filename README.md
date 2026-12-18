@@ -847,6 +847,8 @@ characters in, or straight away from your other account once linked.
     are tinted green and sorted first.
   - **Players** shows people looking for a group, **Groups** shows groups
     looking for more, **Both** shows both. The role buttons filter by role.
+    If the list is empty because a filter hides everything, it says which
+    one (and how many posts) and gives a button that turns it off.
   - **Whisper** sends your offer ("Hey! Need a healer for Blackrock Depths,
     want an invite?") on a player's row, or your ask-to-join line on a
     group's row. Shift-click opens a blank whisper instead. **Invite**
@@ -1338,12 +1340,14 @@ has new ones; it never deletes anything from BugSack.
   by hand. Drop numbers ("Drop 3") are each player's own and can
   differ between crew mates; the boss and item are the same. Everyone
   needs the same Poogey Tools version for loot to sync.
-- Raid crew: crew mates are matched by first name, so two players with the
+- Raid crew: crew mates are matched by first name ("Kel", "Kel-Surname"
+  and "Kel Surname" are the same person), so two players with the
   same first name and different surnames look like one person. Outside a
   group, each character a friend plays has to be added.
-- Raid plan: only crew you added by name see and change it, and news goes
-  only between people who added each other. So everyone in the crew should
-  add everyone else, or some won't see a change.
+- Raid plan: outside a group, only crew you added by name see and change
+  it, and changes go only between people who added each other. So everyone
+  in the crew should add everyone else, or some won't see a change. Group
+  members running the addon share it only while you're grouped.
 
 - PC sync: if you play on both PCs without a sync in between, the older
   session's Demand, Sales, regulars and chats on shared characters stay only

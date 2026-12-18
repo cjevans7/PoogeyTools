@@ -141,13 +141,15 @@ master copy) and `.codex/agents/*.toml` (the same text for Codex). Edit the
 `.md` first and copy the change into the `.toml`. Any model can follow them
 by hand.
 
-## Current state (as of 2026-12-17)
+## Current state (as of 2026-12-18)
 
 - Auto-update and PC sync are set up on the main PC only. The second PC
   still has to run `Set-Up-Auto-Update.bat` and `Set-Up-PC-Sync.bat`, so
   the two PCs may behave differently until then.
 - The recipe checklist (`/poogey book`) is not synced between accounts yet;
   it would need a new Sync field.
+- Most of the raid crew, raid plan and Group > Loot work (Dec 17-18) is
+  on `live` but not yet tested in game, and not in a release.
 
 ## What the owner likes (design preferences)
 
