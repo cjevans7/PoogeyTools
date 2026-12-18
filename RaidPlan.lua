@@ -1245,7 +1245,7 @@ function ns.RaidCommand(arg)
     local verb, rest = strtrim(arg or ""):match("^(%S*)%s*(.-)$")
     verb = (verb or ""):lower()
     local raid = RAID_WORDS[verb]
-    if verb == "" then
+    if verb == "" or verb == "status" then
         Status()
     elseif raid then
         local start

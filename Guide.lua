@@ -154,7 +154,7 @@ local SECTIONS = {
         id = "group", title = "Raid Builder", tab = "group",
         summary = "Find a dungeon group or build a raid with your crew, from the first whisper to the last drop.",
         steps = {
-            "Open *Raid Builder* and check *Find people* for players or groups from chat.",
+            "Type `/poogey raid` to open *Raid Builder*. Check *Find people* for players or groups from chat.",
             "For a dungeon, pick a size and type its name under *For*. For a raid, click *Start a raid plan*.",
             "Choose your role with *Me*. Green rows fill open slots. Click *Whisper* to send an offer or *Invite* to invite.",
             "Click a name to open *Whispers*. Scroll the names to find older chats. Mark recruits *Coming* or *Maybe*.",
@@ -175,9 +175,10 @@ local SECTIONS = {
             "Set reserves on *Roster*. In *Loot*, click *Announce* to collect *!sr* whispers, *Lock* to close reserves and *Post list* to share them. Enter missed rolls before the three minutes end. *Award* records the winner. Hand over the item yourself.",
         },
         commands = {
-            { "/poogey group", "open the Raid Builder tab (`group clear` empties it)" },
+            { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
-            { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `slots 3 5 12`, `offer`, `post`, `end`; `test` adds made-up players to try it)" },
+            { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `post`, `end` and `test`." },
+            { "/poogey group clear", "empty the Find people list" },
             { "/poogey loot", "open Raid Builder > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },
     },

@@ -816,7 +816,7 @@ characters in, or straight away from your other account once linked.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead. A grey ? means some mats
     had no AH price, so there's no fair comparison yet.
-- **Raid Builder tab** (`/poogey group`): find a dungeon group or put a raid
+- **Raid Builder tab** (`/poogey raid`): find a dungeon group or put a raid
   together with your crew. **Find people** scrolls through all matching
   posts, up to 80 at a time.
   - Posts from LookingForGroup, General and Trade chat that say LFG, LFM or
@@ -958,8 +958,8 @@ characters in, or straight away from your other account once linked.
     that raid. `time <when>`, `note <text>` and `end` change it. Anyone in
     the crew can update the numbers, note and time. Only the starter or
     saved crew can switch raids or end the plan for everyone.
-  - `/poogey raid` shows the plan: who's in the group, who's coming, maybe
-    or not, and which roles are still missing.
+  - `/poogey raid` opens Raid Builder. Use `/poogey raid status` to see
+    attendance and missing roles in chat.
   - `coming|maybe|no|clear <name>` marks a player for everyone. Anyone a
     crew mate got a yes from (or invited) counts as coming. **Remove
     from the roster** or `clear` keeps that earlier yes from putting them
@@ -1306,8 +1306,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
-| `/poogey group [clear]` | Open Raid Builder (Find people, Whispers, Roster and Loot); `clear` empties its list |
-| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Raid Builder > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |

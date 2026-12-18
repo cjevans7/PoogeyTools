@@ -1798,7 +1798,7 @@ end
 -- Poogey Raid loads this file too: its /praid has its own "group" (the
 -- crew's auto-join switch), crew and raid commands and its own start.
 if not ns.POOGEY_RAID then
-ns.AddCommand("group", "open the Raid Builder tab (LFG finder); 'clear' empties its list", function(arg)
+ns.AddCommand("group", "same as /poogey raid. Use /poogey group clear to empty Find people", function(arg)
     if (arg or ""):lower() == "clear" then
         wipe(posts)
         Changed()
@@ -1852,8 +1852,12 @@ ns.RAID_CMD = "/poogey raid"
 ns.CREW_CMD = "/poogey crew"
 ns.LOOT_CMD = "/poogey loot"
 ns.CREW_SETTINGS_HINT = "Raid crew in Settings"
-ns.AddCommand("raid", "your crew's raid plan: bd|hyjal|ony [time], coming|maybe|no <name>, time, note, ad, post, end", function(arg)
-    if ns.RaidCommand then ns.RaidCommand(arg) end
+ns.AddCommand("raid", "open Raid Builder. Use /poogey raid status for the plan in chat", function(arg)
+    if arg == "" then
+        if ns.ShowTab then ns.ShowTab("group") end
+    elseif ns.RaidCommand then
+        ns.RaidCommand(arg)
+    end
 end)
 
 ns.AddCommand("crew", "your raid crew: friends who see who you've whispered (add|remove <name>, share on|off, clear)", function(arg)

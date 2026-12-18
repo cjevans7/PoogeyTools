@@ -36,7 +36,8 @@ Main areas (one line each; README has the detail):
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
-  The tab and Guide keep the `group` key and `/poogey group`. Roles
+  `/poogey raid` opens the tab and `/poogey raid status` prints the plan.
+  The tab and Guide keep the `group` key and `/poogey group` still works. Roles
   travel in the existing R1 marks and feed the counts on Roster, Need
   and the ad. Guests can leave a plan locally. Only saved crew get the
   ad wording and offer/join text, including in login snapshots.
