@@ -50,6 +50,8 @@ plan. Type `/praid raid` to see it.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone.
 - `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
+- `/praid raid slots 3 5 12`: how many tanks, healers and DPS the crew wants
+  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster.
 - `/praid raid archive Kel` hides a player from the crew's lists for everyone
   (`restore Kel` brings them back; so does a whisper from them).
 

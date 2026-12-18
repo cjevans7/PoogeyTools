@@ -502,6 +502,17 @@ local function Composition()
 end
 
 local function OpenSlots(comp)
+    -- While a raid plan is on: what the crew still needs (its own tank /
+    -- healer / DPS numbers, minus the group and everyone marked coming).
+    local plan = ns.RaidPlan and ns.RaidPlan()
+    if plan and ns.RaidPlanProgress then
+        local ok, prog = pcall(ns.RaidPlanProgress)
+        if ok and type(prog) == "table" and type(prog.need) == "table" then
+            local open = {}
+            for _, r in ipairs(ROLES) do open[r] = tonumber(prog.need[r]) or 0 end
+            return open
+        end
+    end
     local p = Preset()
     local open = {}
     for _, r in ipairs(ROLES) do open[r] = math.max(0, (p[r] or 0) - #comp[r]) end
