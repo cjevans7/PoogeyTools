@@ -955,9 +955,10 @@ characters in, or straight away from your other account once linked.
     invited or sent to your crew about them. `test off` removes them.
   - A plan is forgotten 12 hours after its last change.
 - **Raid loot** (Group tab > **Loot**, or `/poogey loot`): reserves, drops
-  and rolls for the raid plan. Whoever **started the plan** records the
-  loot; everyone else in the saved crew sees the results under History.
-  It only writes things down: it never gives, rolls for or disenchants an
+  and rolls for the raid plan. **Everyone in your saved crew** can change
+  it: add reserves and drops, run a roll and save who won. Changes reach
+  the others a few seconds later, and when two people change the same
+  thing the newest change wins. It only writes things down: it never gives, rolls for or disenchants an
   item, so hand the item over yourself.
   - **Reserves:** pick a boss and an item (**Boss**, **Items**, or click
     the item box and Shift-click an item), pick a **Player**, then
@@ -980,10 +981,14 @@ characters in, or straight away from your other account once linked.
     roll chat missed next to **Add roll**. Outside a roll, pick a
     **Player** and click **Award** to give it without a roll;
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
-    first, and a saved result can't be changed.
+    first, and a saved result can't be changed. If a crew mate saves a
+    result for the drop you are rolling on, your roll stops and chat says
+    so. If a crew mate already added the same drop, Add drop tells you
+    once; click it again if a second one really dropped.
   - **History:** every drop and result for the last ten raids, with a
-    search box. The starter's **Share** button sends a result again to
-    crew mates who were offline when it was saved.
+    search box and who saved each result. A crew mate who was offline
+    catches up by themselves when they come back; **Sync with crew**
+    compares lists right away if one looks behind.
   - **Import / Export:** paste soft reserves from a sheet, one per line
     as `ItemId,Name` (a first line naming the columns is fine), or copy
     yours out. If one line is wrong nothing is added.
@@ -1258,15 +1263,20 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
-- Raid loot: only the character that started the raid plan can record
-  loot, and a saved result can't be changed. Crew mates get a result only
-  if they are online when it is saved or shared again from History. If
-  someone ends the plan or switches it to another raid, the loot screen
-  stops taking changes for that raid (History keeps it). Friends on the
-  small Poogey Raid addon don't see loot. The boss loot lists cover the
-  Phase 1 raids; any other item can be typed or Shift-clicked in. Rolls
-  are read from chat, so a roll made while you were loading is missed:
-  add it by hand.
+- Raid loot: a saved result can't be changed. Changes travel only
+  between crew mates who saved each other and are online; someone your
+  friend saved but you didn't gets your changes through that friend, the next time that friend's list syncs.
+  When the plan is ended or switched to another raid, the loot screen
+  stops taking changes for that raid (History keeps it). Two crew mates
+  can reserve clashing things at the same moment (two hard reserves on
+  one item): the Reserves list marks it and rolls on that item wait until
+  one is removed. Friends on the small Poogey Raid addon don't see loot.
+  The boss loot lists cover the Phase 1 raids; any other item can be
+  typed or Shift-clicked in. Rolls are read from chat by whoever clicked
+  Start roll, so a roll made while they were loading is missed: add it
+  by hand. Drop numbers ("Drop 3") are each player's own and can
+  differ between crew mates; the boss and item are the same. Everyone
+  needs the same Poogey Tools version for loot to sync.
 - Raid crew: crew mates are matched by first name, so two players with the
   same first name and different surnames look like one person. Outside a
   group, each character a friend plays has to be added.

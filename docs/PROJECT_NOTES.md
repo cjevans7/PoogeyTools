@@ -37,8 +37,10 @@ Main areas (one line each; README has the detail):
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the small separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
   Its Loot view (full addon only) keeps reserves, drops, rolls and a
-  ten-raid history in `ns.db.raidLoot`; only the plan starter writes, and
-  results go to the saved crew as "D1" messages (README "Raid loot").
+  ten-raid history in `ns.db.raidLoot`. Every saved crew mate can edit;
+  records travel as crew messages S2 (reserves), D2 (drops) and D0 (a
+  digest that triggers catch-up), and the record with more changes
+  (`rev`, then `at`, then `by`) wins on every PC (README "Raid loot").
 - **Guide tab** and **Settings tab** (every setting on one page).
 - Background helpers: account-to-account sync, PC-to-PC sync, update
   notices, auto-update, error reports (`/poogey errors`), movable game

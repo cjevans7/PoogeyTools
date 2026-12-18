@@ -1,10 +1,13 @@
--- Raid loot for the full addon. Only the plan starter writes the ledger.
+-- Raid loot for the full addon. Every saved crew mate with the plan can
+-- change reserves, drops and results; changes travel between them as small
+-- crew messages (S2, D2, digest D0) and the newest change to a record wins.
 -- Saved separately from the expiring plan; rolls and loot previews are local.
 local _, ns = ...
 local api = ns.API
 local L = {}
 ns.RaidLoot = L
 local MAX_RUNS, MAX_DROPS, MAX_PICKS = 10, 80, 120
+local MAX_GONE, MAX_REV = 240, 1000000
 local MAX_SLOTS = 200   -- drop numbers accepted from saved data and crew (a later build may raise MAX_DROPS)
 local demo, demoPlan, active, inbox, lastPost
 local outcomes = { Award = true, DE = true, Unclaimed = true }
@@ -62,6 +65,23 @@ end
 local function Changed()
     if ns.RaidPlanChanged then ns.RaidPlanChanged() end
 end
+-- A drop's id, the same on every crew mate's PC: "<who added it>.<time>.<n>".
+local function Uid(v)
+    local u = Text(v)
+    if #u <= 40 and u:find("^[^%s%.%c|]+%.%d+%.%d+$") then return u end
+end
+local function Rev(v) return v == 0 and 0 or v == "0" and 0 or Number(v, MAX_REV) or 0 end
+local function PickKey(name, item) return name .. ":" .. item end
+-- Does a change (rev, at, by) replace the record held? More changes wins,
+-- then the later one, then the name: every PC must pick the same one.
+local function Beats(rev, at, by, old)
+    if not old then return true end
+    local o = old.rev or 0
+    if rev ~= o then return rev > o end
+    local t = old.at or 0
+    if at ~= t then return at > t end
+    return (by or "") > (old.by or "")
+end
 
 -- Keep bad saved rows from blocking the rest of the ledger. The saved file
 -- can come from a newer build on the other PC, so rows that read fine are
@@ -80,6 +100,7 @@ local function Check(run)
             local r = run.picks[i]
             if type(r) == "table" and Name(r.name) and Number(r.item, 9999999) then
                 r.name, r.item, r.hard = Name(r.name), tonumber(r.item), r.hard == true
+                r.at, r.rev, r.by = Number(r.at, 9999999999) or run.at, Rev(r.rev), Name(r.by)
                 picks[#picks + 1] = r
             end
         end
@@ -95,11 +116,26 @@ local function Check(run)
                 if d.result ~= nil and (type(d.result) ~= "string" or d.result == "" or #d.result > 24) then
                     d.result = nil
                 end
+                d.rev, d.by = Rev(d.rev), Name(d.by)
+                -- Made before drops had ids: the same id on every PC that holds it.
+                d.u = Uid(d.u) or (Owner(run.id):lower() .. "." .. d.at .. "." .. i)
                 drops[i] = d
             end
         end
     end
-    run.picks, run.drops = picks, drops
+    -- Removed reserves, kept so a crew mate's older copy can't bring one back.
+    local gone, n = {}, 0
+    if type(run.gone) == "table" then
+        for k, g in pairs(run.gone) do
+            local name, item = Text(k):match("^(.-):(%d+)$")
+            if n < MAX_GONE and type(g) == "table" and Name(name) == name and Number(item, 9999999) then
+                g.rev, g.at, g.by = Rev(g.rev), Number(g.at, 9999999999) or run.at, Name(g.by)
+                gone[k] = g
+                n = n + 1
+            end
+        end
+    end
+    run.picks, run.drops, run.gone = picks, drops, gone
     return run
 end
 local function Logs()
@@ -122,7 +158,7 @@ local function Lookup(plan, create)
     end
     if draft and draft.id == plan.id and draft.raid == plan.raid then return draft end
     if not create then return end
-    local r = { id = plan.id, raid = plan.raid, at = time(), drops = {}, picks = {} }
+    local r = { id = plan.id, raid = plan.raid, at = time(), drops = {}, picks = {}, gone = {} }
     draft = r
     return Check(r)
 end
@@ -138,8 +174,7 @@ end
 function L.Current(create)
     if demo then return demo, demoPlan, true end
     local p = ns.RaidPlan()
-    local own = p and Owner(p.id)
-    local edit = own and own == Me() and not Testing()
+    local edit = p ~= nil and Owner(p.id) ~= nil and not Testing()
     return Lookup(p, create and edit), p, edit
 end
 function L.Runs()
@@ -186,17 +221,29 @@ function L.Wins(run, name)
     for _, d in pairs(run and run.drops or {}) do if d.result == "Award" and d.winner == name then n = n + 1 end end
     return n
 end
+-- Who may roll on an item: names, "HR" / "SR" / "MS/OS", and true when
+-- reserves clash (two hard reserves, or a hard and a soft one: two crew
+-- mates can add those at the same moment). The earliest hard reserve is
+-- named, so every PC shows the same player.
 function L.Reserved(run, item, limit)
-    local names = {}
+    local hards, names = {}, {}
     for _, r in ipairs(run.picks) do
         if r.item == item then
-            if r.hard then return { r.name }, "HR" end
-            if limit > 0 then names[#names + 1] = r.name end
+            if r.hard then hards[#hards + 1] = r
+            elseif limit > 0 then names[#names + 1] = r.name end
         end
+    end
+    if #hards > 0 then
+        table.sort(hards, function(a, b)
+            if (a.at or 0) ~= (b.at or 0) then return (a.at or 0) < (b.at or 0) end
+            return a.name < b.name
+        end)
+        return { hards[1].name }, "HR", (#hards > 1 or #names > 0) or nil
     end
     table.sort(names)
     return names, #names > 0 and "SR" or "MS/OS"
 end
+local CLASH = "Two reserves clash on this item. Remove one on Reserves first."
 local function Writable(run)
     local current, p, edit = L.Current()
     if run and edit and current == run then return p end
@@ -210,6 +257,328 @@ function L.Active(run)
     if active and active.run == run then return active end
 end
 function L.Rolling() return active ~= nil and GetTime() < active.untilAt end
+
+---------------------------------------------------------------------------
+-- Sharing with the crew. Hidden addon messages only, to saved crew mates.
+--   S2 <plan> <raid> <n>  then reserves of n fields: name, item, flag
+--                          (s soft, h hard, x removed), at, by, rev
+--   D2 <plan> <raid> <n>  then drops of n fields: id, item, boss, result
+--                          ("" = none yet), winner, roll, max, at, by, rev
+--   D0 <plan> <raid> drops reserves removed checksum   (a digest)
+-- n lets a later build append fields: only the ones known here are read.
+-- Changes are sent a few seconds after they're made, one message a second
+-- per crew mate. A digest that doesn't match makes both sides send their
+-- whole list, so someone who was offline catches up.
+---------------------------------------------------------------------------
+local dirtyDrops, dirtyPicks, flushing = {}, {}, false
+local outbox, pumping = {}, false          -- crew mate -> { to = name, msgs }
+local fullAt, digestAt, digestDue = {}, {}, false
+-- The plan whose loot is shared: the one held, ended or not (a result
+-- saved just before End plan still has to reach everyone). Changing it
+-- needs the active plan (L.Current); this is only for sending.
+local function Real()
+    local st = ns.CrewStore()
+    local p = st and st.plan
+    if type(p) ~= "table" or not Owner(p.id) or not ns.RaidInfo(p.raid) or L.RaidTest() then return end
+    return Lookup(p), p
+end
+local function Peers()
+    return ns.CrewOnlineSaved and ns.CrewOnlineSaved() or {}
+end
+local pumpLast
+-- One message a second, to one crew mate at a time in turn, and only
+-- while the crew's shared queue has plenty of room for the plan's own news.
+local function Pump()
+    pumping = false
+    local online, keys = {}, {}
+    for _, to in ipairs(Peers()) do
+        local k = Name(to)
+        if k then online[k] = true end
+    end
+    for k, box in pairs(outbox) do
+        if not online[k] or #box.msgs == 0 then outbox[k] = nil else keys[#keys + 1] = k end
+    end
+    table.sort(keys)
+    local turn = keys[1]
+    for _, k in ipairs(keys) do
+        if pumpLast and k > pumpLast then turn = k; break end
+    end
+    if turn and (ns.CrewQueueRoom and ns.CrewQueueRoom() or 0) > 30 then
+        local box = outbox[turn]
+        pumpLast = turn
+        if ns.CrewSendTo(box.to, { box.msgs[1] }) then table.remove(box.msgs, 1) end
+    end
+    if next(outbox) and not pumping then
+        pumping = true
+        C_Timer.After(1, ns.Safe(Pump))
+    end
+end
+local function Enqueue(to, msgs)
+    local k = Name(to)
+    if not k or #msgs == 0 or not ns.CrewSendTo then return end
+    local box = outbox[k] or { to = to, msgs = {} }
+    if #box.msgs + #msgs > 200 then return end   -- a later digest catches them up
+    for _, m in ipairs(msgs) do box.msgs[#box.msgs + 1] = m end
+    outbox[k] = box
+    if not pumping then
+        pumping = true
+        C_Timer.After(1, ns.Safe(Pump))
+    end
+end
+local function Pack(kind, p, n, records, msgs)
+    local head = kind .. "\t" .. p.id .. "\t" .. p.raid .. "\t" .. n
+    local cur = head
+    for _, rec in ipairs(records) do
+        local part = "\t" .. table.concat(rec, "\t")
+        if #head + #part <= 250 then
+            if #cur + #part > 240 and cur ~= head then
+                msgs[#msgs + 1] = cur
+                cur = head
+            end
+            cur = cur .. part
+        end
+    end
+    if cur ~= head then msgs[#msgs + 1] = cur end
+    return msgs
+end
+local function DropRec(d)
+    return { d.u, d.item, d.boss, d.result or "", d.winner or "", d.roll or "", d.max or "", d.at, d.by or "", d.rev or 0 }
+end
+local function PickRec(r)
+    return { r.name, r.item, r.hard and "h" or "s", r.at or 0, r.by or "", r.rev or 0 }
+end
+local function GoneRec(key, g)
+    local name, item = key:match("^(.-):(%d+)$")
+    return { name, item, "x", g.at or 0, g.by or "", g.rev or 0 }
+end
+-- Everything (keys nil), or only the records named in the two sets.
+local function Messages(run, p, dropKeys, pickKeys)
+    local drops, picks = {}, {}
+    for _, d in pairs(run.drops) do
+        if d.u and (not dropKeys or dropKeys[d.u]) then drops[#drops + 1] = DropRec(d) end
+    end
+    for _, r in ipairs(run.picks) do
+        if not pickKeys or pickKeys[PickKey(r.name, r.item)] then picks[#picks + 1] = PickRec(r) end
+    end
+    for key, g in pairs(run.gone) do
+        if not pickKeys or pickKeys[key] then picks[#picks + 1] = GoneRec(key, g) end
+    end
+    return Pack("D2", p, 10, drops, Pack("S2", p, 6, picks, {}))
+end
+-- Counts and a checksum that doesn't depend on order. Each record adds
+-- its key and what it says, so two different lists don't look alike.
+local function Digest(run, p)
+    local nd, np, ng, sum = 0, 0, 0, 0
+    local function Add(x, text)
+        local h = 7
+        for i = 1, #text do h = (h * 31 + text:byte(i)) % 1000003 end
+        sum = (sum + h + (x.rev or 0) * 131 + (x.at or 0)) % 1000000000
+    end
+    if run then
+        for _, d in pairs(run.drops) do
+            nd = nd + 1
+            Add(d, (d.u or "") .. "/" .. (d.result or "") .. "/" .. (d.winner or ""))
+        end
+        for _, r in ipairs(run.picks) do
+            np = np + 1
+            Add(r, PickKey(r.name, r.item) .. (r.hard and "h" or "s"))
+        end
+        for key, g in pairs(run.gone) do
+            ng = ng + 1
+            Add(g, key .. "x")
+        end
+    end
+    return table.concat({ "D0", p.id, p.raid, nd, np, ng, sum }, "\t")
+end
+local function SendDigest(to)
+    local run, p = Real()
+    local k = Name(to)
+    if not p or not k or not ns.CrewSendTo then return end
+    if ns.CrewSendTo(to, { Digest(run, p) }) then
+        digestAt[k] = GetTime()
+        return true
+    end
+end
+local function DigestAll()
+    local n = 0
+    for _, to in ipairs(Peers()) do
+        if SendDigest(to) then n = n + 1 end
+    end
+    return n
+end
+-- A while after changes went out, compare lists with everyone: heals
+-- anything a crew mate missed. Waits until nothing is still on its way,
+-- or the lists would differ for no reason.
+local function DigestLater()
+    digestDue = false
+    if flushing or next(outbox) or next(dirtyDrops) or next(dirtyPicks) then
+        digestDue = true
+        C_Timer.After(20, ns.Safe(DigestLater))
+        return
+    end
+    DigestAll()
+end
+local function Flush()
+    flushing = false
+    local run, p = Real()
+    if not run then return end   -- raid test on: kept for the next change
+    if next(dirtyDrops) or next(dirtyPicks) then
+        local msgs = Messages(run, p, dirtyDrops, dirtyPicks)
+        for _, to in ipairs(Peers()) do Enqueue(to, msgs) end
+        if not digestDue then
+            digestDue = true
+            C_Timer.After(20, ns.Safe(DigestLater))
+        end
+    end
+    wipe(dirtyDrops)
+    wipe(dirtyPicks)
+end
+-- A record of the real plan changed here: send it soon (never practice).
+local function Mark(run, dropId, pickKey)
+    if run == demo then return end
+    if dropId then dirtyDrops[dropId] = true end
+    if pickKey then dirtyPicks[pickKey] = true end
+    if not flushing then
+        flushing = true
+        C_Timer.After(3, ns.Safe(Flush))
+    end
+end
+function L.CrewOnline() return #Peers() end
+local lastSync
+-- From the Sync button: ask every crew mate online to compare lists.
+function L.Sync()
+    if demo then return nil, "Practice sends nothing." end
+    if L.RaidTest() then return nil, "Turn off the raid test first." end
+    if not select(2, Real()) then return nil, "Start a raid plan first." end
+    if lastSync and GetTime() - lastSync < 30 then return nil, "Wait a moment before syncing again." end
+    lastSync = GetTime()
+    local n = DigestAll()
+    if n == 0 then return true, "No crew mates online to sync with." end
+    return true, "Comparing loot lists with " .. n .. " crew mate" .. (n == 1 and "" or "s") .. ". Differences fill in over the next minute."
+end
+-- Shared checks for everything received: saved crew only, for the plan held.
+local function Parse(text, kind, saved)
+    if not saved or #text > 255 then return end
+    local f = {}
+    for part in (text .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = part end
+    local st = ns.CrewStore()
+    local p = st and st.plan
+    if f[1] ~= kind or type(p) ~= "table" or f[2] ~= p.id or f[3] ~= p.raid
+        or not Owner(p.id) or not ns.RaidInfo(p.raid) then return end
+    return f, p
+end
+local function OnDigest(sender, name, text, saved)
+    local f, p = Parse(text, "D0", saved)
+    local k = Name(sender)
+    if not f or not k or #f < 7 or L.RaidTest() then return end
+    local run = Lookup(p)
+    if Digest(run, p) == table.concat(f, "\t", 1, 7) then return end
+    local now = GetTime()
+    local busy = outbox[k] and #outbox[k].msgs > 0   -- still sending to them
+    if run and not busy and (not fullAt[k] or now - fullAt[k] > 60) then
+        fullAt[k] = now
+        Enqueue(name, Messages(run, p))
+    end
+    if not digestAt[k] or now - digestAt[k] > 60 then SendDigest(name) end
+end
+local function DropNumber(run, d)
+    for i, x in pairs(run.drops) do if x == d then return i end end
+end
+local function OnDrops(_, _, text, saved)
+    local f, p = Parse(text, "D2", saved)
+    local n = f and Number(f[4], 40)
+    if not n or n < 10 then return end
+    local run = Lookup(p, true)
+    if not run then return end
+    local any
+    for at0 = 5, #f - n + 1, n do
+        local u, item, boss, result = Uid(f[at0]), Number(f[at0 + 1], 9999999), Boss(f[at0 + 2]), f[at0 + 3]
+        local winner, roll, max = Name(f[at0 + 4]), Number(f[at0 + 5], 100), Number(f[at0 + 6], 100)
+        local at, by, rev = Number(f[at0 + 7], 9999999999), Name(f[at0 + 8]), Rev(f[at0 + 9])
+        if result == "" then result = nil end
+        local fine = u and item and boss and at and (not result or (#result <= 24 and not result:find("[^%a]")))
+            and (result ~= "Award" or winner)
+        if fine then
+            local old, free
+            for i = 1, MAX_SLOTS do
+                local d = run.drops[i]
+                if d and d.u == u then old = d; break end
+                if not d and not free then free = i end
+            end
+            if Beats(rev, at, by, old) and (old or free) then
+                local d = old or {}
+                local was, wasWinner = d.result, d.winner
+                d.u, d.item, d.boss, d.result, d.winner = u, item, boss, result, result == "Award" and winner or nil
+                d.roll, d.max, d.at, d.by, d.rev = result and roll or nil, result and max or nil, at, by, rev
+                if not old then run.drops[free] = d end
+                any = true
+                local num = DropNumber(run, d) or 0
+                if active and active.run == run and run.drops[active.i] == d and d.result then
+                    active = nil
+                    ns.Print((by or "A crew mate") .. " saved a result for Drop " .. num .. " (" .. L.Label(item) .. "). Your roll on it was stopped.")
+                elseif was and (was ~= d.result or wasWinner ~= d.winner) then
+                    ns.Print((by or "A crew mate") .. " changed the result of Drop " .. num .. " (" .. L.Label(item) .. "). Check History.")
+                end
+            end
+        end
+    end
+    if any then
+        Save(run)
+        Changed()
+    end
+end
+local function OnPicks(_, _, text, saved)
+    local f, p = Parse(text, "S2", saved)
+    local n = f and Number(f[4], 40)
+    if not n or n < 6 then return end
+    local run = Lookup(p, true)
+    if not run then return end
+    local any
+    for at0 = 5, #f - n + 1, n do
+        local name, item, flag = Name(f[at0]), Number(f[at0 + 1], 9999999), f[at0 + 2]
+        local at, by, rev = Number(f[at0 + 3], 9999999999), Name(f[at0 + 4]), Rev(f[at0 + 5])
+        if name and name == f[at0] and item and at and (flag == "s" or flag == "h" or flag == "x") then
+            local key = PickKey(name, item)
+            local row, index
+            for i, r in ipairs(run.picks) do
+                if r.name == name and r.item == item then row, index = r, i; break end
+            end
+            if Beats(rev, at, by, row or run.gone[key]) then
+                if flag == "x" then
+                    local held = 0
+                    for _ in pairs(run.gone) do held = held + 1 end
+                    if run.gone[key] or held < MAX_GONE then
+                        if index then table.remove(run.picks, index) end
+                        run.gone[key] = { rev = rev, at = at, by = by }
+                        any = true
+                    end
+                elseif row or #run.picks < MAX_PICKS then
+                    row = row or {}
+                    row.name, row.item, row.hard, row.at, row.by, row.rev = name, item, flag == "h", at, by, rev
+                    if not index then run.picks[#run.picks + 1] = row end
+                    run.gone[key] = nil
+                    any = true
+                end
+            end
+        end
+    end
+    if any then
+        Save(run)
+        Changed()
+    end
+end
+if ns.CrewRegister then
+    ns.CrewRegister("D0", OnDigest)
+    ns.CrewRegister("D2", OnDrops)
+    ns.CrewRegister("S2", OnPicks)
+end
+-- A saved crew mate's addon was just heard: compare lists with them.
+if ns.CrewOnPeer then
+    ns.CrewOnPeer(function(name, saved)
+        if saved and not demo then SendDigest(name) end
+    end)
+end
+
 local function AddPick(list, name, id, hard, limit)
     local used = 0
     for _, r in ipairs(list) do
@@ -223,20 +592,49 @@ local function AddPick(list, name, id, hard, limit)
     list[#list + 1] = { name = name, item = id, hard = hard }
     return true
 end
+-- A reserve just added here: stamp it (one more change than whatever was
+-- held for that player and item, a removal included) and send it.
+local function Stamp(run, row)
+    local key = PickKey(row.name, row.item)
+    local g = run.gone and run.gone[key]
+    row.at, row.by, row.rev = time(), Me(), math.min((g and g.rev or 0) + 1, MAX_REV)
+    if g then run.gone[key] = nil end
+    Mark(run, nil, key)
+end
 function L.Pick(run, player, id, hard)
     local p, name = Writable(run), Name(player)
-    if not p or L.Active(run) then return nil, "Only whoever started the plan can change reserves, and not during a roll." end
+    if not p then return nil, "Start a raid plan first." end
+    if L.Active(run) then return nil, "Stop the roll before changing reserves." end
     if not name or not L.Members()[name] then return nil, "Pick a player in the group or marked Coming." end
     if not Number(id, 9999999) then return nil, "Pick an item first." end
     local ok, err = AddPick(run.picks, name, tonumber(id), hard, L.Limit(p))
-    if ok then Save(run) end
+    if ok then
+        Stamp(run, run.picks[#run.picks])
+        Save(run)
+    end
     Changed()
     return ok, err
 end
 function L.Remove(run, row)
     if not Writable(run) or L.Active(run) then return end
     for i, r in ipairs(run.picks) do
-        if r == row then table.remove(run.picks, i); Changed(); return true end
+        if r == row then
+            table.remove(run.picks, i)
+            local key = PickKey(r.name, r.item)
+            if run.gone then
+                -- Keep the list of removed reserves bounded: the oldest goes.
+                local held, oldKey, oldAt = 0, nil, nil
+                for k, g in pairs(run.gone) do
+                    held = held + 1
+                    if not oldAt or (g.at or 0) < oldAt then oldKey, oldAt = k, g.at or 0 end
+                end
+                if held >= MAX_GONE and oldKey then run.gone[oldKey] = nil end
+                run.gone[key] = { rev = math.min((r.rev or 0) + 1, MAX_REV), at = time(), by = Me() }
+            end
+            Mark(run, nil, key)
+            Changed()
+            return true
+        end
     end
 end
 
@@ -262,7 +660,8 @@ function L.Export(run)
 end
 function L.Import(run, text)
     local p = Writable(run)
-    if not p or L.Active(run) then return nil, "Only whoever started the plan can import, and not during a roll." end
+    if not p then return nil, "Start a raid plan first." end
+    if L.Active(run) then return nil, "Stop the roll before importing." end
     if #text > 16000 then return nil, "That's too much text at once. Paste it in smaller parts." end
     local list = {}
     for _, r in ipairs(run.picks) do list[#list+1] = r end
@@ -293,6 +692,7 @@ function L.Import(run, text)
     end
     local added = #list - #run.picks
     if added == 0 then return nil, "Paste the reserves into the box first." end
+    for i = #run.picks + 1, #list do Stamp(run, list[i]) end
     run.picks = list
     Save(run)
     Changed()
@@ -339,13 +739,28 @@ function L.Seen(p)
     if not demo and p and inbox and inbox.id == p.id and inbox.raid == p.raid then return inbox.items end
     return {}
 end
+local dupAsk, dupAt, uidCount = nil, 0, 0
 function L.Add(run, item, boss)
-    if not Writable(run) then return nil, "Only whoever started the plan can add a drop." end
+    if not Writable(run) then return nil, "Start a raid plan first." end
     if not Number(item, 9999999) then return nil, "Pick an item first." end
     if not Boss(boss) then return nil, "Pick or type a boss first (48 letters at most)." end
+    item, boss = tonumber(item), Boss(boss)
+    -- A crew mate may have added the same drop a moment ago: ask once.
+    local dupKey = item .. "/" .. boss
+    for _, d in pairs(run.drops) do
+        if d.item == item and d.boss == boss and not d.result and d.by and d.by ~= Me()
+            and time() - (d.at or 0) < 300 and not (dupAsk == dupKey and GetTime() - dupAt < 15) then
+            dupAsk, dupAt = dupKey, GetTime()
+            return nil, d.by .. " already added this drop. If a second one dropped, click Add drop again."
+        end
+    end
+    dupAsk = nil
     for i = 1, MAX_DROPS do
         if not run.drops[i] then
-            run.drops[i] = { item = tonumber(item), boss = Boss(boss), at = time() }
+            uidCount = uidCount + 1
+            run.drops[i] = { item = item, boss = boss, at = time(), by = Me(), rev = 1,
+                u = (Me() or "x"):lower() .. "." .. time() .. "." .. uidCount }
+            Mark(run, run.drops[i].u)
             Save(run)
             Changed()
             return i
@@ -385,20 +800,23 @@ function L.Begin(run, i, tie)
     local d = run and run.drops[i]
     if not p or not d or d.result then return nil, "Select a drop that has no result yet." end
     local a = L.Active(run)
-    local names, mode = L.Reserved(run, d.item, L.Limit(p))
+    local names, mode, clash = L.Reserved(run, d.item, L.Limit(p))
+    local sig = mode .. ":" .. table.concat(names, ",")
     if tie then
         if not a or a.i ~= i then return nil, "No roll is running for this drop." end
         if a.limit ~= L.Limit(p) then return nil, "The number of reserves each changed. Stop this roll first." end
+        if a.sig ~= sig then return nil, "The reserves for this item changed. Click Stop roll and start it again." end
         names, mode = L.Leaders(a), "Tie"
         if #names < 2 then return nil, "There is no tie." end
     elseif a then return nil, "Stop the current roll first." end
+    if clash then return nil, CLASH end
     if mode == "HR" then return nil, "Hard reserved for " .. names[1] .. ". Pick them under Player and click Award." end
     local excess = CheckLimit(run, p)
     if excess then return nil, excess end
     local allow = {}
     for _, n in ipairs(names) do allow[n] = true end
     active = { run = run, i = i, rolls = {}, allow = allow, mode = mode, names = names,
-        untilAt = GetTime() + 180, limit = L.Limit(p) }
+        untilAt = GetTime() + 180, limit = L.Limit(p), sig = sig }
     collecting = nil
     Changed()
     return true
@@ -461,60 +879,6 @@ function L.Announce(run)
     return true
 end
 
--- One immutable outcome per numbered drop. Only mutually saved crew running
--- full Poogey Tools receive it. No automatic catch-up flood on login.
-local function Packet(run, i)
-    local d = run.drops[i]
-    return table.concat({ "D1", run.id, run.raid, i, d.item, d.boss, d.result, d.winner or "",
-        d.roll or "", d.max or "", d.at }, "\t")
-end
-function L.CanShare(run)
-    local st = ns.CrewStore()
-    local p = st and st.plan
-    return not Testing() and type(p) == "table" and run and run.id == p.id and run.raid == p.raid and Owner(run.id) == Me()
-end
-function L.Share(run, i)
-    if not L.CanShare(run) or not run.drops[i] or not run.drops[i].result then
-        return nil, "Only whoever started the plan can share its results."
-    end
-    local packet = Packet(run, i)
-    if #packet > 240 then return nil, "That result is too long to send." end
-    local sent, missed = 0, 0
-    if ns.CrewBroadcastSaved then sent, missed = ns.CrewBroadcastSaved({ packet }) end
-    if (missed or 0) > 0 then return nil, "Too much is being sent to your crew right now. Click Share in History in a moment." end
-    sent = sent or 0
-    if sent == 0 then return true, "No crew mates online to send it to." end
-    return true, "Sent to " .. sent .. " crew mate" .. (sent == 1 and "" or "s") .. "."
-end
--- From the plan starter only. Fields after the 11th (a later build) are
--- ignored. A result for a drop already held replaces it only when it is
--- newer, so a later build can send a correction. Practice and the raid
--- test don't block this: it only ever goes to the real plan's log.
-local function OnResult(sender, _, text, saved)
-    if not saved or #text > 240 then return end
-    local f = {}
-    for s in (text .. "\t"):gmatch("([^\t]*)\t") do f[#f+1] = s end
-    local st = ns.CrewStore()
-    local p = st and st.plan
-    if #f < 11 or f[1] ~= "D1" or type(p) ~= "table" or f[2] ~= p.id or f[3] ~= p.raid
-        or not Owner(p.id) or Owner(p.id):lower() ~= sender or Owner(p.id) == Me() then return end
-    local i, item, boss = Number(f[4], MAX_SLOTS), Number(f[5], 9999999), Boss(f[6])
-    local result, winner, roll, max = f[7], Name(f[8]), Number(f[9], 100), Number(f[10], 100)
-    local at = Number(f[11], 9999999999)
-    if not i or not item or not boss or not outcomes[result] or not at then return end
-    if result == "Award" then
-        if not winner or winner ~= f[8] then return end
-    elseif f[8] ~= "" or f[9] ~= "" then return end
-    if (f[9] ~= "" or f[10] ~= "") and (not roll or (max ~= 99 and max ~= 100) or roll > max) then return end
-    local r = Lookup(p, true)
-    local old = r and r.drops[i]
-    if not r or (old and (old.at or 0) >= at) then return end
-    r.drops[i] = { item = item, boss = boss, result = result, winner = winner, roll = roll, max = max, at = at }
-    Save(r)
-    Changed()
-end
-if ns.CrewRegister then ns.CrewRegister("D1", OnResult) end
-
 -- Preview and accept re-evaluate the exact same decision. A late roll, a
 -- changed reserve or a different plan must never silently change the award.
 function L.Decision(run, i, result, player)
@@ -527,7 +891,11 @@ function L.Decision(run, i, result, player)
     if result == "Award" then
         local excess = CheckLimit(run, p)
         if excess then return nil, excess end
-        local names, mode = L.Reserved(run, d.item, L.Limit(p))
+        local names, mode, clash = L.Reserved(run, d.item, L.Limit(p))
+        if clash then return nil, CLASH end
+        if a and a.sig ~= mode .. ":" .. table.concat(names, ",") then
+            return nil, "The reserves for this item changed. Click Stop roll and start it again."
+        end
         local leaders = L.Leaders(a)
         if #leaders > 1 then return nil, "It's a tie. Click Reroll first." end
         name = leaders[1] or Name(player)
@@ -555,12 +923,13 @@ function L.Confirm(q)
     end
     local d = now.d
     d.result, d.winner, d.at = now.result, now.name, time()
+    d.by, d.rev = Me(), math.min((d.rev or 0) + 1, MAX_REV)
     if now.roll then d.roll, d.max = now.roll.roll, now.roll.max end
     active = nil
+    if d.u then Mark(q.run, d.u) end
     Changed()
     if demo then return true, "Practice result saved. Nothing was sent." end
-    local _, why = L.Share(q.run, q.i)
-    return true, "Saved. " .. (why or "")
+    return true, "Saved. " .. (L.CrewOnline() > 0 and "Your crew gets it in a few seconds." or "No crew mates are online to get it.")
 end
 
 function L.Demo() return demo ~= nil end

@@ -273,7 +273,7 @@ local function BuildHead()
         ns.Skin.Choose(self, options, function(key)
             if not ns.RaidPlan() then ns.RaidPlanSet({ raid = key }) end
         end)
-    end, { "Start a raid plan", "Choose a raid to share with your saved crew. Whoever starts it records loot." }, nil, 22)
+    end, { "Start a raid plan", "Choose a raid to share with your saved crew." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.

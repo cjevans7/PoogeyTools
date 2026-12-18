@@ -19,7 +19,7 @@ local function Confirm(result)
     if not q then Say(nil, why); return end
     local text = "Drop " .. picked .. "   " .. q.d.boss .. "\n" .. L.Label(q.d.item) .. "\n" .. q.label
     if q.name then text = text .. "   (won " .. L.Wins(run, q.name) .. " so far)" end
-    text = text .. (L.Demo() and "\nPractice only" or "\nYour crew mates who are online get this result.")
+    text = text .. (L.Demo() and "\nPractice only" or "\nYour crew mates get this result.")
     if not StaticPopup_Show("POOGEYTOOLS_LOOT_RESULT", text, nil, q) then
         ns.Print("The game couldn't show the question right now. Close other popups and click again.")
     end
@@ -190,8 +190,10 @@ local function BuildReview()
     kit.tip(ui.filter, "Show only lines with this text: a boss, an item, a player or a result.")
     ui.filter:SetScript("OnTextChanged", ns.Safe(function() ui.scroll:SetVerticalScroll(0); ns.RefreshRaidLoot() end))
     ui.filter:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    Button(f, 454, 0, 60, "Clear", "Clear this search.", function() ui.filter:SetText("") end)
-    ui.count = Line(f, 524, 4, 4)
+    Button(f, 454, 0, 108, "Sync with crew", "Compare the current plan's loot list with every crew mate who is online, and fill in whatever either side is missing. It happens by itself too; click this if a list looks behind.", function()
+        Say(L.Sync())
+    end)
+    ui.count = Line(f, 570, 4, 4)
 
     f = Bar(29, true)
     ui.csvBar = f
@@ -319,6 +321,7 @@ local function Reserves()
         local flag = r.hard and "|cffffa050Hard reserve|r" or "Reserve"
         if totals[r.item] > 1 then flag = flag .. "  |cffffd100" .. totals[r.item] .. " want this|r" end
         if not r.hard and used[r.name] > limit then flag = flag .. "  |cffff7777Too many|r" end
+        if select(3, L.Reserved(run, r.item, limit)) then flag = flag .. "  |cffff7777Clash: remove one|r" end
         Row(r.name .. "   " .. flag .. "   " .. L.Label(r.item), "Remove",
             function() Say(L.Remove(run, r)) end, "Remove this reserve. Not during a roll.", r)
     end
@@ -387,19 +390,16 @@ local function History()
     ui.run:SetText(history and RunLabel(history) or "No raids saved")
     local filter = strtrim(ui.filter:GetText()):lower()
     local count = 0
-    local share = L.CanShare(history)
     for _, i in ipairs(L.Drops(history)) do
         local d = history.drops[i]
         local outcome = d.result == "DE" and "Disenchanted" or d.result or "No result yet"
         if d.result == "Award" then outcome = "Won by " .. (d.winner or "?") end
         if d.roll and d.max then outcome = outcome .. " (rolled " .. d.roll .. (d.max == 99 and ", off spec" or "") .. ")" end
         local text = DropText(i, d) .. "    " .. outcome
+        if d.result and d.by then text = text .. "   |cff888888saved by " .. d.by .. "|r" end
         if text:lower():find(filter, 1, true) then
             count = count + 1
-            if share and d.result then
-                Row(text, "Share", function() Say(L.Share(history, i)) end,
-                    "Send this result again to your crew mates who are online now. Those who have it already ignore it.", d)
-            else Row(text) end
+            Row(text)
         end
     end
     ui.count:SetText(count .. " drops")
@@ -407,7 +407,7 @@ local function History()
         if filter ~= "" then Row("No matches. Clear the search to see all results.")
         elseif edit then Row("Nothing yet. Add what drops under Drops & rolls.")
         elseif L.RaidTest() then Row("The raid test is on. Turn it off (/poogey raid test off) to record loot.")
-        elseif plan then Row("Whoever started the plan records the loot. Results they save show up here.")
+        elseif plan then Row("Nothing yet. Anyone in your crew can add what drops under Drops & rolls.")
         else Row("Click Start a raid plan above to record loot, or try it safely with /poogey loot test.") end
     end
 end
@@ -429,7 +429,7 @@ function ns.RefreshRaidLoot()
         end
     end
     if not run or not edit then page = "history" end
-    -- Only whoever records the loot sees the pages that change it.
+    -- The pages that change loot need a plan (and no practice or raid test).
     for k, b in pairs(ui.tabs) do
         local all = run ~= nil and not not edit
         b:SetShown(k == "history" or all)
@@ -443,7 +443,7 @@ function ns.RefreshRaidLoot()
     if L.Demo() then status = "|cffffd100Practice|r   /poogey loot test off to leave"
     elseif L.RaidTest() then status = "Raid test is on: no loot is recorded"
     elseif plan then
-        status = ns.RaidInfo(plan.raid).short .. "   " .. (edit and "You record the loot" or "The plan starter records the loot")
+        status = ns.RaidInfo(plan.raid).short .. "   " .. "Anyone in your crew can change this"
         if L.Open(run) then status = status .. "   |cff40ff40Taking !sr whispers|r" end
     end
     if a and page ~= "drops" then status = status .. "   Rolling on drop " .. a.i end

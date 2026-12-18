@@ -744,6 +744,16 @@ function ns.CrewBroadcastSaved(msgs)
     return sent, missed
 end
 
+-- Names of the saved crew mates who look online (not automatic group peers).
+function ns.CrewOnlineSaved()
+    local online = OnlineMembers()
+    local m, out = Members(), {}
+    for k, to in pairs(online) do
+        if m[k] then out[#out + 1] = to end
+    end
+    return out
+end
+
 -- fn(dir "o"/"i", name, text) for every whisper to or from a player who
 -- isn't crew (CrewTalk.lua decides what of it to share).
 function ns.CrewOnWhisper(fn)
