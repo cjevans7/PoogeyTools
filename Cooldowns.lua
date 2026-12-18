@@ -98,7 +98,44 @@ end
 -- 1. Tradeskill window: the most reliable source. Reads every visible
 --    recipe's remaining cooldown when you open a profession.
 ---------------------------------------------------------------------------
+-- True when the open profession window isn't this character's own: someone
+-- else's profession opened from a link, a guild member's, or an NPC's.
+-- Its recipes and cooldowns belong to them, not to the logged-in character.
+local function OthersTradeSkill()
+    local T = C_TradeSkillUI
+    local checks = {
+        (T and T.IsTradeSkillLinked) or IsTradeSkillLinked or false,
+        T and T.IsTradeSkillGuild or false,
+        T and T.IsNPCCrafting or false,
+    }
+    for _, fn in ipairs(checks) do
+        if fn then
+            local ok, yes = pcall(function() return fn() and true or false end)
+            if ok and yes then return true end
+        end
+    end
+    return false
+end
+
+-- Whether this character knows Alchemy (any rank), checked by spell so it
+-- works in every client language. True when the game can't tell, so a real
+-- alchemist never loses tracking.
+local ALCHEMY_RANKS = { 2259, 3101, 3464, 11611 }
+local function KnowsAlchemy()
+    for _, id in ipairs(ALCHEMY_RANKS) do
+        if api.KnowsSpell(id) then return true end
+    end
+    -- Safety net: the skill list (any language) shows Alchemy.
+    local name = api.SpellName and api.SpellName(2259)
+    if name and api.ProfessionRank and api.ProfessionRank(name) then return true end
+    return false
+end
+
 local function ScanTradeSkill()
+    if OthersTradeSkill() then
+        ns.cdScanInfo = { result = "someone else's profession window: not read", at = time() }
+        return
+    end
     local recipes, source = api.TradeSkillRecipes()
     if not recipes then
         ns.cdScanInfo = { result = "no profession API found on this client", at = time() }
@@ -112,7 +149,8 @@ local function ScanTradeSkill()
         if remaining and remaining > 0 then
             Store(name, name, now + remaining)
             stored = stored + 1
-        elseif remaining and (IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name])) then
+        elseif remaining and (IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name]))
+            and not (name:find("^Transmute") and not KnowsAlchemy()) then
             -- Ready (or a recipe we tracked earlier that's now off cooldown).
             Store(name, name, 0)
             stored = stored + 1
@@ -199,6 +237,32 @@ local function ScanItems()
 end
 
 ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, ns.Safe(ScanItems)) end)
+
+-- Ready transmutes saved on a character without Alchemy came from someone
+-- else's profession window (before that was skipped). Drop them, once per
+-- login, from the logged-in character only. A running timer is never
+-- removed; at worst a Ready line comes back when Alchemy is opened.
+local function DropStrayTransmutes()
+    if KnowsAlchemy() then return end
+    local c = ns.CurrentChar()
+    if type(c.cooldowns) ~= "table" then return end
+    local now, dropped = time(), 0
+    for k, cd in pairs(c.cooldowns) do
+        if type(cd) == "table" and type(cd.name) == "string" and cd.name:find("^Transmute")
+            and type(cd.readyAt) == "number" and cd.readyAt <= now then
+            c.cooldowns[k] = nil
+            dropped = dropped + 1
+        end
+    end
+    if dropped > 0 and ns.RefreshReadyBox then ns.RefreshReadyBox() end
+end
+
+local strayChecked = false
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if strayChecked then return end
+    strayChecked = true
+    C_Timer.After(5, ns.Safe(DropStrayTransmutes))
+end)
 ns.On("BAG_UPDATE_COOLDOWN", ScanItems)
 
 ---------------------------------------------------------------------------
