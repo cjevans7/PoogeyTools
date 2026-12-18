@@ -502,6 +502,17 @@ local function Composition()
 end
 
 local function OpenSlots(comp)
+    -- While a raid plan is on: what the crew still needs (its own tank /
+    -- healer / DPS numbers, minus the group and everyone marked coming).
+    local plan = ns.RaidPlan and ns.RaidPlan()
+    if plan and ns.RaidPlanProgress then
+        local ok, prog = pcall(ns.RaidPlanProgress)
+        if ok and type(prog) == "table" and type(prog.need) == "table" then
+            local open = {}
+            for _, r in ipairs(ROLES) do open[r] = tonumber(prog.need[r]) or 0 end
+            return open
+        end
+    end
     local p = Preset()
     local open = {}
     for _, r in ipairs(ROLES) do open[r] = math.max(0, (p[r] or 0) - #comp[r]) end
@@ -1827,6 +1838,18 @@ end
 -- Fill {role} {dungeon}... in a crew wording for this player (GroupRaid.lua's chips).
 function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name))
+end
+
+-- The role the Group tab gives a player: yours (Me: button or your class),
+-- or a group member's guess from their class. nil for anyone else.
+function ns.GroupRoleOf(name)
+    local k = Key(name)
+    if not k then return nil end
+    if k == Key(UnitName("player")) then return (MyRole()) end
+    for _, m in ipairs(ns.API.GroupMembers()) do
+        if Key(m.name) == k then return RoleFor(m.name, m.class) end
+    end
+    return nil
 end
 
 function ns.GroupComposition()

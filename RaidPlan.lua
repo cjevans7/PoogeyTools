@@ -52,6 +52,23 @@ ns.RAID_LIST = RAIDS
 -- Slots per size, the same as the Group tab's Raid 10 / 20 / 40.
 local SLOTS = { [10] = { tank = 2, heal = 3, dps = 5 }, [20] = { tank = 3, heal = 5, dps = 12 },
     [40] = { tank = 5, heal = 10, dps = 25 } }
+-- A plan's own slots (p.slots = { tank, heal, dps }) replace these: on the
+-- wire "t/h/d" in P1 field 12 ("" = back to the size's numbers).
+local SLOT_MAX = 40
+local function ParseSlots(v)
+    if type(v) ~= "string" then return nil end
+    local t, h, d = v:match("^(%d+)/(%d+)/(%d+)$")
+    t, h, d = tonumber(t), tonumber(h), tonumber(d)
+    if not (t and h and d) or t > SLOT_MAX or h > SLOT_MAX or d > SLOT_MAX or t + h + d == 0 then return nil end
+    return { tank = t, heal = h, dps = d }
+end
+local function PlanSlots(p, size)
+    if type(p) == "table" and type(p.slots) == "table" then
+        local t, h, d = tonumber(p.slots.tank), tonumber(p.slots.heal), tonumber(p.slots.dps)
+        if t and h and d then return { tank = t, heal = h, dps = d }, true end
+    end
+    return SLOTS[size], false
+end
 local STATUSES = { coming = true, maybe = true, declined = true, none = true }
 local ROLES = { tank = true, heal = true, dps = true }
 local ORDER = { ingroup = 1, coming = 2, maybe = 3, declined = 4 }
@@ -139,6 +156,8 @@ local function PlanMsg(p)
         .. (p.ended and "1" or "0") .. "\t" .. Clean(p.by, 24) .. "\t" .. Text(p.note, 80)
         .. "\t" .. Clean(p.lead, 24) .. "\t" .. (tonumber(p.sr) and tostring(p.sr) or "")
         .. "\t" .. (p.guest and "1" or "")   -- 11: I hold this as a guest of the group
+        .. "\t" .. (type(p.slots) == "table" and ((tonumber(p.slots.tank) or 0) .. "/" .. (tonumber(p.slots.heal) or 0)
+            .. "/" .. (tonumber(p.slots.dps) or 0)) or "")   -- 12: the crew's own tank/heal/DPS numbers
 end
 
 local function AdMsg(p)
@@ -337,13 +356,24 @@ function ns.RaidPlanSet(fields)
     if fields.raid ~= nil and not RAID_BY_KEY[fields.raid] then return nil, "unknown raid" end
     local sr = fields.sr ~= nil and tonumber(fields.sr) or nil
     if fields.sr ~= nil and (not sr or sr < 0 or sr > 2) then return nil, "soft reserves: 0 (MS > OS), 1 or 2" end
+    local slots
+    if type(fields.slots) == "table" then
+        slots = ParseSlots((tonumber(fields.slots.tank) or -1) .. "/" .. (tonumber(fields.slots.heal) or -1)
+            .. "/" .. (tonumber(fields.slots.dps) or -1))
+        if not slots then return nil, "tanks, healers and DPS: whole numbers from 0 to " .. SLOT_MAX .. " (not all 0)" end
+    end
     if not p then
         if not fields.raid then return nil, "no raid plan yet. Start one: " .. (ns.RAID_CMD or "/poogey raid") .. " bd|hyjal|ony" end
         p = NewPlan(fields.raid)
         if not p then return nil, "not ready yet" end
         dirtyAd = true
     end
+    -- A different raid size starts again from that size's numbers.
+    if fields.raid and fields.raid ~= p.raid and RAID_BY_KEY[p.raid] and RAID_BY_KEY[p.raid].size ~= RAID_BY_KEY[fields.raid].size then
+        p.slots = nil
+    end
     if fields.raid then p.raid = fields.raid end
+    if slots then p.slots = slots elseif fields.slots == false then p.slots = nil end
     if fields.start == false then p.start = nil elseif type(fields.start) == "number" then p.start = fields.start end
     if fields.note ~= nil then p.note = Text(fields.note, 80) end
     if sr then p.sr = math.floor(sr) end
@@ -717,6 +747,13 @@ local function OnPlan(_, fromName, text, saved, peer)
     p.by = Pretty(Clean((by and by ~= "") and by or fromName, 24))
     p.note = Text(note, 80)
     if sr and sr >= 0 and sr <= 2 then p.sr = math.floor(sr) end
+    -- Field 12, the crew's own slots: "" = the size's numbers; missing (an
+    -- older sender) keeps what we have, unless it's a new plan.
+    if f[12] ~= nil then
+        p.slots = ParseSlots(f[12])
+    elseif newPlan or (old and RAID_BY_KEY[old.raid] and RAID_BY_KEY[old.raid].size ~= RAID_BY_KEY[raid].size) then
+        p.slots = nil   -- an older sender switched the raid size
+    end
     -- Who started it (field 9; older senders don't have it).
     if lead and lead ~= "" then p.lead = Pretty(Clean(lead, 24)) elseif newPlan then p.lead = p.by end
     -- One chat line for news (not for the same plan arriving again at login).
@@ -892,7 +929,7 @@ end
 -- Every player the plan knows about, sorted: in your group, coming, maybe,
 -- declined. Each: { name, status, role, by, at, inGroup, fromYes }.
 function ns.RaidRoster()
-    local out, seen = {}, {}
+    local out, seen, removed = {}, {}, {}
     local st = Store()
     local p = ns.RaidPlan()
     if not p or not st then return out end
@@ -905,6 +942,7 @@ function ns.RaidRoster()
                 if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
             end
         end
+        if best and best.st == "none" then removed[pk] = true end
         if best and (best.st ~= "none" or inGroup[pk]) then
             seen[pk] = true
             out[#out + 1] = { name = best.n or pk, status = inGroup[pk] and "ingroup" or best.st, mark = best.st,
@@ -915,6 +953,33 @@ function ns.RaidRoster()
         if not seen[pk] then
             seen[pk] = true
             out[#out + 1] = { name = Pretty(n), status = "ingroup", inGroup = true }
+        end
+    end
+    -- You're always on it, at the top (counted with the group).
+    local mk = Key(UnitName("player"))
+    if mk then
+        local mine
+        for _, e in ipairs(out) do if Key(e.name) == mk then mine = e end end
+        if not mine then
+            mine = { name = Me(), inGroup = true }
+            out[#out + 1] = mine
+            seen[mk] = true
+        end
+        mine.status, mine.me, mine.inGroup = "ingroup", true, true
+    end
+    -- Whoever started the plan is coming unless they say otherwise.
+    local lk = type(p.lead) == "string" and Key(p.lead) or nil
+    if lk and not seen[lk] and not removed[lk] then
+        seen[lk] = true
+        out[#out + 1] = { name = Pretty(p.lead), status = "coming", by = Pretty(p.lead), at = p.at, lead = true }
+    end
+    -- Roles the Group tab guesses for you and your group, until someone sets one.
+    if ns.GroupRoleOf then
+        for _, e in ipairs(out) do
+            if not e.role and e.status == "ingroup" then
+                local ok, r = pcall(ns.GroupRoleOf, e.name)
+                if ok and ROLES[r] then e.role, e.guessedRole = r, true end
+            end
         end
     end
     -- Crew contacts who said yes (or were invited) count as coming.
@@ -982,7 +1047,7 @@ function ns.RaidPlanProgress()
     local comingRoles = { tank = 0, heal = 0, dps = 0 }
     for _, e in ipairs(ns.RaidRoster()) do
         if e.status == "ingroup" then
-            res.inGroup = res.inGroup + 1
+            if not e.me then res.inGroup = res.inGroup + 1 end
         elseif e.status == "coming" then
             res.coming = res.coming + 1
             if ROLES[e.role] then comingRoles[e.role] = comingRoles[e.role] + 1 end
@@ -997,7 +1062,8 @@ function ns.RaidPlanProgress()
     if ns.GroupComposition then
         local ok, comp = pcall(ns.GroupComposition)
         if ok and type(comp) == "table" then
-            local slots = SLOTS[r.size]
+            local slots, custom = PlanSlots(p, r.size)
+            res.customSlots = custom
             res.need = {}
             local bits = {}
             res.roles = {}
@@ -1153,7 +1219,7 @@ local function Status()
     end
     if #parts > 0 then ns.Print("  " .. table.concat(parts, ", ")) end
     if p.sr then ns.Print("  loot: " .. (p.sr == 0 and "MS > OS, no soft reserves" or (p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each"))) end
-    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, offer|join <text>, ad <text>, post, channel <n>, end")
+    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, offer|join <text>, ad <text>, post, channel <n>, end")
 end
 
 function ns.RaidCommand(arg)
@@ -1219,6 +1285,22 @@ function ns.RaidCommand(arg)
         end
     elseif verb == "test" then
         if ns.RaidTestRun then ns.RaidTestRun(rest) else ns.Print("test mode is only in Poogey Tools.") end
+    elseif verb == "slots" or verb == "roles" then
+        local w = rest:lower()
+        local t, h, d = w:match("^(%d+)[%s/,]+(%d+)[%s/,]+(%d+)$")
+        local fields
+        if w == "reset" or w == "default" then
+            fields = { slots = false }
+        elseif t then
+            fields = { slots = { tank = tonumber(t), heal = tonumber(h), dps = tonumber(d) } }
+        else
+            ns.Print("how many tanks, healers and DPS? " .. cmd .. " slots 3 5 12 (reset = the raid size's numbers)")
+            return
+        end
+        local p, why = ns.RaidPlanSet(fields)
+        if not p then ns.Print(why) return end
+        local sl = PlanSlots(p, RAID_BY_KEY[p.raid].size)
+        ns.Print("the crew wants " .. sl.tank .. " tanks, " .. sl.heal .. " healers, " .. sl.dps .. " DPS.")
     elseif verb == "sr" then
         local w = rest:lower()
         local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)

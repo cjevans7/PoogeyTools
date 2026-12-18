@@ -115,8 +115,10 @@ end
 ---------------------------------------------------------------------------
 -- Actions (each only from a click)
 ---------------------------------------------------------------------------
+local function IsMe(name) return name ~= nil and Key(name) == Key(UnitName("player")) end
+
 local function Invite(name)
-    if not name or not Guard("inv " .. name) then return end
+    if not name or IsMe(name) or not Guard("inv " .. name) then return end
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then ns.Print(Pretty(name) .. " is a test player: no invite.") return end
     if ns.API.InGroupWith(name) then return end
     if not ns.API.CanInvite() then
@@ -144,7 +146,7 @@ local function Whisper(name, text)
 end
 
 local function Archive(name)
-    if not ns.RaidArchive then return end
+    if not ns.RaidArchive or IsMe(name) then return end
     ns.RaidArchive(Short(name), not ns.RaidArchived(name))
 end
 
@@ -171,6 +173,7 @@ local menu
 local function HideMenu() if menu then menu:Hide() end end
 
 local function OpenMenu(name, owner)
+    if IsMe(name) then return end   -- nothing on the menu is for yourself
     if not menu then
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -397,7 +400,8 @@ local function BuildStrip()
     strip.rolesHit:SetPoint("TOPLEFT", 302, -6)
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
-    Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what this raid size needs.",
+    Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
+        .. "(change it under Want on the Roster view, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
         "Amber: still short. Green: full. Roles of people in your group come from the Find people list's guesses." })
     strip.post = Button(strip, "Post ad", 110, function(self)
         local info = ns.RaidAdInfo()
@@ -807,6 +811,9 @@ local function RosterRow(i)
     end, function(self)
         local e = self:GetParent().entry
         if not e then return nil end
+        if e.me then return { "You", "You're always on your roster. Your role is the Me: button on Find people "
+            .. "(right-click to set one for the crew)." } end
+        if e.lead then return { "Leading", e.name .. " started this plan, so they count as coming. Click to mark them otherwise." } end
         return { STATUS_WORD[e.status] or "", e.by and ("Set by " .. e.by .. (e.at and (", " .. ns.RaidTimeText(e.at)) or "")) or
             (e.fromYes and "Said yes to a crew whisper." or "In your group."), "Click to change it for the whole crew." }
     end, true)
@@ -841,6 +848,8 @@ local function RosterRow(i)
                 ns.Print(linkFrom .. " and " .. self.who .. " came together.")
             end
             linkFrom = nil
+        elseif self.entry and self.entry.me then
+            return
         elseif IsAltKeyDown and IsAltKeyDown() then
             Archive(self.who)
         elseif IsControlKeyDown and IsControlKeyDown() then
@@ -935,7 +944,7 @@ local function BuildRoster()
     right:SetPoint("BOTTOMRIGHT", -2, 2)
     right:SetWidth(RIGHT_W)
     v.right = right
-    local plan = Card(right, "Raid plan", 0, 124)
+    local plan = Card(right, "Raid plan", 0, 148)
     v.plan = plan
     plan.raids = {}
     local x = 6
@@ -993,6 +1002,39 @@ local function BuildRoster()
         Changed()
     end))
     Tip(plan.note, "A short note for the crew (press Enter).")
+    -- How many tanks / healers / DPS the crew wants (shared with the plan).
+    local rl = Label(plan)
+    rl:SetPoint("TOPLEFT", 8, -122)
+    rl:SetText("Want")
+    plan.slots = {}
+    local function SaveSlots()
+        local vals = {}
+        for _, role in ipairs({ "tank", "heal", "dps" }) do vals[role] = tonumber(plan.slots[role]:GetText() or "") end
+        local p, why = ns.RaidPlanSet({ slots = vals })
+        if not p then ns.Print(why) end
+        for _, b in pairs(plan.slots) do b:ClearFocus() end
+        Changed()
+    end
+    local sx = 46
+    for _, role in ipairs({ { "tank", "T", "Tanks" }, { "heal", "H", "Healers" }, { "dps", "D", "DPS" } }) do
+        local l = Label(plan)
+        l:SetPoint("TOPLEFT", sx, -122)
+        l:SetText(role[2])
+        local b = Edit(plan, 26, 2)
+        b:SetNumeric(true)
+        b:SetPoint("TOPLEFT", sx + 12, -118)
+        b:SetScript("OnEnterPressed", ns.Safe(SaveSlots))
+        b:SetScript("OnEscapePressed", function(self) self:ClearFocus() Changed() end)
+        Tip(b, role[3] .. " the crew wants. Type a number and press Enter; it changes the plan for the whole crew.")
+        plan.slots[role[1]] = b
+        sx = sx + 44
+    end
+    plan.slotsReset = Button(plan, "Default", 52, function()
+        local p, why = ns.RaidPlanSet({ slots = false })
+        if not p then ns.Print(why) end
+        Changed()
+    end, "Back to this raid size's numbers (10: 2/3/5, 20: 3/5/12, 40: 5/10/25).")
+    plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -118)
     plan.endBtn = Button(plan, "End plan", 120, function(self)
         if self.armed and GetTime() - self.armed < 5 then
             ns.RaidPlanEnd()
@@ -1005,7 +1047,7 @@ local function BuildRoster()
     plan.endBtn:SetPoint("TOPRIGHT", -4, -3)
 
     -- Shared messages: Ad | Offer | Ask to join.
-    local msg = Card(right, "Shared messages", -128, 10)
+    local msg = Card(right, "Shared messages", -152, 10)
     msg:SetPoint("BOTTOMRIGHT", 0, 0)
     v.msg = msg
     msg.kind = "ad"
@@ -1110,8 +1152,10 @@ local function DrawRoster(p)
         row.bar:Hide()
         if e then
             row.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
+            row.role:SetAlpha(e.guessedRole and 0.6 or 1)
             row.name:SetText(e.name)
-            row.status:SetText("|cff" .. (STATUS_COLOR[e.status] or "aaaaaa") .. (STATUS_WORD[e.status] or e.status) .. "|r")
+            row.status:SetText("|cff" .. (STATUS_COLOR[e.status] or "aaaaaa")
+                .. (e.me and "You" or (e.lead and "Leading") or STATUS_WORD[e.status] or e.status) .. "|r")
             row.with:SetText(e.with and ("with " .. table.concat(e.with, ", ")) or "")
             if e.group then
                 if not colorOf[e.group] then
@@ -1122,7 +1166,7 @@ local function DrawRoster(p)
                 row.bar:SetVertexColor(c[1], c[2], c[3], 0.9)
                 row.bar:Show()
             end
-            local inGroup = ns.API.InGroupWith(e.name)
+            local inGroup = e.me or ns.API.InGroupWith(e.name)
             row.action:SetShown(not inGroup)
             row.action:SetText(e.status == "coming" and "|cff40ff40Invite|r" or "Whisper")
             if linkFrom and Key(linkFrom) == Key(e.name) then
@@ -1156,6 +1200,12 @@ local function DrawRoster(p)
     for k, b in pairs(plan.raids) do ns.Skin.SetSelected(b, p.raid == k) end
     if not plan.start:HasFocus() then plan.start:SetText(p.start and ns.RaidTimeText(p.start) or "") end
     if not plan.note:HasFocus() then plan.note:SetText(p.note or "") end
+    local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+    for role, b in pairs(plan.slots) do
+        local want = prog and prog.roles and prog.roles[role] and prog.roles[role].want
+        if not b:HasFocus() then b:SetText(want and tostring(want) or "") end
+    end
+    plan.slotsReset:SetShown(prog and prog.customSlots or false)
     local sr = tonumber(p.sr) or 0
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
     local armed = plan.endBtn.armed and GetTime() - plan.endBtn.armed < 5

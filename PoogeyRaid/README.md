@@ -23,10 +23,11 @@ same thing (its Group tab) and Poogey Raid stays off.
 2. `/praid` opens the window. Along the top: **Find people** (LFG posts
    from chat, with who in your crew already asked each player),
    **Whispers** (everyone the crew is talking to, in one conversation per
-   player), **Roster** (the raid plan: coming, maybe, declined, who came
-   with whom) and **Loot** (reserves, rolls and history; raiders whisper `!sr item name`
-   or a link once someone clicks **Announce**, **Lock** closes reserves
-   for the whole crew, **Post list** posts them).
+   player), **Roster** (the raid plan: you, whoever started it, coming,
+   maybe, declined, who came with whom) and **Loot** (reserves, rolls and
+   history; raiders whisper `!sr item name` or a link once someone clicks
+   **Announce**, **Lock** closes reserves for the whole crew, **Post
+   list** posts them).
 3. Whisper people from Find people or Whispers. Your crew sees who you
    asked and what they answered, so nobody asks the same person twice.
    Click a player for their conversation, Ctrl-click to invite, Alt-click
@@ -52,6 +53,8 @@ plan. Type `/praid raid` to see it.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone.
 - `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
+- `/praid raid slots 3 5 12`: how many tanks, healers and DPS the crew wants
+  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster.
 - `/praid raid archive Kel` hides a player from the crew's lists for everyone
   (`restore Kel` brings them back; so does a whisper from them).
 

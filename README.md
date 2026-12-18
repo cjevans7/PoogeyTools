@@ -931,6 +931,10 @@ characters in, or straight away from your other account once linked.
     buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
     **Came with...**; the plan and shared-messages cards on the right).
+    You're always on it ("You"), and whoever started the plan counts as
+    coming ("Leading") until someone marks them otherwise. Dimmed role
+    letters are the Group tab's guesses (your Me: button, group members'
+    classes).
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
@@ -950,6 +954,11 @@ characters in, or straight away from your other account once linked.
     spec). On the Roster view these are the None / 1 each / 2 each buttons.
     End plan there asks first ("End for everyone?"); click it again within
     5 seconds to end it for the whole crew.
+  - `slots 3 5 12`: how many tanks, healers and DPS the crew wants (each
+    0-40; `slots reset` goes back to the raid size's 2/3/5, 3/5/12 or
+    5/10/25). Shared with the plan; the strip, the Need filter, the ad,
+    Find people's green "fits an open slot" rows and the Whisper's role
+    all use it. On the Roster view: the **Want** T / H / D boxes (Enter saves).
   - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
     `post` posts it once in LookingForGroup (or World, or General; pick
     another with `channel <number>`). If a crew mate posted it in the last
@@ -1280,7 +1289,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
-| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Group > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
