@@ -306,7 +306,7 @@ local TAB_LIST = {
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
-    group = "Find players and groups, read crew whispers and plan a raid.",
+    group = "Find players and groups, read crew whispers, plan a raid and hand out its loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, or edit your Trade ad on the right.",
 }

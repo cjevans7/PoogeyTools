@@ -94,7 +94,7 @@ read_globals = {
 
     -- Localized strings
     "ACCEPT", "DECLINE", "DELETE", "NO", "YES",
-    "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_TRADE_COMPLETE",
+    "ERR_CHAT_PLAYER_NOT_FOUND_S", "RANDOM_ROLL_RESULT", "ERR_TRADE_COMPLETE",
 }
 
 -- PoogeyRaid/: the raid-only addon (its own saved variables and slash

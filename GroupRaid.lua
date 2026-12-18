@@ -1,6 +1,6 @@
 -- PoogeyTools: the raid crew screens on the Group tab (Poogey Tools only)
 -- Adds, on top of the Group tab's Find people list (Group.lua):
---   * a header: view switch Find people | Whispers | Roster, and the crew
+--   * a header: view switch Find people | Whispers | Roster | Loot, and the crew
 --     line (green = connected, amber "Name +" = in your group with the addon
 --     but not in your saved crew: click to add);
 --   * the raid strip while a plan is on (raid, time, leader, count, role
@@ -8,7 +8,8 @@
 --   * Whispers: everyone the crew talked to, one merged conversation per
 --     player, crew message chips and a reply box;
 --   * Roster: who's coming / maybe / in the raid / declined, came-with,
---     the plan card and the shared messages card.
+--     the plan card and the shared messages card;
+--   * Loot: reserves, drops, rolls and history (RaidLoot.lua, RaidLootUI.lua).
 -- Data comes from Crew.lua, CrewTalk.lua and RaidPlan.lua. Every whisper,
 -- invite and post here happens only from a click or Enter.
 
@@ -28,7 +29,7 @@ local ROLE_LETTER = { tank = "|cff4da6ffT|r", heal = "|cff40ff40H|r", dps = "|cf
 local GROUP_COLORS = { { 0.95, 0.6, 0.2 }, { 0.4, 0.7, 1 }, { 0.8, 0.45, 1 }, { 0.3, 0.9, 0.7 }, { 1, 0.45, 0.6 } }
 
 local outer, find
-local head, strip, talkView, rosterView
+local head, strip, talkView, rosterView, lootView
 local view = "find"
 local selected            -- the player open in Whispers
 local linkFrom            -- "Came with...": waiting for the second player
@@ -255,35 +256,31 @@ local function BuildHead()
     local x = 4
     for _, t in ipairs({ { "find", "Find people", "Posts from LookingForGroup and other channels, and whispers that look like LFG." },
         { "talk", "Whispers", "Every player your crew talked to, with the whole conversation." },
-        { "roster", "Roster", "Who's coming to the raid plan, and the plan itself." } }) do
-        local b = Button(head, t[2], 92, function() SetView(t[1]) end, t[3])
-        b:SetPoint("TOPLEFT", x, -2)
-        x = x + 94
-        head.tabs[t[1]] = b
+        { "roster", "Roster", "Who's coming to the raid plan, and the plan itself." },
+        { "loot", "Loot", "Reserves, drops and rolls for the raid plan, and who got what in past raids." } }) do
+        if t[1] ~= "loot" or ns.BuildRaidLoot then
+            local b = Button(head, t[2], 84, function() SetView(t[1]) end, t[3])
+            b:SetPoint("TOPLEFT", x, -2)
+            x = x + 86
+            head.tabs[t[1]] = b
+        end
     end
-    head.start = Button(head, "Start a raid plan", 120, function()
-        head.pick:SetShown(not head.pick:IsShown())
-    end, { "Start a raid plan", "Pick the raid. Your saved crew sees the plan and can change it.",
-        "Crew only see the plan if you've added each other." }, nil, 22)
+    head.start = Button(head, "Start a raid plan", 126, function(self)
+        local options = {}
+        for i, r in ipairs(ns.RAID_LIST or {}) do
+            options[i] = { r.name .. " (" .. r.size .. ")", r.key }
+        end
+        ns.Skin.Choose(self, options, function(key)
+            if not ns.RaidPlan() then ns.RaidPlanSet({ raid = key }) end
+        end)
+    end, { "Start a raid plan", "Choose a raid to share with your saved crew. Whoever starts it records loot." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
-    head.pick = CreateFrame("Frame", nil, head)
-    head.pick:SetPoint("LEFT", head.start, "RIGHT", 4, 0)
-    head.pick:SetSize(260, 20)
-    local px = 0
-    for _, r in ipairs(ns.RAID_LIST or {}) do
-        local b = Button(head.pick, r.short .. " " .. r.size, 82, function()
-            ns.RaidPlanSet({ raid = r.key })
-            head.pick:Hide()
-        end, "Start a plan for " .. r.name .. " (" .. r.size .. " players).")
-        b:SetPoint("LEFT", px, 0)
-        px = px + 86
-    end
-    head.pick:Hide()
+    ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.
     head.crew = Label(head)
     head.crew:SetPoint("TOPRIGHT", -4, -6)
     head.crew:SetJustifyH("RIGHT")
-    head.crewLeft = x + 8 + 124   -- right of Start a raid plan
+    head.crewLeft = x + 8 + 130   -- right of Start a raid plan
     head.crewHit = CreateFrame("Frame", nil, head)
     head.crewHit:SetAllPoints(head.crew)
     head.crewHit:EnableMouse(true)
@@ -304,8 +301,7 @@ end
 
 local function DrawHead(planOn)
     for k, b in pairs(head.tabs) do ns.Skin.SetSelected(b, view == k) end
-    head.start:SetShown(not planOn)
-    if planOn then head.pick:Hide() end
+    head.start:SetShown(not planOn and not (view == "loot" and ns.RaidLoot and ns.RaidLoot.Demo()))
     local names, adds = {}, {}
     for _, m in ipairs(ns.CrewMembers and ns.CrewMembers() or {}) do
         if m.group then
@@ -315,15 +311,11 @@ local function DrawHead(planOn)
         end
     end
     head.crew:SetText(#names > 0 and ("Crew: " .. table.concat(names, " ")) or "|cff888888No crew yet|r")
-    -- Chips from the left edge of the free space; the names fill what's left
-    -- (cut off rather than run over the buttons). The raid picker covers it.
-    local picking = head.pick:IsShown()
-    local x = planOn and (head.crewLeft - 124) or head.crewLeft
-    if picking then x = head.crewLeft + 260 end
+    local x = planOn and (head.crewLeft - 130) or head.crewLeft
     for i, c in ipairs(head.chips) do
         local who = adds[i]
         c.who = who
-        if who and not picking then
+        if who and x + 74 < head:GetWidth() - 12 then
             c:SetText("|cffffa000" .. who .. " +|r")
             c:ClearAllPoints()
             c:SetPoint("TOPLEFT", x, -2)
@@ -336,7 +328,7 @@ local function DrawHead(planOn)
     head.crew:ClearAllPoints()
     head.crew:SetPoint("TOPLEFT", x + 4, -6)
     head.crew:SetPoint("TOPRIGHT", -4, -6)
-    head.crew:SetShown(not picking)
+    head.crew:SetShown(x + 40 < head:GetWidth())
 end
 
 ---------------------------------------------------------------------------
@@ -1183,6 +1175,9 @@ function ns.GroupRaidAttach(o, f)
     BuildStrip()
     BuildTalk()
     BuildRoster()
+    if ns.BuildRaidLoot then
+        lootView = ns.BuildRaidLoot(outer, { button = Button, label = Label, tip = Tip, edit = Edit })
+    end
     for _, fr in ipairs({ head, strip, talkView, rosterView }) do ns.Skin.Fonts(fr, 3) end
     ns.Skin.Font(strip.count, 18)
     outer:SetScript("OnHide", HideMenu)
@@ -1196,6 +1191,12 @@ function ns.GroupRaidOpenTalk(name)
     SetView("talk")
     if ns.ShowTab then pcall(ns.ShowTab, "group") end
     if ns.RefreshGroupPanel then ns.RefreshGroupPanel() end
+end
+
+function ns.OpenRaidLoot()
+    if not ns.BuildRaidLoot then return end
+    SetView("loot")
+    if ns.ShowTab then ns.ShowTab("group") end
 end
 
 function ns.RaidPlanChanged() Changed() end
@@ -1215,7 +1216,13 @@ function ns.GroupRaidRefresh()
     find:SetShown(view == "find")
     talkView:SetShown(view == "talk")
     rosterView:SetShown(view == "roster")
-    strip:SetShown(planOn)
+    strip:SetShown(planOn and view ~= "loot")
+    -- The loot rows are redrawn when something changed (and every 5 seconds,
+    -- for item names still loading); every second only while a roll counts down.
+    if lootView then
+        lootView:SetShown(view == "loot")
+        if view == "loot" and (sig ~= drawnSig or ns.RaidLoot.Rolling()) then ns.RefreshRaidLoot() end
+    end
     if sig == drawnSig then return end
     drawnSig = sig
     DrawHead(planOn)

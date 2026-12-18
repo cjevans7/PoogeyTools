@@ -171,11 +171,13 @@ local SECTIONS = {
             "Friends without Poogey Tools use the small *Poogey Raid* addon (`/praid`). Your saved crew also reads your recruiting whispers (Group buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
             "Raid plan: *Start a raid plan* at the top of the tab (or */poogey raid hyjal 9pm*). The strip shows the count, roles and whose turn it is to post the ad. *Roster* lists who's coming; *Whispers* shows every crew conversation with a player.",
             "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",
+            "*Loot* (next to Roster): whoever started the plan adds reserves and drops, clicks *Start roll* and *Award*. It only writes down who won: hand the item over yourself. *History* keeps the last ten raids. Try it safely with */poogey loot test*.",
         },
         commands = {
             { "/poogey group", "open the Group tab (`group clear` empties it)" },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `clear`)" },
             { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `offer`, `post`, `end`; `test` adds made-up players to try it)" },
+            { "/poogey loot", "open Group > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },
     },
     {

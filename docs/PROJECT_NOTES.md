@@ -36,6 +36,9 @@ Main areas (one line each; README has the detail):
 - **Group tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the small separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
+  Its Loot view (full addon only) keeps reserves, drops, rolls and a
+  ten-raid history in `ns.db.raidLoot`; only the plan starter writes, and
+  results go to the saved crew as "D1" messages (README "Raid loot").
 - **Guide tab** and **Settings tab** (every setting on one page).
 - Background helpers: account-to-account sync, PC-to-PC sync, update
   notices, auto-update, error reports (`/poogey errors`), movable game
@@ -60,8 +63,8 @@ Main areas (one line each; README has the detail):
   level; new helpers go in `do ... end` blocks or their own file.
 - The CLAUDE.md file table describes the main files. Files it doesn't list
   say what they do in their first comment lines (Bank, Brb = Break, Crew,
-  CrewTalk, Disenchant, Errors, Group, GroupRaid, Keybinds, RaidPlan,
-  RaidTest, RecipeBasket = recipe sender, RecipeBook, RecipeData, Regulars,
+  CrewTalk, Disenchant, Errors, Group, GroupRaid, Keybinds, RaidLoot,
+  RaidLootData, RaidLootUI, RaidPlan, RaidTest, RecipeBasket = recipe sender, RecipeBook, RecipeData, Regulars,
   TradeAds, TradeDemand, TradeMats).
 
 ## Saved data

@@ -735,9 +735,13 @@ end
 function ns.CrewBroadcastSaved(msgs)
     local online = OnlineMembers()
     local m = Members()
+    local sent, missed = 0, 0
     for k, to in pairs(online) do
-        if m[k] then SendTo(to, msgs) end
+        if m[k] then
+            if SendTo(to, msgs) then sent = sent + 1 else missed = missed + 1 end
+        end
     end
+    return sent, missed
 end
 
 -- fn(dir "o"/"i", name, text) for every whisper to or from a player who

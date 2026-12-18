@@ -1412,6 +1412,9 @@ function api.ItemDetails(item)
     return d
 end
 
+-- Resolve raid loot IDs through the same cache and request path as reagents.
+function api.RaidItemName(id) return ItemName(id) end
+
 -- Whether the game's own equipment manager puts this bag slot in a set.
 -- Classic clients may have no equipment manager at all: then false.
 function api.BagSlotInEquipmentSet(bag, slot)

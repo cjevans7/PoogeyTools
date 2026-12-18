@@ -910,7 +910,7 @@ characters in, or straight away from your other account once linked.
     and whose turn it is to post the ad, with **Post ad** (asks before
     posting again if a crew mate just did). It replaces the size button,
     the For box and the tiles.
-  - Three views: **Find people** (the feed; the **Need** filter shows only
+  - Four views (the fourth, **Loot**, is described below): **Find people** (the feed; the **Need** filter shows only
     roles the raid is short of, and the "asked" column shows which crew
     mate asked a player and what they said), **Whispers** (everyone the
     crew talked to; click one for the whole conversation, crew message
@@ -954,6 +954,42 @@ characters in, or straight away from your other account once linked.
     Whispers and, if a plan is on, roster marks. Nothing is ever whispered,
     invited or sent to your crew about them. `test off` removes them.
   - A plan is forgotten 12 hours after its last change.
+- **Raid loot** (Group tab > **Loot**, or `/poogey loot`): reserves, drops
+  and rolls for the raid plan. Whoever **started the plan** records the
+  loot; everyone else in the saved crew sees the results under History.
+  It only writes things down: it never gives, rolls for or disenchants an
+  item, so hand the item over yourself.
+  - **Reserves:** pick a boss and an item (**Boss**, **Items**, or click
+    the item box and Shift-click an item), pick a **Player**, then
+    **Reserve** (soft reserve; how many each player gets is the None / 1
+    each / 2 each choice on Roster) or **Hard reserve** (that player only,
+    nobody rolls). **Take !sr whispers** lets players in your group or
+    marked Coming whisper you `!sr` and an item link to add their own;
+    nothing is whispered back. The list shows who still has to pick and
+    items more than one player wants.
+  - **Drops & rolls:** **Last loot** lists the rare and better items from
+    the last corpse you looted; pick one (or a boss and item) and click
+    **Add drop**, once per copy. **Start roll** watches chat for three
+    minutes: `/roll 100` is main spec, `/roll 99` is off spec, main spec
+    beats off spec, a player's first roll counts. On a reserved item only
+    the players who reserved it can roll. Nothing is posted unless you
+    click **Announce** (one line in raid or party chat). A tie turns the
+    button into **Reroll** for the tied players. When the three minutes
+    are up no more rolls are taken, but the ones made stay until you
+    click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
+    roll chat missed next to **Add roll**. Outside a roll, pick a
+    **Player** and click **Award** to give it without a roll;
+    **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
+    first, and a saved result can't be changed.
+  - **History:** every drop and result for the last ten raids, with a
+    search box. The starter's **Share** button sends a result again to
+    crew mates who were offline when it was saved.
+  - **Import / Export:** paste soft reserves from a sheet, one per line
+    as `ItemId,Name` (a first line naming the columns is fine), or copy
+    yours out. If one line is wrong nothing is added.
+  - `/poogey loot test` opens a practice raid with made-up players: it
+    saves nothing, sends nothing and ignores chat. `/poogey loot test
+    off` leaves it.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
   Poogey Tools, which has a button that opens it). Click **Jump to section**
@@ -1195,6 +1231,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey loot [test\|test off]` | Open Group > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
@@ -1221,6 +1258,15 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- Raid loot: only the character that started the raid plan can record
+  loot, and a saved result can't be changed. Crew mates get a result only
+  if they are online when it is saved or shared again from History. If
+  someone ends the plan or switches it to another raid, the loot screen
+  stops taking changes for that raid (History keeps it). Friends on the
+  small Poogey Raid addon don't see loot. The boss loot lists cover the
+  Phase 1 raids; any other item can be typed or Shift-clicked in. Rolls
+  are read from chat, so a roll made while you were loading is missed:
+  add it by hand.
 - Raid crew: crew mates are matched by first name, so two players with the
   same first name and different surnames look like one person. Outside a
   group, each character a friend plays has to be added.
