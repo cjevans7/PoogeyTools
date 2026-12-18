@@ -416,6 +416,8 @@ characters in, or straight away from your other account once linked.
     and stay on their request after you start talking, so the ask doesn't
     get lost. Someone can have several (up to 6). A linked formula is
     matched exactly. Shorthand like "+15 agi", "+9 str", "+100 hp" works.
+    Slot names are interchangeable, here and in the recipe search: wrist or
+    bracer, hands or gloves, back or cape or cloak, neck or necklace.
     For one known enchant, the chat header can say **Ready** or **Missing mats**
     based on your bags. The mats helper also checks what the buyer offers.
     Tag colours:
