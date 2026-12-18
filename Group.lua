@@ -809,6 +809,9 @@ local function Visible(comp)
     end
     local archived = 0
     local d = TargetDungeon()
+    -- While a raid plan is on, the For/Only-these filter is hidden, so it
+    -- doesn't hide anything; posts naming the plan's raid still get marked.
+    if plan then d = DUNGEON_BY_KEY[plan.raid or ""] end
     local open, mine = OpenSlots(comp), MyRole()
     local list = {}
     -- For the empty list: how many posts each filter hides by itself
@@ -830,7 +833,7 @@ local function Visible(comp)
         if not hidden[p.key] then
             local okArch = not arch or showArchived
             local dmatch = d ~= nil and MatchesDungeon(p, d)
-            local okDungeon = not d or dmatch or s.allDungeons
+            local okDungeon = not d or dmatch or s.allDungeons or plan ~= nil
             why.any = why.any + 1
             if okKind and okRole and okArch and not okDungeon then why.dungeon = why.dungeon + 1 end
             if okKind and not okRole and okArch and okDungeon then why.role = why.role + 1 end
@@ -1608,7 +1611,8 @@ local function EmptyReason(why)
     if why.any > 0 then
         return Posts(why.any) .. " by more than one filter.", "Show everything", function()
             local st = S()
-            st.allDungeons, st.role, st.show = true, "all", "both"
+            if not (ns.RaidPlan and ns.RaidPlan()) then st.allDungeons = true end
+            st.role, st.show = "all", "both"
             showArchived = true
         end, "Shows every dungeon, every role, players and groups, and archived players."
     end

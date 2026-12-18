@@ -177,6 +177,7 @@ local PAGE = 9
 local function DrawChoices(offset)
     GameTooltip:Hide()
     local p = picker
+    if type(p.items) ~= "table" then p.items = {} end
     p.offset = math.max(0, math.min(offset, #p.items - PAGE))
     for i, row in ipairs(p.rows) do
         local item = p.items[p.offset + i]
@@ -220,7 +221,7 @@ local function MakePicker()
     end
     for i = 1, PAGE do
         p.rows[i] = Button(4, -4 - (i - 1) * 24, 212, "", nil, function()
-            local item, choose = p.items[p.offset + i], p.choose
+            local item, choose = p.items and p.items[p.offset + i], p.choose
             p:Hide()
             if item then choose(item[2]) end
         end)
