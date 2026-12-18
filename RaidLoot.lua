@@ -971,6 +971,10 @@ ns.AddCommand("loot", "open Group > Loot; test starts a private practice raid, t
         end
     elseif arg == "test off" then
         if demo then active, demo, demoPlan = nil, nil, nil end
-    elseif arg ~= "" then ns.Print("Use /poogey loot, /poogey loot test or /poogey loot test off.") return end
+    elseif arg ~= "" then
+        local cmd = ns.LOOT_CMD or "/poogey loot"
+        ns.Print("Use " .. cmd .. ", " .. cmd .. " test or " .. cmd .. " test off.")
+        return
+    end
     if ns.OpenRaidLoot then ns.OpenRaidLoot() end
 end)

@@ -9,7 +9,10 @@ local function Say(ok, why)
     ns.RefreshRaidLoot()
 end
 
-StaticPopupDialogs["POOGEYTOOLS_LOOT_RESULT"] = {
+-- Poogey Raid loads this same file: each addon keeps its own popup, so the
+-- one that loaded last doesn't answer for the other.
+local POPUP = ns.POOGEY_RAID and "POOGEYRAID_LOOT_RESULT" or "POOGEYTOOLS_LOOT_RESULT"
+StaticPopupDialogs[POPUP] = {
     text = "%s\n\nSave this result? It can't be changed later. This does not move the item.",
     button1 = "Save", button2 = "Cancel", timeout = 0, whileDead = 1, hideOnEscape = true, preferredIndex = 3,
     OnAccept = ns.Safe(function(_, decision) Say(L.Confirm(decision)) end),
@@ -20,7 +23,7 @@ local function Confirm(result)
     local text = "Drop " .. picked .. "   " .. q.d.boss .. "\n" .. L.Label(q.d.item) .. "\n" .. q.label
     if q.name then text = text .. "   (won " .. L.Wins(run, q.name) .. " so far)" end
     text = text .. (L.Demo() and "\nPractice only" or "\nYour crew mates get this result.")
-    if not StaticPopup_Show("POOGEYTOOLS_LOOT_RESULT", text, nil, q) then
+    if not StaticPopup_Show(POPUP, text, nil, q) then
         ns.Print("The game couldn't show the question right now. Close other popups and click again.")
     end
 end
@@ -406,9 +409,9 @@ local function History()
     if count == 0 then
         if filter ~= "" then Row("No matches. Clear the search to see all results.")
         elseif edit then Row("Nothing yet. Add what drops under Drops & rolls.")
-        elseif L.RaidTest() then Row("The raid test is on. Turn it off (/poogey raid test off) to record loot.")
+        elseif L.RaidTest() then Row("The raid test is on. Turn it off (" .. (ns.RAID_CMD or "/poogey raid") .. " test off) to record loot.")
         elseif plan then Row("Nothing yet. Anyone in your crew can add what drops under Drops & rolls.")
-        else Row("Click Start a raid plan above to record loot, or try it safely with /poogey loot test.") end
+        else Row("Click Start a raid plan above to record loot, or try it safely with " .. (ns.LOOT_CMD or "/poogey loot") .. " test.") end
     end
 end
 
@@ -439,8 +442,8 @@ function ns.RefreshRaidLoot()
     end
     ui.status:SetPoint("TOPLEFT", (run ~= nil and edit) and ui.statusX or 76, -6)
     local a = L.Active(run)
-    local status = "Start a plan, or try /poogey loot test"
-    if L.Demo() then status = "|cffffd100Practice|r   /poogey loot test off to leave"
+    local status = "Start a plan, or try " .. (ns.LOOT_CMD or "/poogey loot") .. " test"
+    if L.Demo() then status = "|cffffd100Practice|r   " .. (ns.LOOT_CMD or "/poogey loot") .. " test off to leave"
     elseif L.RaidTest() then status = "Raid test is on: no loot is recorded"
     elseif plan then
         status = ns.RaidInfo(plan.raid).short .. "   " .. "Anyone in your crew can change this"
