@@ -21,11 +21,13 @@
 --   W0                            forget all my lines (sharing turned off / Forget mine)
 --   N1 name age by text           a crew message (copy-paste); text "" = deleted
 --   N?                            "send me the crew messages" (on opening the list)
+--   K1 age by name                the crew's name ("the boys"); "" = no name. Newest wins.
 -- Saved in the crew store: talk = { [targetKey] = { n = "Name",
 --   lines = { { b = byKey, by = "Kel", d = "o"/"i", t = text, at } } } },
 --   shareText = nil (on) / false, toldText = true once the news line was shown,
 --   cmsgs = { [nameKey] = { name, text, by, at } } (crew messages; deleted ones
---   keep text "" for 30 days so a crew mate who missed it doesn't bring it back).
+--   keep text "" for 30 days so a crew mate who missed it doesn't bring it back),
+--   cname = { name, by, at } (the crew's name).
 
 local _, ns = ...
 
@@ -46,7 +48,7 @@ local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret
 
 local function Short(name)
     if type(name) ~= "string" then return nil end
-    return name:match("^[^%-]+") or name
+    return name:match("^[^%-%s]+") or name
 end
 local function Key(name)
     local s = Short(name)
@@ -394,7 +396,55 @@ local function OnMsgAsk(_, fromName, _, saved)
     if #msgs > 0 then ns.CrewSendTo(fromName, msgs) end
 end
 
+---------------------------------------------------------------------------
+-- The crew's name ("the boys"): shared with saved crew, newest wins.
+---------------------------------------------------------------------------
+local NAME_MAX = 24
+local function NameLine(c)
+    return "K1\t" .. math.max(0, time() - c.at) .. "\t" .. Plain(c.by, 24) .. "\t" .. (c.name or "")
+end
+
+-- The crew's name, or nil when it has none.
+function ns.CrewName()
+    local st = Store()
+    local c = st and st.cname
+    if type(c) == "table" and type(c.name) == "string" and c.name ~= "" then return c.name end
+    return nil
+end
+
+-- Name the crew for everyone ("" removes the name).
+function ns.CrewNameSet(text)
+    local st = Store()
+    if not st then return false end
+    local name = Plain(text, NAME_MAX):gsub("[,;]", "")
+    if strtrim(name) == "" and strtrim(tostring(text or "")) ~= "" then return false end
+    st.cname = { name = strtrim(name), by = Pretty(UnitName("player") or "?"), at = time() }
+    if ns.CrewBroadcastSaved then ns.CrewBroadcastSaved({ NameLine(st.cname) }) end
+    Changed()
+    return true
+end
+
+local function OnName(_, fromName, text, saved)
+    if not saved then return end
+    local age, by, name = text:match("^K1\t(%d+)\t([^\t]*)\t(.*)$")
+    age = tonumber(age)
+    local st = Store()
+    if not age or not st then return end
+    local at = time() - age
+    local cur = st.cname
+    if type(cur) == "table" and type(cur.at) == "number" and cur.at >= at then return end
+    name = strtrim((Plain(name, NAME_MAX):gsub("[,;]", "")))
+    if type(cur) == "table" and cur.name == name then return end   -- same name echoing back
+    by = Pretty(Plain(by ~= "" and by or fromName, 24))
+    st.cname = { name = name, by = by, at = at }
+    if age < 120 then
+        ns.Print(name == "" and (by .. " took the crew's name off.") or (by .. " named the crew \"" .. name .. "\"."))
+    end
+    Changed()
+end
+
 if ns.CrewRegister then
+    ns.CrewRegister("K1", OnName)
     ns.CrewRegister("N1", OnMsg)
     ns.CrewRegister("N?", OnMsgAsk)
     ns.CrewRegister("W1", OnLine)
@@ -407,6 +457,10 @@ if ns.CrewOnPeer then
     ns.CrewOnPeer(function(name, saved)
         local st = Store()
         if saved and st and st.shareText == false and ns.CrewSendTo then ns.CrewSendTo(name, { "W0" }) end
+        -- Our crew name, so the newest one wins on both sides.
+        if saved and st and type(st.cname) == "table" and type(st.cname.at) == "number" and ns.CrewSendTo then
+            ns.CrewSendTo(name, { NameLine(st.cname) })
+        end
     end)
 end
 -- Forget mine / a crew mate left / their old addon's "forget mine".

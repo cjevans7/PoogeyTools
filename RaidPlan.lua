@@ -62,7 +62,7 @@ local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret
 
 local function Short(name)
     if type(name) ~= "string" then return nil end
-    return name:match("^[^%-]+") or name
+    return name:match("^[^%-%s]+") or name
 end
 local function Key(name)
     local s = Short(name)
@@ -417,6 +417,7 @@ local function LinkOf(st, pk)
 end
 
 local function SetLink(st, name, g)
+    name = Short(name)
     local pk = ValidName(name) and Key(name)
     if not pk then return end
     local row = st.links[pk]
@@ -434,7 +435,7 @@ function ns.RaidLink(...)
     if not ns.RaidPlan() or not st then return false end
     local names = {}
     for i = 1, select("#", ...) do
-        local n = select(i, ...)
+        local n = Short(select(i, ...))
         if ValidName(n) and Key(n) then names[#names + 1] = n end
     end
     if #names < 2 then return false end
@@ -457,6 +458,7 @@ end
 
 -- Take a player out of their "came with" group.
 function ns.RaidUnlink(name)
+    name = Short(name)
     local st = Store()
     if not ns.RaidPlan() or not st or not ValidName(name) then return false end
     SetLink(st, name, "")
@@ -498,6 +500,7 @@ local function ArchiveEntry(st, pk)
 end
 
 function ns.RaidArchive(name, on)
+    name = Short(name)
     local st = Store()
     local pk = ValidName(name) and Key(name)
     if not st or not pk then return false end
@@ -597,6 +600,7 @@ end
 -- Mark a player for the plan: status coming / maybe / declined, or nil to
 -- clear your mark. role: tank / heal / dps or nil (keeps the one you set).
 function ns.RaidMark(name, status, role)
+    name = Short(name)
     local p = ns.RaidPlan()
     local st = Store()
     local pk = ValidName(name) and Key(name)

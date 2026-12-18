@@ -60,4 +60,5 @@ plan. Type `/praid raid` to see it.
 | `/praid share off` / `share on` | Stop or start sharing who you whisper (or the tick box in the window) |
 | `/praid text off` / `text on` | Stop or start sharing the words of recruiting whispers |
 | `/praid msg <name> = <text>` | Share a copy-paste with your crew (`/praid msg` lists them) |
+| `/praid name <name>` | Name your crew for everyone in it (`/praid name none` takes it off) |
 | `/praid clear` | Forget who you whispered, here and on your crew's screens (or **Forget mine**) |

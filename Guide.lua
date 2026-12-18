@@ -80,7 +80,7 @@ local SECTIONS = {
             "*Your ad*: press *Edit ad*. `{loc}` becomes where you are, `{enchants}` your ticked enchants. Shift-click *Post ad* posts early.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks. *Shout* above the chat posts the shout-out again any time. It picks one of up to five lines at random: word them, or switch it off, in *Settings*.",
-            "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it.",
+            "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot.",
             "Regulars get a gold star from their 2nd visit and your regulars thank-you.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",
             "Drag the game's trade window or Enchanting window by its top edge to move it. `/poogey resetwindows` puts them back.",
@@ -175,7 +175,7 @@ local SECTIONS = {
         },
         commands = {
             { "/poogey group", "open the Group tab (`group clear` empties it)" },
-            { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `clear`)" },
+            { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
             { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `offer`, `post`, `end`; `test` adds made-up players to try it)" },
             { "/poogey loot", "open Group > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },

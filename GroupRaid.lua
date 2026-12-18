@@ -38,7 +38,7 @@ local dirty, drawnSig = 0, nil
 
 local function Short(name)
     if type(name) ~= "string" then return nil end
-    return name:match("^[^%-]+") or name
+    return name:match("^[^%-%s]+") or name
 end
 local function Key(name)
     local s = Short(name)
@@ -310,17 +310,31 @@ local function DrawHead(planOn)
             names[#names + 1] = (m.online and "|cff40ff40" or "|cff888888") .. m.name .. "|r"
         end
     end
-    head.crew:SetText(#names > 0 and ("Crew: " .. table.concat(names, " ")) or "|cff888888No crew yet|r")
+    local crewName = ns.CrewName and ns.CrewName()
+    head.crew:SetText(#names > 0 and ((crewName and ("|cffffd100" .. crewName .. "|r") or "Crew") .. ": " .. table.concat(names, " "))
+        or "|cff888888No crew yet|r")
     local x = planOn and (head.crewLeft - 130) or head.crewLeft
     for i, c in ipairs(head.chips) do
-        local who = adds[i]
+        local who = adds[i] and Short(adds[i])
         c.who = who
-        if who and x + 74 < head:GetWidth() - 12 then
+        local w = 70
+        if who then
+            -- As wide as its name, so the text can't spill over its neighbours.
             c:SetText("|cffffa000" .. who .. " +|r")
+            local fs = c:GetFontString()
+            if fs then
+                fs:SetWidth(0)
+                w = math.max(56, math.min(120, math.floor((fs:GetStringWidth() or 52) + 18)))
+                fs:SetWidth(w - 8)
+                if fs.SetWordWrap then fs:SetWordWrap(false) end
+            end
+            c:SetWidth(w)
+        end
+        if who and x + w + 4 < head:GetWidth() - 12 then
             c:ClearAllPoints()
             c:SetPoint("TOPLEFT", x, -2)
             c:Show()
-            x = x + 74
+            x = x + w + 4
         else
             c:Hide()
         end
