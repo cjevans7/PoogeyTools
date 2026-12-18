@@ -904,6 +904,9 @@ characters in, or straight away from your other account once linked.
   1 SR, MS > OS` sends it to your crew (`msg Raid rules =` deletes it for
   everyone); `/poogey crew msg` lists them. Nothing is whispered to anyone
   by itself.
+- **Crew name:** `/poogey crew name the boys` names your crew for everyone
+  in it (the newest name wins; `name none` takes it off). It shows in
+  gold before the crew list at the top of the Group tab.
 - **Raid plan** (`/poogey raid`): one plan your saved crew shares (people
   you added by name, not just group members). On the Group tab, **Start a
   raid plan** picks the raid. While a plan is on:
@@ -1234,7 +1237,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey group [clear]` | Open the Group tab (LFG finder); `clear` empties its list |
 | `/poogey raid` | Your crew's raid plan: `bd\|hyjal\|ony [time]`, `time`, `note`, `end`, `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Group > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
-| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
+| `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |

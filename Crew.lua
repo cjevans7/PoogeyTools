@@ -967,6 +967,21 @@ function ns.CrewCommand(arg, cmd)
         local ok, why = ns.CrewMsgShare(name, text)
         ns.Print(ok and (text == "" and ("deleted \"" .. name .. "\" for your crew.") or ("sent \"" .. name .. "\" to your crew."))
             or why)
+    elseif verb == "name" then
+        if not ns.CrewNameSet then return end
+        if rest == "" then
+            local n = ns.CrewName()
+            ns.Print(n and ("your crew is \"" .. n .. "\". " .. cmd .. " name <name> renames it, " .. cmd .. " name none takes it off.")
+                or ("your crew has no name. " .. cmd .. " name <name> names it for everyone."))
+            return
+        end
+        if not ns.CrewNameSet(rest:lower() == "none" and "" or rest) then
+            ns.Print("that name has nothing left once commas are taken out; try another.")
+            return
+        end
+        local n = ns.CrewName()
+        ns.Print(n and ("named your crew \"" .. n .. "\" for everyone.") or "took the crew's name off for everyone.")
+        Changed()
     elseif verb == "text" then
         if not ns.CrewTalkSetSharing then return end
         local w = rest:lower()
@@ -998,7 +1013,7 @@ function ns.CrewCommand(arg, cmd)
         ns.Print("raid crew: " .. table.concat(parts, ", ") .. " (green = connected). "
             .. #ns.CrewList() .. " contacts in the last 2 hours. Sharing your whispers: "
             .. (ns.CrewSharing() and "on" or "off") .. ".")
-        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " text on|off, " .. cmd .. " msg <name> = <text>, " .. cmd .. " group on|off, " .. cmd .. " clear (forget yours)")
+        ns.Print("  " .. cmd .. " add|remove <name>, " .. cmd .. " share on|off, " .. cmd .. " text on|off, " .. cmd .. " msg <name> = <text>, " .. cmd .. " name <name>, " .. cmd .. " group on|off, " .. cmd .. " clear (forget yours)")
     end
 end
 

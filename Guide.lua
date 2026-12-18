@@ -175,7 +175,7 @@ local SECTIONS = {
         },
         commands = {
             { "/poogey group", "open the Group tab (`group clear` empties it)" },
-            { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `clear`)" },
+            { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
             { "/poogey raid", "your crew's raid plan (`bd|hyjal|ony [time]`, `coming|maybe|no <name>`, `with`, `sr`, `offer`, `post`, `end`; `test` adds made-up players to try it)" },
             { "/poogey loot", "open Group > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
         },

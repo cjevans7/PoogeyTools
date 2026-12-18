@@ -53,7 +53,8 @@ local function Refresh()
         for _, m in ipairs(members) do
             parts[#parts + 1] = (m.online and "|cff40ff40" or "|cff999999") .. m.name .. "|r"
         end
-        win.crew:SetText("Crew: " .. table.concat(parts, ", "))
+        local crewName = ns.CrewName and ns.CrewName()
+        win.crew:SetText((crewName and ("|cffffd100" .. crewName .. "|r") or "Crew") .. ": " .. table.concat(parts, ", "))
     end
     win.share:SetChecked(ns.CrewSharing and ns.CrewSharing() or false)
     local list = ns.CrewList and ns.CrewList() or {}

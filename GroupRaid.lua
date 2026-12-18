@@ -310,7 +310,9 @@ local function DrawHead(planOn)
             names[#names + 1] = (m.online and "|cff40ff40" or "|cff888888") .. m.name .. "|r"
         end
     end
-    head.crew:SetText(#names > 0 and ("Crew: " .. table.concat(names, " ")) or "|cff888888No crew yet|r")
+    local crewName = ns.CrewName and ns.CrewName()
+    head.crew:SetText(#names > 0 and ((crewName and ("|cffffd100" .. crewName .. "|r") or "Crew") .. ": " .. table.concat(names, " "))
+        or "|cff888888No crew yet|r")
     local x = planOn and (head.crewLeft - 130) or head.crewLeft
     for i, c in ipairs(head.chips) do
         local who = adds[i] and Short(adds[i])
