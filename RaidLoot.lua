@@ -10,7 +10,7 @@ ns.RaidLoot = L
 local MAX_RUNS, MAX_DROPS, MAX_PICKS = 10, 80, 120
 local MAX_GONE, MAX_REV = 240, 1000000
 local MAX_SLOTS = 200   -- drop numbers accepted from saved data and crew (a later build may raise MAX_DROPS)
-local demo, demoPlan, active, inbox, lastPost
+local demo, demoPlan, active, inbox, lastPost, collecting
 local outcomes = { Award = true, DE = true, Unclaimed = true }
 local function Text(v)
     return type(v) == "string" and not api.IsSecret(v) and v or ""
@@ -37,20 +37,129 @@ function L.Item(v)
     local s = strtrim(Text(v))
     return Number(s:match("|Hitem:(%d+)") or s:match("^item:(%d+)") or s, 9999999)
 end
+-- Text as people type it, made comparable: small letters, no colour codes,
+-- no apostrophes, other punctuation turned into single spaces.
+local function Plain(v)
+    local s = Text(v):lower()
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|[rh]", "")
+    s = s:gsub("['`]", "")
+    s = s:gsub("[%p%c]", " ")
+    s = s:gsub("%s+", " ")
+    return strtrim(s)
+end
+-- An item is its number, or plain typed text for something with no number
+-- to hand (not on the loot list, or the list is behind): 3 to 40 letters,
+-- already in Plain form so every PC holds the same text for it.
+local function ItemVal(v)
+    local n = Number(v, 9999999)
+    if n then return n end
+    local s = Text(v)
+    if #s >= 3 and #s <= 40 and s:find("[%a\128-\255]") and s == Plain(s) then return s end
+end
+L.ItemVal = ItemVal
+-- What someone typed, as a typed item (nil when too short or too long).
+function L.Typed(text) return ItemVal(Plain(text)) end
+local function Title(s)
+    return (s:gsub("(%a)(%w*)", function(a, b) return a:upper() .. b end))
+end
 -- Item names, kept once known. An unknown one is asked for again at most
 -- every 5 seconds (the screen redraws often while a roll runs).
-local itemNames, asked = {}, {}
+local itemNames, asked, plainNames, quality = {}, {}, {}, {}
+local retry, retries = false, 0
+-- A name that isn't loaded yet: look again shortly, a few times, so lists
+-- fill in by themselves (the game also says when a name arrives, below).
+local function Redraw()
+    retry = false
+    if ns.RefreshRaidLoot then ns.RefreshRaidLoot() end
+end
+local function Waiting()
+    if retry or retries >= 8 then return end
+    retry, retries = true, retries + 1
+    C_Timer.After(6, ns.Safe(Redraw))   -- longer than the 5 second re-ask gap
+end
+-- The game says a name arrived (or that there is no such item). Each
+-- number gets three of these at most, so a number that is no item can't
+-- keep the screen redrawing.
+local noItem, heard, firstAsked = {}, {}, {}
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
+    id = tonumber(id)
+    if not id or not asked[id] or itemNames[id] or noItem[id] then return end
+    if ok == false then noItem[id] = true; return end
+    heard[id] = (heard[id] or 0) + 1
+    if heard[id] > 3 then return end
+    asked[id] = nil
+    if not retry then
+        retry = true
+        C_Timer.After(0.5, ns.Safe(Redraw))
+    end
+end)
 function L.Known(id)
+    if type(id) == "string" then return Title(id) end
+    if type(id) ~= "number" then return end
     if itemNames[id] then return itemNames[id] end
+    if noItem[id] then return end
     local now = GetTime()
     if asked[id] and now - asked[id] < 5 then return end
     asked[id] = now
+    firstAsked[id] = firstAsked[id] or now
     local ok, name = pcall(api.RaidItemName, id)
     if ok and Text(name) ~= "" then
         itemNames[id] = name
+        retries = 0
         return name
     end
+    Waiting()
 end
+-- The name as a list shows it: in the item's quality colour like a link,
+-- grey with "typed" for a typed item, the number while the name loads.
+function L.Show(id)
+    if type(id) == "string" then return "|cffbbbbbb[" .. Title(id) .. "]|r |cff888888typed|r" end
+    local name = L.Known(id)
+    if not name then return "|cff888888Item #" .. tostring(id) .. " (name loading)|r" end
+    quality[id] = quality[id] or api.ItemDetails(id).quality
+    local c = quality[id] and type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS[quality[id]]
+    return (type(c) == "table" and type(c.hex) == "string" and c.hex or "|cffffffff") .. "[" .. name .. "]|r"
+end
+-- A typed item and a numbered one are the same thing when the number's
+-- name is the typed text (a hard reserve typed as "onyxia scale" holds
+-- when the real one is added as a drop).
+local function Same(a, b)
+    if a == b then return true end
+    if type(a) == type(b) then return false end
+    local text, id = a, b
+    if type(a) == "number" then text, id = b, a end
+    if not itemNames[id] then return false end
+    plainNames[id] = plainNames[id] or Plain(itemNames[id])
+    local name = plainNames[id]
+    if name == text then return true end
+    -- Or, for two words and more, every typed word starts a word of the
+    -- name ("onyxias scales" is Scale of Onyxia): a plural or possessive
+    -- s at the end is let go. One loose word alone would fit too much.
+    if not text:find(" ", 1, true) then return false end
+    for w in text:gmatch("%S+") do
+        if #w > 3 and w:sub(-1) == "s" then w = w:sub(1, -2) end
+        if not (" " .. name):find(" " .. w, 1, true) then return false end
+    end
+    return true
+end
+-- A typed reserve can only be compared with a numbered item once that
+-- item's name is loaded. True while one that matters for this item isn't.
+local function Unsure(run, item)
+    for _, r in ipairs(run.picks) do
+        if type(r.item) ~= type(item) then
+            local id = type(item) == "number" and item or r.item
+            -- Asked straight from the game (L.Known waits between tries).
+            -- A name that hasn't come after ten seconds isn't waited for.
+            if not L.Known(id) and not noItem[id] then
+                local ok, name = pcall(api.RaidItemName, id)
+                if ok and Text(name) ~= "" then itemNames[id] = name
+                elseif GetTime() - (firstAsked[id] or 0) < 10 then return true end
+            end
+        end
+    end
+end
+local LOADING = "An item's name is still loading. Try again in a moment."
 function L.Label(id)
     return L.Known(id) or ("Item #" .. tostring(id))
 end
@@ -62,6 +171,66 @@ function L.Source(raid, id)
     for _, entry in ipairs(L.Tables(raid)) do
         for _, item in ipairs(entry[2]) do if id == item then return entry[1] end end
     end
+end
+-- Ask the game for every name on a raid's loot list, once: typed names
+-- can only be matched against names that are loaded.
+local warmedAt = {}
+function L.Warm(raid)
+    if warmedAt[raid] then return end
+    warmedAt[raid] = GetTime()
+    for _, entry in ipairs(L.Tables(raid)) do
+        for _, id in ipairs(entry[2]) do L.Known(id) end
+    end
+end
+-- The item someone means by a link, a number or a typed name. Names are
+-- matched against the raid's loot list: the whole name, or every typed
+-- word somewhere in it. Returns the item, or nil and why:
+--   "short"   fewer than 3 letters      "loading"  names still arriving
+--   "many"    fits several (third value lists them, 6 at most, and the
+--             fourth is how many)       "none"     nothing on the list
+function L.Find(raid, text)
+    local id = L.Item(text)
+    if id then return id end
+    local want = Plain(text)
+    if #want:gsub(" ", "") < 3 then return nil, "short" end
+    L.Warm(raid)
+    local words, seen, exact, fits, loading = {}, {}, {}, {}, 0
+    for w in want:gmatch("%S+") do words[#words + 1] = w end
+    for _, entry in ipairs(L.Tables(raid)) do
+        for _, item in ipairs(entry[2]) do
+            if not seen[item] then
+                seen[item] = true
+                local name = L.Known(item)
+                if not name then loading = loading + 1
+                else
+                    plainNames[item] = plainNames[item] or Plain(name)
+                    local n, all = plainNames[item], true
+                    if n == want then exact[#exact + 1] = item
+                    else
+                        for _, w in ipairs(words) do
+                            -- "rings" finds Ring: a last s is let go
+                            if #w > 3 and w:sub(-1) == "s" then w = w:sub(1, -2) end
+                            if not n:find(w, 1, true) then all = false; break end
+                        end
+                        if all then fits[#fits + 1] = item end
+                    end
+                end
+            end
+        end
+    end
+    local list = #exact > 0 and exact or fits
+    if #exact == 1 then return exact[1] end
+    -- A partial match isn't safe while other names are still loading (it
+    -- may only look like the one that fits). A name that never loads
+    -- stops holding things up after ten seconds.
+    if #exact == 0 and loading > 0 and GetTime() - (warmedAt[raid] or 0) < 10 then return nil, "loading" end
+    if #list == 1 then return list[1] end
+    if #list > 1 then
+        local few = {}
+        for i = 1, math.min(#list, 6) do few[i] = list[i] end
+        return nil, "many", few, #list
+    end
+    return nil, "none"
 end
 local function Changed()
     if ns.RaidPlanChanged then ns.RaidPlanChanged() end
@@ -99,8 +268,8 @@ local function Check(run)
     if type(run.picks) == "table" then
         for i = 1, MAX_PICKS do
             local r = run.picks[i]
-            if type(r) == "table" and Name(r.name) and Number(r.item, 9999999) then
-                r.name, r.item, r.hard = Name(r.name), tonumber(r.item), r.hard == true
+            if type(r) == "table" and Name(r.name) and ItemVal(r.item) then
+                r.name, r.item, r.hard = Name(r.name), ItemVal(r.item), r.hard == true
                 r.at, r.rev, r.by = Number(r.at, 9999999999) or run.at, Rev(r.rev), Name(r.by)
                 picks[#picks + 1] = r
             end
@@ -109,8 +278,8 @@ local function Check(run)
     if type(run.drops) == "table" then
         for i = 1, MAX_SLOTS do
             local d = run.drops[i]
-            if type(d) == "table" and Number(d.item, 9999999) and Boss(d.boss) then
-                d.item, d.boss = tonumber(d.item), Boss(d.boss)
+            if type(d) == "table" and ItemVal(d.item) and Boss(d.boss) then
+                d.item, d.boss = ItemVal(d.item), Boss(d.boss)
                 d.at = Number(d.at, 9999999999) or run.at
                 d.roll, d.max = Number(d.roll, 100), Number(d.max, 100)
                 d.winner = Name(d.winner)
@@ -128,8 +297,8 @@ local function Check(run)
     local gone, n = {}, 0
     if type(run.gone) == "table" then
         for k, g in pairs(run.gone) do
-            local name, item = Text(k):match("^(.-):(%d+)$")
-            if n < MAX_GONE and type(g) == "table" and Name(name) == name and Number(item, 9999999) then
+            local name, item = Text(k):match("^([^:]+):(.+)$")
+            if n < MAX_GONE and type(g) == "table" and Name(name) == name and ItemVal(item) then
                 g.rev, g.at, g.by = Rev(g.rev), Number(g.at, 9999999999) or run.at, Name(g.by)
                 gone[k] = g
                 n = n + 1
@@ -137,6 +306,11 @@ local function Check(run)
         end
     end
     run.picks, run.drops, run.gone = picks, drops, gone
+    -- Reserves locked: who did it and when, so the newest switch wins.
+    local k = run.lock
+    if type(k) == "table" then
+        k.on, k.rev, k.at, k.by = k.on == true, Rev(k.rev), Number(k.at, 9999999999) or run.at, Name(k.by)
+    else run.lock = nil end
     return run
 end
 local function Logs()
@@ -229,7 +403,7 @@ end
 function L.Reserved(run, item, limit)
     local hards, names = {}, {}
     for _, r in ipairs(run.picks) do
-        if r.item == item then
+        if Same(r.item, item) then
             if r.hard then hards[#hards + 1] = r
             elseif limit > 0 then names[#names + 1] = r.name end
         end
@@ -266,12 +440,14 @@ function L.Rolling() return active ~= nil and GetTime() < active.untilAt end
 --   D2 <plan> <raid> <n>  then drops of n fields: id, item, boss, result
 --                          ("" = none yet), winner, roll, max, at, by, rev
 --   D0 <plan> <raid> drops reserves removed checksum   (a digest)
+--   K2 <plan> <raid> on at by rev   reserves locked (1) or open (0); not
+--                          part of the digest, sent along with it instead
 -- n lets a later build append fields: only the ones known here are read.
 -- Changes are sent a few seconds after they're made, one message a second
 -- per crew mate. A digest that doesn't match makes both sides send their
 -- whole list, so someone who was offline catches up.
 ---------------------------------------------------------------------------
-local dirtyDrops, dirtyPicks, flushing = {}, {}, false
+local dirtyDrops, dirtyPicks, flushing, dirtyLock = {}, {}, false, false
 local outbox, pumping = {}, false          -- crew mate -> { to = name, msgs }
 local fullAt, digestAt, digestDue = {}, {}, false
 -- The plan whose loot is shared: the one held, ended or not (a result
@@ -357,8 +533,13 @@ local function PickRec(r)
     return { r.name, r.item, r.hard and "h" or "s", r.at or 0, r.by or "", r.rev or 0 }
 end
 local function GoneRec(key, g)
-    local name, item = key:match("^(.-):(%d+)$")
+    local name, item = key:match("^([^:]+):(.+)$")
     return { name, item, "x", g.at or 0, g.by or "", g.rev or 0 }
+end
+local function LockMsg(run, p)
+    local k = run and run.lock
+    if not k then return end
+    return table.concat({ "K2", p.id, p.raid, k.on and 1 or 0, k.at or 0, k.by or "", k.rev or 0 }, "\t")
 end
 -- Everything (keys nil), or only the records named in the two sets.
 local function Messages(run, p, dropKeys, pickKeys)
@@ -372,7 +553,9 @@ local function Messages(run, p, dropKeys, pickKeys)
     for key, g in pairs(run.gone) do
         if not pickKeys or pickKeys[key] then picks[#picks + 1] = GoneRec(key, g) end
     end
-    return Pack("D2", p, 10, drops, Pack("S2", p, 6, picks, {}))
+    local msgs = Pack("D2", p, 10, drops, Pack("S2", p, 6, picks, {}))
+    if not dropKeys and not pickKeys and run.lock then msgs[#msgs + 1] = LockMsg(run, p) end
+    return msgs
 end
 -- Counts and a checksum that doesn't depend on order. Each record adds
 -- its key and what it says, so two different lists don't look alike.
@@ -403,7 +586,9 @@ local function SendDigest(to)
     local run, p = Real()
     local k = Name(to)
     if not p or not k or not ns.CrewSendTo then return end
-    if ns.CrewSendTo(to, { Digest(run, p) }) then
+    local msgs = { Digest(run, p) }
+    msgs[2] = LockMsg(run, p)   -- tiny, and the digest doesn't cover it
+    if ns.CrewSendTo(to, msgs) then
         digestAt[k] = GetTime()
         return true
     end
@@ -420,7 +605,7 @@ end
 -- or the lists would differ for no reason.
 local function DigestLater()
     digestDue = false
-    if flushing or next(outbox) or next(dirtyDrops) or next(dirtyPicks) then
+    if flushing or next(outbox) or next(dirtyDrops) or next(dirtyPicks) or dirtyLock then
         digestDue = true
         C_Timer.After(20, ns.Safe(DigestLater))
         return
@@ -431,8 +616,9 @@ local function Flush()
     flushing = false
     local run, p = Real()
     if not run then return end   -- raid test on: kept for the next change
-    if next(dirtyDrops) or next(dirtyPicks) then
+    if next(dirtyDrops) or next(dirtyPicks) or dirtyLock then
         local msgs = Messages(run, p, dirtyDrops, dirtyPicks)
+        if dirtyLock and run.lock then table.insert(msgs, 1, LockMsg(run, p)) end
         for _, to in ipairs(Peers()) do Enqueue(to, msgs) end
         if not digestDue then
             digestDue = true
@@ -441,12 +627,14 @@ local function Flush()
     end
     wipe(dirtyDrops)
     wipe(dirtyPicks)
+    dirtyLock = false
 end
 -- A record of the real plan changed here: send it soon (never practice).
-local function Mark(run, dropId, pickKey)
+local function Mark(run, dropId, pickKey, lock)
     if run == demo then return end
     if dropId then dirtyDrops[dropId] = true end
     if pickKey then dirtyPicks[pickKey] = true end
+    if lock then dirtyLock = true end
     if not flushing then
         flushing = true
         C_Timer.After(3, ns.Safe(Flush))
@@ -510,7 +698,7 @@ local function OnDrops(_, _, text, saved, peer)
     if not run then return end
     local any
     for at0 = 5, #f - n + 1, n do
-        local u, item, boss, result = Uid(f[at0]), Number(f[at0 + 1], 9999999), Boss(f[at0 + 2]), f[at0 + 3]
+        local u, item, boss, result = Uid(f[at0]), ItemVal(f[at0 + 1]), Boss(f[at0 + 2]), f[at0 + 3]
         local winner, roll, max = Name(f[at0 + 4]), Number(f[at0 + 5], 100), Number(f[at0 + 6], 100)
         local at, by, rev = Number(f[at0 + 7], 9999999999), Name(f[at0 + 8]), Rev(f[at0 + 9])
         if result == "" then result = nil end
@@ -553,7 +741,7 @@ local function OnPicks(_, _, text, saved, peer)
     if not run then return end
     local any
     for at0 = 5, #f - n + 1, n do
-        local name, item, flag = Name(f[at0]), Number(f[at0 + 1], 9999999), f[at0 + 2]
+        local name, item, flag = Name(f[at0]), ItemVal(f[at0 + 1]), f[at0 + 2]
         local at, by, rev = Number(f[at0 + 3], 9999999999), Name(f[at0 + 4]), Rev(f[at0 + 5])
         if name and name == f[at0] and item and at and (flag == "s" or flag == "h" or flag == "x") then
             local key = PickKey(name, item)
@@ -585,7 +773,35 @@ local function OnPicks(_, _, text, saved, peer)
         Changed()
     end
 end
+-- A crew mate locked or opened reserves. The newest switch wins; if the
+-- one held here is newer, they get it back (at most every 10 seconds).
+local lockTold = {}
+local function OnLock(sender, name, text, saved, peer)
+    local f, p = Parse(text, "K2", saved, peer)
+    if not f or #f < 7 or (f[4] ~= "1" and f[4] ~= "0") or L.RaidTest() then return end
+    local at, by, rev = Number(f[5], 9999999999), Name(f[6]), Rev(f[7])
+    if not at then return end
+    local run = Lookup(p, true)
+    if not run then return end
+    local on, old = f[4] == "1", run.lock
+    if Beats(rev, at, by, old) then
+        run.lock = { on = on, at = at, by = by, rev = rev }
+        Save(run)
+        if on ~= (old ~= nil and old.on == true) then
+            if on and collecting == run then collecting = nil end
+            ns.Print((by or "A crew mate") .. (on and " locked the reserves." or " opened the reserves again."))
+        end
+        Changed()
+    elseif old and (old.rev ~= rev or old.at ~= at or (old.by or "") ~= (by or "")) then
+        local k, now = Name(sender), GetTime()
+        if k and (not lockTold[k] or now - lockTold[k] > 10) and ns.CrewSendTo then
+            lockTold[k] = now
+            ns.CrewSendTo(name, { LockMsg(run, p) })
+        end
+    end
+end
 if ns.CrewRegister then
+    ns.CrewRegister("K2", OnLock)
     ns.CrewRegister("D0", OnDigest)
     ns.CrewRegister("D2", OnDrops)
     ns.CrewRegister("S2", OnPicks)
@@ -597,16 +813,35 @@ if ns.CrewOnPeer then
     ns.CrewOnPeer(function(name, saved, peer)
         if not (saved or peer) then return end
         local run, p = Real()
-        if not p or Empty(run) then return end
+        if not p or (Empty(run) and not (run and run.lock)) then return end
         if p.guest and not (ns.CrewInGroup and ns.CrewInGroup(name)) then return end
         SendDigest(name)
     end)
 end
 
+local LOCKED = "Reserves are locked. Click Unlock on Reserves to change them."
+function L.Locked(run)
+    return run ~= nil and type(run.lock) == "table" and run.lock.on == true
+end
+-- Lock or open the reserves for everyone in the crew. Locked: nobody adds,
+-- removes or imports a reserve and !sr whispers are turned away.
+function L.Lock(run, on)
+    if not Writable(run) then return nil, "Start a raid plan first." end
+    on = on == true
+    if L.Locked(run) == on then return true end
+    local old = run.lock
+    run.lock = { on = on, at = time(), by = Me(), rev = math.min((old and old.rev or 0) + 1, MAX_REV) }
+    if on and collecting == run then collecting = nil end
+    Save(run)
+    Mark(run, nil, nil, true)
+    Changed()
+    if run == demo then return true, on and "Practice reserves locked." or "Practice reserves open." end
+    return true, (on and "Reserves locked" or "Reserves open again") .. (L.CrewOnline() > 0 and " for your whole crew." or ". No crew mates are online to hear it yet.")
+end
 local function AddPick(list, name, id, hard, limit)
     local used = 0
     for _, r in ipairs(list) do
-        if r.item == id and (hard or r.hard or name == r.name) then
+        if Same(r.item, id) and (hard or r.hard or name == r.name) then
             return nil, "Already reserved, or hard reserved for someone. Remove that reserve first."
         end
         if r.name == name and not r.hard then used = used + 1 end
@@ -629,9 +864,10 @@ function L.Pick(run, player, id, hard)
     local p, name = Writable(run), Name(player)
     if not p then return nil, "Start a raid plan first." end
     if L.Active(run) then return nil, "Stop the roll before changing reserves." end
+    if L.Locked(run) then return nil, LOCKED end
     if not name or not L.Members()[name] then return nil, "Pick a player in the group or marked Coming." end
-    if not Number(id, 9999999) then return nil, "Pick an item first." end
-    local ok, err = AddPick(run.picks, name, tonumber(id), hard, L.Limit(p))
+    if not ItemVal(id) then return nil, "Pick an item first, or type its name (3 to 40 letters)." end
+    local ok, err = AddPick(run.picks, name, ItemVal(id), hard, L.Limit(p))
     if ok then
         Stamp(run, run.picks[#run.picks])
         Save(run)
@@ -641,6 +877,7 @@ function L.Pick(run, player, id, hard)
 end
 function L.Remove(run, row)
     if not Writable(run) or L.Active(run) then return end
+    if L.Locked(run) then return nil, LOCKED end
     for i, r in ipairs(run.picks) do
         if r == row then
             table.remove(run.picks, i)
@@ -678,7 +915,8 @@ end
 function L.Export(run)
     local lines = { "ItemId,Name,Class,Note,Plus" }
     for _, r in ipairs(run and run.picks or {}) do
-        if not r.hard then lines[#lines+1] = r.item .. "," .. r.name .. ",,,0" end
+        -- Typed items have no number, so a sheet has no column for them.
+        if not r.hard and type(r.item) == "number" then lines[#lines+1] = r.item .. "," .. r.name .. ",,,0" end
     end
     return table.concat(lines, "\n")
 end
@@ -686,6 +924,7 @@ function L.Import(run, text)
     local p = Writable(run)
     if not p then return nil, "Start a raid plan first." end
     if L.Active(run) then return nil, "Stop the roll before importing." end
+    if L.Locked(run) then return nil, LOCKED end
     if #text > 16000 then return nil, "That's too much text at once. Paste it in smaller parts." end
     local list = {}
     for _, r in ipairs(run.picks) do list[#list+1] = r end
@@ -724,21 +963,91 @@ function L.Import(run, text)
 end
 
 -- Opt in for this run only. Closing collection never changes existing picks.
-local collecting
 function L.Collect(run, on)
-    if on and (not Writable(run) or L.Active(run) or demo) then return end
+    if on and (not Writable(run) or L.Active(run) or demo or L.Locked(run)) then return end
     collecting = on and run or nil
+    if on then
+        local p = Writable(run)
+        if p then L.Warm(p.raid) end
+    end
     Changed()
 end
-function L.Open(run) return run and run == collecting and Writable(run) and not L.Active(run) end
+function L.Open(run)
+    return run and run == collecting and Writable(run) and not L.Active(run) and not L.Locked(run)
+end
+-- Whisper text, safe and short enough to show in a chat line.
+local function Quote(v)
+    local s = Text(v):gsub("[|%c]", "")
+    if #s > 40 then s = s:sub(1, 40):gsub("[\128-\255]+$", "") .. "..." end
+    return '"' .. s .. '"'
+end
+-- Typed !sr requests that fit nothing on the loot list: the Reserves page
+-- lists them with an "Add as typed" button. Kept here only, ten minutes.
+local asks = {}
+function L.Asks(run)
+    local now, mine = GetTime(), {}
+    for i = #asks, 1, -1 do
+        if now - asks[i].at > 600 or L.Locked(asks[i].run) then table.remove(asks, i) end
+    end
+    for _, a in ipairs(asks) do
+        if a.run == run then mine[#mine + 1] = a end
+    end
+    return mine
+end
+function L.Answer(ask, add)
+    for i, a in ipairs(asks) do
+        if a == ask then
+            if add then
+                local ok, why = L.Pick(a.run, a.name, a.item, false)
+                if not ok then return nil, why end
+            end
+            table.remove(asks, i)
+            Changed()
+            return true
+        end
+    end
+end
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
-    if not collecting or Testing() or not L.Open(collecting) then return end
-    local value = Text(text):match("^![Ss][Rr]%s+(.+)$")
+    if not collecting or Testing() then return end
+    local value = Text(text):match("^%s*![Ss][Rr]%s+(.+)$")
     if not value then return end
     local name = Name(sender)
     if not name or not L.Members()[name] then return end
-    local ok, err = L.Pick(collecting, name, L.Item(value), false)
-    ns.Print(name .. " reserve: " .. (ok and "added." or err))
+    if L.Locked(collecting) then
+        collecting = nil
+        Changed()
+        return
+    end
+    local p = Writable(collecting)
+    if not p or not L.Open(collecting) then return end
+    local id, why, list, count = L.Find(p.raid, value)
+    if id then
+        local ok, err = L.Pick(collecting, name, id, false)
+        if ok then ns.Print(name .. " reserved " .. L.Show(id) .. ".")
+        else ns.Print(name .. "'s !sr for " .. L.Show(id) .. " wasn't added. " .. err) end
+    elseif why == "many" then
+        local labels = {}
+        for i, item in ipairs(list) do labels[i] = L.Label(item) end
+        ns.Print(name .. "'s !sr " .. Quote(value) .. " fits " .. count .. " items: " .. table.concat(labels, ", ")
+            .. (count > #labels and (" and " .. (count - #labels) .. " more") or "") .. ". Ask which one. Nothing was added.")
+    elseif why == "loading" then
+        ns.Print(name .. "'s !sr " .. Quote(value) .. ": item names are still loading. Ask them to whisper it again in a few seconds.")
+    elseif why == "short" then
+        ns.Print(name .. "'s !sr " .. Quote(value) .. " is too short to match an item.")
+    else
+        local typed = L.Typed(value)
+        if not typed then
+            ns.Print(name .. "'s !sr " .. Quote(value) .. " isn't on this raid's loot list and can't be added as typed (that takes 3 to 40 letters).")
+            return
+        end
+        for _, a in ipairs(L.Asks(collecting)) do
+            if a.name == name and a.item == typed then return end
+        end
+        if #asks >= 20 then table.remove(asks, 1) end
+        asks[#asks + 1] = { run = collecting, name = name, item = typed, at = GetTime() }
+        ns.Print(name .. "'s !sr " .. Quote(value) .. " isn't on this raid's loot list. Nothing was added: it's at the top of Reserves, where Add as typed takes it as written.")
+        Changed()
+    end
 end)
 local links = {}   -- item links seen in loot windows this session, for Announce
 ns.On("LOOT_OPENED", function()
@@ -766,9 +1075,9 @@ end
 local dupAsk, dupAt, uidCount = nil, 0, 0
 function L.Add(run, item, boss)
     if not Writable(run) then return nil, "Start a raid plan first." end
-    if not Number(item, 9999999) then return nil, "Pick an item first." end
+    if not ItemVal(item) then return nil, "Pick an item first, or type its name (3 to 40 letters)." end
     if not Boss(boss) then return nil, "Pick or type a boss first (48 letters at most)." end
-    item, boss = tonumber(item), Boss(boss)
+    item, boss = ItemVal(item), Boss(boss)
     -- A crew mate may have added the same drop a moment ago: ask once.
     local dupKey = item .. "/" .. boss
     for _, d in pairs(run.drops) do
@@ -824,6 +1133,7 @@ function L.Begin(run, i, tie)
     local d = run and run.drops[i]
     if not p or not d or d.result then return nil, "Select a drop that has no result yet." end
     local a = L.Active(run)
+    if Unsure(run, d.item) then return nil, LOADING end
     local names, mode, clash = L.Reserved(run, d.item, L.Limit(p))
     local sig = mode .. ":" .. table.concat(names, ",")
     if tie then
@@ -903,6 +1213,106 @@ function L.Announce(run)
     return true
 end
 
+-- Reserve announcements. Both post only from a click, never by themselves.
+-- Tell: one line saying reserves are open (and how to whisper one in) or
+-- locked. Opening them this way also starts taking !sr whispers here.
+function L.Tell(run)
+    local p = Writable(run)
+    if Testing() then return nil, "Practice never posts to chat." end
+    if not p then return nil, "Start a raid plan first." end
+    if not api.InGroup() then return nil, "Join the group first: this posts in party or raid chat." end
+    if lastPost and GetTime() - lastPost < 4 then return nil, "Wait a moment before posting again." end
+    local limit = L.Limit(p)
+    local msg
+    local soft, who = 0, {}
+    for _, r in ipairs(run.picks) do
+        if not r.hard then
+            soft = soft + 1
+            who[r.name] = true
+        end
+    end
+    local players = 0
+    for _ in pairs(who) do players = players + 1 end
+    if L.Locked(run) then
+        msg = "Reserves are locked: " .. soft .. " in from " .. players .. " player" .. (players == 1 and "" or "s") .. ". No more changes."
+    else
+        if limit == 0 then return nil, "Set 1 or 2 reserves each on Roster first." end
+        if L.Active(run) then return nil, "Stop the roll first." end
+        if not L.Open(run) then L.Collect(run, true) end
+        if not L.Open(run) then return nil, "Couldn't start taking !sr whispers." end
+        msg = "Soft reserves are open, " .. limit .. " each. Whisper " .. (Me() or "me")
+            .. ":  !sr  and the item name or link, one item per whisper. " .. soft .. " in so far."
+    end
+    lastPost = GetTime()
+    api.SendChat(msg, api.InRaid() and "RAID" or "PARTY")
+    return true
+end
+-- Post: the whole reserve list, an item and its players at a time, in as
+-- few lines as fit (8 at most), a line every second and a half.
+local posting, lastList, postAsked
+function L.Post(run)
+    local p = Writable(run)
+    if Testing() then return nil, "Practice never posts to chat." end
+    if not p then return nil, "Start a raid plan first." end
+    if not api.InGroup() then return nil, "Join the group first: this posts in party or raid chat." end
+    if posting and GetTime() - posting < 20 then return nil, "The list is still being posted." end
+    if lastList and GetTime() - lastList < 30 then return nil, "Wait half a minute before posting the list again." end
+    if lastPost and GetTime() - lastPost < 4 then return nil, "Wait a moment before posting again." end
+    if #run.picks == 0 then return nil, "There are no reserves to post yet." end
+    -- Names that are still loading would post as numbers: ask once to wait.
+    local unknown = false
+    for _, r in ipairs(run.picks) do
+        if not L.Known(r.item) then unknown = true end
+    end
+    if unknown and not (postAsked and GetTime() - postAsked < 60) then
+        postAsked = GetTime()
+        return nil, "Some item names are still loading. Click Post list again in a few seconds (a name that never loads posts as its number)."
+    end
+    local order, by = {}, {}
+    for _, r in ipairs(run.picks) do
+        local key = (r.hard and "h" or "s") .. tostring(r.item)
+        if not by[key] then
+            by[key] = { item = r.item, hard = r.hard, names = {} }
+            order[#order + 1] = by[key]
+        end
+        table.insert(by[key].names, r.name)
+    end
+    table.sort(order, function(a, b)
+        if a.hard ~= b.hard then return a.hard end
+        return L.Label(a.item) < L.Label(b.item)
+    end)
+    local lines = {}
+    local cur = (L.Locked(run) and "Reserves (locked): " or "Reserves so far: ")
+    local left = 0
+    for _, e in ipairs(order) do
+        table.sort(e.names)
+        local part = "[" .. L.Label(e.item) .. "] " .. (e.hard and "HR " or "") .. table.concat(e.names, ", ")
+        if #part > 200 then part = part:sub(1, 200):gsub("[\128-\255]+$", "") .. "..." end
+        if #cur + #part + 2 > 240 then
+            if #lines >= 7 then left = left + 1
+            else
+                lines[#lines + 1] = cur
+                cur = part
+            end
+        elseif cur:sub(-2) == ": " then cur = cur .. part
+        else cur = cur .. "; " .. part end
+    end
+    if left > 0 then cur = cur .. " ...and " .. left .. " more" end
+    lines[#lines + 1] = cur
+    local channel = api.InRaid() and "RAID" or "PARTY"
+    lastPost, lastList = GetTime(), GetTime()
+    posting = GetTime()
+    local i = 0
+    local function Next()
+        i = i + 1
+        if not lines[i] or not api.InGroup() then posting = nil; return end
+        api.SendChat(lines[i], channel)
+        if lines[i + 1] then C_Timer.After(1.5, ns.Safe(Next)) else posting = nil end
+    end
+    Next()
+    return true, #lines > 1 and ("Posting the list in " .. #lines .. " lines.") or nil
+end
+
 -- Preview and accept re-evaluate the exact same decision. A late roll, a
 -- changed reserve or a different plan must never silently change the award.
 function L.Decision(run, i, result, player)
@@ -915,6 +1325,7 @@ function L.Decision(run, i, result, player)
     if result == "Award" then
         local excess = CheckLimit(run, p)
         if excess then return nil, excess end
+        if Unsure(run, d.item) then return nil, LOADING end
         local names, mode, clash = L.Reserved(run, d.item, L.Limit(p))
         if clash then return nil, CLASH end
         if a and a.sig ~= mode .. ":" .. table.concat(names, ",") then

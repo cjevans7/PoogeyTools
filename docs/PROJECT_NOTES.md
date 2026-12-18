@@ -49,6 +49,12 @@ Main areas (one line each; README has the detail):
   records travel as crew messages S2 (reserves), D2 (drops) and D0 (a
   digest that triggers catch-up), and the record with more changes
   (`rev`, then `at`, then `by`) wins on every PC (README "Raid loot").
+  An item is its number or, for something not on the loot list, plain
+  typed text (`L.ItemVal`: lowercase, no punctuation, 3 to 40 letters)
+  in the same record field. K2 carries the reserve lock (`run.lock`,
+  newest wins, sent beside each digest, not part of it). Chat posts
+  (`L.Announce`, `L.Tell`, `L.Post`) happen only from a click; `!sr`
+  whispers are never answered.
 - **Guide tab** and **Settings tab** (every setting on one page).
 - Background helpers: account-to-account sync, PC-to-PC sync, update
   notices, auto-update, error reports (`/poogey errors`), movable game

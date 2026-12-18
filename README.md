@@ -975,14 +975,43 @@ characters in, or straight away from your other account once linked.
   the others a few seconds later, and when two people change the same
   thing the newest change wins. It only writes things down: it never gives, rolls for or disenchants an
   item, so hand the item over yourself.
-  - **Reserves:** pick a boss and an item (**Boss**, **Items**, or click
-    the item box and Shift-click an item), pick a **Player**, then
+  - **Reserves:** pick a boss and an item (**Boss**, **Items**, click
+    the item box and Shift-click an item, or type part of the item's
+    name in the box), pick a **Player**, then
     **Reserve** (soft reserve; how many each player gets is the None / 1
     each / 2 each choice on Roster) or **Hard reserve** (that player only,
-    nobody rolls). **Take !sr whispers** lets players in your group or
-    marked Coming whisper you `!sr` and an item link to add their own;
-    nothing is whispered back. The list shows who still has to pick and
-    items more than one player wants.
+    nobody rolls). Items show by name in their quality colour; point at
+    a line for the item's tooltip.
+    - **Take !sr** lets players in your group or marked Coming whisper
+      you `!sr` and an item to add their own, one item per whisper:
+      `!sr [item link]`, or plain text like `!sr sapphiron drape` or
+      just `!sr drape`. Typed names are matched against the raid's loot
+      list (the whole name, or every word typed somewhere in it; typos
+      are not guessed). Nothing is whispered back: your chat says what
+      was added. A name that fits several items adds nothing and chat
+      lists them, so you can ask which one.
+    - **Typed items:** a name that isn't on the raid's loot list (the
+      list is behind, or it's something like Onyxia's scales) can still
+      be reserved or hard reserved: type it in the item box (3 to 40
+      letters) and the line beside it says it will be used as typed. It
+      shows in grey with "typed", has no tooltip, and can be added as a
+      drop the same way. A whispered `!sr` that fits nothing is not
+      added by itself: it waits at the top of Reserves with an **Add as
+      typed** button for ten minutes, in case it was a typo. A typed
+      hard reserve also holds when the real item is later added as a
+      drop under the same name.
+    - **Announce** posts one line in raid or party chat: that soft
+      reserves are open, how many each, and to whisper you `!sr` and the
+      item (it also turns on Take !sr); or, once locked, that reserves
+      are locked. **Post list** posts every reserve, each item with who
+      reserved it, in up to 8 lines. Anyone in the crew can click either,
+      whenever they like; nothing is posted by itself.
+    - **Lock** closes the reserves for your whole crew: nobody adds,
+      removes or imports one and `!sr` whispers stop being taken, until
+      someone in the crew clicks **Unlock**. Rolls and results still
+      work while locked.
+    The list shows who still has to pick and items more than one player
+    wants.
   - **Drops & rolls:** **Last loot** lists the rare and better items from
     the last corpse you looted; pick one (or a boss and item) and click
     **Add drop**, once per copy. **Start roll** watches chat for three
@@ -1006,7 +1035,8 @@ characters in, or straight away from your other account once linked.
     compares lists right away if one looks behind.
   - **Import / Export:** paste soft reserves from a sheet, one per line
     as `ItemId,Name` (a first line naming the columns is fine), or copy
-    yours out. If one line is wrong nothing is added.
+    yours out. If one line is wrong nothing is added. Typed items have
+    no number, so they are left out of the copy.
   - `/poogey loot test` opens a practice raid with made-up players: it
     saves nothing, sends nothing and ignores chat. `/poogey loot test
     off` leaves it.
@@ -1287,7 +1317,14 @@ has new ones; it never deletes anything from BugSack.
   one item): the Reserves list marks it and rolls on that item wait until
   one is removed.
   The boss loot lists cover the Phase 1 raids; any other item can be
-  typed or Shift-clicked in. Rolls are read from chat by whoever clicked
+  Shift-clicked in or typed by name. Typed names (in the item box and in
+  `!sr` whispers) are matched in your own game language, against the
+  raid's loot list only, and for a few seconds after you first open the
+  list the names are still loading: a whisper then gets "ask them to
+  whisper again". A typed item is plain text: two different spellings
+  are two different items. A crew mate on an older build doesn't get
+  typed items or the lock, and an older build on your other PC drops
+  typed items from the saved list: update every PC before using them. Rolls are read from chat by whoever clicked
   Start roll, so a roll made while they were loading is missed: add it
   by hand. Drop numbers ("Drop 3") are each player's own and can
   differ between crew mates; the boss and item are the same. Everyone
