@@ -168,6 +168,20 @@ local function S()
 end
 
 local function Changed() dirty = dirty + 1 end
+-- A click or key press of yours changed something: redraw on the next
+-- frame instead of waiting for the once-a-second tick. Never call this from
+-- drawing code (Draw*, Layout, OnShow, OnTextChanged): it would redraw
+-- every frame. Things that happen by themselves (chat posts, group changes,
+-- crew data) use Changed() and wait for the tick, so rows don't jump about.
+local redrawSoon
+function ns.GroupRedrawSoon()
+    if redrawSoon then redrawSoon:Show() end
+end
+local function Acted()
+    Changed()
+    ns.GroupRedrawSoon()
+end
+local lastArchive = 0   -- a double Alt-click must not archive the row that slid under the mouse
 
 local function Short(name)
     return type(name) == "string" and (name:match("^[^%-%s]+") or name) or nil
@@ -914,7 +928,7 @@ local function Button(parent, text, width, onClick, tip, rightClick)
     b:SetSize(width, 20)
     b:SetText(text)
     if rightClick and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Changed() end))
+    b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Acted() end))
     Tip(b, tip)
     ns.Skin.Button(b)
     return b
@@ -1022,7 +1036,7 @@ local function BuildMenu()
             HideMenu()
             local p = posts[name]
             if p and (not item.ok or item.ok(p)) then item.run(p) end
-            Changed()
+            Acted()
         end))
         b:SetScript("OnEnter", function(self)
             local p = posts[menu.name]
@@ -1204,6 +1218,8 @@ local function MakeRow(parent, i)
         if not p then return end
         if mouse == "RightButton" then OpenMenu(p) return end
         if IsAltKeyDown and IsAltKeyDown() then
+            if GetTime() - lastArchive < 0.5 then return end
+            lastArchive = GetTime()
             -- Archive for the whole crew (or just hide it, with no crew addon).
             if ns.RaidArchive then
                 ns.RaidArchive(Short(p.name), not (ns.RaidArchived and ns.RaidArchived(p.name)))
@@ -1215,7 +1231,7 @@ local function MakeRow(parent, i)
         elseif ns.GroupRaidOpenTalk then
             ns.GroupRaidOpenTalk(p.name)   -- open their conversation (Whispers)
         end
-        Changed()
+        Acted()
     end))
     row:SetScript("OnEnter", RowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1250,7 +1266,7 @@ local function MakeSetup(parent)
             S()[key] = (v ~= "" and v ~= default) and v or nil
             self:SetText(OwnText(key))
             self:ClearFocus()
-            Changed()
+            Acted()
         end
         e:SetScript("OnEnterPressed", Save)
         e:SetScript("OnEditFocusLost", Save)
@@ -1279,7 +1295,7 @@ local function MakeSetup(parent)
     auto.text:SetText("Invite people I offered a spot when they say yes")
     auto:SetScript("OnClick", function(self)
         if self:GetChecked() then S().autoInvite = nil else S().autoInvite = false end
-        Changed()
+        Acted()
     end)
     Tip(auto, { "Auto-invite", "When someone you whispered your offer to (in the last 10 minutes) answers with a short yes, like \"inv\", \"yes pls\" or \"sure\", invite them once. Nobody else is ever auto-invited." })
     ns.Skin.Check(auto)
@@ -1310,6 +1326,15 @@ local function Build(parent)
     panel = CreateFrame("Frame", nil, outer)
     panel:SetPoint("TOPLEFT", 0, 0)
     panel:SetPoint("BOTTOMRIGHT", 0, 0)
+    -- Shown by ns.GroupRedrawSoon: redraws once on the next frame, then
+    -- hides again (so it costs nothing while idle, and several changes in
+    -- one frame make one redraw). Only runs while the Group screens show.
+    redrawSoon = CreateFrame("Frame", nil, outer)
+    redrawSoon:Hide()
+    redrawSoon:SetScript("OnUpdate", ns.Safe(function(self)
+        self:Hide()
+        ns.RefreshGroupPanel()
+    end))
 
     -- Top line: size, dungeon, your role ... Setup, Clear.
     panel.preset = Button(panel, "Dungeon", 92, function(self)
@@ -1358,7 +1383,7 @@ local function Build(parent)
         end
         self:SetText(DungeonBoxText())
         self:ClearFocus()
-        Changed()
+        Acted()
     end
     box:SetScript("OnEnterPressed", SetDungeon)
     box:SetScript("OnEditFocusLost", SetDungeon)
@@ -1376,7 +1401,7 @@ local function Build(parent)
     panel.only.text:SetText("Only these")
     panel.only:SetScript("OnClick", function(self)
         S().allDungeons = (not self:GetChecked()) and true or nil
-        Changed()
+        Acted()
     end)
     Tip(panel.only, "Ticked: show only posts for the dungeon you picked. Unticked: show everything, with that dungeon first.")
     ns.Skin.Check(panel.only)

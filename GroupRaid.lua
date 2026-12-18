@@ -49,6 +49,13 @@ local function Pretty(name)
     return (s:sub(1, 1):upper() .. s:sub(2))
 end
 local function Changed() dirty = dirty + 1 end
+-- A click or key press of yours: redraw on the next frame (Group.lua's
+-- ns.GroupRedrawSoon). Never call it from drawing code. Things that happen
+-- by themselves use Changed() and wait for the once-a-second tick.
+local function Acted()
+    Changed()
+    if ns.GroupRedrawSoon then ns.GroupRedrawSoon() end
+end
 
 local function Age(t)
     if type(t) ~= "number" then return "" end
@@ -81,7 +88,7 @@ local function Button(parent, text, width, onClick, tip, rightClick, height)
     b:SetSize(width, height or 20)
     b:SetText(text)
     if rightClick and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Changed() end))
+    b:SetScript("OnClick", ns.Safe(function(self, mouse) onClick(self, mouse); Acted() end))
     Tip(b, tip)
     ns.Skin.Button(b)
     return b
@@ -147,6 +154,9 @@ end
 
 local function Archive(name)
     if not ns.RaidArchive or IsMe(name) then return end
+    -- A double click must not archive the row that slid under the mouse too.
+    if lastClick.archive and GetTime() - lastClick.archive < 0.5 then return end
+    lastClick.archive = GetTime()
     ns.RaidArchive(Short(name), not ns.RaidArchived(name))
 end
 
@@ -231,7 +241,7 @@ local function OpenMenu(name, owner)
         b:SetScript("OnClick", ns.Safe(function()
             menu:Hide()
             fn()
-            Changed()
+            Acted()
         end))
         b:Show()
     end
@@ -247,7 +257,7 @@ end
 local function SetView(v)
     view = v
     HideMenu()
-    Changed()
+    Acted()
 end
 
 local function BuildHead()
@@ -275,6 +285,7 @@ local function BuildHead()
         end
         ns.Skin.Choose(self, options, function(key)
             if not ns.RaidPlan() then ns.RaidPlanSet({ raid = key }) end
+            Acted()
         end)
     end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
@@ -566,7 +577,7 @@ local function BuildTalk()
     v.reply:SetScript("OnEnterPressed", ns.Safe(function(self)
         if selected and Whisper(selected, self:GetText()) then self:SetText("") end
         self:ClearFocus()
-        Changed()
+        Acted()
     end))
     Tip(v.reply, "Type and press Enter to whisper them (from you). Your crew sees it in this conversation.")
     v.send = Button(right, "Send", 62, function()
@@ -657,7 +668,7 @@ local function PersonRow(i)
             selected = self.who
             if ns.CrewTalkFetch then ns.CrewTalkFetch(self.who) end
         end
-        Changed()
+        Acted()
     end))
     Tip(b, function(self)
         if not self.who then return nil end
@@ -835,11 +846,11 @@ local function RosterRow(i)
     row.action:SetPoint("RIGHT", -4, 0)
     row.with:SetPoint("RIGHT", row.action, "LEFT", -6, 0)
     row:SetScript("OnClick", ns.Safe(function(self, mouse)
-        if self.toggle then self.toggle() Changed() return end
+        if self.toggle then self.toggle() Acted() return end
         if not self.who then return end
         if mouse == "RightButton" then
             if linkFrom then linkFrom = nil else OpenMenu(self.who, self) end
-            Changed()
+            Acted()
             return
         end
         if linkFrom then
@@ -857,7 +868,7 @@ local function RosterRow(i)
         else
             ns.GroupRaidOpenTalk(self.who)
         end
-        Changed()
+        Acted()
     end))
     Tip(row, function(self)
         local e = self.entry
@@ -905,7 +916,7 @@ local function BuildRoster()
     v.linkBar.text:SetPoint("LEFT", 6, 0)
     v.linkBar.text:SetTextColor(1, 0.75, 0.3)
     v.linkBar:EnableMouse(true)
-    v.linkBar:SetScript("OnMouseUp", ns.Safe(function() linkFrom = nil Changed() end))
+    v.linkBar:SetScript("OnMouseUp", ns.Safe(function() linkFrom = nil Acted() end))
     v.linkBar:Hide()
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidRosterScroll", v, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 0, -2)
@@ -968,7 +979,7 @@ local function BuildRoster()
             ns.RaidPlanSet({ start = t })
         end
         self:ClearFocus()
-        Changed()
+        Acted()
     end))
     Tip(plan.start, "Type 9pm, 21:00, in 30 or none and press Enter.")
     plan.startHint = plan.start:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -999,7 +1010,7 @@ local function BuildRoster()
     plan.note:SetScript("OnEnterPressed", ns.Safe(function(self)
         ns.RaidPlanSet({ note = self:GetText() or "" })
         self:ClearFocus()
-        Changed()
+        Acted()
     end))
     Tip(plan.note, "A short note for the crew (press Enter).")
     -- How many tanks / healers / DPS the crew wants (shared with the plan).
@@ -1013,7 +1024,7 @@ local function BuildRoster()
         local p, why = ns.RaidPlanSet({ slots = vals })
         if not p then ns.Print(why) end
         for _, b in pairs(plan.slots) do b:ClearFocus() end
-        Changed()
+        Acted()
     end
     local sx = 46
     for _, role in ipairs({ { "tank", "T", "Tanks" }, { "heal", "H", "Healers" }, { "dps", "D", "DPS" } }) do
@@ -1024,7 +1035,7 @@ local function BuildRoster()
         b:SetNumeric(true)
         b:SetPoint("TOPLEFT", sx + 12, -118)
         b:SetScript("OnEnterPressed", ns.Safe(SaveSlots))
-        b:SetScript("OnEscapePressed", function(self) self:ClearFocus() Changed() end)
+        b:SetScript("OnEscapePressed", function(self) self:ClearFocus() Acted() end)
         Tip(b, role[3] .. " the crew wants. Type a number and press Enter; it changes the plan for the whole crew.")
         plan.slots[role[1]] = b
         sx = sx + 44
@@ -1032,7 +1043,7 @@ local function BuildRoster()
     plan.slotsReset = Button(plan, "Default", 52, function()
         local p, why = ns.RaidPlanSet({ slots = false })
         if not p then ns.Print(why) end
-        Changed()
+        Acted()
     end, "Back to this raid size's numbers (10: 2/3/5, 20: 3/5/12, 40: 5/10/25).")
     plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -118)
     plan.endBtn = Button(plan, "End plan", 120, function(self)
