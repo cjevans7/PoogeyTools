@@ -138,6 +138,7 @@ local function PlanMsg(p)
     return "P1\t" .. p.id .. "\t" .. p.raid .. "\t" .. startIn .. "\t" .. math.max(0, now - p.at) .. "\t"
         .. (p.ended and "1" or "0") .. "\t" .. Clean(p.by, 24) .. "\t" .. Text(p.note, 80)
         .. "\t" .. Clean(p.lead, 24) .. "\t" .. (tonumber(p.sr) and tostring(p.sr) or "")
+        .. "\t" .. (p.guest and "1" or "")   -- 11: I hold this as a guest of the group
 end
 
 local function AdMsg(p)
@@ -272,7 +273,10 @@ local function Flush()
     dirtyPlan, dirtyAd = false, false
     wipe(dirtyMarks)
     wipe(dirtyLinks)
-    if #msgs > 0 then ns.CrewBroadcastSaved(msgs) end
+    if #msgs > 0 then
+        -- Saved crew and group members with the addon; a guest plan stays in the group.
+        if ns.CrewBroadcastCrew then ns.CrewBroadcastCrew(msgs, p.guest == true) else ns.CrewBroadcastSaved(msgs) end
+    end
 end
 
 local function Schedule()
@@ -281,14 +285,19 @@ local function Schedule()
     C_Timer.After(FLUSH_DELAY, ns.Safe(Flush))
 end
 
--- A saved crew mate came online: send them the whole plan.
+-- A crew mate came online, or a group member's addon said hello: send
+-- them the whole plan (the archive only to saved crew).
 if ns.CrewOnPeer then
-    ns.CrewOnPeer(function(name, saved)
-        if not saved or not ns.CrewSendTo then return end
-        local am = ArchiveMsgs()
-        if #am > 0 then ns.CrewSendTo(name, am) end
+    local function SendAll(name, saved, peer, again)
+        if not (saved or peer) or not ns.CrewSendTo then return end
+        if saved and not again then
+            local am = ArchiveMsgs()
+            if #am > 0 then ns.CrewSendTo(name, am) end
+        end
         local p = RawPlan()
         if not p then return end
+        local grouped = ns.CrewInGroup and ns.CrewInGroup(name)
+        if (p.guest or not saved) and not grouped then return end
         local msgs = { PlanMsg(p), AdMsg(p) }
         for kind in pairs(SHARED_KINDS) do
             local m = SharedMsg(p, kind)
@@ -296,8 +305,13 @@ if ns.CrewOnPeer then
         end
         for _, m in ipairs(MarkMsgs(p)) do msgs[#msgs + 1] = m end
         for _, m in ipairs(LinkMsgs(p)) do msgs[#msgs + 1] = m end
-        ns.CrewSendTo(name, msgs)
-    end)
+        -- A full queue takes none of it: try once more a little later,
+        -- built afresh (they may have left the group meanwhile).
+        if not ns.CrewSendTo(name, msgs) and not again then
+            C_Timer.After(20, ns.Safe(function() SendAll(name, saved, peer, true) end))
+        end
+    end
+    ns.CrewOnPeer(SendAll)
 end
 
 ---------------------------------------------------------------------------
@@ -637,8 +651,13 @@ local function Fields(text)
     return out
 end
 
-local function OnPlan(_, fromName, text, saved)
-    if not saved then return end
+-- Plans from a group member who isn't saved crew ("peer") are taken with
+-- care: theirs never replaces a plan you have going, they can't end yours
+-- or change who started it, and a plan taken that way is marked guest so
+-- it's passed on only inside the group, never to your own saved crew.
+local otherPlanTold = {}
+local function OnPlan(_, fromName, text, saved, peer)
+    if not (saved or peer) then return end
     local f = Fields(text)
     local id, raid, startIn, age, ended, by, note, lead, sr = f[2], f[3], f[4], tonumber(f[5]), f[6], f[7], f[8], f[9], tonumber(f[10])
     if type(id) ~= "string" or #id < 3 or #id > 40 or not RAID_BY_KEY[raid] or not age or age < 0 or age > KEEP then return end
@@ -647,7 +666,38 @@ local function OnPlan(_, fromName, text, saved)
     local st = Store()
     if not st then return end
     local cur = RawPlan()
-    if cur and (cur.at > at or (cur.at == at and cur.id >= id)) then return end
+    -- A saved mate who holds it as a guest of some group passes it on as a
+    -- guest plan too, or it would spread to the rest of our crew.
+    local fromPeer, adopt = (not saved) or f[11] == "1", false
+    if fromPeer then
+        if cur and cur.id == id then
+            local lk = type(cur.lead) == "string" and Key(cur.lead) or nil
+            local starter = lk ~= nil and lk == Key(fromName)
+            if not starter then
+                -- Not the starter: no ending or reviving it, no new
+                -- starter, no switching the raid.
+                if ended == "1" or cur.ended then return end
+                lead, raid = nil, cur.raid
+            end
+        elseif ended == "1" then
+            return
+        elseif cur and not cur.ended and not (cur.guest and not (type(cur.lead) == "string"
+            and ns.CrewInGroup and ns.CrewInGroup(cur.lead))) then
+            -- I have a plan going (not a leftover from a group I've left).
+            local fk = Key(fromName) or "?"
+            if not otherPlanTold[fk] or now - otherPlanTold[fk] > 600 then
+                otherPlanTold[fk] = now
+                ns.Print(Pretty(Clean(fromName, 24)) .. "'s group has its own raid plan. You still have yours; end it ("
+                    .. (ns.RAID_CMD or "/poogey raid") .. " end) to get theirs.")
+            end
+            return
+        else
+            adopt = true   -- nothing going here: take the group's plan
+        end
+    elseif cur and cur.guest and cur.id ~= id then
+        adopt = true       -- my own crew's plan always replaces a guest one
+    end
+    if cur and not adopt and (cur.at > at or (cur.at == at and cur.id >= id)) then return end
     local newPlan = not cur or cur.id ~= id
     local old = cur and { raid = cur.raid, start = cur.start } or nil
     local mins = tonumber(startIn)
@@ -656,10 +706,13 @@ local function OnPlan(_, fromName, text, saved)
         st.plan = { id = id, raid = raid, at = at }
         st.roster = {}
         st.links = {}
-        st.archive = {}
-        st.archiveSince = time()
+        if not fromPeer then   -- the archive is the saved crew's: a guest plan leaves it be
+            st.archive = {}
+            st.archiveSince = time()
+        end
     end
     local p = st.plan
+    if newPlan then p.guest = fromPeer or nil elseif not fromPeer then p.guest = nil end
     p.raid, p.start, p.at, p.ended = raid, start, at, ended == "1" or nil
     p.by = Pretty(Clean((by and by ~= "") and by or fromName, 24))
     p.note = Text(note, 80)
@@ -678,29 +731,32 @@ local function OnPlan(_, fromName, text, saved)
     Changed()
 end
 
-local function OnAd(_, fromName, text, saved)
-    if not saved then return end
+local function OnAd(_, fromName, text, saved, peer)
+    if not (saved or peer) then return end
     local f = Fields(text)
     local p = RawPlan()
     if not p or f[2] ~= p.id then return end
     local now = time()
     local textAge, postAge = tonumber(f[3]), tonumber(f[4])
-    if textAge and textAge >= 0 and textAge <= KEEP and now - textAge > (p.adTextAt or 0) then
+    -- The ad's wording is posted in public by whoever clicks next: only saved crew may set it.
+    if saved and textAge and textAge >= 0 and textAge <= KEEP and now - textAge > (p.adTextAt or 0) then
         p.ad = Text(f[7], 140)
         p.adTextAt = now - textAge
     end
-    local postBy = Clean((f[5] and f[5] ~= "") and f[5] or fromName, 24)
+    -- Someone not saved can only report their own post, not another player's.
+    local postName = (saved and f[5] and f[5] ~= "") and f[5] or fromName
+    local postBy = Clean(postName, 24)
     if postAge and postAge >= 0 and postAge <= KEEP then NotePost(p, postBy, now - postAge) end
     if postAge and postAge >= 0 and postAge <= KEEP and now - postAge > (p.adAt or 0) then
         p.adAt = now - postAge
-        p.adBy = Pretty(Clean((f[5] and f[5] ~= "") and f[5] or fromName, 24))
+        p.adBy = Pretty(Clean(postName, 24))
         p.adChan = Clean(f[6], 30)
     end
     Changed()
 end
 
-local function OnMarks(fromKey, fromName, text, saved)
-    if not saved then return end
+local function OnMarks(fromKey, fromName, text, saved, peer)
+    if not (saved or peer) then return end
     local id, body = text:match("^R1\t([^\t]+)\t(.*)$")
     local p = RawPlan()
     local st = Store()
@@ -725,8 +781,8 @@ local function OnMarks(fromKey, fromName, text, saved)
     Changed()
 end
 
-local function OnLinks(fromKey, _, text, saved)
-    if not saved then return end
+local function OnLinks(fromKey, _, text, saved, peer)
+    if not (saved or peer) then return end
     local id, body = text:match("^L1\t([^\t]+)\t(.*)$")
     local p = RawPlan()
     local st = Store()

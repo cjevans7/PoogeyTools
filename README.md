@@ -865,6 +865,14 @@ characters in, or straight away from your other account once linked.
   - Anyone in your party or raid who runs the addon is in your crew
     automatically while you're grouped (`/poogey crew group off`, or the
     tick box under **Raid crew** on the Settings tab, turns that off).
+    They share the raid plan, its roster marks and the loot list with
+    you, and can change them, until one of you leaves the group. A few
+    things stay with friends you added by name: ending the plan (the
+    player who started it can always end it), the shared ad and whisper
+    wording, the archive and recruiting whisper text. If you join a
+    group that has a plan while you have none going, you get theirs (it stays
+    until it's ended, you start your own, or your own crew sends theirs); if you have your own plan going, you keep
+    yours and chat says so once.
   - To share before you're grouped, add each friend once: `/poogey crew
     add Kel` (or type the names under **Raid crew** on the Settings tab).
     They add you too; nothing is shared until you both have. Friends who don't use Poogey Tools install the
@@ -907,8 +915,8 @@ characters in, or straight away from your other account once linked.
 - **Crew name:** `/poogey crew name the boys` names your crew for everyone
   in it (the newest name wins; `name none` takes it off). It shows in
   gold before the crew list at the top of the Group tab.
-- **Raid plan** (`/poogey raid`): one plan your saved crew shares (people
-  you added by name, not just group members). On the Group tab, **Start a
+- **Raid plan** (`/poogey raid`): one plan your crew shares (friends you
+  added, and group members running the addon while you're grouped). On the Group tab, **Start a
   raid plan** picks the raid. While a plan is on:
   - A strip at the top shows the raid, start time and leader, how many
     are in (and coming), tanks/healers/DPS against what the raid needs,
@@ -960,7 +968,8 @@ characters in, or straight away from your other account once linked.
     invited or sent to your crew about them. `test off` removes them.
   - A plan is forgotten 12 hours after its last change.
 - **Raid loot** (Group tab > **Loot**, or `/poogey loot`): reserves, drops
-  and rolls for the raid plan. **Everyone in your saved crew** can change
+  and rolls for the raid plan. **Everyone in your crew** (friends you added, and anyone in your group
+  running Poogey Tools) can change
   it: add reserves and drops, run a roll and save who won. Changes reach
   the others a few seconds later, and when two people change the same
   thing the newest change wins. It only writes things down: it never gives, rolls for or disenchants an
@@ -1269,7 +1278,7 @@ has new ones; it never deletes anything from BugSack.
 ## Known limits
 
 - Raid loot: a saved result can't be changed. Changes travel only
-  between crew mates who saved each other and are online; someone your
+  between crew mates who are online (in your group with the addon, or added by each other); someone your
   friend saved but you didn't gets your changes through that friend, the next time that friend's list syncs.
   When the plan is ended or switched to another raid, the loot screen
   stops taking changes for that raid (History keeps it). Two crew mates

@@ -273,7 +273,7 @@ local function BuildHead()
         ns.Skin.Choose(self, options, function(key)
             if not ns.RaidPlan() then ns.RaidPlanSet({ raid = key }) end
         end)
-    end, { "Start a raid plan", "Choose a raid to share with your saved crew." }, nil, 22)
+    end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.
@@ -291,8 +291,8 @@ local function BuildHead()
         local c = Button(head, "", 70, function(self)
             if self.who and ns.CrewCommand then ns.CrewCommand("add " .. self.who, "/poogey crew") end
         end, function(self)
-            return self.who and { self.who .. " runs the addon", self.who .. " isn't in your crew, so they can't see the plan. "
-                .. "Click to add. They need to add you too." } or nil
+            return self.who and { self.who .. " runs the addon", "In your group, so they share the plan and loot with you until one of you leaves. "
+                .. "Click to add them to your crew for good. They need to add you too." } or nil
         end)
         c:Hide()
         head.chips[i] = c

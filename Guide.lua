@@ -167,7 +167,7 @@ local SECTIONS = {
             "Right-click a row to set their role or hide them.",
             "Change the whispers, and turn the auto-invite off, under *Setup* on the Group tab.",
             "Posts drop off after 20 minutes.",
-            "Raid crew: group members with the addon join by themselves; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
+            "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the small *Poogey Raid* addon (`/praid`). Your saved crew also reads your recruiting whispers (Group buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
             "Raid plan: *Start a raid plan* at the top of the tab (or */poogey raid hyjal 9pm*). The strip shows the count, roles and whose turn it is to post the ad. *Roster* lists who's coming; *Whispers* shows every crew conversation with a player.",
             "*/poogey raid post* posts the shared LFG ad once; */poogey raid offer <text>* sends your crew new Whisper wording for tonight.",

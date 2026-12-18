@@ -1,4 +1,5 @@
--- Raid loot for the full addon. Every saved crew mate with the plan can
+-- Raid loot for the full addon. Every crew mate with the plan (saved, or in
+-- your group running the addon) can
 -- change reserves, drops and results; changes travel between them as small
 -- crew messages (S2, D2, digest D0) and the newest change to a record wins.
 -- Saved separately from the expiring plan; rolls and loot previews are local.
@@ -282,8 +283,16 @@ local function Real()
     if type(p) ~= "table" or not Owner(p.id) or not ns.RaidInfo(p.raid) or L.RaidTest() then return end
     return Lookup(p), p
 end
+-- Who gets loot changes: saved crew mates and group members running the
+-- addon. A plan taken from a group you joined stays inside that group.
 local function Peers()
+    local st = ns.CrewStore()
+    local p = st and st.plan
+    if ns.CrewOnlineCrew then return ns.CrewOnlineCrew(type(p) == "table" and p.guest == true) end
     return ns.CrewOnlineSaved and ns.CrewOnlineSaved() or {}
+end
+local function Empty(run)
+    return not run or (next(run.drops) == nil and #run.picks == 0 and next(run.gone) == nil)
 end
 local pumpLast
 -- One message a second, to one crew mate at a time in turn, and only
@@ -456,9 +465,10 @@ function L.Sync()
     if n == 0 then return true, "No crew mates online to sync with." end
     return true, "Comparing loot lists with " .. n .. " crew mate" .. (n == 1 and "" or "s") .. ". Differences fill in over the next minute."
 end
--- Shared checks for everything received: saved crew only, for the plan held.
-local function Parse(text, kind, saved)
-    if not saved or #text > 255 then return end
+-- Shared checks for everything received: from saved crew or a group member
+-- with the addon (Crew.lua lets nobody else through), for the plan held.
+local function Parse(text, kind, saved, peer)
+    if not (saved or peer) or #text > 255 then return end
     local f = {}
     for part in (text .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = part end
     local st = ns.CrewStore()
@@ -467,8 +477,9 @@ local function Parse(text, kind, saved)
         or not Owner(p.id) or not ns.RaidInfo(p.raid) then return end
     return f, p
 end
-local function OnDigest(sender, name, text, saved)
-    local f, p = Parse(text, "D0", saved)
+local emptyAsk
+local function OnDigest(sender, name, text, saved, peer)
+    local f, p = Parse(text, "D0", saved, peer)
     local k = Name(sender)
     if not f or not k or #f < 7 or L.RaidTest() then return end
     local run = Lookup(p)
@@ -479,13 +490,20 @@ local function OnDigest(sender, name, text, saved)
         fullAt[k] = now
         Enqueue(name, Messages(run, p))
     end
+    -- Holding nothing yet (just joined): one crew mate's list is enough,
+    -- so ask only one of them a minute rather than all at once.
+    if Empty(run) then
+        if emptyAsk and now - emptyAsk < 60 then return end
+        if SendDigest(name) then emptyAsk = now end
+        return
+    end
     if not digestAt[k] or now - digestAt[k] > 60 then SendDigest(name) end
 end
 local function DropNumber(run, d)
     for i, x in pairs(run.drops) do if x == d then return i end end
 end
-local function OnDrops(_, _, text, saved)
-    local f, p = Parse(text, "D2", saved)
+local function OnDrops(_, _, text, saved, peer)
+    local f, p = Parse(text, "D2", saved, peer)
     local n = f and Number(f[4], 40)
     if not n or n < 10 then return end
     local run = Lookup(p, true)
@@ -527,8 +545,8 @@ local function OnDrops(_, _, text, saved)
         Changed()
     end
 end
-local function OnPicks(_, _, text, saved)
-    local f, p = Parse(text, "S2", saved)
+local function OnPicks(_, _, text, saved, peer)
+    local f, p = Parse(text, "S2", saved, peer)
     local n = f and Number(f[4], 40)
     if not n or n < 6 then return end
     local run = Lookup(p, true)
@@ -572,10 +590,16 @@ if ns.CrewRegister then
     ns.CrewRegister("D2", OnDrops)
     ns.CrewRegister("S2", OnPicks)
 end
--- A saved crew mate's addon was just heard: compare lists with them.
+-- A crew mate's addon was just heard (saved, or a group member's): if
+-- there is a list here, compare it with theirs. With nothing held, wait
+-- for their digest instead, so a newcomer isn't sent every list at once.
 if ns.CrewOnPeer then
-    ns.CrewOnPeer(function(name, saved)
-        if saved and not demo then SendDigest(name) end
+    ns.CrewOnPeer(function(name, saved, peer)
+        if not (saved or peer) then return end
+        local run, p = Real()
+        if not p or Empty(run) then return end
+        if p.guest and not (ns.CrewInGroup and ns.CrewInGroup(name)) then return end
+        SendDigest(name)
     end)
 end
 

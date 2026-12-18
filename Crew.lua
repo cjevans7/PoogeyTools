@@ -72,6 +72,7 @@ local pinged = {}       -- member key -> time() of our last whisper (for the off
 local inbound = {}      -- member key -> { minute, count }
 local extra = {}        -- 2-letter message kind -> handler (CrewRegister)
 local peerHooks = {}    -- CrewOnPeer callbacks
+local snapAt = {}       -- key -> time() the peer hooks last ran for them
 local whisperHooks = {} -- CrewOnWhisper callbacks
 local forgetHooks = {}  -- CrewOnForget callbacks
 local inboundExtra = {} -- like inbound, for other modules' messages (own budget)
@@ -528,12 +529,27 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
             lastReply[k] = time()
             Hello(sender, true)
         end
-        if not snapSent[k] or not wasOnline then
+        -- A hello on the party/raid channel means they just joined or
+        -- reloaded: they need everything again (at most once a minute).
+        local again = channel ~= "WHISPER" and reply ~= "1" and (not snapAt[k] or time() - snapAt[k] > 60)
+        if not snapSent[k] or not wasOnline or again then
             -- Only marked sent when it fit in the queue (a busy raid can
             -- fill it); otherwise their next hello tries again.
-            snapSent[k] = Snapshot(sender) and true or nil
-            if snapSent[k] then
-                for _, fn in ipairs(peerHooks) do pcall(fn, sender, Members()[k] ~= nil) end
+            local function Greet()
+                snapSent[k] = Snapshot(sender) and true or nil
+                if snapSent[k] then
+                    snapAt[k] = time()
+                    local saved = Members()[k] ~= nil
+                    for _, fn in ipairs(peerHooks) do pcall(fn, sender, saved, not saved) end
+                end
+                return snapSent[k]
+            end
+            -- Group members don't hello again by themselves (saved crew
+            -- ping every few minutes), so a full queue gets one retry.
+            if not Greet() and not Members()[k] then
+                C_Timer.After(20, ns.Safe(function()
+                    if not snapSent[k] and IsMember(sender) then Greet() end
+                end))
             end
         end
         Changed()
@@ -544,8 +560,10 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
         ForgetFrom(k)
     elseif extra[kind] and channel == "WHISPER" and Allow(k, 1, inboundExtra) then
         -- Another module's message (RaidPlan.lua). saved: on your saved
-        -- crew list, not just someone in your group.
-        extra[kind](k, sender, text, Members()[k] ~= nil)
+        -- crew list. peer: not saved, but in your group right now with
+        -- the addon (and the group switch on), or they'd not be here.
+        local saved = Members()[k] ~= nil
+        extra[kind](k, sender, text, saved, not saved)
     end
 end)
 
@@ -715,13 +733,13 @@ ns.On("RAID_ROSTER_UPDATE", RosterChanged)
 ---------------------------------------------------------------------------
 -- For other modules (RaidPlan.lua) that share the crew's connection
 ---------------------------------------------------------------------------
--- fn(fromKey, fromName, text, saved) for crew messages starting with
+-- fn(fromKey, fromName, text, saved, peer) for crew messages starting with
 -- `kind` (2 letters, not H1/C1/X1). Rate-limited like the rest.
 function ns.CrewRegister(kind, fn)
     if type(kind) == "string" and #kind == 2 and type(fn) == "function" then extra[kind] = fn end
 end
 
--- fn(name, saved) when a crew mate's addon is heard for the first time
+-- fn(name, saved, peer) when a crew mate's addon is heard for the first time
 -- (or again after a silence): the moment to send them a snapshot.
 function ns.CrewOnPeer(fn)
     if type(fn) == "function" then peerHooks[#peerHooks + 1] = fn end
@@ -741,6 +759,30 @@ function ns.CrewBroadcastSaved(msgs)
         if m[k] then
             if SendTo(to, msgs) then sent = sent + 1 else missed = missed + 1 end
         end
+    end
+    return sent, missed
+end
+
+-- Is this player in your party or raid right now?
+function ns.CrewInGroup(name)
+    return ns.API.InGroupWith(Short(name)) and true or false
+end
+
+-- Names of everyone who counts as crew and looks online: saved crew mates
+-- plus group members running the addon. groupOnly: only those in your group.
+function ns.CrewOnlineCrew(groupOnly)
+    local out = {}
+    for _, to in pairs((OnlineMembers())) do
+        if not groupOnly or ns.API.InGroupWith(Short(to)) then out[#out + 1] = to end
+    end
+    return out
+end
+
+-- Queue msgs to all of them.
+function ns.CrewBroadcastCrew(msgs, groupOnly)
+    local sent, missed = 0, 0
+    for _, to in ipairs(ns.CrewOnlineCrew(groupOnly)) do
+        if SendTo(to, msgs) then sent = sent + 1 else missed = missed + 1 end
     end
     return sent, missed
 end

@@ -37,7 +37,9 @@ Main areas (one line each; README has the detail):
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the small separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
   Its Loot view (full addon only) keeps reserves, drops, rolls and a
-  ten-raid history in `ns.db.raidLoot`. Every saved crew mate can edit;
+  ten-raid history in `ns.db.raidLoot`. Every crew mate can edit (saved,
+  or a group member running the addon: Crew.lua passes `saved` and `peer`
+  to handlers; RaidPlan.lua guards what a peer may do to the plan);
   records travel as crew messages S2 (reserves), D2 (drops) and D0 (a
   digest that triggers catch-up), and the record with more changes
   (`rev`, then `at`, then `by`) wins on every PC (README "Raid loot").
