@@ -238,11 +238,40 @@ end
 -- Demand: when a new buyer post reaches the Board, count which enchants it
 -- asks for. Ranking = demand, then catalogue order.
 ---------------------------------------------------------------------------
+-- Slot names buyers use, rewritten to the catalogue's own words so they're
+-- all interchangeable: wrist(s)/bracers = bracer, hands/glove = gloves,
+-- back/cape = cloak, neck/amulet = necklace, boot = boots. "Two hand" forms
+-- become "2h" first, so "2 hands" stays a weapon. A lone "hand" is left
+-- alone ("main hand", "off hand" are weapons). Text is lowercase.
+local BACK = "%f[%w]back%f[%W]"
+local SLOT_SYNONYMS = {
+    { "%f[%w]two[%s%-]*hand%a*", "2h" }, { "%f[%w]2[%s%-]*hand%a*", "2h" },
+    { "%f[%w]wrists?%f[%W]", "bracer" }, { "%f[%w]bracers%f[%W]", "bracer" },
+    { "%f[%w]hands%f[%W]", "gloves" }, { "%f[%w]glove%f[%W]", "gloves" },
+    { BACK, "cloak" }, { "%f[%w]capes?%f[%W]", "cloak" }, { "%f[%w]cloaks%f[%W]", "cloak" },
+    { "%f[%w]neck%f[%W]", "necklace" }, { "%f[%w]necklaces%f[%W]", "necklace" },
+    { "%f[%w]amulets?%f[%W]", "necklace" },
+    { "%f[%w]boot%f[%W]", "boots" },
+}
+-- keepBack: leave "back" as it is. Used for the "other slot named" check,
+-- where a plain-English "back in 5" mustn't count as a cloak.
+local function Canon(text, keepBack)
+    for _, s in ipairs(SLOT_SYNONYMS) do
+        if not (keepBack and s[1] == BACK) then text = text:gsub(s[1], s[2]) end
+    end
+    return text
+end
+-- For the recipe search (TradeMats.lua).
+function ns.EnchantSlotWords(text)
+    if type(text) ~= "string" then return "" end
+    return Canon(text:lower())
+end
+
 local keyPatterns = {}   -- word -> whole-word pattern
 local function HasWord(text, word)
     local p = keyPatterns[word]
     if not p then
-        p = ns.TradeWordPattern(word)
+        p = ns.TradeWordPattern(Canon(word))
         keyPatterns[word] = p
     end
     return text:find(p) ~= nil
@@ -275,6 +304,7 @@ local SLOT_WORDS = {
     weapon = { "weapon" }, ["2h weapon"] = { "2h" }, boots = { "boots", "boot" },
     bracer = { "bracer", "bracers" }, gloves = { "gloves", "glove" },
     chest = { "chest" }, cloak = { "cloak" }, shield = { "shield" },
+    necklace = { "necklace" },
 }
 local function OtherSlotNamed(text, e)
     local own = (e.name:match("^Enchant (.-) %- ") or ""):lower()
@@ -306,12 +336,14 @@ end
 -- resolve: apply Resolve (Board/Request tags and Demand asks); the ad's
 -- own demand ranking leaves it off, so it keeps ranking what the ad lists.
 local function MatchText(text, entries, resolve)
+    local slotText = Canon(text, true)
+    text = Canon(text)
     local hits, popularHit = {}, false
     for _, e in ipairs(entries) do
         if e.extra and popularHit then break end
         for _, key in ipairs(e.keys) do
             local all = #key > 0
-            if all and key[1]:find("^%d+$") and OtherSlotNamed(text, e) then all = false end
+            if all and key[1]:find("^%d+$") and OtherSlotNamed(slotText, e) then all = false end
             for _, word in ipairs(key) do
                 if not HasWord(text, word) then all = false; break end
             end
@@ -398,9 +430,14 @@ local function Aliases()
     return s.recipeAliases
 end
 
+-- Both sides in slot words (Canon), so "+10 wrists" learned still matches
+-- "+10 bracers" and the other way round. `text` must already be Canon'd.
+local canonKeys = {}   -- learned name -> its Canon form
 local function AliasMatches(text, key)
     local any = false
-    for w in key:gmatch("%S+") do
+    local ck = canonKeys[key]
+    if not ck then ck = Canon(key); canonKeys[key] = ck end
+    for w in ck:gmatch("%S+") do
         if not HasWord(text, w) then return false end
         any = true
     end
@@ -438,7 +475,7 @@ end
 -- lowercased text): you took that guess out of the basket. Returns how many.
 function ns.RecipeAliasForget(recipe, plain)
     if type(recipe) ~= "string" or type(plain) ~= "string" or not ns.db then return 0 end
-    local text, n = plain:gsub("%b[]", " "), 0
+    local text, n = Canon((plain:gsub("%b[]", " "))), 0
     local list = Aliases()
     for k, v in pairs(list) do
         if type(k) == "string" and type(v) == "table" and v.r == recipe and AliasMatches(text, k) then
@@ -538,8 +575,11 @@ function ns.EnchantsIn(plain)
     local entries, any = AllEntries(), false
     local function Match(part)
         local hit, slots = false, {}
+        -- Slot words made the same once per clause, for the learned names
+        -- (MatchText does its own, keeping "back" out of the slot check).
+        local canonPart = Canon(part)
         for _, a in ipairs(aliases) do
-            if AliasMatches(part, a[1]) then
+            if AliasMatches(canonPart, a[1]) then
                 Add(a[2])
                 slots[Slot(a[2])] = true
                 hit = true

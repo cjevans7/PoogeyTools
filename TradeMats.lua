@@ -223,7 +223,11 @@ function ns.EnchantRecipeSearch(query, max)
     local words, numbers = {}, {}
     -- Little words people type ("+10 to bracers") are skipped.
     local filler = { to = true, ["for"] = true, on = true, the = true, a = true, an = true, of = true, ["in"] = true }
-    for w in tostring(query or ""):lower():gmatch("%S+") do
+    -- Slot names are interchangeable ("wrist" finds bracers, "hands" gloves,
+    -- "back" cloaks, "neck" necklaces): TradeAds.lua rewrites them.
+    local q = tostring(query or ""):lower()
+    if ns.EnchantSlotWords then q = ns.EnchantSlotWords(q) end
+    for w in q:gmatch("%S+") do
         local n = w:match("^%+?(%d+)%%?$")
         if n then numbers[#numbers + 1] = tostring(tonumber(n))
         elseif not filler[w] then words[#words + 1] = w end
