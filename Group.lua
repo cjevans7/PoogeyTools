@@ -618,8 +618,7 @@ end
 -- seconds sends nothing more.
 local function Send(p, which)
     if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then
-        ns.Print(Short(p.name) .. " is a test player: nothing was sent.")
-        SetStatus(p, "whispered")
+        if ns.RaidTestWhisper then ns.RaidTestWhisper(p.name, Fill(Text(which), p), which) end
         return
     end
     local now = GetTime()
@@ -674,6 +673,14 @@ local function PostFor(name)
     return k and posts[k] or nil
 end
 
+function ns.GroupTestReply(name, text)
+    local p = PostFor(name)
+    if not p or p.src ~= "test" then return end
+    p.reply = text
+    SetStatus(p, "replied")
+    Changed()
+end
+
 -- Words that make a whisper about grouping up: "can heal for brd, inv?"
 local GROUP_WORDS = Compile({ "inv", "invite", "group", "grp", "spot", "room", "join", "run", "party" })
 local CORE_ROLES = Compile({ "tank", "tanks", "heal", "heals", "healer", "dps" })
@@ -720,6 +727,7 @@ end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if type(text) ~= "string" or type(sender) ~= "string" or AnySecret(text, sender) then return end
+    if ns.RaidLoot and ns.RaidLoot.IsReserveText(text) then return end
     if not ns.GroupContact(sender) then
         local guid = select(10, ...)
         if not AnySecret(guid) then OnWhisper(text, sender, guid) end
@@ -976,6 +984,14 @@ local function SetRecruitRole(p, role)
     if ns.RaidSetRole then ns.RaidSetRole(p.name, role) end
 end
 
+local function OpenWhisper(p)
+    if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then
+        if ns.GroupRaidOpenTalk then ns.GroupRaidOpenTalk(p.name) end
+        return
+    end
+    ns.API.OpenWhisper(p.name)
+end
+
 local MENU = {
     { label = function() return "Whisper my line" end,
       run = function(p) Send(p, p.kind == "lfm" and "join" or "offer") end,
@@ -985,10 +1001,7 @@ local MENU = {
       run = function(p) Send(p, "exp") end,
       tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" .. CrewTipLine(p) end },
     { label = function() return "Open a whisper" end,
-      run = function(p)
-          if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then ns.Print(Short(p.name) .. " is a test player.") return end
-          ns.API.OpenWhisper(p.name)
-      end,
+      run = OpenWhisper,
       tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). A small box opens: type and press Enter." end },
     { label = function() return "Invite" end,
       ok = function(p) return not ns.API.InGroupWith(p.name) end,
@@ -1196,8 +1209,7 @@ local function MakeRow(parent, i)
         if not p then return end
         if mouse == "RightButton" then OpenMenu(p) return end
         if IsShiftKeyDown and IsShiftKeyDown() then
-            if ns.IsTestPlayer and ns.IsTestPlayer(p.name) then ns.Print(Short(p.name) .. " is a test player.") return end
-            ns.API.OpenWhisper(p.name)
+            OpenWhisper(p)
             return
         end
         -- A crew mate asked them in the last 15 minutes: the first click
@@ -1218,6 +1230,7 @@ local function MakeRow(parent, i)
         if not p then return nil end
         local which = p.kind == "lfm" and "join" or "offer"
         local lines = { "Whisper " .. Short(p.name), "Sends right now:\n\"" .. Fill(Text(which), p) .. "\"" }
+        if p.src == "test" then lines[2] = "Practice a conversation locally. Nothing is sent." end
         local mate = ns.CrewRecent and ns.CrewRecent(p.name)
         if mate then
             lines[#lines + 1] = "|cffffa000" .. ns.CrewDescribe(mate) .. ". The first click only warns; click again to send.|r"

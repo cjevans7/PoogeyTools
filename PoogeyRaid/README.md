@@ -34,11 +34,22 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    to archive them for everyone.
 4. **Crew settings** (top right of the window) has your crew's names and
    what you share with them, the same switches as Poogey Tools.
-5. To try it alone: `/praid raid test` adds made-up players (nothing is
-   ever sent to them), `/praid loot test` practises loot. Add `off` to
-   remove them. Raid test adds samples to your current screens. Posting
-   an ad and editing the plan still affect your real crew. In Loot, enter
-   missed rolls before the three-minute timer ends.
+5. `/praid raid test` adds made-up players. Whisper **Fakeleader** under
+   **Groups** and reply `DPS` to try a private practice conversation.
+   Ads, real players and plan changes are still live. `/praid loot test`
+   opens a sample drop. Click **Start roll**, then **Simulate**. Shift-click
+   **Simulate** on a fresh round to force a tie, then **Reroll** and
+   **Simulate**. Add `off` to each test command to leave it.
+
+In a real group **Start roll** and **Reroll** post the item and rules in
+raid or party chat. **Announce** repeats the request. Enter missed rolls
+within three minutes. **Lock** and **Unlock** announce reserve changes.
+After unlocking, click **Take !sr** to collect picks again.
+
+Group members and players marked Coming can whisper `!srs` for all soft
+reserves, `!mysr` for their own or `!srs Kel` for Kel's, even while locked.
+Click **Reply** in **Loot** > **Reserves** to answer privately, then **Next**
+for additional pages. Replies include how long ago reserves last changed.
 
 Your crew has to be in your guild or your group, or online with the addon,
 to swap news. Who-whispered-whom is forgotten after 2 hours.

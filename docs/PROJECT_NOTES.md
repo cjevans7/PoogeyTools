@@ -58,8 +58,12 @@ Main areas (one line each; README has the detail):
   typed text (`L.ItemVal`: lowercase, no punctuation, 3 to 40 letters)
   in the same record field. K2 carries the reserve lock (`run.lock`,
   newest wins, sent beside each digest, not part of it). Chat posts
-  (`L.Announce`, `L.Tell`, `L.Post`) happen only from a click; `!sr`
-  whispers are never answered.
+  for roll starts, rerolls, locks and unlocks come from the initiating
+  click only. Crew sync never repeats them. `!sr` submits a pick.
+  `!srs`, `!mysr` and `!srs Name` queue local requests for a manual
+  reply, one page per click. Last reserve change uses picks and removals.
+  RaidTest.lua keeps interactive replies in memory. Loot practice uses
+  the normal roll checks and previews announcements locally.
 - **Guide tab** and **Settings tab** (every setting on one page).
 - Background helpers: account-to-account sync, PC-to-PC sync, update
   notices, auto-update, error reports (`/poogey errors`), movable game

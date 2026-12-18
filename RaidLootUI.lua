@@ -177,8 +177,8 @@ local function BuildInputs()
     Button(f, 445, 0, 70, "Post list", "Post every reserve in raid or party chat: each item with who reserved it, in as few lines as fit (8 at most). Anyone in the crew can click it. Never posts in practice.", function()
         Say(L.Post(run))
     end)
-    ui.lock = Button(f, 518, 0, 62, "Lock", "Lock the reserves for your whole crew: nobody adds, removes or imports one, and !sr whispers stop being taken, until someone clicks Unlock. Rolls and results still work.", function()
-        Say(L.Lock(run, not L.Locked(run)))
+    ui.lock = Button(f, 518, 0, 62, "Lock", "Lock or unlock reserves for your crew and announce the change in raid or party chat. Lookups still work. After unlocking, click Take !sr to collect again. Practice gives a private preview.", function()
+        Say(L.ToggleLockFromButton(run))
     end)
 
     f = Bar(54, true)
@@ -190,11 +190,14 @@ local function BuildInputs()
             ui.item:SetText("")
         else ns.Print(why) end
     end)
-    ui.start = Button(f, 92, 0, 82, "Start roll", "Watch chat for /roll on the selected drop for three minutes. Posts nothing by itself: click Announce to ask for rolls. Stops taking !sr whispers. After a tie this says Reroll: only the tied players roll again.", function()
+    ui.start = Button(f, 92, 0, 82, "Start roll", "Announce this drop and the roll rules in raid or party chat. Watch rolls for three minutes and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", function()
         local a = L.Active(run)
-        Say(L.Begin(run, picked, a ~= nil))
+        Say(L.StartFromButton(run, picked, a ~= nil))
     end)
-    ui.announce = Button(f, 178, 0, 86, "Announce", "Post one line in raid or party chat asking for rolls on this drop. Never posts in practice.", function() Say(L.Announce(run)) end)
+    ui.announce = Button(f, 178, 0, 86, "Announce", "Repeat the roll request in raid or party chat. Wait four seconds between posts.", function() Say(L.Announce(run)) end)
+    ui.simulate = Button(f, 178, 0, 86, "Simulate", "Roll for eligible practice players who haven't rolled yet. Shift-click in a fresh round to force a tie. Nothing goes to chat.", function()
+        Say(L.Simulate(run, IsShiftKeyDown and IsShiftKeyDown()))
+    end)
     ui.roller = Button(f, 268, 0, 120, "Player", "Pick someone in your group, to type their roll in or to give them the drop without a roll. During a roll, Award goes to the highest roll.", Who)
     ui.value = kit.edit(f, 62, 7)
     ui.value:SetPoint("TOPLEFT", 396, -1)
@@ -281,6 +284,9 @@ local function ShowPage(tab)
     page = tab
     ui.scroll:SetVerticalScroll(0)
     if tab == "history" then history = run or L.Runs()[1] end
+end
+function ns.ShowPracticeRolls()
+    if ui and L.Demo() then ShowPage("drops") end
 end
 function ns.BuildRaidLoot(parent, helpers)
     kit = helpers
@@ -373,6 +379,10 @@ local function Reserves()
     local k = run.lock
     Row((L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. k.by) or "") .. "|r: no changes until someone clicks Unlock")
         or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r" or "Open")) .. "   " .. limit .. " each   " .. #missing .. " still to pick")
+    for _, q in ipairs(L.Requests(run)) do
+        Row(q.label, q.page == 1 and "Reply" or ("Next " .. q.page),
+            function() Say(L.Reply(q)) end, "Whisper one page of soft reserves to " .. q.sender .. ". Click again for each remaining page. Requests expire after ten minutes.", q)
+    end
     for _, a in ipairs(L.Asks(run)) do
         Row(a.name .. " asked for " .. L.Show(a.item) .. "   |cffffd100not on the loot list|r", "Add as typed",
             function() Say(L.Answer(a, true)) end, "Reserve it for them exactly as they wrote it. If it was a typo, leave it: the line goes away after ten minutes.", a)
@@ -404,7 +414,10 @@ local function Drops()
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.start:SetEnabled(not a or tied)
     ui.addRoll:SetEnabled(a ~= nil and not a.closed)
+    ui.announce:SetShown(not L.Demo())
     ui.announce:SetEnabled(a ~= nil and not a.closed and not L.Demo())
+    ui.simulate:SetShown(L.Demo())
+    ui.simulate:SetEnabled(a ~= nil and not a.closed)
     local d = run.drops[picked]
     if not d or d.result then
         ui.round:SetText("Select a drop below.")
@@ -416,6 +429,12 @@ local function Drops()
         elseif leaders[1] then status = status .. "   Leading: " .. leaders[1] .. "  " .. a.rolls[leaders[1]].roll
         else status = status .. "   " .. L.Show(d.item) end
         ui.round:SetText(status)
+        if L.Demo() then
+            if tied then Row("Tie! Click Reroll, then Simulate for the tied players.")
+            elseif not a then Row("Click Start roll, then Simulate. Shift-click Simulate to practice a tie.")
+            elseif not leaders[1] and not a.closed then Row("Click Simulate for practice rolls, or pick a player and add a roll by hand.")
+            elseif leaders[1] then Row("Click Award to record the winner in practice History.") end
+        end
         if a and a.mode == "Tie" then Row("Only these roll again: " .. table.concat(a.names, ", ")) end
         if #names > 0 then Row(MODE[mode] .. "   " .. table.concat(names, ", ")) end
         if a then
@@ -447,7 +466,10 @@ local function Drops()
             end, "Select this drop, to roll on it or save its result.", drop, drop.item)
         end
     end
-    if pending == 0 then Row("Click Last loot for what just dropped, or pick a boss and an item above. Then click Add drop.") end
+    if pending == 0 then
+        if L.Demo() then Row("See History for results. Pick a boss and item, then click Add drop to practice again.")
+        else Row("Click Last loot for what just dropped, or pick a boss and an item above. Then click Add drop.") end
+    end
 end
 
 local function History()
@@ -506,7 +528,7 @@ function ns.RefreshRaidLoot()
     local a = L.Active(run)
     local status = "Start a plan, or try " .. (ns.LOOT_CMD or "/poogey loot") .. " test"
     if L.Demo() then status = "|cffffd100Practice|r   " .. (ns.LOOT_CMD or "/poogey loot") .. " test off to leave"
-    elseif L.RaidTest() then status = "Raid test is on: no loot is recorded"
+    elseif L.RaidTest() then status = "Raid test is on. Practice rolls with " .. (ns.LOOT_CMD or "/poogey loot") .. " test"
     elseif plan then
         status = ns.RaidInfo(plan.raid).short .. "   " .. "Anyone in your crew can change this"
         if L.Open(run) then status = status .. "   |cff40ff40Taking !sr whispers|r" end

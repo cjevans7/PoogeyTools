@@ -990,9 +990,12 @@ characters in, or straight away from your other account once linked.
   - `test` fills the Raid Builder tab with made-up players to try the screens
     with nobody online: [TEST] posts on Find people, two made-up crew mates
     (Fakekel, Fakedupp) who "asked" some of them, their conversations on
-    Whispers and, if a plan is on, roster marks. Nothing is ever whispered,
-    invited or sent to your crew about them. `test off` removes them and
-    clears any open test reply. This adds examples to your current screens.
+    Whispers and, if a plan is on, roster marks. Click **Whisper** on a
+    [TEST] post for a scripted reply. Try **Groups** > **Fakeleader**,
+    then type `DPS` in Whispers. Fakeheals declines and Fakedruid asks
+    about the time. Your practice messages stay on this PC until a reload,
+    another test or `test off`. No whispers or invites go to fake players.
+    `test off` removes the samples. Real players still appear alongside them.
     **Post ad** and changes to the raid plan itself are still real.
   - A plan is forgotten 12 hours after its last change.
 - **Raid loot** (Raid Builder tab > **Loot**, or `/poogey loot`): reserves, drops
@@ -1017,6 +1020,13 @@ characters in, or straight away from your other account once linked.
       are not guessed). Nothing is whispered back: your chat says what
       was added. A name that fits several items adds nothing and chat
       lists them, so you can ask which one.
+    - **Ask about soft reserves.** Group members and players marked Coming
+      can whisper `!srs` for all soft reserves, `!mysr` for their own or
+      `!srs Kel` for Kel's. These work even when locked or **Take !sr** is
+      off. In **Loot** > **Reserves**, click **Reply** to whisper the
+      answer to the sender. Click **Next** for each extra page. Requests
+      expire after ten minutes. Replies show how long ago the list or
+      that player's reserves last changed, including removals.
     - **Typed items:** a name that isn't on the raid's loot list (the
       list is behind, or it's something like Onyxia's scales) can still
       be reserved or hard reserved: type it in the item box (3 to 40
@@ -1033,20 +1043,22 @@ characters in, or straight away from your other account once linked.
       are locked. **Post list** posts every reserve, each item with who
       reserved it, in up to 8 lines. Anyone in the crew can click either,
       whenever they like; nothing is posted by itself.
-    - **Lock** closes the reserves for your whole crew: nobody adds,
-      removes or imports one and `!sr` whispers stop being taken, until
-      someone in the crew clicks **Unlock**. Rolls and results still
-      work while locked.
+    - **Lock** stops adding, removing or importing reserves for the whole
+      crew. **Lock** and **Unlock** announce the change in raid or party
+      chat. These posts, **Announce** and **Post list** show how long ago
+      reserves last changed. Rolls still work while locked. After unlocking,
+      click **Take !sr** to collect picks by whisper again.
     The list shows who still has to pick and items more than one player
     wants.
   - **Drops & rolls:** **Last loot** lists the rare and better items from
     the last corpse you looted; pick one (or a boss and item) and click
-    **Add drop**, once per copy. **Start roll** watches chat for three
+    **Add drop**, once per copy. **Start roll** announces the item and
+    roll rules in raid or party chat, then watches chat for three
     minutes: `/roll 100` is main spec, `/roll 99` is off spec, main spec
     beats off spec, a player's first roll counts. On a reserved item only
-    the players who reserved it can roll. Nothing is posted unless you
-    click **Announce** (one line in raid or party chat). A tie turns the
-    button into **Reroll** for the tied players. When the three minutes
+    the players who soft reserved it can roll. **Announce** repeats the
+    request. A tie turns the button into **Reroll**, which announces a
+    new round for the tied players. When the three minutes
     are up no more rolls are taken, but the ones made stay until you
     click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
     roll chat missed next to **Add roll** before the three minutes end. Outside a roll, pick a
@@ -1064,9 +1076,14 @@ characters in, or straight away from your other account once linked.
     as `ItemId,Name` (a first line naming the columns is fine), or copy
     yours out. If one line is wrong nothing is added. Typed items have
     no number, so they are left out of the copy.
-  - `/poogey loot test` opens a practice raid with made-up players: it
-    saves nothing, sends nothing and ignores chat. `/poogey loot test
-    off` leaves it.
+  - `/poogey loot test` opens **Drops & rolls** with a sample drop.
+    Click **Start roll** and **Simulate** to roll for eligible fake
+    players. You can use **Add roll** first to give someone a specific
+    roll. To force a tie, Shift-click **Simulate** on a fresh round,
+    then click **Reroll** and **Simulate**. Click **Award** and **Save**
+    to see the result in **History**. Practice ignores chat and previews
+    roll and lock announcements privately. `/poogey loot test off`
+    discards practice results. The raid and loot tests end separately.
 - **Settings:** the **Settings** tab of the main window (`/poogey config`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
   Poogey Tools, which has a button that opens it). Click **Jump to section**
@@ -1308,7 +1325,8 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
 | `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
-| `/poogey loot [test\|test off]` | Open Raid Builder > Loot (reserves, drops, rolls and history for the raid plan); `test` starts a practice raid with made-up players, `test off` leaves it |
+| `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
+| `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
@@ -1335,7 +1353,10 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
-- Raid loot: a saved result can't be changed. Changes travel only
+- Raid loot: if a roll starts too soon after another post, it still
+  takes rolls. Wait four seconds between posts and click **Announce**
+  to retry. **Lock** or **Unlock** clicked within four seconds of
+  another post still changes the lock but isn't announced. A saved result can't be changed. Changes travel only
   between crew mates who are online (in your group with the addon, or added by each other); someone your
   friend saved but you didn't gets your changes through that friend, the next time that friend's list syncs.
   When the plan is ended or switched to another raid, the loot screen

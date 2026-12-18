@@ -981,6 +981,104 @@ local function Quote(v)
     if #s > 40 then s = s:sub(1, 40):gsub("[\128-\255]+$", "") .. "..." end
     return '"' .. s .. '"'
 end
+
+-- Removed picks also count. A lock change has its own timestamp and
+-- must not make the list of picks look newer than it is.
+local function LastChange(run, player)
+    local at = 0
+    for _, r in ipairs(run.picks) do
+        if not player or player == r.name then at = math.max(at, r.at or 0) end
+    end
+    for key, g in pairs(run.gone or {}) do
+        if not player or player == key:match("^([^:]+):") then at = math.max(at, g.at or 0) end
+    end
+    if at == 0 then return "No reserve changes yet" end
+    local age = math.max(0, time() - at)
+    local ago = age < 60 and (age .. "s ago") or age < 3600 and (math.floor(age / 60) .. "m ago")
+        or (math.floor(age / 3600) .. "h " .. math.floor(age / 60 % 60) .. "m ago")
+    return "Last reserve change " .. ago
+end
+
+-- These whispers aren't recruitment replies ("!srs Inv" must never
+-- auto-invite the sender). Keep outgoing reports out of crew chat too.
+function L.IsReserveText(text)
+    local word = strtrim(Text(text)):lower():match("^%S+")
+    return word == "!sr" or word == "!srs" or word == "!mysr" or word == "[sr]"
+end
+
+-- Read-only requests stay on this PC for ten minutes, including while
+-- reserves are locked. One click answers one page to the original sender.
+local requests, lastAnswer = {}, nil
+function L.Requests(run)
+    if not run or Testing() then return {} end
+    for i = #requests, 1, -1 do
+        local q = requests[i]
+        if q.run ~= run or GetTime() - q.at >= 600 then table.remove(requests, i) end
+    end
+    return requests
+end
+
+local function Request(sender, name, player)
+    local run, _, edit = L.Current(true)
+    if not run or not edit or not L.Members()[name] then return end
+    for _, q in ipairs(L.Requests(run)) do
+        if q.sender == sender and q.player == player then return end
+    end
+    if #requests >= 40 then return end
+    local what = player and (player .. "'s SRs") or "all SRs"
+    requests[#requests + 1] = { run = run, sender = sender, player = player, at = GetTime(),
+        label = name .. " asked for " .. what, page = 1 }
+    ns.Print(name .. " asked for " .. what .. ". Click Reply in Loot > Reserves.")
+    Changed()
+end
+
+local function Pages(run, player)
+    local entries = {}
+    for _, r in ipairs(run.picks) do
+        if not r.hard and (not player or player == r.name) then
+            local item = L.Label(r.item)
+            if #item > 120 then item = "Item #" .. tostring(r.item) end
+            entries[#entries + 1] = (player and "" or (r.name .. " ")) .. "[" .. item .. "]"
+        end
+    end
+    table.sort(entries)
+    local pages = {}
+    local line = ""
+    for _, entry in ipairs(entries) do
+        if #line + #entry + 2 > 158 then
+            pages[#pages + 1], line = line, ""
+        end
+        line = line == "" and entry or line .. ", " .. entry
+    end
+    pages[#pages + 1] = line ~= "" and line or "None"
+    return pages
+end
+
+function L.Reply(q)
+    if Testing() or not q or not Writable(q.run) then return nil, "No active raid for this request." end
+    local index
+    for i, pending in ipairs(L.Requests(q.run)) do if q == pending then index = i end end
+    if not index then return nil, "That request has expired." end
+    if not L.Members()[Name(q.sender)] or ns.IsTestPlayer(q.sender) then
+        table.remove(requests, index)
+        return nil, "That player is no longer in the group or marked Coming."
+    end
+    if lastAnswer and GetTime() - lastAnswer < 0.7 then return nil, "Wait a moment before replying again." end
+    local pages = Pages(q.run, q.player)
+    local sig = table.concat(pages, "\n")
+    if sig ~= q.sig then q.page, q.sig = 1, sig end
+    local part = #pages > 1 and (" " .. q.page .. "/" .. #pages) or ""
+    local text = "[SR] " .. (q.player or "All") .. part .. ": " .. pages[q.page] .. ". " .. LastChange(q.run, q.player)
+    if #text > 250 then return nil, "That reply is too long." end
+    local ok, sent = pcall(api.SendChat, text, "WHISPER", nil, q.sender)
+    if not ok or sent == false then return nil, "Couldn't whisper the reserve list. Try again." end
+    lastAnswer = GetTime()
+    if q.page == #pages then table.remove(requests, index)
+    else q.page = q.page + 1 end
+    Changed()
+    return true
+end
+
 -- Typed !sr requests that fit nothing on the loot list: the Reserves page
 -- lists them with an "Add as typed" button. Kept here only, ten minutes.
 local asks = {}
@@ -1008,7 +1106,17 @@ function L.Answer(ask, add)
     end
 end
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
-    if not collecting or Testing() then return end
+    if Testing() then return end
+    local query = strtrim(Text(text)):lower()
+    local other = query:match("^!srs%s+([^%s%-]+)$")
+    if query == "!mysr" or query == "!srs" or (other and Name(other)) then
+        local name = Name(sender)
+        if name and not ns.IsTestPlayer(sender) then
+            Request(sender, name, query == "!mysr" and name or Name(other))
+        end
+        return
+    end
+    if not collecting then return end
     local value = Text(text):match("^%s*![Ss][Rr]%s+(.+)$")
     if not value then return end
     local name = Name(sender)
@@ -1174,6 +1282,33 @@ function L.Roll(run, player, roll, max)
     Changed()
     return true
 end
+-- Practice only. Use the same eligibility, timer and first-roll checks
+-- as a roll entered by hand. Never call the game's /roll command.
+function L.Simulate(run, tie)
+    if not demo or run ~= demo then return nil, "Simulated rolls are for practice only." end
+    local a = L.Active(run)
+    if not a then return nil, "Click Start roll first." end
+    if a.closed then return nil, "Rolling closed. Stop the roll to start again." end
+    local names = {}
+    for name in pairs(L.Members(true)) do
+        if not a.rolls[name] and (a.mode == "MS/OS" or a.allow[name]) then
+            names[#names + 1] = name
+        end
+    end
+    if tie and (next(a.rolls) or #names < 2) then
+        return nil, "To practice a tie, start a fresh round with at least two eligible players."
+    end
+    if #names == 0 then return nil, "No eligible players left to roll." end
+    table.sort(names)
+    for i, name in ipairs(names) do
+        local max = a.mode == "MS/OS" and name == "Fakemage" and not tie and 99 or 100
+        local roll = tie and (i <= 2 and 90 or 65) or math.random(1, max)
+        local ok, why = L.Roll(run, name, roll, max)
+        if not ok then return nil, why end
+    end
+    return true
+end
+
 -- "Name rolls 87 (1-100)" in the game's own language (RANDOM_ROLL_RESULT),
 -- English if that string is missing or has numbered placeholders.
 local rollPattern
@@ -1192,30 +1327,73 @@ ns.On("CHAT_MSG_SYSTEM", function(_, msg)
     local n, v, low, max = Text(msg):match(RollPattern())
     if n and low == "1" then L.Roll(active.run, n, tonumber(v), tonumber(max)) end
 end)
+local function RollMessage(a)
+    local id = a.run.drops[a.i].item
+    local label = "[" .. L.Label(id) .. "]"
+    local item = links[id] or label
+    local rules = "Main spec /roll 100, off spec /roll 99."
+    if a.mode ~= "MS/OS" then
+        rules = a.mode == "Tie" and "Reroll /roll 100, tied players only" or "Soft reserves only, /roll 100"
+        local names = ": " .. table.concat(a.names, ", ")
+        if #item + 3 + #rules + #names > 250 then item = label end
+        if #item + 3 + #rules + #names <= 250 then rules = rules .. names end
+    end
+    return item .. " - " .. rules
+end
+
+local function PostLine(msg)
+    if Testing() or not api.InGroup() then return nil, "No live group to announce to." end
+    if #msg > 250 then return nil, "That message is too long to post." end
+    local ok, sent = pcall(api.SendChat, msg, api.InRaid() and "RAID" or "PARTY")
+    if not ok or sent == false then return nil, "Could not post to group chat." end
+    return true
+end
+
 function L.Announce(run)
     local a = L.Active(run)
     if Testing() then return nil, "Practice never posts to chat." end
     if not a or not api.InGroup() then return nil, "Start a roll first, in a group." end
     if a.closed then return nil, "Rolling closed. Start a new roll before announcing." end
     if a.limit ~= L.Limit(Writable(run)) then return nil, "The number of reserves each changed. Stop this roll first." end
-    if lastPost and GetTime() - lastPost < 4 then return nil, "Wait a moment before posting again." end
+    if lastPost and GetTime() - lastPost < 4 then return nil, "Wait four seconds between announcements." end
     local d = run.drops[a.i]
-    local item = links[d.item] or (L.Known(d.item) and ("[" .. L.Known(d.item) .. "]"))
-    if not item then return nil, "The item's name is still loading. Try again in a moment." end
-    local msg = item .. " - "
-    if a.mode == "MS/OS" then msg = msg .. "Main spec /roll 100, off spec /roll 99."
-    else
-        local names = table.concat(a.names, ", ")
-        msg = msg .. a.mode .. " only: /roll 100. "
-        if #msg + #names <= 250 then msg = msg .. names end
+    if not d or (not links[d.item] and not L.Known(d.item)) then
+        return nil, "The item's name is still loading. Try again in a moment."
     end
-    if #msg > 250 then return nil, "That message is too long to post." end
     lastPost = GetTime()
-    api.SendChat(msg, api.InRaid() and "RAID" or "PARTY")
+    return PostLine(RollMessage(a))
+end
+
+-- Only a direct click starts a public announcement. No timer retries.
+function L.StartFromButton(run, i, tie)
+    local ok, why = L.Begin(run, i, tie)
+    if not ok then return nil, why end
+    if demo then return true, "Practice preview: " .. RollMessage(active) end
+    if not api.InGroup() then return true, "Roll started locally. Join a group to announce it." end
+    local posted, reason = L.Announce(run)
+    if not posted then return true, "Roll started without a post. " .. reason .. " Click Announce to retry." end
     return true
 end
 
--- Reserve announcements. Both post only from a click, never by themselves.
+-- Receiving a crew mate's lock never echoes it back into chat.
+function L.ToggleLockFromButton(run)
+    local on = not L.Locked(run)
+    local ok, why = L.Lock(run, on)
+    if not ok then return nil, why end
+    local msg = (on and "Reserves locked. No more changes. " or "Reserves unlocked. ") .. LastChange(run)
+    if demo then return true, "Practice preview: " .. msg end
+    if not api.InGroup() then return true, why end
+    -- Same four-second gap as every other post: fast clicks change the
+    -- lock but don't fill raid chat.
+    if lastPost and GetTime() - lastPost < 4 then
+        return true, tostring(why) .. " Not announced in chat: too soon after the last post."
+    end
+    lastPost = GetTime()
+    local sent, err = PostLine(msg)
+    if not sent then return true, why .. " " .. err end
+    return true, why
+end
+
 -- Tell: one line saying reserves are open (and how to whisper one in) or
 -- locked. Opening them this way also starts taking !sr whispers here.
 function L.Tell(run)
@@ -1246,8 +1424,11 @@ function L.Tell(run)
             .. ":  !sr  and the item name or link, one item per whisper. " .. soft .. " in so far."
     end
     lastPost = GetTime()
-    api.SendChat(msg, api.InRaid() and "RAID" or "PARTY")
-    return true
+    msg = msg .. " " .. LastChange(run) .. "."
+    -- Say whom to whisper: a lookup typed in raid chat reaches nobody.
+    local hint = " To look up, whisper " .. (Me() or "me") .. ": !srs, !mysr or !srs Name."
+    if #msg + #hint <= 250 then msg = msg .. hint end
+    return PostLine(msg)
 end
 -- Post: the whole reserve list, an item and its players at a time, in as
 -- few lines as fit (8 at most), a line every second and a half.
@@ -1284,7 +1465,7 @@ function L.Post(run)
         return L.Label(a.item) < L.Label(b.item)
     end)
     local lines = {}
-    local cur = (L.Locked(run) and "Reserves (locked): " or "Reserves so far: ")
+    local cur = (L.Locked(run) and "Reserves (locked). " or "Reserves so far. ") .. LastChange(run) .. ": "
     local left = 0
     for _, e in ipairs(order) do
         table.sort(e.names)
@@ -1373,15 +1554,16 @@ function L.Demo() return demo ~= nil end
 ns.AddCommand("loot", "open Raid Builder > Loot; test starts a private practice raid, test off leaves it", function(arg)
     arg = strtrim(arg or ""):lower()
     if arg == "test" then
-        if active and L.Active(active.run) then ns.Print("Stop the current roll first.") return end
+        if not demo and active and L.Active(active.run) then ns.Print("Stop the current roll first.") return end
         if not demo then
             collecting = nil
             demoPlan = { id = "practice:1", raid = "ony", sr = 1 }
-            demo = { id = demoPlan.id, raid = "ony", at = time(), picks = {}, drops = {} }
+            demo = { id = demoPlan.id, raid = "ony", at = time(), picks = {}, drops = {}, gone = {} }
             L.Pick(demo, "Faketank", 17078, false)
             L.Pick(demo, "Fakeheals", 17078, false)
             L.Add(demo, 17078, "Onyxia")
         end
+        if ns.ShowPracticeRolls then ns.ShowPracticeRolls() end
     elseif arg == "test off" then
         if demo then active, demo, demoPlan = nil, nil, nil end
     elseif arg ~= "" then

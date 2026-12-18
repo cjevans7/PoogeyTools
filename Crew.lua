@@ -633,6 +633,7 @@ end
 
 ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if not started or type(text) ~= "string" or type(target) ~= "string" or IsSecret(text) or IsSecret(target) then return end
+    if ns.RaidLoot and ns.RaidLoot.IsReserveText(text) then return end
     local k = Key(target)
     if not k or IsMember(target) or k == Key(UnitName("player")) or ns.IsTestPlayer(target) then return end
     if not HaveCrew() then return end
@@ -648,6 +649,7 @@ end)
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender)
     if not started or type(text) ~= "string" or type(sender) ~= "string" or IsSecret(text) or IsSecret(sender) then return end
+    if ns.RaidLoot and ns.RaidLoot.IsReserveText(text) then return end
     local k = Key(sender)
     if not k or IsMember(sender) or ns.IsTestPlayer(sender) then return end
     if HaveCrew() then

@@ -31,6 +31,7 @@ local outer, find
 local head, strip, talkView, rosterView, lootView
 local view = "find"
 local selected            -- the player open in Whispers
+local drafts = {}         -- unsent replies stay with their recipient
 local linkFrom            -- "Came with...": waiting for the second player
 local lastClick = {}
 local dirty, drawnSig = 0, nil
@@ -136,11 +137,11 @@ end
 
 local function Whisper(name, text)
     text = strtrim(tostring(text or ""))
-    if not name or text == "" or not Guard("w " .. name .. text) then return false end
+    if not name or text == "" then return false end
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then
-        ns.Print(Pretty(name) .. " is a test player: nothing was sent.")
-        return true
+        return ns.RaidTestWhisper and ns.RaidTestWhisper(name, text)
     end
+    if not Guard("w " .. name .. text) then return false end
     local ok, err = pcall(ns.API.SendChat, text, "WHISPER", nil, name)
     if not ok then
         ns.ReportError("whispering " .. tostring(name) .. ": " .. tostring(err))
@@ -163,7 +164,7 @@ end
 function ns.GroupAskedText(name)
     if not ns.CrewList then return "" end
     local k = Key(name)
-    local best
+    local best = ns.RaidTestChats and ns.RaidTestChats[k]
     for _, e in ipairs(ns.CrewList()) do
         if Key(e.name) == k and (not best or e.at > best.at) then best = e end
     end
@@ -588,10 +589,10 @@ local function BuildTalk()
         self:ClearFocus()
         Acted()
     end))
-    Tip(v.reply, "Type and press Enter to whisper them (from you). Your crew sees it in this conversation.")
+    Tip(v.reply, "Press Enter to whisper them (from you). Your crew sees it in this conversation. A [TEST] player replies only on your screen.")
     v.send = Button(right, "Send", 62, function()
         if selected and Whisper(selected, v.reply:GetText()) then v.reply:SetText("") end
-    end, "Whisper this to them now.", nil, BIG)
+    end, "Whisper this to them now. A [TEST] player replies locally.", nil, BIG)
     v.send:SetPoint("BOTTOMRIGHT", 0, 0)
 
     -- Crew message editor (name + text, Send to crew).
@@ -629,6 +630,18 @@ local function BuildTalk()
     v.editor = ed
 end
 
+local function SelectTalk(name)
+    if talkView and Key(name) ~= Key(selected) then
+        local box = talkView.reply
+        local old, new = Key(selected), Key(name)
+        if old then drafts[old] = box:GetText() ~= "" and box:GetText() or nil end
+        box:ClearFocus()
+        box:SetText(drafts[new] or "")
+        if new then drafts[new] = nil end
+    end
+    selected = name
+end
+
 -- People: everyone with a shared conversation or a crew contact, newest first.
 local function People()
     local seen, out = {}, {}
@@ -645,6 +658,7 @@ local function People()
             e.status = status or e.status
         end
     end
+    for _, t in pairs(ns.RaidTestChats or {}) do add(t.name, t.at, "You", t.status) end
     for _, t in ipairs(ns.CrewTalkList and ns.CrewTalkList() or {}) do add(t.name, t.at, t.by) end
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do add(c.name, c.at, c.mine and "You" or c.by, c.status) end
     table.sort(out, function(a, b) return a.at > b.at end)
@@ -675,7 +689,7 @@ local function PersonRow(i)
         elseif IsControlKeyDown and IsControlKeyDown() then
             Invite(self.who)
         else
-            selected = self.who
+            SelectTalk(self.who)
             if ns.CrewTalkFetch then ns.CrewTalkFetch(self.who) end
         end
         Acted()
@@ -724,7 +738,7 @@ local function DrawTalk()
     v.archBtn:SetText((v.showArch and "Hide archived" or "Archived") .. " (" .. arch .. ")")
 
     if not selected and list[1] then
-        selected = list[1].name
+        SelectTalk(list[1].name)
         if ns.CrewTalkFetch then ns.CrewTalkFetch(selected) end
     end
     v.right:SetShown(selected ~= nil)
@@ -733,7 +747,9 @@ local function DrawTalk()
     for _, e in ipairs(ns.RaidRoster and ns.RaidRoster() or {}) do
         if Key(e.name) == Key(selected) then mark = e end
     end
-    v.title:SetText(selected .. (mark and mark.role and (" " .. ROLE_LETTER[mark.role]) or ""))
+    local test = ns.IsTestPlayer and ns.IsTestPlayer(selected)
+    local chat = ns.RaidTestChats and ns.RaidTestChats[Key(selected)]
+    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. selected .. (mark and mark.role and (" " .. ROLE_LETTER[mark.role]) or ""))
     local talking
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do
         if Key(c.name) == Key(selected) and (not talking or c.at > talking.at) then talking = c end
@@ -744,7 +760,7 @@ local function DrawTalk()
         pill = pill .. ((time() - talking.at < 15 * 60) and "|cffffa000" or "|cff999999")
             .. (talking.mine and "You" or talking.by) .. " " .. (talking.mine and "are" or "is") .. " talking to them, " .. Age(talking.at) .. "|r"
     end
-    v.pill:SetText(pill)
+    v.pill:SetText(test and (chat and chat.status or "Practice") or pill)
     v.invite:SetShown(not ns.API.InGroupWith(selected))
     local planOn = ns.RaidPlan() ~= nil
     for st, b in pairs(v.marks) do
@@ -754,10 +770,16 @@ local function DrawTalk()
 
     local lines = ns.CrewTalk and ns.CrewTalk(selected) or {}
     local sig = selected .. #lines .. (lines[#lines] and lines[#lines].at or 0)
+    if chat then
+        for _, line in ipairs(chat.lines) do lines[#lines + 1] = line end
+        sig = sig .. ":" .. chat.turns
+    end
     if v.drawnTalk ~= sig then
         v.drawnTalk = sig
         v.smf:Clear()
-        if #lines == 0 then
+        if test then
+            v.smf:AddMessage("|cff00ffffPractice only. Type below for a simulated reply. Nothing goes to this player or your crew.|r")
+        elseif #lines == 0 then
             v.smf:AddMessage("|cff888888No words shared about " .. selected .. " yet. Only who asked and what they answered, "
                 .. "or the conversation happened before sharing started. Type below to whisper them.|r")
         end
@@ -1309,7 +1331,7 @@ end
 -- Open a player's conversation in Whispers.
 function ns.GroupRaidOpenTalk(name)
     if not name then return end
-    selected = Pretty(name)
+    SelectTalk(Pretty(name))
     if ns.CrewTalkFetch then ns.CrewTalkFetch(name) end
     SetView("talk")
     if ns.ShowTab then pcall(ns.ShowTab, "group") end
@@ -1331,10 +1353,13 @@ end
 -- are still guarded. No old row or reply may target a former test player.
 function ns.ClearRaidTestSelection()
     HideMenu()
+    for k in pairs(ns.testPlayers) do drafts[k] = nil end
     if ns.IsTestPlayer(linkFrom) then linkFrom = nil end
     if ns.IsTestPlayer(selected) then
         selected = nil
         if talkView then
+            talkView.drawnTalk = nil
+            talkView.smf:Clear()
             talkView.reply:ClearFocus()
             talkView.reply:SetText("")
             talkView.right:Hide()
