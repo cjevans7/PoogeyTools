@@ -1005,6 +1005,26 @@ characters in, or straight away from your other account once linked.
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have
     on them, and counts only players already in the raid.
+  - **Raid groups.** On the Roster view, the number button on each row
+    picks the raid group (1-8, as many as the raid has) planned for that
+    player; green means they're in it, amber means they're in the raid but
+    in another group. **Groups** above the list shows the roster as those
+    groups, with a tag when a group has Windfury (a Shaman with tanks or
+    melee) or a Shadow Priest with its healers, and an amber one when it
+    lacks them. **Fill groups** places everyone in the raid or coming who
+    has no group: tanks and melee together with a Shaman, healers together
+    with a Shadow Priest, Hunters in the melee groups' gaps, casters in
+    the rest (Shift-click starts over). It goes by the roles on the
+    roster, so a Priest only counts as a Shadow Priest once their role is
+    DPS, and classes are only known for people already in the raid.
+    **Move raid** moves the real raid into the planned groups in one
+    click, swapping people where a group is full; you must be the raid
+    leader or an assistant and out of combat, and it does one pass per
+    click. If this client refuses addon moves it says so once and stops
+    trying; the amber numbers still show who to drag where. The starter,
+    saved crew, and the raid's leader and assistants can plan the groups.
+    From chat: `groups` lists them, `groups suggest` (`suggest all` starts
+    over), `groups move`, `groups Kel 3` (0 = no group).
   - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
     `post` posts it once in LookingForGroup (or World, or General; pick
     another with `channel <number>`). If a crew mate posted it in the last
@@ -1366,7 +1386,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
-| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |

@@ -57,6 +57,7 @@ read_globals = {
     "GetNumRaidMembers", "GetRaidTargetIndex",
     "IsInRaid", "IsInGuild", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",   -- guild roster (vanilla API; C_GuildInfo existence-checked)
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
+    "SetRaidSubgroup", "SwapRaidSubgroup",   -- raid groups (vanilla API; existence-checked, see RaidGroups.lua)
     "IsPartyLeader", "UnitInParty", "UnitInRaid", "DeclineGroup", "StaticPopup_Hide",
     "GetNextPendingInviteConfirmation", "GetInviteConfirmationInfo",
     -- Recipe reagents and the trade window (existence-checked)

@@ -962,8 +962,38 @@ local function RosterRow(i)
     end, "Choose Tank, Healer or DPS for this raid. Your crew sees the change. A question mark means no role yet.")
     row.role:SetPoint("LEFT", 4, 0)
     ns.Skin.ChoiceButton(row.role)
+    -- The raid group planned for them (1-8), shared with the crew.
+    row.sub = Button(row, "-", 38, function(self)
+        local e, plan = row.entry, ns.RaidPlan()
+        if not e or not plan or not ns.RaidSubLayout then return end
+        local lay = ns.RaidSubLayout()
+        local options = { { "No group", 0, not e.sub } }
+        for n = 1, lay.count do
+            options[#options + 1] = { "Group " .. n .. " (" .. #lay.subs[n] .. "/5)", n, e.sub == n }
+        end
+        ns.Skin.Choose(self, options, function(sub)
+            if ns.RaidPlan() ~= plan or row.who ~= e.name then return end
+            local ok, why = ns.RaidSetSub(e.name, sub)
+            if not ok then ns.Print(why) end
+            Acted()
+        end)
+    end, function()
+        local e = row.entry
+        if not e then return nil end
+        local lines = { e.sub and ("Planned for raid group " .. e.sub) or "No raid group planned" }
+        if e.sub and e.realSub and e.realSub ~= e.sub then
+            lines[#lines + 1] = "|cffffa000In group " .. e.realSub .. " now.|r Move raid on the Groups view puts them right."
+        elseif e.realSub then
+            lines[#lines + 1] = "In group " .. e.realSub .. " now."
+        end
+        if e.sub and e.subBy then lines[#lines + 1] = "Set by " .. e.subBy .. "." end
+        lines[#lines + 1] = "Click to choose the group. Your crew sees the change."
+        return lines
+    end)
+    row.sub:SetPoint("LEFT", row.role, "RIGHT", 2, 0)
+    ns.Skin.ChoiceButton(row.sub)
     row.name = Label(row, "GameFontHighlight")
-    row.name:SetPoint("LEFT", row.role, "RIGHT", 4, 0)
+    row.name:SetPoint("LEFT", row.sub, "RIGHT", 4, 0)
     row.name:SetWidth(96)
     row.status = Button(row, "", 84, function(self, mouse)
         local r = self:GetParent()
@@ -1052,6 +1082,49 @@ local function BuildRoster()
     local v = CreateFrame("Frame", nil, outer)
     rosterView = v
     v.rows = {}
+    -- Above the list while a plan is on: List | Groups, and in the Groups
+    -- view the buttons that fill the planned groups and move the raid.
+    v.bar = CreateFrame("Frame", nil, v)
+    v.bar:SetPoint("TOPLEFT", 0, -2)
+    v.bar:SetPoint("TOPRIGHT", -(SIDE_W + 30), -2)
+    v.bar:SetHeight(24)
+    v.bar.list = Button(v.bar, "List", 50, function() v.bySub = false end,
+        "The roster by who's in the raid, coming and maybe.")
+    v.bar.list:SetPoint("LEFT", 4, 0)
+    v.bar.subs = Button(v.bar, "Groups", 62, function() v.bySub = true end,
+        { "Groups", "The roster as the raid groups you planned. Pick each player's group with the number "
+            .. "button on their row. Shared with the crew." })
+    v.bar.subs:SetPoint("LEFT", v.bar.list, "RIGHT", 3, 0)
+    v.bar.fill = Button(v.bar, "Fill groups", 84, function()
+        if not ns.RaidSuggestSubs then return end
+        local all = IsShiftKeyDown and IsShiftKeyDown() and true or false
+        local n, why = ns.RaidSuggestSubs(all)
+        if not n then ns.Print(why) return end
+        ns.Print(ns.RaidSuggestText(n, why, "Shift-click Fill groups: that"))
+    end, { "Fill groups", "Puts everyone in the raid or coming who has no group into one, for the whole crew.",
+        "Tanks and melee go together with a Shaman for Windfury. Healers go together with a Shadow Priest. "
+            .. "Hunters fill the melee groups, casters take the rest.",
+        "It goes by the roles on this list: a Priest counts as a Shadow Priest once their role is DPS. "
+            .. "Classes are only known for people already in the raid.",
+        "|cffffa000Shift-click starts over|r and replaces the groups you set by hand." })
+    v.bar.fill:SetPoint("LEFT", v.bar.subs, "RIGHT", 12, 0)
+    v.bar.move = Button(v.bar, "Move raid", 98, function()
+        if not ns.RaidArrange then return end
+        local moved, left = ns.RaidArrange()
+        if not moved then ns.Print(left) return end
+        ns.Print(ns.RaidArrangeText(moved, left, "click Move raid"))
+    end, function()
+        local info = ns.RaidArrangeInfo and ns.RaidArrangeInfo()
+        if not info then return nil end
+        local lines = { "Move raid", "Moves everyone in the raid into the group planned for them, swapping people where a group is full. "
+            .. "One click, one pass: click again if someone is still out of place." }
+        lines[#lines + 1] = info.wrong > 0 and ("|cffffa000" .. info.wrong .. " in the raid aren't in their planned group.|r")
+            or "Everyone in the raid with a planned group is in it."
+        if not info.can then lines[#lines + 1] = "|cffff6060" .. (info.why or "") .. "|r" end
+        return lines
+    end)
+    v.bar.move:SetPoint("LEFT", v.bar.fill, "RIGHT", 3, 0)
+    v.bar:Hide()
     -- "Came with...": a pinned line over the list while it waits for the click.
     v.linkBar = CreateFrame("Frame", nil, v)
     v.linkBar:SetPoint("TOPLEFT", 0, -2)
@@ -1539,10 +1612,28 @@ local function DrawRoster(p)
     local function heading(text, toggle)
         items[#items + 1] = { head = text, toggle = toggle }
     end
-    for _, st in ipairs({ "coming", "maybe", "ingroup" }) do
-        if #groups[st] > 0 then
-            heading("|cff" .. STATUS_COLOR[st] .. STATUS_WORD[st] .. "|r (" .. #groups[st] .. ")")
-            for _, e in ipairs(groups[st]) do items[#items + 1] = { entry = e } end
+    if v.bySub and ns.RaidSubLayout then
+        -- The planned raid groups, then everyone who has none yet.
+        local lay = ns.RaidSubLayout()
+        local function byName(a, b) return a.name < b.name end
+        for n = 1, lay.count do
+            local list = lay.subs[n]
+            table.sort(list, byName)
+            local tags = ns.RaidSubTags(list)
+            heading("|cffffd100Group " .. n .. "|r (" .. #list .. "/5)" .. (tags ~= "" and ("  " .. tags) or ""))
+            for _, e in ipairs(list) do items[#items + 1] = { entry = e } end
+        end
+        if #lay.none > 0 then
+            table.sort(lay.none, byName)
+            heading("|cffaaaaaaNo group yet|r (" .. #lay.none .. ")")
+            for _, e in ipairs(lay.none) do items[#items + 1] = { entry = e } end
+        end
+    else
+        for _, st in ipairs({ "coming", "maybe", "ingroup" }) do
+            if #groups[st] > 0 then
+                heading("|cff" .. STATUS_COLOR[st] .. STATUS_WORD[st] .. "|r (" .. #groups[st] .. ")")
+                for _, e in ipairs(groups[st]) do items[#items + 1] = { entry = e } end
+            end
         end
     end
     if #groups.declined > 0 then
@@ -1569,9 +1660,14 @@ local function DrawRoster(p)
         local e = it.entry
         row.head:SetShown(it.head ~= nil)
         row.head:SetText(it.head or "")
-        for _, w in ipairs({ row.role, row.name, row.status, row.with, row.action }) do w:SetShown(e ~= nil) end
+        for _, w in ipairs({ row.role, row.sub, row.name, row.status, row.with, row.action }) do w:SetShown(e ~= nil) end
         row.bar:Hide()
         if e then
+            -- Planned raid group: green when they're in it, amber when
+            -- they're in the raid but in another group.
+            local subColor = (e.sub and e.realSub) and (e.sub == e.realSub and "40ff40" or "ffa000") or "ffffff"
+            row.sub:SetText(e.sub and ("|cff" .. subColor .. e.sub .. "|r") or "|cff666666-|r")
+            row.sub:SetShown(e.status ~= "declined" and not (e.archived and e.status ~= "ingroup"))
             row.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
             row.role:SetAlpha(e.guessedRole and 0.6 or 1)
             row.name:SetText(e.name)
@@ -1611,8 +1707,23 @@ local function DrawRoster(p)
     if not p then linkFrom = nil end
     v.linkBar:SetShown(linkFrom ~= nil)
     v.linkBar.text:SetText(linkFrom and ("Click who " .. linkFrom .. " came with. Right-click or click here cancels.") or "")
+    -- The List | Groups bar sits on top while a plan is on.
+    local top = p and 26 or 0
+    v.bar:SetShown(p ~= nil)
+    if p then
+        local bySub = v.bySub and true or false
+        ns.Skin.SetSelected(v.bar.list, not bySub)
+        ns.Skin.SetSelected(v.bar.subs, bySub)
+        v.bar.fill:SetShown(bySub)
+        v.bar.move:SetShown(bySub)
+        local info = bySub and ns.RaidArrangeInfo and ns.RaidArrangeInfo()
+        v.bar.move:SetText((info and info.wrong > 0) and ("|cffffa000Move raid (" .. info.wrong .. ")|r") or "Move raid")
+    end
+    v.linkBar:ClearAllPoints()
+    v.linkBar:SetPoint("TOPLEFT", 0, -2 - top)
+    v.linkBar:SetPoint("TOPRIGHT", -(SIDE_W + 30), -2 - top)
     v.scroll:ClearAllPoints()
-    v.scroll:SetPoint("TOPLEFT", 0, linkFrom and -26 or -2)
+    v.scroll:SetPoint("TOPLEFT", 0, (linkFrom and -26 or -2) - top)
     v.scroll:SetPoint("BOTTOMRIGHT", -(SIDE_W + 30), 32)
 
     v.right:SetShown(p ~= nil)

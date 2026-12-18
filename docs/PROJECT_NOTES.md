@@ -177,6 +177,8 @@ by hand.
 - Nothing is sent to chat automatically (risk of a mute). The one exception
   the owner asked for is the party shout-out after an enchant trade, which has a
   Settings switch.
+- Move raid (RaidGroups.lua) moves many raid members between raid groups in
+  one click because the owner asked for it; it never runs by itself.
 - He wants all of his data synced between accounts and PCs (see "Current
   state" for what is not synced yet).
 

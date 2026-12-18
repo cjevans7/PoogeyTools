@@ -143,6 +143,10 @@ it describes changes.
   party shout-out (Trade.lua) posts once when a trade you accepted
   completes with an enchant on someone in your group; it has a Settings
   switch. Keep the "thank-you goes out once per person" style guards.
+  A second one (Dec 2026): **Move raid** (RaidGroups.lua) moves many raid
+  members between raid groups in one click, to match the planned groups.
+  Still only from a click or typed command, one pass per click, never from
+  an event or timer, and it stops for the session if the game blocks it.
 - No protected/secure functions from addon code (casting, targeting, moving,
   using items); they're blocked in combat and taint the UI.
 
@@ -187,6 +191,7 @@ it describes changes.
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
+| `RaidGroups.lua` | planned raid groups 1-8 on the raid plan (also ships in Poogey Raid): Fill groups by role and class, Move raid into them (click only), `/poogey raid groups`; the data and sync are in `RaidPlan.lua` |
 | `Sync.lua` | cross-account sync over addon whispers |
 | `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |
 | `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: keeps each account's `SavedVariables\PoogeyTools.lua` the same on every PC through a shared folder (OneDrive), only while WoW is closed; backs up before replacing (`_forever_\PoogeyTools Backups`), puts first-sync and clash copies in `PCSyncData.lua` for `PCSync.lua` to merge. Runs as a hidden scheduled task. Touches no other WTF file |

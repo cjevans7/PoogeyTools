@@ -19,6 +19,7 @@
 --   L1 id name,group,age;...         (the sender's OWN "came with" links; group "" = alone)
 --   Z1 name,on(1/0),age;...         (the sender's OWN archive clicks; no plan id: works without a plan)
 --   M1 id kind age by text           (crew wording for a canned whisper: kind offer|join)
+--   G1 id name,sub,age;...           (the sender's OWN planned raid groups: sub 1-8, 0 = none)
 -- P1 also carries, appended later: lead (who started the plan), sr (soft
 -- reserves each: 0 = plain MS > OS, 1 or 2), guest, slots "t/h/d", asks
 -- (one letter per class asked for, "-" = none). Missing fields are fine.
@@ -26,6 +27,7 @@
 --   ad, adTextAt, adAt, adBy, adChan, lead, sr, posts = { [key] = time },
 --   msgs = { offer = { text, by, at }, join = {...} } },
 --   links = { [playerKey] = { [byKey] = { n, g, at } } } ("came with": same g = joined together)
+--   subs = { [playerKey] = { [byKey] = { n, g, at, by } } } (planned raid group: g 1-8, 0 = none)
 --   archive = { [playerKey] = { [byKey] = { n, on, at } } } (Alt-click archive; newest wins,
 --     cleared on a new plan, forgotten after 12 hours), roster = { [playerKey] = { [byKey] =
 --   { n, st, role, at } } }, adChannel (a channel number you picked).
@@ -158,6 +160,7 @@ local function Store()
     if type(st.roster) ~= "table" then st.roster = {} end
     if type(st.links) ~= "table" then st.links = {} end
     if type(st.archive) ~= "table" then st.archive = {} end
+    if type(st.subs) ~= "table" then st.subs = {} end
     return st
 end
 
@@ -173,7 +176,7 @@ local function RawPlan()
         return nil
     end
     if p.at < time() - KEEP then
-        st.plan, st.roster = nil, {}
+        st.plan, st.roster, st.subs = nil, {}, {}
         return nil
     end
     return p
@@ -197,6 +200,7 @@ function ns.RaidInfo(key) return RAID_BY_KEY[key] end
 ---------------------------------------------------------------------------
 local dirtyPlan, dirtyAd, dirtyMarks, dirtyMsgs, dirtyLinks, flushing = false, false, {}, {}, {}, false
 local dirtyArchive = {}
+local dirtySubs = {}   -- planned raid groups I changed (G1)
 local SHARED_KINDS = { offer = "offer whisper", join = "ask-to-join whisper" }
 
 local function PlanMsg(p)
@@ -283,6 +287,35 @@ local function LinkMsgs(p, keys)
     return msgs
 end
 
+-- My planned raid groups as G1 messages (same chunking as marks):
+--   G1 id name,sub,age;...   sub 1-8, 0 = no group. Newest wins.
+local function SubMsgs(p, keys)
+    local st = Store()
+    if not st then return {} end
+    local now = time()
+    local head = "G1\t" .. p.id .. "\t"
+    local msgs, cur = {}, head
+    local function Add(pk)
+        local row = st.subs[pk]
+        local e = type(row) == "table" and row[ME]
+        if type(e) ~= "table" or type(e.at) ~= "number" then return end
+        if ns.IsTestPlayer and ns.IsTestPlayer(e.n) then return end
+        local item = Clean(e.n, 24) .. "," .. (tonumber(e.g) or 0) .. "," .. math.max(0, now - e.at)
+        if #cur + #item + 1 > MSG_MAX and cur ~= head then
+            msgs[#msgs + 1] = cur
+            cur = head
+        end
+        cur = cur .. (cur == head and "" or ";") .. item
+    end
+    if keys then
+        for pk in pairs(keys) do Add(pk) end
+    else
+        for pk in pairs(st.subs) do Add(pk) end
+    end
+    if cur ~= head then msgs[#msgs + 1] = cur end
+    return msgs
+end
+
 -- My archive clicks as Z1 messages.
 local function ArchiveMsgs(keys)
     local st = Store()
@@ -324,6 +357,7 @@ local function Flush()
         wipe(dirtyMarks)
         wipe(dirtyMsgs)
         wipe(dirtyLinks)
+        wipe(dirtySubs)
         return
     end
     -- Share the time of a post with everyone, but its wording and the
@@ -348,14 +382,33 @@ local function Flush()
     if next(dirtyLinks) then
         for _, m in ipairs(LinkMsgs(p, dirtyLinks)) do Both(m) end
     end
+    local subsSent = next(dirtySubs) ~= nil
+    if subsSent then
+        for _, m in ipairs(SubMsgs(p, dirtySubs)) do Both(m) end
+    end
     dirtyPlan, dirtyAd = false, false
     wipe(dirtyMarks)
     wipe(dirtyLinks)
+    wipe(dirtySubs)
     if #msgs > 0 then
         -- Saved crew and group members with the addon; a guest plan stays in the group.
+        local missed = {}
         for _, to in ipairs(ns.CrewOnlineCrew(p.guest == true)) do
             local batch = ns.CrewIsSaved(to) and msgs or guest
-            if #batch > 0 then ns.CrewSendTo(to, batch) end
+            if #batch > 0 and not ns.CrewSendTo(to, batch) then missed[#missed + 1] = to end
+        end
+        -- A full queue took none of it. A stale raid layout on someone's
+        -- screen matters (they may move the raid by it): send them the
+        -- whole layout once more a little later.
+        if subsSent and #missed > 0 then
+            local id = p.id
+            C_Timer.After(20, ns.Safe(function()
+                local now = RawPlan()
+                if not now or now.id ~= id then return end
+                local all = SubMsgs(now)
+                if #all == 0 then return end
+                for _, to in ipairs(missed) do ns.CrewSendTo(to, all) end
+            end))
         end
     end
 end
@@ -390,6 +443,7 @@ if ns.CrewOnPeer then
         end
         for _, m in ipairs(MarkMsgs(p)) do msgs[#msgs + 1] = m end
         for _, m in ipairs(LinkMsgs(p)) do msgs[#msgs + 1] = m end
+        for _, m in ipairs(SubMsgs(p)) do msgs[#msgs + 1] = m end
         -- A full queue takes none of it: try once more a little later,
         -- built afresh (they may have left the group meanwhile).
         if not ns.CrewSendTo(name, msgs) and not again then
@@ -409,6 +463,7 @@ local function NewPlan(raid)
     st.plan = { id = (Key(UnitName("player")) or "x") .. ":" .. now, raid = raid, at = now, by = Me(), lead = Me() }
     st.roster = {}
     st.links = {}
+    st.subs = {}
     st.archive = {}
     st.archiveSince = time()
     return st.plan
@@ -616,6 +671,91 @@ local function LinkGroups(st)
     return byGroup, of
 end
 
+-- Planned raid groups ("subs", so they aren't mixed up with the "came
+-- with" groups above): which of the raid's groups 1-8 each player should
+-- sit in. Per player, the newest choice anyone allowed made wins; 0 = no
+-- group. Read them through ns.RaidRoster()'s e.sub, which also drops what
+-- doesn't fit (a 6th player, a group the raid size doesn't have).
+local function SubEntry(st, pk)
+    local row = st.subs[pk]
+    local best
+    if type(row) == "table" then
+        for _, e in pairs(row) do
+            if type(e) == "table" and type(e.at) == "number" and (not best or e.at > best.at) then best = e end
+        end
+    end
+    return best
+end
+
+function ns.RaidSubCount(p)
+    p = p or ns.RaidPlan()
+    local r = p and RAID_BY_KEY[p.raid]
+    return r and math.floor(r.size / 5) or 0
+end
+
+-- Who may plan the groups: the starter and their saved crew, and in a
+-- plan you hold as a guest only the raid's leader and assistants.
+function ns.RaidCanSetSubs()
+    local p = ns.RaidPlan()
+    if not p then return false, "no raid plan yet." end
+    if ns.RaidGuest(p) and not (ns.API.CanArrangeRaid and ns.API.CanArrangeRaid()) then
+        return false, "Only the starter, their saved crew, or the raid's leader and assistants can plan the groups."
+    end
+    return true
+end
+
+local function SetSub(st, name, sub)
+    name = Short(name)
+    local pk = ValidName(name) and Key(name)
+    if not pk then return false end
+    local row = st.subs[pk]
+    if type(row) ~= "table" then
+        row = {}
+        st.subs[pk] = row
+    end
+    row[ME] = { n = Pretty(name), g = sub, at = time(), by = Me() }
+    dirtySubs[pk] = true
+    return true
+end
+
+-- Put a player in planned group 1-8 (0 or nil = no group). Returns true,
+-- or false and why.
+function ns.RaidSetSub(name, sub)
+    local st = Store()
+    local ok, why = ns.RaidCanSetSubs()
+    if not ok or not st then return false, why or "not ready yet" end
+    sub = math.floor(tonumber(sub) or 0)
+    local max = ns.RaidSubCount()
+    if sub < 0 or sub > max then return false, "this raid has groups 1 to " .. max .. "." end
+    if sub > 0 then
+        local n = 0
+        for _, e in ipairs(ns.RaidRoster()) do
+            if e.sub == sub and Key(e.name) ~= Key(name) then n = n + 1 end
+        end
+        if n >= 5 then return false, "group " .. sub .. " is full (5). Move someone out first." end
+    end
+    if not SetSub(st, name, sub) then return false, "that isn't a player name." end
+    Schedule()
+    Changed()
+    return true
+end
+
+-- Many at once: map = { [name] = sub }. The caller keeps groups to 5.
+function ns.RaidSetSubs(map)
+    local st = Store()
+    local ok, why = ns.RaidCanSetSubs()
+    if not ok or not st or type(map) ~= "table" then return false, why or "not ready yet" end
+    local max = ns.RaidSubCount()
+    local n = 0
+    for name, sub in pairs(map) do
+        sub = math.floor(tonumber(sub) or 0)
+        if sub >= 0 and sub <= max and SetSub(st, name, sub) then n = n + 1 end
+    end
+    Schedule()
+    Changed()
+    return true, n
+end
+
 -- Shared archive (Alt-click on the raid lists). on = true archives,
 -- false restores. Works with or without a plan. Only from a click.
 local function ArchiveEntry(st, pk)
@@ -701,7 +841,7 @@ end
 function ns.RaidTestClear()
     local st = Store()
     if not st then return end
-    for _, tbl in ipairs({ st.roster, st.links, st.archive }) do
+    for _, tbl in ipairs({ st.roster, st.links, st.archive, st.subs }) do
         for pk, row in pairs(tbl) do
             local test = ns.IsTestPlayer and ns.IsTestPlayer(pk)
             if type(row) == "table" then
@@ -842,6 +982,7 @@ local function OnPlan(_, fromName, text, saved, peer)
         st.plan = { id = id, raid = raid, at = at }
         st.roster = {}
         st.links = {}
+        st.subs = {}
         if not fromPeer then   -- the archive is the saved crew's: a guest plan leaves it be
             st.archive = {}
             st.archiveSince = time()
@@ -952,6 +1093,48 @@ local function OnLinks(fromKey, _, text, saved, peer)
     Changed()
 end
 
+-- Planned raid groups. These can end up moving real people when the
+-- leader clicks, so a group member who isn't saved crew only counts when
+-- they started the plan or are the raid's leader or an assistant now.
+local function OnSubs(fromKey, fromName, text, saved, peer)
+    if not (saved or peer) then return end
+    local id, body = text:match("^G1\t([^\t]+)\t(.*)$")
+    local p = RawPlan()
+    local st = Store()
+    if not p or not st or id ~= p.id or not body then return end
+    if not saved then
+        local fk = Key(fromName)
+        local allowed = fk ~= nil and type(p.lead) == "string" and fk == Key(p.lead)
+        if not allowed and ns.API.RaidUnits then
+            for _, u in ipairs(ns.API.RaidUnits()) do
+                if Key(u.name) == fk and u.rank > 0 then allowed = true break end
+            end
+        end
+        if not allowed then return end
+    end
+    local now = time()
+    local by = Pretty(Clean(fromName, 24))
+    local n = 0
+    for item in body:gmatch("[^;]+") do
+        local name, sub, age = item:match("^([^,]+),(%d),(%d+)$")
+        sub, age = tonumber(sub), tonumber(age)
+        n = n + 1
+        if n > 80 then break end
+        if name and sub and sub <= 8 and age and age <= KEEP and ValidName(name) then
+            local pk = Key(name)
+            if pk then
+                local row = st.subs[pk]
+                if type(row) ~= "table" then
+                    row = {}
+                    st.subs[pk] = row
+                end
+                row[fromKey] = { n = Pretty(name), g = sub, at = now - age, by = by }
+            end
+        end
+    end
+    Changed()
+end
+
 local function OnArchive(fromKey, fromName, text, saved)
     if not saved then return end
     local body = text:match("^Z1\t(.*)$")
@@ -999,6 +1182,7 @@ end
 if ns.CrewRegister then
     ns.CrewRegister("M1", OnShared)
     ns.CrewRegister("L1", OnLinks)
+    ns.CrewRegister("G1", OnSubs)
     ns.CrewRegister("Z1", OnArchive)
     ns.CrewRegister("P1", OnPlan)
     ns.CrewRegister("A1", OnAd)
@@ -1083,6 +1267,37 @@ function ns.RaidRoster()
         end
         local a, aby = ns.RaidArchived(e.name)
         if a then e.archived, e.archivedBy = true, aby end
+    end
+    -- Raid groups: e.sub = the group planned for them (1-8), e.realSub =
+    -- the group they're in now. Only people in the raid, coming or maybe
+    -- hold a planned place; a group keeps its first five.
+    local maxSub = ns.RaidSubCount(p)
+    local realSub = {}
+    if ns.API.RaidUnits then
+        for _, u in ipairs(ns.API.RaidUnits()) do
+            local k = Key(u.name)
+            if k then realSub[k] = u.sub end
+        end
+    end
+    local planned = {}
+    for _, e in ipairs(out) do
+        local k = Key(e.name)
+        e.realSub = k and realSub[k] or nil
+        local s = k and e.status ~= "declined" and not (e.archived and e.status ~= "ingroup") and SubEntry(st, k) or nil
+        local g = s and tonumber(s.g)
+        if g and g >= 1 and g <= maxSub then
+            planned[g] = planned[g] or {}
+            table.insert(planned[g], { e = e, at = s.at, by = s.by })
+        end
+    end
+    for g, list in pairs(planned) do
+        table.sort(list, function(a, b)
+            if a.at ~= b.at then return a.at < b.at end
+            return a.e.name < b.e.name
+        end)
+        for i = 1, math.min(#list, 5) do
+            list[i].e.sub, list[i].e.subBy, list[i].e.subAt = g, list[i].by, list[i].at
+        end
     end
     -- "Came with": e.with = the others in their group (2 or more), e.group = its id.
     local byGroup, of = LinkGroups(st)
@@ -1338,7 +1553,7 @@ local function Status()
     end
     if #parts > 0 then ns.Print("  " .. table.concat(parts, ", ")) end
     if p.sr then ns.Print("  loot: " .. (p.sr == 0 and "MS > OS, no soft reserves" or (p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each"))) end
-    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, need <class> [class], offer|join <text>, ad <text>, post, channel <n>, end")
+    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, need <class> [class], groups [suggest|move|<name> <n>], offer|join <text>, ad <text>, post, channel <n>, end")
 end
 
 function ns.RaidCommand(arg)
@@ -1420,6 +1635,8 @@ function ns.RaidCommand(arg)
         if not p then ns.Print(why) return end
         local sl = PlanSlots(p, RAID_BY_KEY[p.raid].size)
         ns.Print("the crew wants " .. sl.tank .. " tanks, " .. sl.heal .. " healers, " .. sl.dps .. " DPS.")
+    elseif verb == "group" or verb == "groups" then
+        if ns.RaidSubsCommand then ns.RaidSubsCommand(rest, cmd) else ns.Print("raid groups aren't loaded.") end
     elseif verb == "need" or verb == "class" or verb == "classes" then
         -- need shaman mage | need off shaman | need clear | need (lists them)
         local w = rest:lower()

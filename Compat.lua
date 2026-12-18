@@ -966,6 +966,51 @@ function api.GroupMembers()
     return list
 end
 
+-- Everyone in your raid, you included: a list of { index, name, sub, rank
+-- (2 leader, 1 assistant, 0), class, me }. index is the raid index the
+-- move calls below take. Empty outside a raid.
+function api.RaidUnits()
+    local list = {}
+    if not GetRaidRosterInfo or not api.InRaid() then return list end
+    local mine = GroupCall(UnitName, "player")
+    if type(mine) ~= "string" then mine = nil end
+    for i = 1, 40 do
+        local ok, name, rank, sub, _, _, class = pcall(GetRaidRosterInfo, i)
+        if ok and type(name) == "string" and not api.IsSecret(name) and name ~= "" and not api.IsSecret(sub)
+            and tonumber(sub) then
+            list[#list + 1] = {
+                index = i, name = name, sub = tonumber(sub),
+                rank = (not api.IsSecret(rank) and tonumber(rank)) or 0,
+                class = (type(class) == "string" and not api.IsSecret(class)) and class or nil,
+                me = mine ~= nil and (name:match("^[^%-]+") or name) == mine,
+            }
+        end
+    end
+    return list
+end
+
+-- True if you may move people between raid groups: in a raid, and its
+-- leader or an assistant.
+function api.CanArrangeRaid()
+    if not api.InRaid() then return false end
+    return (GroupCall(UnitIsGroupLeader, "player") or GroupCall(IsRaidLeader)
+        or GroupCall(UnitIsGroupAssistant, "player") or GroupCall(IsRaidOfficer)) and true or false
+end
+
+-- Moves a raid member (by raid index) into a raid group with room, or
+-- swaps two members' groups. Only ever called straight from a click.
+-- Return true if the call went through. If the game blocks it, pcall
+-- can't stop its "addon blocked" popup; RaidGroups.lua watches
+-- ADDON_ACTION_FORBIDDEN and stops trying after the first one.
+function api.MoveRaidMember(index, sub)
+    if not SetRaidSubgroup then return false end
+    return (pcall(SetRaidSubgroup, index, sub))
+end
+function api.SwapRaidMembers(index1, index2)
+    if not SwapRaidSubgroup then return false end
+    return (pcall(SwapRaidSubgroup, index1, index2))
+end
+
 -- Removes a player from your group (you must lead it). Only ever called
 -- straight from a click. Returns true if the call went through.
 function api.Uninvite(name)

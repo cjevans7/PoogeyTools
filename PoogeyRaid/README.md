@@ -85,6 +85,12 @@ plan. Type `/praid raid` to see it.
   Mage" until one of each is in the raid (`need off shaman`, `need clear`).
   Or the **Classes** buttons on Roster, which also count each class in the
   raid; the line under them lists raid buffs nobody there brings.
+- Raid groups: on Roster, the number button on a row plans that player's
+  raid group, and **Groups** shows the roster as those groups. **Fill
+  groups** places people by role and class (melee with a Shaman, healers
+  with a Shadow Priest). **Move raid** (leader or assistant) moves the real
+  raid to match. `/praid raid groups`, `groups suggest`, `groups move`,
+  `groups Kel 3`.
 - `/praid raid archive Kel` hides a player from the crew's lists for everyone
   (`restore Kel` brings them back; so does a whisper from them).
 
