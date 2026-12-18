@@ -1582,6 +1582,9 @@ local function Has(path)
     return v ~= nil and "yes" or "no"
 end
 
+-- Poogey Raid ships this file too, but has none of the character helpers
+-- the debug command reads: it stays Poogey Tools only.
+if not ns.POOGEY_RAID then
 ns.AddCommand("debug", "print diagnostic info (send this when reporting a problem)", function()
     local function line(label, value)
         DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. label .. ":|r " .. tostring(value))
@@ -1663,3 +1666,4 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
             .. (type(BugGrabber) == "table" and "BugSack" or "own catcher") .. "); /poogey errors to copy them")
     end
 end)
+end

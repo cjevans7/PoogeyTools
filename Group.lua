@@ -866,7 +866,7 @@ local SOURCE_TAG = { whisper = "|cffff80ff[W]|r ", finder = "|cff66ccff[GF]|r ",
 local SOURCE_TIP = {
     whisper = "They whispered you.",
     finder = "From the game's Group Finder. Search there again to refresh it.",
-    test = "A made-up test player (/poogey raid test). Nothing is ever sent to them.",
+    test = "A made-up test player (raid test). Nothing is ever sent to them.",
 }
 
 local function Age(t)
@@ -1738,6 +1738,9 @@ function ns.RefreshGroupPanel()
     DrawRows(list, why)
 end
 
+-- Poogey Raid loads this file too: its /praid has its own "group" (the
+-- crew's auto-join switch), crew and raid commands and its own start.
+if not ns.POOGEY_RAID then
 ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its list", function(arg)
     if (arg or ""):lower() == "clear" then
         wipe(posts)
@@ -1747,6 +1750,7 @@ ns.AddCommand("group", "open the Group tab (LFG finder); 'clear' empties its lis
     end
     if ns.ShowTab then ns.ShowTab("group") end
 end)
+end
 
 ---------------------------------------------------------------------------
 -- Raid crew (Crew.lua does the work; this is Poogey Tools' side of it)
@@ -1780,6 +1784,7 @@ function ns.CrewChanged()
     if ns.RefreshGroupPanel then ns.RefreshGroupPanel() end
 end
 
+if not ns.POOGEY_RAID then
 function ns.CrewHostVersion() return ns.AddonVersion() end
 
 ns.On("PLAYER_ENTERING_WORLD", function()
@@ -1788,6 +1793,8 @@ end)
 
 ns.RAID_CMD = "/poogey raid"
 ns.CREW_CMD = "/poogey crew"
+ns.LOOT_CMD = "/poogey loot"
+ns.CREW_SETTINGS_HINT = "Raid crew in Settings"
 ns.AddCommand("raid", "your crew's raid plan: bd|hyjal|ony [time], coming|maybe|no <name>, time, note, ad, post, end", function(arg)
     if ns.RaidCommand then ns.RaidCommand(arg) end
 end)
@@ -1795,6 +1802,7 @@ end)
 ns.AddCommand("crew", "your raid crew: friends who see who you've whispered (add|remove <name>, share on|off, clear)", function(arg)
     if ns.CrewCommand then ns.CrewCommand(arg, "/poogey crew") end
 end)
+end
 
 -- For RaidPlan.lua (raid crew): tanks / healers / DPS in your group as the
 -- Group tab counts them (you included), and pointing the tab at a raid.

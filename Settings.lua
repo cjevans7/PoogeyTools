@@ -459,32 +459,15 @@ local function Build(parent)
 
     ---------------------------------------------------------------- raid crew
     Heading("Raid crew")
-    Note("Group members with the addon share the raid plan, loot and who was asked. Recruiting text, and ending a plan someone else started, are for friends added below.")
-    Row("Crew", "First names, separated by commas. Press Enter to save. Same as /poogey crew add <name>. "
-            .. "Add each other to share plans before you're grouped, and recruiting text.", nil, nil, nil,
-        function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
-        function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end)
-    Check("People in my group or raid who run the addon join my crew while we're grouped",
-        function() return ns.CrewAutoGroup and ns.CrewAutoGroup() or false end,
-        function(v) if ns.CrewSetAutoGroup then ns.CrewSetAutoGroup(v) end end,
-        "On: no need to add them. Anyone in your party or raid running Poogey Tools or Poogey Raid shares the raid plan, loot and who-was-asked with you "
-            .. "until one of you leaves the group. Off: only the names above.")
-    Check("Share everyone I whisper with my crew (not just Group tab whispers)",
-        function() return ns.CrewSharing and ns.CrewSharing() or false end,
-        function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,
-        "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (the words only for recruiting chats, see the next box). "
-            .. "Left out: your own characters, Trade customers, enchant whispers, and anything while you're clocked in.")
-    Check("Share my whispers with players I'm recruiting (the words, not just who)",
-        function() return ns.CrewTalkSharing and ns.CrewTalkSharing() or false end,
-        function(v) if ns.CrewTalkSetSharing then ns.CrewTalkSetSharing(v) end end,
-        "On: your saved crew reads your whispers with players from Group tab buttons, the raid plan's roster, and people "
-            .. "answering the raid ad, and you read theirs. Other chats, guildmates, Trade customers and anything while "
-            .. "you're clocked in are never shared. Off: also takes your lines off their screens.")
-    Check("Use my crew's offer and ask-to-join wording while a raid plan is on",
-        function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
-        function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,
-        "On: when someone in your crew sends new wording (/poogey raid offer <text>), your Group tab Whisper buttons use it "
-            .. "until the raid plan ends. Your own Setup text is never changed. Off: always your own wording.")
+    for _, it in ipairs(ns.CrewSettingsList and ns.CrewSettingsList() or {}) do
+        if it.kind == "note" then
+            Note(it.label)
+        elseif it.kind == "row" then
+            Row(it.label, it.tip, nil, nil, nil, it.get, it.set)
+        else
+            Check(it.label, it.get, it.set, it.tip)
+        end
+    end
 
     -------------------------------------------------------------- characters
     Heading("Characters")

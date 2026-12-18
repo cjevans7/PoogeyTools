@@ -1,4 +1,4 @@
--- PoogeyTools: the raid crew screens on the Group tab (Poogey Tools only)
+-- PoogeyTools: the raid crew screens on the Group tab (also ships in Poogey Raid)
 -- Adds, on top of the Group tab's Find people list (Group.lua):
 --   * a header: view switch Find people | Whispers | Roster | Loot, and the crew
 --     line (green = connected, amber "Name +" = in your group with the addon
@@ -284,12 +284,15 @@ local function BuildHead()
     head.crewHit = CreateFrame("Frame", nil, head)
     head.crewHit:SetAllPoints(head.crew)
     head.crewHit:EnableMouse(true)
-    Tip(head.crewHit, { "Your raid crew", "Green: connected right now. Grey: not heard from lately.",
-        "Add friends under Raid crew in Settings, or with /poogey crew add Name. They need to add you too." })
+    Tip(head.crewHit, function()
+        return { "Your raid crew", "Green: connected right now. Grey: not heard from lately.",
+            "Add friends under " .. (ns.CREW_SETTINGS_HINT or "Raid crew in Settings") .. ", or with "
+                .. (ns.CREW_CMD or "/poogey crew") .. " add Name. They need to add you too." }
+    end)
     head.chips = {}
     for i = 1, 2 do
         local c = Button(head, "", 70, function(self)
-            if self.who and ns.CrewCommand then ns.CrewCommand("add " .. self.who, "/poogey crew") end
+            if self.who and ns.CrewCommand then ns.CrewCommand("add " .. self.who, ns.CREW_CMD or "/poogey crew") end
         end, function(self)
             return self.who and { self.who .. " runs the addon", "In your group, so they share the plan and loot with you until one of you leaves. "
                 .. "Click to add them to your crew for good. They need to add you too." } or nil
@@ -1250,4 +1253,41 @@ local oldCrewChanged = ns.CrewChanged
 function ns.CrewChanged()
     Changed()
     if oldCrewChanged then oldCrewChanged() end
+end
+
+-- The crew switches, shared by Poogey Tools' Settings page (Raid crew) and
+-- Poogey Raid's Crew settings, so both show the same rows and tooltips.
+-- kind "row": a text box (get/set strings); kind "check": a tick box.
+function ns.CrewSettingsList()
+    local cmd = ns.CREW_CMD or "/poogey crew"
+    return {
+        { kind = "note", label = "Group members with the addon share the raid plan, loot and who was asked. Recruiting text, "
+            .. "and ending a plan someone else started, are for friends added below." },
+        { kind = "row", label = "Crew", tip = "First names, separated by commas. Press Enter to save. Same as " .. cmd .. " add <name>. "
+            .. "Add each other to share plans before you're grouped, and recruiting text.",
+            get = function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
+            set = function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end },
+        { kind = "check", label = "People in my group or raid who run the addon join my crew while we're grouped",
+            get = function() return ns.CrewAutoGroup and ns.CrewAutoGroup() or false end,
+            set = function(v) if ns.CrewSetAutoGroup then ns.CrewSetAutoGroup(v) end end,
+            tip = "On: no need to add them. Anyone in your party or raid running Poogey Tools or Poogey Raid shares the raid plan, "
+                .. "loot and who-was-asked with you until one of you leaves the group. Off: only the names above." },
+        { kind = "check", label = "Share everyone I whisper with my crew (not just whispers from Find people buttons)",
+            get = function() return ns.CrewSharing and ns.CrewSharing() or false end,
+            set = function(v) if ns.CrewSetSharing then ns.CrewSetSharing(v) end end,
+            tip = "On: your crew sees who you whispered in the last 2 hours and whether they said yes or no (the words only for "
+                .. "recruiting chats, see the next box). Left out: your own characters, Trade customers, enchant whispers, "
+                .. "and anything while you're clocked in." },
+        { kind = "check", label = "Share my whispers with players I'm recruiting (the words, not just who)",
+            get = function() return ns.CrewTalkSharing and ns.CrewTalkSharing() or false end,
+            set = function(v) if ns.CrewTalkSetSharing then ns.CrewTalkSetSharing(v) end end,
+            tip = "On: your saved crew reads your whispers with players from Find people buttons, the raid plan's roster, and people "
+                .. "answering the raid ad, and you read theirs. Other chats, guildmates, Trade customers and anything while "
+                .. "you're clocked in are never shared. Off: also takes your lines off their screens." },
+        { kind = "check", label = "Use my crew's offer and ask-to-join wording while a raid plan is on",
+            get = function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
+            set = function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,
+            tip = "On: when someone in your crew sends new wording (" .. (ns.RAID_CMD or "/poogey raid") .. " offer <text>), your "
+                .. "Whisper buttons use it until the raid plan ends. Your own Setup text is never changed. Off: always your own wording." },
+    }
 end

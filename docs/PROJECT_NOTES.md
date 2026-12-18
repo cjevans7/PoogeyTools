@@ -35,8 +35,14 @@ Main areas (one line each; README has the detail):
   (what buyers asked for, week by week).
 - **Group tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
-  or the small separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
-  Its Loot view (full addon only) keeps reserves, drops, rolls and a
+  or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
+  Poogey Raid has full parity: it loads the SAME files (its .toc lists
+  them; the release copies them from the root) and only adds RaidCore.lua
+  (a Core.lua-lite shim, `ns.POOGEY_RAID`, `ns.db = PoogeyRaidDB`, /praid
+  routing) and RaidUI.lua (a window hosting `ns.CreateGroupPanel` plus
+  Crew settings from `ns.CrewSettingsList`). Shared files must use
+  `ns.CREW_CMD`/`RAID_CMD`/`LOOT_CMD`/`CREW_SETTINGS_HINT`, never a
+  hard-coded `/poogey`. Its Loot view keeps reserves, drops, rolls and a
   ten-raid history in `ns.db.raidLoot`. Every crew mate can edit (saved,
   or a group member running the addon: Crew.lua passes `saved` and `peer`
   to handlers; RaidPlan.lua guards what a peer may do to the plan);

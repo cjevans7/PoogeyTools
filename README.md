@@ -876,8 +876,9 @@ characters in, or straight away from your other account once linked.
   - To share before you're grouped, add each friend once: `/poogey crew
     add Kel` (or type the names under **Raid crew** on the Settings tab).
     They add you too; nothing is shared until you both have. Friends who don't use Poogey Tools install the
-    small **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
-    releases page, `/praid` opens its window) and it works the same.
+    **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
+    releases page, `/praid` opens its window): it has the same Find people,
+    Whispers, Roster and Loot screens, test mode and crew switches.
   - On the Group tab, a player a crew mate whispered in the last 2 hours
     gets a tag before their message, like **[Kel 4m: no]** (orange in the
     first 15 minutes). The **Whisper** button turns orange too: the first
@@ -1284,7 +1285,7 @@ has new ones; it never deletes anything from BugSack.
   stops taking changes for that raid (History keeps it). Two crew mates
   can reserve clashing things at the same moment (two hard reserves on
   one item): the Reserves list marks it and rolls on that item wait until
-  one is removed. Friends on the small Poogey Raid addon don't see loot.
+  one is removed.
   The boss loot lists cover the Phase 1 raids; any other item can be
   typed or Shift-clicked in. Rolls are read from chat by whoever clicked
   Start roll, so a roll made while they were loading is missed: add it

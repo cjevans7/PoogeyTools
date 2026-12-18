@@ -215,7 +215,7 @@ local function OnWhisper(dir, name, text)
     if st and not st.toldText then
         st.toldText = true
         ns.Print("your raid crew now sees your whispers with players you're recruiting (not other chats). "
-            .. "To stop: untick it under Raid crew in Settings, or " .. (ns.CREW_CMD or "/poogey crew") .. " text off.")
+            .. "To stop: untick it under " .. (ns.CREW_SETTINGS_HINT or "Raid crew in Settings") .. ", or " .. (ns.CREW_CMD or "/poogey crew") .. " text off.")
     end
     if ns.CrewBroadcastSaved and (not ns.CrewQueueRoom or ns.CrewQueueRoom() > ROOM) then
         ns.CrewBroadcastSaved({ "W1\t" .. Pretty(name) .. "\t" .. dir .. "\t0\t" .. t })

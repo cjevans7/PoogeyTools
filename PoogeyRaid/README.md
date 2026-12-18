@@ -1,9 +1,9 @@
 # Poogey Raid
 
-A small addon for building raids with friends on WoW Forever. It shows who
-anyone in your crew already whispered, and what they answered, so nobody
-asks the same person twice. It talks to friends who run Poogey Raid or the
-full Poogey Tools addon.
+An addon for building raids with friends on WoW Forever. It is the raid
+part of Poogey Tools on its own: the same screens, the same commands
+(after `/praid` instead of `/poogey`), and it talks to friends who run
+either addon.
 
 ## Install
 
@@ -12,27 +12,31 @@ should end up with an `Interface\AddOns\PoogeyRaid` folder. Log in (or
 `/reload`).
 
 If you also run Poogey Tools, you don't need this: Poogey Tools does the
-same thing (`/poogey crew`) and Poogey Raid stays off.
+same thing (its Group tab) and Poogey Raid stays off.
 
 ## Use it
 
 1. Anyone in your party or raid running Poogey Raid or Poogey Tools is in
-   your crew automatically while you're grouped (`/praid group off` turns
-   that off). To share before you're grouped, add each friend once:
-   `/praid add Kel`. They add you too (`/praid add YourName`, or `/poogey
-   crew add YourName` in Poogey Tools).
-2. Whisper people as usual while you build the raid. Your crew sees who
-   you whispered and whether they answered, said yes, said no, were
-   invited or joined. Crew you added by name also see the words of
-   whispers with players on the raid plan or answering the raid ad
-   (`/praid text off` stops it).
-3. `/praid` opens the window: your crew (green = connected right now) and
-   everyone the crew whispered in the last 2 hours, newest first.
-4. If you whisper someone a crew mate asked in the last 15 minutes, or
-   they whisper you, a "heads up" line in chat tells you who asked them.
+   your crew automatically while you're grouped. To share before you're
+   grouped, add each friend once: `/praid add Kel` (or **Crew settings**
+   in the window). They add you too.
+2. `/praid` opens the window. Along the top: **Find people** (LFG posts
+   from chat, with who in your crew already asked each player),
+   **Whispers** (everyone the crew is talking to, in one conversation per
+   player), **Roster** (the raid plan: coming, maybe, declined, who came
+   with whom) and **Loot** (reserves, rolls and history).
+3. Whisper people from Find people or Whispers. Your crew sees who you
+   asked and what they answered, so nobody asks the same person twice.
+   Click a player for their conversation, Ctrl-click to invite, Alt-click
+   to archive them for everyone.
+4. **Crew settings** (top right of the window) has your crew's names and
+   what you share with them, the same switches as Poogey Tools.
+5. To try it alone: `/praid raid test` adds made-up players (nothing is
+   ever sent to them), `/praid loot test` practises loot. Add `off` to
+   remove them.
 
 Your crew has to be in your guild or your group, or online with the addon,
-to swap news. Everything is forgotten after 2 hours.
+to swap news. Who-whispered-whom is forgotten after 2 hours.
 
 ## Raid plan
 
@@ -54,11 +58,12 @@ plan. Type `/praid raid` to see it.
 | Command | What it does |
 |---|---|
 | `/praid` | Open or close the window |
+| `/praid loot` | Open Loot; `loot test` practises with a made-up raid, `loot test off` leaves it |
 | `/praid add <name>` / `remove <name>` | Add or remove a crew mate (first name) |
 | `/praid list` | List your crew and who's connected |
 | `/praid group off` / `group on` | Stop or start counting group members with the addon as crew |
-| `/praid share off` / `share on` | Stop or start sharing who you whisper (or the tick box in the window) |
+| `/praid share off` / `share on` | Stop or start sharing who you whisper (or Crew settings in the window) |
 | `/praid text off` / `text on` | Stop or start sharing the words of recruiting whispers |
 | `/praid msg <name> = <text>` | Share a copy-paste with your crew (`/praid msg` lists them) |
 | `/praid name <name>` | Name your crew for everyone in it (`/praid name none` takes it off) |
-| `/praid clear` | Forget who you whispered, here and on your crew's screens (or **Forget mine**) |
+| `/praid clear` | Forget who you whispered, here and on your crew's screens |

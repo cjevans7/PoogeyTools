@@ -62,11 +62,14 @@ jobs:
           # Not in release.json: WowUp users of Poogey Tools must keep
           # getting PoogeyTools; friends download this zip by hand.
           mkdir -p out/PoogeyRaid
-          for f in PoogeyRaid/PoogeyRaid.toc PoogeyRaid/RaidCore.lua PoogeyRaid/RaidUI.lua PoogeyRaid/README.md; do
-            [ -f "$f" ] || { echo "Missing file to package: $f"; exit 1; }
-            cp "$f" out/PoogeyRaid/
+          cp PoogeyRaid/PoogeyRaid.toc PoogeyRaid/README.md out/PoogeyRaid/
+          # Every .lua its .toc lists: PoogeyRaid/<file> if it has its own,
+          # otherwise the same file as Poogey Tools' (one source for both).
+          for f in $(grep -E '^[^#[:space:]].*\.lua[[:space:]]*$' PoogeyRaid/PoogeyRaid.toc | tr -d '\r' | sed 's/[[:space:]]*$//'); do
+            if [ -f "PoogeyRaid/$f" ]; then src="PoogeyRaid/$f"; else src="$f"; fi
+            [ -f "$src" ] || { echo "Missing file to package: $f"; exit 1; }
+            cp "$src" out/PoogeyRaid/
           done
-          cp Crew.lua RaidPlan.lua CrewTalk.lua out/PoogeyRaid/
           sed -i "s/^## Version:.*/## Version: $version/" out/PoogeyRaid/PoogeyRaid.toc
           (cd out && zip -qrX "PoogeyRaid-$version.zip" PoogeyRaid)
           # WowUp picks the zip by flavor: "forever" is the WoW Forever client

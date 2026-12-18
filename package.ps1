@@ -41,8 +41,16 @@ foreach ($f in $files) {
     if ($f -eq $stubName) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
-$tracked = @($files | Where-Object { $_ -ne $stubName }) +
-    @('Crew.lua', 'RaidPlan.lua', 'CrewTalk.lua', 'PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid\RaidCore.lua', 'PoogeyRaid\RaidUI.lua', 'PoogeyRaid\README.md')
+# Poogey Raid's files come from its own .toc: a file in PoogeyRaid\ if it's
+# there, otherwise the same file from this folder (one source for both).
+$raidTocPath = Join-Path $src 'PoogeyRaid\PoogeyRaid.toc'
+$raidFiles = @(@('PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid/PoogeyRaid.toc'), @('PoogeyRaid\README.md', 'PoogeyRaid/README.md'))
+foreach ($f in (Get-Content $raidTocPath | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() })) {
+    $own = 'PoogeyRaid\' + $f
+    $from = if (Test-Path (Join-Path $src $own)) { $own } else { $f }
+    $raidFiles += ,@($from, ("PoogeyRaid/" + $f))
+}
+$tracked = @($files | Where-Object { $_ -ne $stubName }) + @($raidFiles | ForEach-Object { $_[0] })
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -121,14 +129,6 @@ Write-Output "Built $zip ($($files.Count) files) and release.json"
 # release.json, so WowUp keeps installing Poogey Tools.
 $raidZip = Join-Path $OutDir "PoogeyRaid-$version.zip"
 if (Test-Path $raidZip) { Remove-Item $raidZip }
-$raidFiles = @(
-    @('PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid/PoogeyRaid.toc'),
-    @('PoogeyRaid\RaidCore.lua', 'PoogeyRaid/RaidCore.lua'),
-    @('Crew.lua', 'PoogeyRaid/Crew.lua'),
-    @('RaidPlan.lua', 'PoogeyRaid/RaidPlan.lua'),
-    @('CrewTalk.lua', 'PoogeyRaid/CrewTalk.lua'),
-    @('PoogeyRaid\RaidUI.lua', 'PoogeyRaid/RaidUI.lua'),
-    @('PoogeyRaid\README.md', 'PoogeyRaid/README.md'))
 $raidToc = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyRaid-" + [guid]::NewGuid() + ".toc")
 $tocText = [IO.File]::ReadAllText((Join-Path $src 'PoogeyRaid\PoogeyRaid.toc')) -replace '(?m)^## Version:.*$', "## Version: $version"
 [IO.File]::WriteAllText($raidToc, $tocText)

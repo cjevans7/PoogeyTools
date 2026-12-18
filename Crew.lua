@@ -511,8 +511,8 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
         if kind == "H1" and not strangers[k] then
             strangers[k] = true
             local n = Pretty(sender)
-            ns.Print(n .. " added you to their raid crew. Type /poogey crew add " .. n
-                .. " (Poogey Raid: /praid add " .. n .. ") to share who you've both whispered.")
+            ns.Print(n .. " added you to their raid crew. Type " .. (ns.CREW_CMD or "/poogey crew") .. " add " .. n
+                .. " to share who you've both whispered.")
         end
         return
     end
@@ -1003,7 +1003,7 @@ function ns.CrewCommand(arg, cmd)
     elseif verb == "share" then
         local on = rest:lower() ~= "off"
         ns.CrewSetSharing(on)
-        ns.Print(on and "sharing who you whisper with your raid crew." or "not sharing your whispers any more (Group tab buttons still are).")
+        ns.Print(on and "sharing who you whisper with your raid crew." or "not sharing your whispers any more (Find people buttons still are).")
         Changed()
     elseif verb == "msg" or verb == "msgs" then
         if not ns.CrewMsgShare then return end

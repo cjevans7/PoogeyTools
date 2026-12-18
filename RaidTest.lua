@@ -1,5 +1,5 @@
--- PoogeyTools: raid crew test mode (Poogey Tools only)
--- /poogey raid test fills the Group tab with made-up players so you can try
+-- PoogeyTools: raid crew test mode (also ships in Poogey Raid)
+-- /poogey raid test (Poogey Raid: /praid raid test) fills Find people with made-up players so you can try
 -- the raid screens without anyone online: LFG posts on Find people, two
 -- made-up crew mates who "asked" some of them, their conversations on
 -- Whispers, and roster marks. /poogey raid test off removes it all.
@@ -91,7 +91,7 @@ local function On()
         ns.RaidTestMark("Fakeheals", "declined", "heal", "Fakedupp", 22 * 60)
         if ns.RaidLink then ns.RaidLink("Fakehunter", "Fakerogue") end
     end
-    ns.Print("test players added: " .. #PLAYERS + #GROUPS .. " posts on the Group tab ([TEST]), made-up crew mates "
+    ns.Print("test players added: " .. #PLAYERS + #GROUPS .. " posts on Find people ([TEST]), made-up crew mates "
         .. "Fakekel and Fakedupp, their conversations on Whispers"
         .. (plan and ", and roster marks." or ". Start a raid plan and run it again for roster marks.")
         .. " Nothing is ever whispered or sent to them. " .. (ns.RAID_CMD or "/poogey raid") .. " test off removes them.")
