@@ -2046,7 +2046,7 @@ local function BuildRoster()
             if kind == "ad" then ns.RaidSetAd("") else ns.RaidShareText(kind, "") end
         end, function()
             return msg.kind == "ad" and "Drop the crew's wording. The ad is made from the plan again and keeps up as people join."
-                or "Drop the crew's wording. Everyone goes back to their own from Setup."
+                or "Drop the crew's wording. Everyone goes back to their own from My wording."
         end)
         msg.reset:SetPoint("LEFT", msg.cancel, "RIGHT", 3, 0)
 
