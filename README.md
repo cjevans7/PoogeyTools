@@ -1072,7 +1072,8 @@ characters in, or straight away from your other account once linked.
     your group; click, Ctrl-click, Alt-click and right-click work as on
     the other raid lists. The dot on a slot is green in the raid, amber in
     the raid but in another group, gold coming, grey maybe. **Declined**
-    and **Archived** sit under the groups (red dot = declined). **Invite
+    sits under the groups (red dot). Archived players are off the plan
+    (unless already in your group); restore them from Whispers > Archived. **Invite
     all** invites everyone marked Coming who isn't in your group yet, one
     invite each per click; a party holds 5, so make it a raid and click
     again for the rest. Dragging changes the plan, and when the player is already in the raid and you are its leader or an assistant (out of combat) their real group follows right away; **Move raid** still does everyone at once. **Recruited** at the top right totals who invited the people coming or in the raid: each one counts for the crew mate who sent the group invite (any invite while a plan is on). Whispering or marking someone doesn't count. Right-click a player and pick **Note...** to write a short note on them: it shows in grey after their name and in the tooltip, on this PC only (kept two weeks). People who came together have the same coloured bar on the left of their slots and "+ names" after their name; hovering one lights up the others. Names show first and last name when the addon has seen it (the raid, a whisper, a saved conversation, /who); `/poogey raid names` fills them in again and `/poogey raid name Kick Puncherr` types one in. Right-click a player for **Set class** (works for someone offline) or **Look up class (/who)**, one search per click for someone online; the role is the letter on their slot. Both the class and the full name are on your screen only. Each box has three small icons for the buffs that only reach their own group on WoW Forever: Shadow Priest (Vampiric Embrace and their Spirit buff), Paladin (Devotion, Retribution or Concentration Aura) and Resto Shaman (Mana Tide Totem), lit when the group has one (a Shaman with tanks or
@@ -1103,7 +1104,7 @@ characters in, or straight away from your other account once linked.
     whispered to anyone. Untick **Use my crew's offer...** under Raid crew
     on the Settings tab to always use the standard wording.
   - `archive <name>` / `restore <name>` hides a player from the crew's raid
-    lists for everyone (`archive` alone lists them). A whisper from them
+    lists and takes them off the plan, for everyone (`archive` alone lists them). A whisper from them
     brings them back.
   - `test` fills the Raid Builder tab with made-up players to try the screens
     with nobody online: [TEST] posts on Find people, two made-up crew mates

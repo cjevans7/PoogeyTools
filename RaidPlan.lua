@@ -1414,6 +1414,12 @@ function ns.RaidRoster()
         local a, aby = ns.RaidArchived(e.name)
         if a then e.archived, e.archivedBy = true, aby end
     end
+    -- Archived players are off the plan (Chris, raid night): only someone
+    -- already in the group stays. Restore brings them back with their mark.
+    for i = #out, 1, -1 do
+        local e = out[i]
+        if e.archived and e.status ~= "ingroup" and not e.me then table.remove(out, i) end
+    end
     -- Raid groups: e.sub = the group planned for them (1-8), e.realSub =
     -- the group they're in now. Only people in the raid, coming or maybe
     -- hold a planned place; a group keeps its first five.

@@ -165,7 +165,7 @@ local SECTIONS = {
             "Join the LookingForGroup channel to see the most posts.",
             "*Players* shows people looking for a group, *Groups* shows groups looking for more. A Group Finder group shows who's in it: *18/20 2T 3H 13D* is 18 of 20, with 2 tanks, 3 healers and 13 DPS.",
             "Try `/poogey raid test`. Whisper *Fakeleader* under *Groups* and reply DPS. Only [TEST] conversations are simulated. Remove them with `/poogey raid test off`.",
-            "Right-click a post to set a role or hide it. Ctrl-click invites. Alt-click archives.",
+            "Right-click a post to set a role or hide it. Ctrl-click invites. Alt-click archives (also takes them off the raid plan).",
             "A short yes to your offer triggers one invite. Turn that off on the *Settings* tab under Raid crew.",
             "Posts drop off after 20 minutes. *Refresh* runs your last Group Finder search again.",
             "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add First Last* (first and last name). Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
