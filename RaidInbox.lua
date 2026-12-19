@@ -334,6 +334,24 @@ function ns.RaidNoteFull(name)
     return true
 end
 
+-- Your own note on a player (Setup's right-click menu): kept with the
+-- known list for two weeks, on this PC only, never sent to anyone.
+function ns.RaidPlayerNote(name)
+    local info = KnownOf(Key(name))
+    local n = info and info.note
+    if type(n) == "string" and n ~= "" and #n <= 120 then return n end
+end
+function ns.RaidSetPlayerNote(name, text)
+    local k = Key(name)
+    if not k or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false end
+    text = strtrim(tostring(text or ""):gsub("[|\t\r\n]", " ")):sub(1, 120)
+    local info = KnownOf(k) or {}
+    info.note, info.at = (text ~= "") and text or nil, time()
+    Known()[k] = info
+    Changed()
+    return true
+end
+
 -- Fill in full names from what this PC already has: everyone in your group
 -- and every saved conversation of your characters. Returns how many were new.
 function ns.RaidFillNames()

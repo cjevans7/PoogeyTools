@@ -249,6 +249,34 @@ end
 ---------------------------------------------------------------------------
 -- Right-click menu for roster / people rows
 ---------------------------------------------------------------------------
+-- "Note...": your own note on a player (RaidInbox.lua keeps it).
+StaticPopupDialogs["POOGEYTOOLS_RAID_NOTE"] = {
+    text = "Note on %s (only you see it). Empty clears it.",
+    button1 = ACCEPT or "Accept", button2 = _G.CANCEL or "Cancel",
+    hasEditBox = true, maxLetters = 120, editBoxWidth = 260,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+    OnShow = function(self, data)
+        local eb = self.editBox or self.EditBox
+        if eb then
+            eb:SetText(type(data) == "string" and ns.RaidPlayerNote and ns.RaidPlayerNote(data) or "")
+            eb:SetFocus()
+        end
+    end,
+    OnAccept = function(self, data)
+        local eb = self.editBox or self.EditBox
+        if eb and type(data) == "string" and ns.RaidSetPlayerNote then ns.RaidSetPlayerNote(data, eb:GetText()) end
+    end,
+    EditBoxOnEnterPressed = function(self)
+        local dialog = self:GetParent()
+        if dialog and type(dialog.data) == "string" and ns.RaidSetPlayerNote then ns.RaidSetPlayerNote(dialog.data, self:GetText()) end
+        if dialog then dialog:Hide() end
+    end,
+    EditBoxOnEscapePressed = function(self)
+        local dialog = self:GetParent()
+        if dialog then dialog:Hide() end
+    end,
+}
+
 local menu
 local function HideMenu() if menu then menu:Hide() end end
 
@@ -342,6 +370,9 @@ local function OpenMenu(name, owner)
         local ok, why = ns.RaidLookupClass(who)
         ns.Print(ok and ("looking up " .. who .. " with /who...") or why)
     end)
+    Add("Note...", "Write a short note on them. It shows in their tooltip on Setup, on this PC only.", function()
+        if StaticPopup_Show then StaticPopup_Show("POOGEYTOOLS_RAID_NOTE", who, nil, who) end
+    end, ns.RaidPlayerNote and ns.RaidPlayerNote(who) ~= nil)
     menu.title:SetText(who)
     for _, b in ipairs(menu.items) do b:Hide() end
     for i, it in ipairs(items) do
@@ -1635,6 +1666,8 @@ do
         end
         if e.sub and e.subBy then lines[#lines + 1] = "Group set by " .. e.subBy .. "." end
         if e.with then lines[#lines + 1] = "Came with " .. table.concat(e.with, ", ") .. "." end
+        local note = ns.RaidPlayerNote and ns.RaidPlayerNote(e.name)
+        if note then lines[#lines + 1] = "|cffffd100Note:|r " .. note end
         if e.by then lines[#lines + 1] = "Last change: " .. e.by .. (e.at and (", " .. ns.RaidTimeText(e.at)) or "") end
         if e.archived then lines[#lines + 1] = "Archived by " .. (e.archivedBy or "?") .. ". Alt-click to bring back." end
         if self.fixed then
@@ -1777,7 +1810,9 @@ do
         s.name:SetAlpha(e.archived and 0.5 or 1)
         s.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
         s.role:SetAlpha(e.guessedRole and 0.6 or 1)
-        s.name:SetText(ns.ClassColored(e.full or e.name, e.class))
+        local noted = ns.RaidPlayerNote and ns.RaidPlayerNote(e.name)   -- your note, in grey after the name
+        noted = noted and ("  |cff999999" .. noted .. "|r") or ""
+        s.name:SetText(ns.ClassColored(e.full or e.name, e.class) .. noted)
         s.class:SetText(ClassName(e.class) or "")
         -- Green: in the raid (and in this group). Amber: in the raid, in
         -- another group. Gold: coming. Grey: maybe.
@@ -1806,7 +1841,7 @@ do
             end
             s.link:SetVertexColor(c[1], c[2], c[3])
             -- And who, after the name, in the same colour.
-            s.name:SetText(ns.ClassColored(e.full or e.name, e.class) .. string.format("  |cff%02x%02x%02x+ %s|r",
+            s.name:SetText(ns.ClassColored(e.full or e.name, e.class) .. noted .. string.format("  |cff%02x%02x%02x+ %s|r",
                 c[1] * 255, c[2] * 255, c[3] * 255, table.concat(e.with, ", ")))
             s.link:Show()
         else
