@@ -91,7 +91,8 @@ in chat.
   Or the **Classes** buttons on Roster (right-click one for a spec), which also count each class in the
   raid; the line under them lists raid buffs nobody there brings.
 - Raid groups: on Roster, the number button on a row plans that player's
-  raid group, and **Groups** shows the roster as those groups. **Fill
+  raid group, and **Groups** shows them as boxes like the game's raid page
+  (drag a player to another group, or onto someone to swap). **Fill
   groups** places people by role and class (melee with a Shaman, healers
   with a Shadow Priest). **Move raid** (leader or assistant) moves the real
   raid to match. `/praid raid groups`, `groups suggest`, `groups move`,

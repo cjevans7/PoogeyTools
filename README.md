@@ -1014,8 +1014,12 @@ characters in, or straight away from your other account once linked.
   - **Raid groups.** On the Roster view, the number button on each row
     picks the raid group (1-8, as many as the raid has) planned for that
     player; green means they're in it, amber means they're in the raid but
-    in another group. **Groups** above the list shows the roster as those
-    groups, with a tag when a group has Windfury (a Shaman with tanks or
+    in another group. **Groups** above the list shows the planned groups
+    as a grid of boxes, like the game's raid page: drag a player to
+    another group, onto someone in a full group to swap places, or to
+    **No group yet**. The dot on a slot is green in the raid, amber in the
+    raid but in another group, gold coming, grey maybe. Dragging only
+    changes the plan. Each box has a tag when a group has Windfury (a Shaman with tanks or
     melee) or a Shadow Priest with its healers, and an amber one when it
     lacks them. **Fill groups** places everyone in the raid or coming who
     has no group: tanks and melee together with a Shaman, healers together

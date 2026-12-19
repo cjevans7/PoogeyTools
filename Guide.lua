@@ -171,7 +171,7 @@ local SECTIONS = {
             "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`): the same screens. Your saved crew also reads your recruiting whispers (Raid Builder buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",
             "*Classes* counts who is in the raid now. The line under it lists raid buffs with no class here to bring them.",
-            "Raid groups: the number button on a *Roster* row plans that player's group. *Groups* shows them, *Fill groups* places people by role and class, *Move raid* moves the real raid to match.",
+            "Raid groups: *Groups* on *Roster* shows the planned groups as boxes. Drag a player to another group, or onto someone to swap. *Fill groups* places people by role and class, *Move raid* moves the real raid to match.",
             "The count shows who's in the group plus those coming. A single role in a post fills a slot when marked *Coming*. Pick missing roles on *Roster*.",
             "Guests can *Leave plan* without ending it for others. Only the starter or saved crew can switch raids or end the plan.",
             "*Messages* on *Roster* holds the ad and Whisper wording: *Edit* opens the words to change, *Post ad* posts once in the channel beside it, *Whisper it to* sends it to a name. In *Whispers*, type a name above the list to message anyone.",

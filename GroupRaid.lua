@@ -1063,6 +1063,311 @@ local function RosterRow(i)
     return row
 end
 
+---------------------------------------------------------------------------
+-- Roster > Groups: the planned raid groups as a grid of boxes, like the
+-- game's raid page. Drag a player onto another group (or onto someone in a
+-- full group to swap), or onto "No group yet". It only changes the plan,
+-- shared with the crew: Move raid is still what moves real raid members.
+---------------------------------------------------------------------------
+local grid = {}
+do
+    local SLOT_H, TITLE_H = 22, 22
+    local BOX_H = TITLE_H + 5 * SLOT_H + 6
+    local boxes, pool, ghost, drag = {}, nil, nil, nil
+    local draggedAt = 0
+    local classNames
+
+    local function ClassName(token)
+        if not classNames then
+            classNames = {}
+            for _, c in ipairs(ns.RAID_CLASSES or {}) do classNames[c.token] = c.name end
+        end
+        return token and classNames[token] or nil
+    end
+
+    -- What the mouse is over: a group number (0 = the pool) and the player
+    -- in the slot under it, if any. nil when it's over nothing.
+    local function Target()
+        local v = rosterView
+        if not v or not v.scroll:IsVisible() or not v.scroll:IsMouseOver() then return nil end
+        for n, box in ipairs(boxes) do
+            if box:IsShown() and box:IsMouseOver() then
+                for _, s in ipairs(box.slots) do
+                    if s.entry and s:IsMouseOver() then return n, s.entry.name end
+                end
+                return n
+            end
+        end
+        if pool and pool:IsShown() and pool:IsMouseOver() then return 0 end
+        return nil
+    end
+
+    local function Glow(target)
+        for n, box in ipairs(boxes) do box.hl:SetShown(target == n) end
+        if pool then pool.hl:SetShown(target == 0) end
+    end
+
+    -- The drag is over: drop = true puts the player where the mouse is.
+    local function Finish(drop)
+        local d = drag
+        if not d then return end
+        drag = nil
+        draggedAt = GetTime()
+        if ghost then ghost:Hide() end
+        if not drop then Glow(nil) return end   -- cancelled from drawing code: no redraw from here
+        local to, onto = Target()
+        Glow(nil)
+        -- The plan as it is now, not as it was drawn when the drag began.
+        local lay = (to and ns.RaidPlan() == d.plan) and ns.RaidSubLayout() or nil
+        if not lay or to > lay.count then Acted() return end
+        local from, list, ontoThere = 0, lay.subs[to] or {}, false
+        for n = 1, lay.count do
+            for _, e in ipairs(lay.subs[n]) do
+                if Key(e.name) == Key(d.name) then from = n end
+            end
+        end
+        for _, e in ipairs(list) do
+            if onto and Key(e.name) == Key(onto) then ontoThere = true end
+        end
+        if to == from then Acted() return end
+        local ok, why
+        if to == 0 or #list < 5 then
+            ok, why = ns.RaidSetSub(d.name, to)
+        elseif ontoThere then
+            local n
+            ok, n = ns.RaidSetSubs({ [d.name] = to, [onto] = from })   -- full: swap the two
+            if ok and n ~= 2 then ok, why = false, "couldn't swap " .. d.name .. " and " .. onto .. ". Check the groups." end
+            if not ok and not why then why = n end
+        else
+            ok, why = false, "group " .. to .. " is full. Drop on someone in it to swap places."
+        end
+        if not ok and why then ns.Print(why) end
+        Acted()
+    end
+
+    local function StartDrag(slot)
+        local e = slot.entry
+        if not e or drag then return end
+        local ok, why = ns.RaidCanSetSubs()
+        if not ok then ns.Print(why) return end
+        if not ghost then
+            ghost = CreateFrame("Frame", nil, UIParent)
+            ghost:SetFrameStrata("TOOLTIP")
+            ghost:SetSize(140, 20)
+            ghost:EnableMouse(false)
+            ns.Skin.DarkBg(ghost)
+            ghost.text = Label(ghost, "GameFontHighlight")
+            ghost.text:SetPoint("LEFT", 6, 0)
+            -- Follows the mouse; a released button ends the drag even if
+            -- the slot it started on was redrawn away.
+            ghost:SetScript("OnUpdate", ns.Safe(function(self)
+                if not drag then self:Hide() return end
+                if not IsMouseButtonDown("LeftButton") then Finish(true) return end
+                local x, y = GetCursorPosition()
+                local s = UIParent:GetEffectiveScale()
+                self:ClearAllPoints()
+                self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / s + 14, y / s - 10)
+                Glow((Target()))
+            end))
+        end
+        drag = { name = e.name, plan = ns.RaidPlan() }
+        GameTooltip:Hide()
+        ghost.text:SetText(ns.ClassColored(e.name, e.class))
+        ghost:Show()
+    end
+
+    local function SlotTip(self)
+        local e = self.entry
+        if not e then return nil end
+        local lines = { e.name }
+        local what = (e.role == "tank" and "Tank") or (e.role == "heal" and "Healer") or (e.role == "dps" and "DPS") or "No role yet"
+        lines[#lines + 1] = what .. (ClassName(e.class) and (", " .. ClassName(e.class)) or "") .. ". "
+            .. (e.me and "You" or STATUS_WORD[e.status] or "") .. "."
+        if e.sub and e.realSub and e.realSub ~= e.sub then
+            lines[#lines + 1] = "|cffffa000In raid group " .. e.realSub .. " now, planned for " .. e.sub .. ".|r Move raid puts them right."
+        elseif e.sub and e.realSub then
+            lines[#lines + 1] = "|cff40ff40In their planned group.|r"
+        end
+        if e.sub and e.subBy then lines[#lines + 1] = "Group set by " .. e.subBy .. "." end
+        lines[#lines + 1] = "|cff999999Drag to another group, onto someone to swap, or to No group yet. "
+            .. "Click: conversation. Right-click: status. Roles and Invite are on List.|r"
+        return lines
+    end
+
+    local function MakeSlot(parent)
+        local s = CreateFrame("Button", nil, parent)
+        s:SetHeight(SLOT_H - 2)
+        if s.RegisterForClicks then s:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        s:RegisterForDrag("LeftButton")
+        s.bg = s:CreateTexture(nil, "BACKGROUND")
+        s.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+        s.bg:SetAllPoints()
+        s:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        s.role = Label(s, "GameFontHighlight")
+        s.role:SetPoint("LEFT", 5, 0)
+        s.role:SetWidth(14)
+        s.dot = s:CreateTexture(nil, "ARTWORK")
+        s.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
+        s.dot:SetSize(7, 7)
+        s.dot:SetPoint("RIGHT", -5, 0)
+        s.class = Label(s)
+        s.class:SetPoint("RIGHT", s.dot, "LEFT", -5, 0)
+        s.class:SetJustifyH("RIGHT")
+        s.class:SetTextColor(0.6, 0.6, 0.6)
+        s.name = Label(s, "GameFontHighlight")
+        s.name:SetPoint("LEFT", s.role, "RIGHT", 4, 0)
+        s.name:SetPoint("RIGHT", s.class, "LEFT", -4, 0)
+        s:SetScript("OnDragStart", ns.Safe(function(self) StartDrag(self) end))
+        s:SetScript("OnDragEnd", ns.Safe(function() Finish(true) end))
+        s:SetScript("OnClick", ns.Safe(function(self, mouse)
+            local e = self.entry
+            if not e or drag or GetTime() - draggedAt < 0.3 then return end
+            if linkFrom then
+                if mouse ~= "RightButton" and Key(linkFrom) ~= Key(e.name) then
+                    ns.RaidLink(linkFrom, e.name)
+                    ns.Print(linkFrom .. " and " .. e.name .. " came together.")
+                end
+                linkFrom = nil
+            elseif mouse == "RightButton" then
+                OpenMenu(e.name, self)
+            elseif not e.me then
+                ns.GroupRaidOpenTalk(e.name)
+            end
+            Acted()
+        end))
+        Tip(s, SlotTip)
+        return s
+    end
+
+    local function FillSlot(s, e)
+        s.entry = e
+        if not e then
+            s.role:SetText("")
+            s.name:SetText("")
+            s.class:SetText("")
+            s.dot:Hide()
+            s.bg:SetVertexColor(1, 1, 1, 0.025)
+            return
+        end
+        s.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
+        s.role:SetAlpha(e.guessedRole and 0.6 or 1)
+        s.name:SetText(ns.ClassColored(e.name, e.class))
+        s.class:SetText(ClassName(e.class) or "")
+        -- Green: in the raid (and in this group). Amber: in the raid, in
+        -- another group. Gold: coming. Grey: maybe.
+        if e.status == "ingroup" then
+            if e.sub and e.realSub and e.realSub ~= e.sub then
+                s.dot:SetVertexColor(1, 0.63, 0)
+            else
+                s.dot:SetVertexColor(0.25, 1, 0.25)
+            end
+        elseif e.status == "coming" then
+            s.dot:SetVertexColor(1, 0.82, 0)
+        else
+            s.dot:SetVertexColor(0.55, 0.55, 0.55)
+        end
+        s.dot:Show()
+        s.bg:SetVertexColor(1, 1, 1, 0.07)
+    end
+
+    local function Panel(parent)
+        local f = CreateFrame("Frame", nil, parent)
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+        bg:SetVertexColor(0, 0, 0, 0.35)
+        bg:SetAllPoints()
+        f.hl = f:CreateTexture(nil, "BORDER")
+        f.hl:SetTexture("Interface\\Buttons\\WHITE8x8")
+        f.hl:SetVertexColor(1, 0.82, 0, 0.14)
+        f.hl:SetAllPoints()
+        f.hl:Hide()
+        f.title = Label(f, "GameFontNormal")
+        f.title:SetPoint("TOPLEFT", 6, -5)
+        f.tags = Label(f)
+        f.tags:SetPoint("TOPRIGHT", -6, -6)
+        f.tags:SetPoint("LEFT", f.title, "RIGHT", 6, 0)
+        f.tags:SetJustifyH("RIGHT")
+        f.slots = {}
+        return f
+    end
+
+    -- Two columns: left half and right half of the parent, y down from its top.
+    local function Place(f, parent, col, y, inset)
+        f:ClearAllPoints()
+        if col == 0 then
+            f:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, y)
+            f:SetPoint("TOPRIGHT", parent, "TOP", -2, y)
+        else
+            f:SetPoint("TOPLEFT", parent, "TOP", 2, y)
+            f:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, y)
+        end
+    end
+
+    local function byName(a, b) return a.name < b.name end
+
+    function grid.Hide()
+        Finish(false)
+        for _, box in ipairs(boxes) do box:Hide() end
+        if pool then pool:Hide() end
+    end
+
+    -- Draws the grid into the roster's scroll child; returns its height.
+    function grid.Draw(lay)
+        local v = rosterView
+        local content = v.content
+        for n = 1, lay.count do
+            local box = boxes[n]
+            if not box then
+                box = Panel(content)
+                box:SetHeight(BOX_H)
+                for i = 1, 5 do
+                    local s = MakeSlot(box)
+                    s:SetPoint("TOPLEFT", 4, -TITLE_H - (i - 1) * SLOT_H)
+                    s:SetPoint("TOPRIGHT", -4, -TITLE_H - (i - 1) * SLOT_H)
+                    box.slots[i] = s
+                end
+                boxes[n] = box
+            end
+            Place(box, content, (n - 1) % 2, -math.floor((n - 1) / 2) * (BOX_H + 4), 0)
+            local list = lay.subs[n] or {}
+            table.sort(list, byName)
+            box.count = #list
+            box.title:SetText("Group " .. n .. " |cff888888" .. #list .. "/5|r")
+            box.tags:SetText(ns.RaidSubTags(list))
+            for i = 1, 5 do FillSlot(box.slots[i], list[i]) end
+            box:Show()
+        end
+        for n = lay.count + 1, #boxes do boxes[n]:Hide() end
+        local y = -math.ceil(lay.count / 2) * (BOX_H + 4) - 4
+        if not pool then pool = Panel(content) end
+        pool:ClearAllPoints()
+        pool:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+        pool:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
+        table.sort(lay.none, byName)
+        local n = #lay.none
+        pool.title:SetText("|cffaaaaaaNo group yet|r |cff888888" .. n .. "|r")
+        pool.tags:SetText(n == 0 and "|cff888888Drag someone here to take them out of their group|r" or "")
+        for i = 1, n do
+            local s = pool.slots[i]
+            if not s then
+                s = MakeSlot(pool)
+                pool.slots[i] = s
+            end
+            Place(s, pool, (i - 1) % 2, -TITLE_H - math.floor((i - 1) / 2) * SLOT_H, 4)
+            FillSlot(s, lay.none[i])
+            s:Show()
+        end
+        for i = n + 1, #pool.slots do
+            pool.slots[i]:Hide()
+            pool.slots[i].entry = nil
+        end
+        local poolH = TITLE_H + math.max(1, math.ceil(n / 2)) * SLOT_H + 6
+        pool:SetHeight(poolH)
+        pool:Show()
+        return -y + poolH + 4
+    end
+end
+
 local function Card(parent, title, y, h)
     local c = CreateFrame("Frame", nil, parent)
     c:SetPoint("TOPLEFT", 0, y)
@@ -1092,8 +1397,9 @@ local function BuildRoster()
         "The roster by who's in the raid, coming and maybe.")
     v.bar.list:SetPoint("LEFT", 4, 0)
     v.bar.subs = Button(v.bar, "Groups", 62, function() v.bySub = true end,
-        { "Groups", "The roster as the raid groups you planned. Pick each player's group with the number "
-            .. "button on their row. Shared with the crew." })
+        { "Groups", "The raid groups you planned, as boxes like the game's raid page. Drag a player to another group, "
+            .. "onto someone in a full group to swap places, or to No group yet. Shared with the crew.",
+            "This only changes the plan. Move raid puts the real raid into these groups." })
     v.bar.subs:SetPoint("LEFT", v.bar.list, "RIGHT", 3, 0)
     v.bar.fill = Button(v.bar, "Fill groups", 84, function()
         if not ns.RaidSuggestSubs then return end
@@ -1640,23 +1946,13 @@ local function DrawRoster(p)
     local function heading(text, toggle)
         items[#items + 1] = { head = text, toggle = toggle }
     end
-    if v.bySub and ns.RaidSubLayout then
-        -- The planned raid groups, then everyone who has none yet.
-        local lay = ns.RaidSubLayout()
-        local function byName(a, b) return a.name < b.name end
-        for n = 1, lay.count do
-            local list = lay.subs[n]
-            table.sort(list, byName)
-            local tags = ns.RaidSubTags(list)
-            heading("|cffffd100Group " .. n .. "|r (" .. #list .. "/5)" .. (tags ~= "" and ("  " .. tags) or ""))
-            for _, e in ipairs(list) do items[#items + 1] = { entry = e } end
-        end
-        if #lay.none > 0 then
-            table.sort(lay.none, byName)
-            heading("|cffaaaaaaNo group yet|r (" .. #lay.none .. ")")
-            for _, e in ipairs(lay.none) do items[#items + 1] = { entry = e } end
-        end
+    -- Groups: the planned raid groups as a grid of boxes (no rows at all).
+    local gridOn = (p and v.bySub and ns.RaidSubLayout) and true or false
+    local gridH = 0
+    if gridOn then
+        gridH = grid.Draw(ns.RaidSubLayout())
     else
+        grid.Hide()
         for _, st in ipairs({ "coming", "maybe", "ingroup" }) do
             if #groups[st] > 0 then
                 heading("|cff" .. STATUS_COLOR[st] .. STATUS_WORD[st] .. "|r (" .. #groups[st] .. ")")
@@ -1664,7 +1960,7 @@ local function DrawRoster(p)
             end
         end
     end
-    if #groups.declined > 0 then
+    if #groups.declined > 0 and not gridOn then
         local names = {}
         for _, e in ipairs(groups.declined) do names[#names + 1] = e.name end
         heading("|cffff5050Declined|r (" .. #names .. "): " .. table.concat(names, ", ") .. (v.showDeclined and "" or "  |cff888888Show|r"),
@@ -1673,7 +1969,7 @@ local function DrawRoster(p)
             for _, e in ipairs(groups.declined) do items[#items + 1] = { entry = e } end
         end
     end
-    if #archived > 0 then
+    if #archived > 0 and not gridOn then
         heading("|cff888888Archived (" .. #archived .. ")  " .. (v.showArch and "Hide" or "Show") .. "|r",
             function() v.showArch = not v.showArch end)
         if v.showArch then
@@ -1727,8 +2023,8 @@ local function DrawRoster(p)
     end
     for i = n + 1, #v.rows do v.rows[i]:Hide() v.rows[i].who = nil v.rows[i].entry = nil v.rows[i].toggle = nil end
     v.content:SetWidth(math.max(v.scroll:GetWidth(), 1))
-    v.content:SetHeight(math.max(n * ROW_H, 1))
-    v.empty:SetShown(n == 0)
+    v.content:SetHeight(math.max(n * ROW_H, gridH, 1))
+    v.empty:SetShown(n == 0 and not gridOn)
     v.empty:SetText(p and "Nobody on the roster yet. Mark players Coming or Maybe from Whispers, the box below, "
         .. "or right-click a row. Anyone who says yes to a crew whisper counts as coming." or
         "No raid plan. Click Start a raid plan above. Saved friends and group members with the addon can share it.")
