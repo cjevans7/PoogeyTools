@@ -825,11 +825,15 @@ characters in, or straight away from your other account once linked.
     inv?", "need a tank for strat?"), marked **[W]**. Enchant whispers
     aren't, and while you're working they still go to Requests as before.
   - The game's own **Group Finder**: search in its window once, then **Refresh** on Find people repeats that search (one per click, at most every 10 seconds); what it finds
-    shows here too, marked **[GF]**, with the dungeon, the group's size and
-    the roles a 5-player group is still missing. Search again to refresh.
+    shows here too, marked **[GF]**. A group shows how many are in it and
+    their roles beside the name: **18/20  2T 3H 13D** is 18 of 20 with 2
+    tanks, 3 healers and 13 DPS (hover the row for it in words, and for the
+    roles a 5-player group is still missing). Someone listed alone shows
+    the roles they picked. In a narrow window the raid's name is left out
+    when every row is for the same raid. Search again to refresh.
     The addon only reads the results; signing up stays in the game's window.
-    They're collected all session (even with the tab closed) and drop off
-    after 20 minutes.
+    Posts are collected all session (even with the tab closed) and drop off
+    after 20 minutes; Group Finder listings stay while the game lists them.
   - Each row shows the player (class colour), their role (blue **T** tank,
     green **H** healer, red **D** DPS; grey means guessed from their class),
     the dungeon, a status or age, and their message. **[exp]** or **[new]**
@@ -930,8 +934,8 @@ characters in, or straight away from your other account once linked.
   - A strip at the top shows the raid, start time and leader, how many
     are in (and coming), tanks/healers/DPS against what the raid needs,
     and when the ad was last posted and by whom, with **Post ad** (asks before
-    posting again if a crew mate just did). Hover the raid's name for who's
-    in, coming, maybe and declined, and the plan's note. It replaces the size button,
+    posting again if a crew mate just did). Hover the raid's name for how many
+    are in, coming, maybe and declined, and the plan's note. It replaces the size button,
     the For box and the tiles.
   - Four views (the fourth, **Loot**, is described below): **Find people** (the feed; the **Need** filter shows only
     roles the raid is short of, and once someone on the list was asked, a column shows which crew
@@ -1075,9 +1079,9 @@ characters in, or straight away from your other account once linked.
     doesn't. **Fill groups** places everyone in the raid or coming who
     has no group: tanks and melee together with a Shaman, healers together
     with a Shadow Priest, Hunters in the melee groups' gaps, casters in
-    the rest (Shift-click starts over). It goes by the roles on the
-    roster, so a Priest only counts as a Shadow Priest once their role is
-    DPS, and classes are only known for people already in the raid.
+    the rest (Shift-click starts over). It goes by the roles on
+    Setup, so a Priest only counts as a Shadow Priest once their role is
+    DPS, and someone whose class isn't known yet goes by role alone.
     **Move raid** moves the real raid into the planned groups in one
     click, swapping people where a group is full; you must be the raid
     leader or an assistant and out of combat, and it does one pass per

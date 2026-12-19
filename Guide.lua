@@ -163,7 +163,7 @@ local SECTIONS = {
         },
         more = {
             "Join the LookingForGroup channel to see the most posts.",
-            "*Players* shows people looking for a group, *Groups* shows groups looking for more.",
+            "*Players* shows people looking for a group, *Groups* shows groups looking for more. A Group Finder group shows who's in it: *18/20 2T 3H 13D* is 18 of 20, with 2 tanks, 3 healers and 13 DPS.",
             "Try `/poogey raid test`. Whisper *Fakeleader* under *Groups* and reply DPS. Only [TEST] conversations are simulated. Remove them with `/poogey raid test off`.",
             "Right-click a post to set a role or hide it. Ctrl-click invites. Alt-click archives.",
             "A short yes to your offer triggers one invite. Turn that off on the *Settings* tab under Raid crew.",

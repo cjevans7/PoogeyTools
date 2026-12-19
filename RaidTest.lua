@@ -25,7 +25,8 @@ local PLAYERS = {
     { name = "Fakeshammy", class = "SHAMAN", text = "resto shaman lfg ony/hyjal", age = 700 },
 }
 local GROUPS = {
-    { name = "Fakeleader", class = "PALADIN", text = "LFM Hyjal Summit need 2 heals and dps, 12/20", age = 150 },
+    { name = "Fakeleader", class = "PALADIN", text = "LFM Hyjal Summit need 2 heals and dps", age = 150,
+        size = 12, max = 20, counts = { tank = 2, heal = 3, dps = 7 } },
 }
 
 -- Keep practice exchanges out of the saved contact and whisper stores.

@@ -46,6 +46,9 @@ local function Key(name)
     local s = Short(name)
     return s and strtrim(s) ~= "" and strtrim(s):lower() or nil
 end
+
+-- An invite sent from Find people (Group.lua) counts for the slot too.
+function ns.RaidInviteSent(name) sentAt[Key(name) or ""] = GetTime() end
 local function Pretty(name)
     local s = strtrim(Short(name) or "")
     return (s:sub(1, 1):upper() .. s:sub(2))
@@ -559,7 +562,13 @@ local function BuildStrip()
     strip.post = Button(strip, "Post ad", 110, function(self)
         -- Words still in the Starts, HR or Note box count for this post.
         if rosterView and rosterView.plan then
-            for _, k in ipairs({ "start", "hr", "note" }) do rosterView.plan[k]:ClearFocus() end
+            for _, k in ipairs({ "start", "hr", "note" }) do
+                local box = rosterView.plan[k]
+                if box:HasFocus() then
+                    box:ClearFocus()
+                    if box.failed then return end   -- it said why; don't post the old words
+                end
+            end
         end
         local info = ns.RaidAdInfo()
         local force = info and info.mateRecent and self.armed and GetTime() - self.armed < 5
@@ -2004,7 +2013,7 @@ local function BuildRoster()
         "Tanks and melee go together with a Shaman for Windfury. Healers go together with a Shadow Priest. "
             .. "Hunters fill the melee groups, casters take the rest.",
         "It goes by the roles on this list: a Priest counts as a Shadow Priest once their role is DPS. "
-            .. "Classes are only known for people already in the raid.",
+            .. "Someone whose class isn't known yet goes by role alone.",
         "|cffffa000Shift-click starts over|r and replaces the groups you set by hand." })
     v.bar.fill:SetPoint("LEFT", 4, 0)
     v.bar.move = Button(v.bar, "Move raid", 98, function()
@@ -2085,7 +2094,12 @@ local function BuildRoster()
         if not name then ns.Print("type a name first.") return end
         if not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
         if not ns.RaidMark(name, status) then ns.Print("\"" .. text .. "\" isn't a player name.") return end
-        if ns.RaidNoteFull then ns.RaidNoteFull(text) end
+        -- "Kel tank": a role or status isn't a last name.
+        local last = (text:match("^%S+%s+(%S+)$") or ""):lower()
+        local word = last == "tank" or last == "heal" or last == "heals" or last == "healer" or last == "dps"
+            or last == "coming" or last == "maybe" or last == "declined" or last == "invite"
+            or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[last:upper()] ~= nil)
+        if ns.RaidNoteFull and not word then ns.RaidNoteFull(text) end
         v.add:SetText("")
     end
     v.add:SetScript("OnEnterPressed", ns.Safe(function() AddByName("coming") Acted() end))
@@ -2143,10 +2157,11 @@ local function BuildRoster()
         box:HookScript("OnEditFocusLost", ns.Safe(function(self)
             local p, text = ns.RaidPlan(), self:GetText() or ""
             local keep = not self.drop and p ~= nil and p.id == self.planId and text ~= self.before
-            self.drop, self.planId = nil, nil
+            self.drop, self.planId, self.failed = nil, nil, nil
             if keep then
                 local ok, why = save(text)
                 if not ok and why then ns.Print(why) end
+                self.failed = not ok
             end
             Changed()   -- not Acted(): this also runs when a redraw hides the box
         end))

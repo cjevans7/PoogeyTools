@@ -408,7 +408,7 @@ local RAIDS = { zg = true, aq20 = true, mc = true, ony = true, bwl = true, aq40 
 local finderPending
 
 local function FinderPost(r)
-    local post = { roles = {}, dungeons = {}, src = "finder", size = r.numMembers }
+    local post = { roles = {}, dungeons = {}, src = "finder", size = r.numMembers, max = r.max, counts = r.counts }
     -- "Scarlet Monastery - Graveyard": the wing, not the whole place.
     local found = r.activity and DungeonsIn(r.activity:lower()) or {}
     local d = found[1]
@@ -417,13 +417,12 @@ local function FinderPost(r)
     end
     if d then post.dungeons = { d } end
     post.activity = r.activity
-    local lead = r.members[1]
-    post.class = lead and lead.class
+    post.class = r.class
     if r.numMembers <= 1 then
         -- One player listed on their own: looking for a group.
         post.kind = "lfg"
-        if lead and lead.role then
-            post.roles[lead.role] = true
+        if r.wants then
+            for role in pairs(r.wants) do post.roles[role] = true end
         else
             local cr = CLASS_ROLES[post.class or ""]
             if cr then
@@ -435,11 +434,8 @@ local function FinderPost(r)
     else
         -- A group: for a 5-player dungeon, what's missing from 1/1/3.
         post.kind = "lfm"
-        if d and not RAIDS[d[1]] then
-            local have = { tank = 0, heal = 0, dps = 0 }
-            for _, m in ipairs(r.members) do
-                if m.role then have[m.role] = have[m.role] + 1 end
-            end
+        if d and not RAIDS[d[1]] and r.counts then
+            local have = r.counts
             if have.tank < 1 then post.roles.tank = true end
             if have.heal < 1 then post.roles.heal = true end
             if have.dps < 3 then post.roles.dps = true end
@@ -670,6 +666,7 @@ local function Invite(p)
     if ns.API.Invite(p.name) then
         Contact(p.name, false)
         SetStatus(p, "invited")
+        if ns.RaidInviteSent then ns.RaidInviteSent(p.name) end   -- Setup's slot says Sent
         if ns.CrewNoteSent then ns.CrewNoteSent(p.name, "offer", "invited") end
     end
     Changed()
@@ -772,6 +769,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if ns.API.Invite(sender) then
         ns.Print("invited " .. Short(sender) .. " (they said \"" .. strtrim(text) .. "\").")
         if p then SetStatus(p, "invited") end
+        if ns.RaidInviteSent then ns.RaidInviteSent(sender) end
         if ns.CrewNoteSent then ns.CrewNoteSent(sender, "offer", "invited") end
     end
 end)
@@ -834,6 +832,33 @@ local function RolePills(roles, dim, need)
     if need then s = "|cffaaaaaaneeds|r " .. s end
     return s
 end
+
+-- A group whose size is known: "18/20  2T 3H 13D" (who's in it, not what
+-- it needs).
+local function GroupPills(p)
+    local s = tostring(p.size) .. (p.max and p.max >= p.size and ("/" .. p.max) or "")
+    local c = p.counts
+    if not c then return s .. "  |cff777777?|r" end
+    local parts = {}
+    for _, r in ipairs(ROLES) do
+        local n = c[r] or 0
+        parts[#parts + 1] = "|cff" .. (n > 0 and ROLE_COLOR[r] or "777777") .. n .. ROLE_LETTER[r] .. "|r"
+    end
+    return s .. "  " .. table.concat(parts, " ")
+end
+
+-- The same in words, for the tooltip.
+local function GroupWords(p)
+    local s = p.size .. (p.max and p.max >= p.size and (" of " .. p.max) or "") .. " in the group"
+    local c = p.counts
+    if not c then return s .. ". Their roles aren't known." end
+    local t, h, d = c.tank or 0, c.heal or 0, c.dps or 0
+    local rest = p.size - t - h - d
+    return s .. ": " .. t .. (t == 1 and " tank, " or " tanks, ") .. h .. (h == 1 and " healer, " or " healers, ")
+        .. d .. " DPS" .. (rest > 0 and (", " .. rest .. " with no role set") or "") .. "."
+end
+
+local function Grouped(p) return p.kind == "lfm" and (p.size or 1) > 1 end
 
 local function MatchesDungeon(p, d)
     if not d then return true end
@@ -1159,7 +1184,8 @@ local function RowTooltip(row)
     if p.text and p.text ~= "" then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
     if SOURCE_TIP[p.src or ""] then GameTooltip:AddLine(SOURCE_TIP[p.src], 0.4, 0.8, 1, true) end
     if p.kind == "lfm" then
-        GameTooltip:AddLine("A group looking for more. Needs: " .. RolePills(p.roles), 0.8, 0.8, 0.8, true)
+        if Grouped(p) then GameTooltip:AddLine(GroupWords(p), 1, 1, 1, true) end
+        GameTooltip:AddLine("A group looking for more." .. (next(p.roles) and (" Needs: " .. RolePills(p.roles)) or ""), 0.8, 0.8, 0.8, true)
     else
         local how = p.shownGuess and " (guessed from their class)" or ""
         GameTooltip:AddLine("Looking for a group as: " .. RolePills(p.shownRoles or p.roles) .. how, 0.8, 0.8, 0.8, true)
@@ -1655,6 +1681,17 @@ local function DrawRows(list, why)
         asked[i] = ns.GroupAskedText and ns.GroupAskedText(list[i].name) or ""
         if asked[i] ~= "" then askedOn = true end
     end
+    -- Who's in each group takes a wider column, only while one is listed.
+    -- In a narrow window the raid's name makes room when every row is for
+    -- the same one, and it and "asked" get shorter.
+    local groupsOn, same = false, n > 0
+    for i = 1, n do
+        local p = list[i]
+        if Grouped(p) then groupsOn = true end
+        if #p.dungeons ~= 1 or p.dungeons[1] ~= list[1].dungeons[1] then same = false end
+    end
+    local narrow = groupsOn and panel:GetWidth() < 760
+    local nameOn = not (narrow and same)
     for i = 1, n do
         local row = panel.rows[i]
         if not row then
@@ -1672,7 +1709,7 @@ local function DrawRows(list, why)
             row.bg:SetVertexColor(0, 0, 0, 0)
         end
         row.name:SetText(ns.ClassColored(Short(p.name), p.class))
-        row.roles:SetText(RolePills(p.shownRoles, p.shownGuess, p.kind == "lfm"))
+        row.roles:SetText(Grouped(p) and GroupPills(p) or RolePills(p.shownRoles, p.shownGuess, p.kind == "lfm"))
         local d = p.dungeons[1]
         local dt = d and d[2] or p.activity or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
         if #p.dungeons > 1 then dt = dt .. " |cff888888+" .. (#p.dungeons - 1) .. "|r" end
@@ -1684,16 +1721,20 @@ local function DrawRows(list, why)
         local tag = SOURCE_TAG[p.src or ""] or ""
         local crewRecent = ns.CrewRecent and ns.CrewRecent(p.name) and true or false
         row.asked:SetText(asked[i] or "")
+        if row.groupsOn ~= groupsOn or row.nameOn ~= nameOn or row.narrow ~= narrow then
+            row.groupsOn, row.nameOn, row.narrow = groupsOn, nameOn, narrow
+            row.roles:SetWidth(groupsOn and 116 or 58)
+            row.dungeon:SetWidth(narrow and 60 or 84)
+            row.asked:SetWidth(narrow and 90 or 128)
+            row.dungeon:SetShown(nameOn)
+            row.status:SetPoint("LEFT", nameOn and row.dungeon or row.roles, "RIGHT", 4, 0)
+        end
         if row.askedOn ~= askedOn then
             row.askedOn = askedOn
             row.asked:SetShown(askedOn)
             row.msg:SetPoint("LEFT", askedOn and row.asked or row.status, "RIGHT", 4, 0)
         end
         if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
-        if p.src == "finder" then
-            tag = tag .. ((p.activity and p.dungeons[1]) and (p.activity .. " ") or "")
-                .. ((p.size or 1) > 1 and ("|cffaaaaaa(" .. p.size .. " in group)|r ") or "")
-        end
         row.msg:SetText(tag .. (p.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         row.invite:SetShown(p.kind == "lfg" and not inGroup)
         row.whisper:SetShown(not inGroup)
@@ -1868,6 +1909,7 @@ function ns.GroupTestPosts(list)
         local post = Parse(f.text, f.class)
         if post then
             post.class = f.class
+            post.size, post.max, post.counts = f.size, f.max, f.counts
             AddPost(post, f.name, time() - (f.age or 0), "test")
         end
     end

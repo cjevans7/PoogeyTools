@@ -1150,8 +1150,9 @@ end
 -- clients have it (C_LFGList); older ones don't, and then this returns an
 -- empty list. Only reads whatever the last search in the game's own
 -- window found: it never searches, signs up or touches that window.
--- Returns a list of { leader, numMembers, age, comment, activity,
--- members = { { role, class } } }. Every field is checked: names or
+-- Returns a list of { leader, numMembers, max, age, comment, activity,
+-- class (the leader's), wants = { tank = true, ... } (what a player listed
+-- alone picked), counts = { tank, heal, dps } (nil when unknown) }. Every field is checked: names or
 -- text the client hides from addons (secret values) are left out.
 local ROLE_FROM_LFG = { TANK = "tank", HEALER = "heal", DAMAGER = "dps" }
 function api.HasGroupFinder()
@@ -1188,28 +1189,75 @@ local function ReadListing(L, id)
     local leader = Str(info.leaderName)
     if not leader then return nil end
     local r = { leader = leader, numMembers = Num(info.numMembers) or 1,
-        age = Num(info.age) or 0, comment = Str(info.comment), members = {} }
-    -- Activity name: one activity (activityID) or several (activityIDs).
-    local act = Num(info.activityID)
-    local ids = Clean(info.activityIDs)
-    if not act and type(ids) == "table" then act = Num(ids[1]) end
-    if act and type(L.GetActivityInfoTable) == "function" then
-        local okA, ai = pcall(L.GetActivityInfoTable, act)
-        ai = okA and Clean(ai)
-        if type(ai) == "table" then r.activity = Str(ai.fullName) or Str(ai.shortName) end
-    end
-    if type(L.GetSearchResultMemberInfo) == "function" then
-        for i = 1, math.min(r.numMembers, 40) do
-            local okM, role, class = pcall(L.GetSearchResultMemberInfo, id, i)
-            if okM then
-                role, class = Clean(role), Clean(class)
-                if type(role) == "table" then   -- newer clients: one table
-                    role, class = role.assignedRole or role.role, role.classFilename or role.class
-                end
-                r.members[#r.members + 1] = { role = ROLE_FROM_LFG[Str(role) or ""], class = Str(class) }
+        age = Num(info.age) or 0, comment = Str(info.comment) }
+    -- Activity name and size: one activity (activityID) or several
+    -- (activityIDs: the first one's name, the biggest one's size).
+    local acts = Clean(info.activityIDs)
+    if type(acts) ~= "table" or #acts == 0 then acts = { info.activityID } end
+    if type(L.GetActivityInfoTable) == "function" then
+        for i = 1, math.min(#acts, 20) do
+            local act = Num(acts[i])
+            local okA, ai
+            if act then okA, ai = pcall(L.GetActivityInfoTable, act) end
+            ai = okA and Clean(ai)
+            if type(ai) == "table" then
+                r.activity = r.activity or Str(ai.fullName) or Str(ai.shortName)
+                local max = Num(ai.maxNumPlayers)
+                if max and max > (r.max or 0) then r.max = max end
             end
         end
     end
+    -- Each part on its own: one the client won't let us read leaves the
+    -- rest of the listing standing.
+    pcall(function()
+        -- How many of each role are in it. WoW Forever counts them for us.
+        if type(L.GetSearchResultMemberCounts) == "function" then
+            local okC, mc = pcall(L.GetSearchResultMemberCounts, id)
+            mc = okC and Clean(mc)
+            if type(mc) == "table" then
+                local t, h, d = Num(mc.TANK), Num(mc.HEALER), Num(mc.DAMAGER)
+                -- All zero for a real group: the roles aren't known.
+                if t and h and d and t + h + d > 0 then r.counts = { tank = t, heal = h, dps = d } end
+            end
+        end
+    end)
+    pcall(function()
+        -- The members one by one: for the leader's class, and to count roles
+        -- when the client doesn't. WoW Forever has GetSearchResultPlayerInfo;
+        -- older clients GetSearchResultMemberInfo.
+        local memberFn = L.GetSearchResultPlayerInfo or L.GetSearchResultMemberInfo
+        if type(memberFn) == "function" then
+            local tally, known = { tank = 0, heal = 0, dps = 0 }, false
+            for i = 1, math.min(r.numMembers, 40) do
+                local okM, role, class = pcall(memberFn, id, i)
+                role, class = okM and Clean(role) or nil, okM and Clean(class) or nil
+                local lead, lfg = i == 1, nil
+                if type(role) == "table" then   -- one table per member
+                    local m = role
+                    if Clean(m.isLeader) ~= nil then lead = Clean(m.isLeader) == true or r.numMembers == 1 end
+                    lfg = Clean(m.lfgRoles)
+                    role, class = Clean(m.assignedRole) or Clean(m.role), Clean(m.classFilename) or Clean(m.class)
+                end
+                role = ROLE_FROM_LFG[Str(role) or ""]
+                if role then tally[role], known = tally[role] + 1, true end
+                if lead then
+                    r.class = Str(class)
+                    if r.numMembers == 1 then
+                        local w = {}
+                        if type(lfg) == "table" then
+                            w.tank = Clean(lfg.tank) == true or nil
+                            w.heal = Clean(lfg.healer) == true or nil
+                            w.dps = Clean(lfg.dps) == true or nil
+                        end
+                        -- Not assignedRole: that may be a default nobody picked.
+                        r.wants = next(w) and w or nil
+                    end
+                    if r.counts then break end
+                end
+            end
+            if not r.counts and known then r.counts = tally end
+        end
+    end)
     return r
 end
 

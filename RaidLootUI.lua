@@ -615,7 +615,7 @@ local function Drops()
         end
         if clash then blocked = "Two reserves clash on this item. Remove one on Reserves first." end
         Able("start", (a and not tied and "a roll is already running.") or (not a and blocked)
-            or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. ". No roll needed: click Award.")))
+            or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. (held and ". No roll needed: click Award." or ". They aren't in your group."))))
         local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
         ui.round:SetText((a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
         Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked, held))

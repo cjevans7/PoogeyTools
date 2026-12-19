@@ -1919,6 +1919,8 @@ function ns.RaidCommand(arg)
         rest = rest:match("^%S+")
         if ns.RaidMark(rest, status) then
             ns.Print(Pretty(rest) .. ": " .. (status or "mark cleared") .. ".")
+        elseif ns.RaidPlan() then
+            ns.Print("\"" .. rest .. "\" isn't a player name.")
         else
             ns.Print("no raid plan yet. Start one: " .. cmd .. " bd|hyjal|ony")
         end
@@ -2093,7 +2095,7 @@ function ns.RaidCommand(arg)
     elseif verb == "shared" then
         local w = rest:lower()
         if w == "on" or w == "off" then ns.RaidSetUseShared(w == "on") end
-        ns.Print("crew wording for whispers: " .. (ns.RaidUseShared() and "used while a plan is on" or "off (always your own)") .. ".")
+        ns.Print("crew wording for whispers: " .. (ns.RaidUseShared() and "used while a plan is on" or "off (always the standard wording)") .. ".")
     elseif verb == "myad" then
         local w = rest:lower()
         if w == "" then

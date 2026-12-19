@@ -1354,7 +1354,7 @@ function L.Begin(run, i, tie)
         if #names < 2 then return nil, "There is no tie." end
     elseif a then return nil, "Stop the current roll first." end
     if clash then return nil, CLASH end
-    if mode == "HR" then return nil, "Hard reserved for " .. names[1] .. ". Pick them under Player and click Award." end
+    if mode == "HR" then return nil, "Hard reserved for " .. names[1] .. ". No roll needed: click Award." end
     local excess = CheckLimit(run, p)
     if excess then return nil, excess end
     local allow = {}
