@@ -462,9 +462,9 @@ local function BuildStrip()
     strip.when:SetPoint("TOPLEFT", strip.raid, "BOTTOMLEFT", 0, -3)
     strip.when:SetTextColor(0.7, 0.7, 0.7)
     strip.count = Label(strip, "GameFontHighlightLarge")
-    strip.raid:SetWidth(166)
-    strip.when:SetWidth(166)
-    strip.count:SetPoint("TOPLEFT", 176, -6)
+    strip.raid:SetWidth(216)
+    strip.when:SetWidth(216)
+    strip.count:SetPoint("TOPLEFT", 226, -6)
     ns.Skin.Font(strip.count, 18)
     strip.barBg = strip:CreateTexture(nil, "ARTWORK")
     strip.barBg:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -482,7 +482,7 @@ local function BuildStrip()
     strip.bar:SetPoint("LEFT", strip.barBg, "LEFT")
     strip.bar:SetHeight(6)
     strip.roles = {}
-    local x = 306
+    local x = 356
     for _, r in ipairs({ "tank", "heal", "dps" }) do
         local t = Label(strip)
         t:SetPoint("TOPLEFT", x, -16)
@@ -490,7 +490,7 @@ local function BuildStrip()
         strip.roles[r] = t
     end
     strip.rolesHit = CreateFrame("Frame", nil, strip)
-    strip.rolesHit:SetPoint("TOPLEFT", 302, -6)
+    strip.rolesHit:SetPoint("TOPLEFT", 352, -6)
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
@@ -1278,7 +1278,7 @@ do
     -- The drag is over: drop = true puts the player where the mouse is.
     -- People who came together get one colour each group of them (per draw).
     local LINK_COLORS = { { 0.3, 0.8, 1 }, { 1, 0.5, 0.9 }, { 0.6, 1, 0.4 }, { 1, 0.6, 0.2 }, { 0.7, 0.6, 1 }, { 1, 1, 0.4 } }
-    local linkColor, linkCount = {}, 0
+    local linkColor, linkCount, allSlots = {}, 0, {}
 
     local function Finish(drop, byHand)
         local d = drag
@@ -1467,6 +1467,18 @@ do
             Acted()
         end))
         Tip(s, SlotTip)
+        -- Hovering someone lights up everyone who came with them.
+        allSlots[#allSlots + 1] = s
+        s:HookScript("OnEnter", function(self)
+            local g = self.entry and self.entry.with and self.entry.group
+            if not g then return end
+            for _, o in ipairs(allSlots) do
+                if o.entry and o.entry.group == g and o:IsShown() then o.bg:SetVertexColor(0.3, 0.8, 1, 0.3) end
+            end
+        end)
+        s:HookScript("OnLeave", function()
+            for _, o in ipairs(allSlots) do o.bg:SetVertexColor(1, 1, 1, o.entry and 0.07 or 0.025) end
+        end)
         return s
     end
 
@@ -1521,6 +1533,9 @@ do
                 linkColor[e.group] = c
             end
             s.link:SetVertexColor(c[1], c[2], c[3])
+            -- And who, after the name, in the same colour.
+            s.name:SetText(ns.ClassColored(e.full or e.name, e.class) .. string.format("  |cff%02x%02x%02x+ %s|r",
+                c[1] * 255, c[2] * 255, c[3] * 255, table.concat(e.with, ", ")))
             s.link:Show()
         else
             s.link:Hide()
@@ -1967,7 +1982,7 @@ local function BuildRoster()
     -- in the ad (shared with the plan). Under it, the buffs nobody brings.
     local cl = Label(plan)
     cl:SetPoint("TOPLEFT", 8, -170)
-    cl:SetText("Classes |cff888888(click to ask, right-click for a spec)|r")
+    cl:SetText("Classes |cff888888(click to ask for one)|r")
     plan.classes = {}
     local function ClassTip(self)
         local c = self.class
@@ -2038,6 +2053,9 @@ local function BuildRoster()
     plan.buffs:SetPoint("TOPLEFT", 8, -254)
     plan.buffs:SetSize(RIGHT_W - 16, 38)
     plan.buffs.icons = {}
+    plan.buffs.label = Label(plan.buffs)
+    plan.buffs.label:SetPoint("TOPLEFT", 0, -7)
+    plan.buffs.label:SetText("Buffs")
     do
         local ICONS = { PRIEST = "Spell_Holy_WordFortitude", MAGE = "Spell_Holy_MagicalSentry", DRUID = "Spell_Nature_Regeneration",
             PALADIN = "Spell_Holy_FistOfJustice", SHAMAN = "Spell_Nature_Windfury", WARRIOR = "Ability_Warrior_BattleShout",
@@ -2046,8 +2064,8 @@ local function BuildRoster()
         for _, c in ipairs(ns.RAID_CLASSES or {}) do
             if c.buff then
                 local ic = CreateFrame("Frame", nil, plan.buffs)
-                ic:SetSize(26, 26)
-                ic:SetPoint("TOPLEFT", n * 31, -2)
+                ic:SetSize(22, 22)
+                ic:SetPoint("TOPLEFT", 40 + n * 25, -2)
                 ic:EnableMouse(true)
                 ic.tex = ic:CreateTexture(nil, "ARTWORK")
                 ic.tex:SetAllPoints()
