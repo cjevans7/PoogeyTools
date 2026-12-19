@@ -525,13 +525,13 @@ local function BuildStrip()
         end
         lines[#lines + 1] = ns.RaidGuest(ns.RaidPlan()) and "Posts the suggested ad once. Only saved crew can edit it."
             or "Posts once per click. Change the words on Setup."
-        lines[#lines + 1] = "|cff999999The line underneath says when the ad was last posted, and by whom.|r"
+        lines[#lines + 1] = "|cff999999The grey line beside it says when the ad was last posted, and by whom.|r"
         return lines
     end, nil, BIG)
     strip.post:SetPoint("TOPRIGHT", -8, -4)
     strip.turn = Label(strip)
-    strip.turn:SetPoint("TOPRIGHT", -8, -28)
-    strip.turn:SetWidth(250)
+    strip.turn:SetPoint("RIGHT", strip.post, "LEFT", -8, 0)   -- beside the button, inside the strip
+    strip.turn:SetWidth(200)
     strip.turn:SetJustifyH("RIGHT")
 end
 
@@ -558,10 +558,10 @@ local function DrawStrip(p, prog)
     local info = ns.RaidAdInfo()
     -- When the ad was last posted and by whom (amber right after a crew mate did).
     if info and info.at then
-        strip.turn:SetText(((info.mateRecent and "|cffffa000") or "|cff999999") .. "Last posted " .. Age(info.at) .. " by "
+        strip.turn:SetText(((info.mateRecent and "|cffffa000") or "|cff999999") .. "posted " .. Age(info.at) .. " by "
             .. ((info.by and IsMe(info.by)) and "you" or (info.by or "?")) .. "|r")
     else
-        strip.turn:SetText("|cff999999Ad not posted yet|r")
+        strip.turn:SetText("|cff999999not posted yet|r")
     end
     local armed = strip.post.armed and GetTime() - strip.post.armed < 5
     strip.post:SetText(armed and "|cffffa000Post anyway?|r" or (info and info.mateRecent and "|cffffa000Post ad|r" or "Post ad"))
