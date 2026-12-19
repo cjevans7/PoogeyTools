@@ -962,8 +962,18 @@ characters in, or straight away from your other account once linked.
     are kept for 2 hours on the character that had them. While a raid
     plan is on, anyone who whispers you shows here, also while you're
     clocked in; only customers who asked for an enchant and whispers that
-    name one are left out. Players have a first and last name here: the
-    list shows the first name.
+    name one are left out. Players show with their first and last
+    name once they've whispered you. The name is in class colour: the class is
+    read from the whisper itself. Beside the name on the right are the
+    role (read from words like "healer" or "tank" in their whisper, or
+    DPS for a class that can only be DPS) and the class; click **Role?** or
+    **Class?** to set one yourself. A role you set reaches your crew once
+    the player is marked Coming or Maybe; the class stays on your screen.
+    **Offer a spot** is made from the plan like the ad while a plan is on:
+    "Hey! Need a healer for Hyjal Summit (8/20), 2 SR, HR: ..., starting
+    9pm. Want an invite?" It names the player's role when the raid needs
+    it, otherwise everything still needed. Crew wording you saved, or
+    `shared off`, replaces it.
   - The **Messages** card on Setup holds the **Ad**, **Offer** and **Ask
     to join** wording. **Edit** (or a click on the words) opens the box
     with the current words in it; **Save** or Enter keeps them for the

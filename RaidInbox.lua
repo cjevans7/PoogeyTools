@@ -112,7 +112,49 @@ local function PlanOn()
     return ns.RaidPlan ~= nil and ns.RaidPlan() ~= nil
 end
 
-local function Note(dir, name, text)
+-- Class and role of the people you talk to, for the Whispers view. The
+-- class comes from the game when they whisper you (never a guess unless the
+-- game doesn't say), the role from a word in their whisper, a class that
+-- can only be DPS, or your own click. Kept on the inbox row (cl, r; rs =
+-- you set the role yourself) and, for players with no row, this session.
+local known = {}                -- player key -> { cl = "HUNTER", r = "dps", rs = true }
+local CLASS_WORDS = {
+    { "hunter", "HUNTER" }, { "mage", "MAGE" }, { "rogue", "ROGUE" }, { "warlock", "WARLOCK" }, { "lock", "WARLOCK" },
+    { "priest", "PRIEST" }, { "druid", "DRUID" }, { "shaman", "SHAMAN" }, { "shammy", "SHAMAN" },
+    { "paladin", "PALADIN" }, { "pally", "PALADIN" }, { "warrior", "WARRIOR" },
+}
+local DPS_ONLY = { HUNTER = true, MAGE = true, ROGUE = true, WARLOCK = true }
+local ROLE_WORDS = {
+    { "tank", "tank" }, { "prot", "tank" }, { "heal", "heal" }, { "resto", "heal" }, { "holy", "heal" }, { "dps", "dps" },
+}
+local ROLE_OK = { tank = true, heal = true, dps = true }
+
+local function ClassFromGuid(guid)
+    if IsSecret(guid) or type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return nil end
+    local ok, _, class = pcall(GetPlayerInfoByGUID, guid)
+    return ok and type(class) == "string" and class ~= "" and not IsSecret(class) and class or nil
+end
+
+-- Fill in what an incoming whisper tells us; never over what's there.
+local function Learn(info, text, guid)
+    local low = text:lower()
+    local class = ClassFromGuid(guid)
+    if class then
+        info.cl = class
+    elseif not info.cl then
+        for _, w in ipairs(CLASS_WORDS) do
+            if low:find("%f[%a]" .. w[1] .. "s?%f[%A]") then info.cl = w[2] break end
+        end
+    end
+    if not info.r then
+        for _, w in ipairs(ROLE_WORDS) do
+            if low:find("%f[%a]" .. w[1]) then info.r, info.rg = w[2], true break end   -- rg: a guess from a word
+        end
+        if not info.r and DPS_ONLY[info.cl or ""] then info.r = "dps" end
+    end
+end
+
+local function Note(dir, name, text, guid)
     if type(text) ~= "string" or type(name) ~= "string" or IsSecret(text) or IsSecret(name) then return end
     if not ValidName(Short(name)) then return end
     local k = Key(name)
@@ -139,15 +181,21 @@ local function Note(dir, name, text)
     if t == "" then return end
     if not row then
         row = { n = Pretty(name), c = MeKey(), lines = {} }   -- replaces another character's old row
+        local was = known[k]
+        if was then row.cl, row.r, row.rs, row.rg = was.cl, was.r, was.rs, was.rg end
         box[k] = row
     end
+    if dir == "i" then Learn(row, t, guid) end
+    -- First and last name as the game gives them ("Kick Puncherr"), for show only.
+    local last = name:match("^[^%-%s]+[%-%s]+([^%-%s|]+)")
+    if last and #last <= 24 then row.f = Pretty(name) .. " " .. last end
     row.lines[#row.lines + 1] = { d = dir, t = t, at = time() }
     if dir == "i" then row.new = (tonumber(row.new) or 0) + 1 end
     Prune(box)
     Changed()
 end
 
-ns.On("CHAT_MSG_WHISPER", function(_, text, sender) Note("i", sender, text) end)
+ns.On("CHAT_MSG_WHISPER", function(_, text, sender, _, _, _, _, _, _, _, _, _, guid) Note("i", sender, text, guid) end)
 ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target) Note("o", target, text) end)
 
 ---------------------------------------------------------------------------
@@ -159,6 +207,53 @@ function ns.RaidInboxOpen(name)
     local k = Key(name)
     if not k or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return end
     opened[k] = time()
+end
+
+-- What's known about this player: class token and role, or nil each.
+-- The role's second value is false for a guess from a word in a whisper
+-- (shown on screen, never counted as a filled raid slot).
+local function Info(name)
+    local k = Key(name)
+    if not k then return nil end
+    local box = Store()
+    return (box and Row(box, k)) or known[k]
+end
+local CLASS_OK = { WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true, SHAMAN = true,
+    MAGE = true, WARLOCK = true, DRUID = true, DEATHKNIGHT = true }
+function ns.RaidInboxClass(name)
+    local info = Info(name)
+    return info and CLASS_OK[info.cl or ""] and info.cl or nil
+end
+function ns.RaidInboxRole(name)
+    local info = Info(name)
+    if info and ROLE_OK[info.r or ""] then return info.r, info.rs == true or not info.rg end
+end
+-- Your own pick, from a click in the Whispers view. class / role: nil
+-- leaves that one as it is. Private: nothing is sent to anyone.
+function ns.RaidInboxSet(name, class, role)
+    local k = Key(name)
+    if not k or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return end
+    local box = Store()
+    local info = box and Row(box, k)
+    if not info then
+        info = known[k] or {}
+        known[k] = info
+    end
+    if CLASS_OK[class or ""] then
+        info.cl = class
+        if DPS_ONLY[class] and not info.rs then info.r = "dps" end
+    end
+    if ROLE_OK[role or ""] then info.r, info.rs, info.rg = role, true, nil end
+    Changed()
+end
+
+-- "Kick Puncherr" for "Kick" when a whisper gave the last name, else nil. For show only:
+-- whispers and everything else go by the first name.
+function ns.RaidInboxFull(name)
+    local box = Store()
+    local row = box and Row(box, Key(name))
+    local f = row and row.f
+    if type(f) == "string" and #f <= 50 and not f:find("[|\t\r\n]") and Key(f) == Key(name) then return f end
 end
 
 -- Players in the inbox, newest first: { name, at, new (unread whispers from them) }.
@@ -213,7 +308,16 @@ end
 -- Old whispers don't stay in the saved file when nobody opens the view.
 ns.On("PLAYER_LOGIN", function()
     local box = Store()
-    if box then Prune(box) end
+    if not box then return end
+    Prune(box)
+    -- Whispers kept before class and role were read: read them now.
+    for _, row in pairs(box) do
+        if type(row) == "table" and type(row.lines) == "table" and not (row.cl and row.r) then
+            for _, l in ipairs(row.lines) do
+                if type(l) == "table" and l.d == "i" and type(l.t) == "string" then Learn(row, l.t) end
+            end
+        end
+    end
 end)
 
 -- You're looking at this conversation now. Called while drawing, so it

@@ -597,8 +597,43 @@ local function BuildTalk()
     v.right = right
     v.title = Label(right, "GameFontNormal")
     v.title:SetPoint("TOPLEFT", 4, -6)
+    -- Role and class beside the name: read from their whispers when they
+    -- say, otherwise yours to pick.
+    v.roleBtn = Button(right, "Role?", 64, function(self)
+        local who = selected
+        if not who then return end
+        local options = {}
+        for index, choice in ipairs({ { "Tank", "tank" }, { "Healer", "heal" }, { "DPS", "dps" } }) do
+            options[index] = { choice[1], choice[2], choice[2] == self.role }
+        end
+        ns.Skin.Choose(self, options, function(role)
+            if selected ~= who then return end
+            if ns.RaidInboxSet then ns.RaidInboxSet(who, nil, role) end
+            if ns.RaidPlan() and ns.RaidSetRole then ns.RaidSetRole(who, role) end   -- on the plan: the crew sees it
+            Acted()
+        end)
+    end, { "Their role", "Tank, Healer or DPS. Read from their whisper when they say it; click to set or correct it. "
+        .. "Once they're marked Coming or Maybe, your crew sees the role too." })
+    v.roleBtn:SetPoint("LEFT", v.title, "RIGHT", 6, 0)
+    ns.Skin.ChoiceButton(v.roleBtn)
+    v.classBtn = Button(right, "Class?", 92, function(self)
+        local who = selected
+        if not who then return end
+        local options = {}
+        for index, c in ipairs(ns.RAID_CLASSES or {}) do
+            options[index] = { c.name, c.token, c.token == self.class }
+        end
+        ns.Skin.Choose(self, options, function(class)
+            if selected ~= who then return end
+            if ns.RaidInboxSet then ns.RaidInboxSet(who, class, nil) end
+            Acted()
+        end)
+    end, { "Their class", "Known when they whisper you, post in chat or join your group. Click to set it yourself "
+        .. "when it isn't. Only on your screen." })
+    v.classBtn:SetPoint("LEFT", v.roleBtn, "RIGHT", 3, 0)
+    ns.Skin.ChoiceButton(v.classBtn)
     v.pill = Label(right)
-    v.pill:SetPoint("LEFT", v.title, "RIGHT", 8, 0)
+    v.pill:SetPoint("LEFT", v.classBtn, "RIGHT", 8, 0)
     v.invite = Button(right, "Invite", 64, function() Invite(selected) end, "Invite them to your group (one click, one invite).", nil, BIG)
     v.invite:SetPoint("TOPRIGHT", 0, -2)
     v.marks = {}
@@ -633,6 +668,7 @@ local function BuildTalk()
         if delta > 0 then self:ScrollUp() else self:ScrollDown() end
     end)
     if smf.SetIndentedWordWrap then smf:SetIndentedWordWrap(true) end
+    smf:HookScript("OnSizeChanged", function() Changed() end)   -- short conversations are re-padded to the top
     v.smf = smf
 
     -- Crew message chips: click = whisper it now, Shift-click = edit first.
@@ -829,9 +865,21 @@ local function DrawTalk()
     for _, e in ipairs(roster) do
         if e.class and Key(e.name) then classOf[Key(e.name)] = e.class end
     end
+    local function ClassFor(name)
+        return classOf[Key(name) or ""] or (ns.GroupClassOf and ns.GroupClassOf(name))
+            or (ns.RaidInboxClass and ns.RaidInboxClass(name)) or nil
+    end
     local function Colored(name)
-        local class = classOf[Key(name) or ""] or (ns.GroupClassOf and ns.GroupClassOf(name))
-        return class and ns.ClassColored and ns.ClassColored(name, class) or name
+        local class = ClassFor(name)
+        local full = (ns.RaidInboxFull and ns.RaidInboxFull(name)) or name   -- first and last name, when a whisper gave it
+        return class and ns.ClassColored and ns.ClassColored(full, class) or full
+    end
+    local roleBy = {}
+    for _, e in ipairs(roster) do
+        if e.role and Key(e.name) then roleBy[Key(e.name)] = e.role end
+    end
+    local function RoleFor(name)
+        return roleBy[Key(name) or ""] or (ns.RaidInboxRole and (ns.RaidInboxRole(name))) or nil
     end
     local n = #list
     v.list:SetHeight(math.max(1, n * 35 + 2))
@@ -840,7 +888,8 @@ local function DrawTalk()
         local p = list[i]
         b.who = p.name
         local new = tonumber(p.new) or 0
-        b.name:SetText(Colored(p.name))   -- unread shows as the green "2 new" underneath
+        local prole = RoleFor(p.name)
+        b.name:SetText(Colored(p.name) .. (prole and (" " .. ROLE_LETTER[prole]) or ""))   -- unread shows as the green "2 new" underneath
         local archived = ns.RaidArchived and ns.RaidArchived(p.name)
         b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
             .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
@@ -871,7 +920,17 @@ local function DrawTalk()
     end
     local test = ns.IsTestPlayer and ns.IsTestPlayer(selected)
     local chat = ns.RaidTestChats and ns.RaidTestChats[Key(selected)]
-    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. Colored(selected) .. (mark and mark.role and (" " .. ROLE_LETTER[mark.role]) or ""))
+    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. Colored(selected))
+    local srole, sclass = RoleFor(selected), ClassFor(selected)
+    v.roleBtn.role, v.classBtn.class = srole, sclass
+    v.roleBtn:SetText(srole and ROLE_LETTER[srole] or "Role?")
+    local cname
+    for _, c in ipairs(ns.RAID_CLASSES or {}) do
+        if c.token == sclass then cname = c.name end
+    end
+    v.classBtn:SetText(sclass and (ns.ClassColored and ns.ClassColored(cname or sclass, sclass) or cname or sclass) or "Class?")
+    v.roleBtn:SetShown(not test)
+    v.classBtn:SetShown(not test)
     local talking
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do
         if Key(c.name) == Key(selected) and (not talking or c.at > talking.at) then talking = c end
@@ -919,13 +978,28 @@ local function DrawTalk()
         for _, line in ipairs(chat.lines) do lines[#lines + 1] = line end
         sig = sig .. ":" .. chat.turns
     end
+    -- The pane fills from the bottom up, so in a tall window a short
+    -- conversation sat far below the name and the pane looked empty. Blank
+    -- lines after it push it up to the top (redone when the pane is resized).
+    local _, fontH = v.smf:GetFont()
+    local lineH = (tonumber(fontH) or 14) + (v.smf.GetSpacing and tonumber(v.smf:GetSpacing()) or 0)
+    local paneW, paneH = v.smf:GetWidth() or 0, v.smf:GetHeight() or 0
+    local fitLines = (lineH > 0 and paneW > 50) and math.floor(paneH / lineH) or 0
+    sig = sig .. ":" .. fitLines .. ":" .. math.floor(paneW / 40)
     if v.drawnTalk ~= sig then
         v.drawnTalk = sig
         v.smf:Clear()
+        local used = 0
+        local function Add(text, r, g, b)
+            -- Wrapped lines counted on the safe side (8 pixels a letter).
+            local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            used = used + 1 + math.floor(#plain * 8 / math.max(60, paneW))
+            v.smf:AddMessage(text, r, g, b)
+        end
         if test then
-            v.smf:AddMessage("|cff00ffffPractice only. Type below for a simulated reply. Nothing goes to this player or your crew.|r")
+            Add("|cff00ffffPractice only. Type below for a simulated reply. Nothing goes to this player or your crew.|r")
         elseif #lines == 0 then
-            v.smf:AddMessage("|cff888888No whispers with " .. selected .. " here yet. Type below, or click a message button, "
+            Add("|cff888888No whispers with " .. selected .. " here yet. Type below, or click a message button, "
                 .. "to whisper them.|r")
         end
         for _, l in ipairs(lines) do
@@ -933,14 +1007,15 @@ local function DrawTalk()
             local text = (l.text or ""):gsub("|", "||")
             if l.dir == "o" then
                 if l.mine then
-                    v.smf:AddMessage(stamp .. "|cffffd100You|r: " .. text, 1, 0.9, 0.6)
+                    Add(stamp .. "|cffffd100You|r: " .. text, 1, 0.9, 0.6)
                 else
-                    v.smf:AddMessage(stamp .. "|cff66ccff" .. l.by .. "|r: " .. text, 0.72, 0.86, 1)
+                    Add(stamp .. "|cff66ccff" .. l.by .. "|r: " .. text, 0.72, 0.86, 1)
                 end
             else
-                v.smf:AddMessage(stamp .. "|cffff80ff" .. selected .. "|r |cff888888to " .. (l.mine and "you" or l.by) .. "|r: " .. text, 1, 0.75, 1)
+                Add(stamp .. "|cffff80ff" .. ((ns.RaidInboxFull and ns.RaidInboxFull(selected)) or selected) .. "|r |cff888888to " .. (l.mine and "you" or l.by) .. "|r: " .. text, 1, 0.75, 1)
             end
         end
+        for _ = 1, math.min(80, fitLines - used - 1) do v.smf:AddMessage(" ") end
     end
 
     -- Chips: offer/join wording plus the crew messages.
@@ -958,7 +1033,9 @@ local function DrawTalk()
         if not t and ns.GroupText and (k == "offer" or not ad) then t = ns.GroupText(k) end
         if type(t) == "string" and t ~= "" then
             msgs[#msgs + 1] = { name = k == "offer" and "Offer a spot" or "Ask to join", text = t,
-                by = crew and ((by or "?") .. "'s wording for the crew") or "Your own wording", fill = true, kind = k }
+                by = crew and ((by or "?") .. "'s wording for the crew")
+                    or ((k == "offer" and ad and t:find("{need}", 1, true)) and "The offer, made from the plan" or "Your own wording"),
+                fill = true, kind = k }
         end
     end
     for _, m in ipairs(ns.CrewMsgs and ns.CrewMsgs() or {}) do msgs[#msgs + 1] = m end
@@ -2275,8 +2352,13 @@ local function DrawRoster(p)
     else
         local t, who, when = ns.RaidSharedText(kind)
         custom = t ~= nil
-        shown = t or (ns.GroupText and ns.GroupText(kind)) or ""
+        -- No crew wording: the offer is made from the plan, like the ad.
+        local made = (not t and kind == "offer" and ns.RaidOfferText and ns.RaidUseShared and ns.RaidUseShared())
+            and ns.RaidOfferText(true) or nil
+        shown = t or made or (ns.GroupText and ns.GroupText(kind)) or ""
+        msg.template = made and ns.RaidOfferText() or nil
         by = t and ((who or "?") .. "'s wording for the crew, sent " .. Age(when) .. ".")
+            or (made and "Made from the plan; keeps up as people join. Each player is told the role you need from them.")
             or "Your own wording, from My wording. Each of you uses your own."
     end
     shown = tostring(shown or "")
@@ -2290,7 +2372,8 @@ local function DrawRoster(p)
     if starting then
         -- Open with the words on screen in it, cursor at the end.
         msg.box:SetMaxLetters(kind == "ad" and 140 or 150)
-        msg.box:SetText(shown)
+        -- The plan-made offer opens with {need} in it, so saved words still name each player's role.
+        msg.box:SetText(msg.template or shown)
         msg.orig = msg.box:GetText() or shown   -- what the box really holds (it may have cut long words)
         msg.box:SetFocus()
         if msg.box.SetCursorPosition then msg.box:SetCursorPosition(#shown) end
@@ -2298,7 +2381,7 @@ local function DrawRoster(p)
     msg.text:SetText((shown:gsub("|", "||")))
     if editing then
         by = kind == "ad" and "Enter saves it for the crew. Your own words stop the numbers updating; Reset brings that back."
-            or "Enter saves it for the crew, for this raid. {role} and {dungeon} are filled in for each player."
+            or "Enter saves it for the crew, for this raid. {need}, {role} and {dungeon} are filled in for each player."
     elseif guest then
         by = "Only saved crew can change the wording. You can still send it."
     end

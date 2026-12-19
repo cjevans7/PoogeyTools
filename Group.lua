@@ -493,6 +493,12 @@ function ns.GroupRecruitRole(name)
     local k = Key(name)
     if not k then return end
     if roleOf[k] then return roleOf[k] end
+    -- From the Whispers view: your own pick, a role they named in a whisper,
+    -- or a class that can only be DPS.
+    -- (A role only guessed from a word in their whisper doesn't count.)
+    local said, firm
+    if ns.RaidInboxRole then said, firm = ns.RaidInboxRole(name) end
+    if said and firm then return said end
     local p = posts[k]
     if not p or p.kind ~= "lfg" or p.guessed or (p.src ~= "finder" and time() - p.time > EXPIRE) then return end
     local role = next(p.roles)
@@ -580,11 +586,17 @@ local function Fill(template, p, name)
     local _, classLoc = MyClass()
     local values = {
         role = ROLE_NAME[tank or "dps"],
+        -- What the raid plan still needs, said to this player ("a healer", or the list).
+        need = "a " .. ROLE_NAME[tank or "dps"],
         dungeon = d and d[2] or (s.preset and Preset().name ~= "Dungeon" and "the raid") or "a run",
         myrole = ROLE_NAME[my],
         class = (type(classLoc) == "string" and classLoc ~= "") and classLoc:lower() or "",
         level = tostring(UnitLevel("player") or ""),
     }
+    if ns.RaidOfferNeed and template:find("{need}", 1, true) then
+        local ok, need = pcall(ns.RaidOfferNeed, tank or nil)
+        if ok and type(need) == "string" and need ~= "" then values.need = need end
+    end
     local out = template:gsub("{(%a+)}", function(k) return values[k] end)
     out = out:gsub("%s%s+", " ")
     return out:sub(1, 255)   -- the game won't send a longer whisper
@@ -605,6 +617,13 @@ end
 local function Text(which)
     if ns.RaidSharedText then
         local ok, t = pcall(ns.RaidSharedText, which)
+        if ok and type(t) == "string" and t ~= "" then return t end
+    end
+    -- No crew wording: while a raid plan is on, the offer is made from the
+    -- plan like the ad (what the raid needs, SR, HR, the time). Turning the
+    -- crew's wording off keeps your own.
+    if which == "offer" and ns.RaidOfferText and (not ns.RaidUseShared or ns.RaidUseShared()) then
+        local ok, t = pcall(ns.RaidOfferText)
         if ok and type(t) == "string" and t ~= "" then return t end
     end
     return OwnText(which)
@@ -1307,7 +1326,7 @@ local function MakeSetup(parent)
             self:SetText(OwnText(key))
             self:ClearFocus()
         end)
-        Tip(e, { title, help, "Fill-ins: {role} {dungeon} {myrole} {class} {level}. Clear the box and press Enter to go back to the default." })
+        Tip(e, { title, help, "Fill-ins: {role} {dungeon} {myrole} {class} {level} {need}. Clear the box and press Enter to go back to the default." })
         ns.Skin.Edit(e)
         e.key = key
         y = y - 46

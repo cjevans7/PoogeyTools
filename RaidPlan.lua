@@ -1659,6 +1659,46 @@ local function AdText(p)
     return (text .. (hr ~= "" and (", HR: " .. hr) or "") .. tail):sub(1, 255)
 end
 
+-- The offer whisper, made from the plan like the ad. What the raid still
+-- needs, said to one player: "a healer" when their role (tank/heal/dps) is
+-- one it needs, else the list ("2 tanks, 1 healer"), else "more".
+function ns.RaidOfferNeed(role)
+    local names = { tank = "tank", heal = "healer", dps = "DPS" }
+    local one = role and names[role] and ("a " .. names[role]) or nil
+    local prog = ns.RaidPlan() and ns.RaidPlanProgress()
+    local need = prog and prog.need
+    if type(need) ~= "table" then return one or "more" end
+    if one and (tonumber(need[role]) or 0) > 0 then return one end
+    local list = {}
+    local tank, heal, dps = tonumber(need.tank) or 0, tonumber(need.heal) or 0, tonumber(need.dps) or 0
+    if tank > 0 then list[#list + 1] = tank .. " tank" .. (tank > 1 and "s" or "") end
+    if heal > 0 then list[#list + 1] = heal .. " healer" .. (heal > 1 and "s" or "") end
+    if dps > 0 then list[#list + 1] = dps .. " DPS" end
+    if #list > 0 then return table.concat(list, ", ") end
+    return one or "more"
+end
+
+-- The wording, with {need} left for each player (Group.lua fills it in),
+-- or filled with the whole list when `filled`. nil without a plan.
+function ns.RaidOfferText(filled)
+    local p = ns.RaidPlan()
+    local r = p and RAID_BY_KEY[p.raid]
+    if not r then return nil end
+    local prog = ns.RaidPlanProgress()
+    local sr = tonumber(p.sr)
+    local head = "Hey! Need {need} for " .. r.name .. " (" .. (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size .. ")"
+        .. ((sr and sr > 0) and (", " .. sr .. " SR") or (sr == 0 and ", MS>OS" or ""))
+    local tail = (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Want an invite?"
+    -- Room for the longest {need} (about 30); the HR text gives way first.
+    local hr = strtrim(CutText(HrText(p.hr), math.max(0, 255 - #head - 30 - #tail - 6)))
+    local text = head .. (hr ~= "" and (", HR: " .. hr) or "") .. tail
+    if filled then
+        local need = ns.RaidOfferNeed(nil)
+        text = text:gsub("{need}", function() return need end)
+    end
+    return text
+end
+
 function ns.RaidAdInfo()
     local p = ns.RaidPlan()
     if not p then return nil end
