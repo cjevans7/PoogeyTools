@@ -2390,7 +2390,7 @@ function ns.GroupRaidRefresh()
     -- The first time it opens with a raid plan on, start on Setup.
     if not firstView then
         firstView = true
-        if planOn then view = "roster" end
+        if planOn and view == "find" then view = "roster" end   -- unless a command already chose a view
     end
     local top = HEAD_H + (planOn and STRIP_H or 0)
     local sig = table.concat({ dirty, view, tostring(planOn), math.floor(GetTime() / 5),
