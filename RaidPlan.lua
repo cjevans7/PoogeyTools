@@ -1096,6 +1096,8 @@ local function OnPlan(_, fromName, text, saved, peer)
         end
     elseif cur and cur.guest and cur.id ~= id then
         adopt = true       -- my own crew's plan always replaces a guest one
+    elseif cur and cur.id ~= id and not cur.ended and ended == "1" then
+        return             -- a crew mate's old, ended plan never wipes the one I have going
     end
     if cur and not adopt and (cur.at > at or (cur.at == at and cur.id >= id)) then return end
     local newPlan = not cur or cur.id ~= id
