@@ -915,7 +915,8 @@ characters in, or straight away from your other account once linked.
   automatic group members) also sees the words of your recruiting
   whispers, and you see theirs: players you whispered from a Raid Builder tab
   button, players on the raid plan, and people who whisper you within 30
-  minutes of you posting the raid ad. Other chats, guildmates, Trade
+  minutes of you posting the raid ad; while a raid plan is on, also any
+  other whisper your crew already sees you're "talking to". Other chats, guildmates, Trade
   customers and anything while you're clocked in are never shared. Links
   show as plain [names]. Lines are kept 2 hours. `/poogey crew text off`
   (or the tick box under **Raid crew** in Settings) stops it and takes

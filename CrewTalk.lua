@@ -186,6 +186,9 @@ local function Recruiting(dir, name, k)
     if ns.CrewMyKind then
         local kind = ns.CrewMyKind(name)
         if kind and kind ~= "manual" then return true end
+        -- While a raid plan is on, any whisper the crew already sees as
+        -- "talking to them" shares its words too (Chris, raid night).
+        if kind and ns.RaidPlan and ns.RaidPlan() then return true end
     end
     if ns.RaidOnRoster and ns.RaidOnRoster(name) then return true end
     if HasMine(k) then return true end
