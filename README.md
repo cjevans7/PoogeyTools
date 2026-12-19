@@ -927,7 +927,7 @@ characters in, or straight away from your other account once linked.
   raid plan** picks the raid. While a plan is on:
   - A strip at the top shows the raid, start time and leader, how many
     are in (and coming), tanks/healers/DPS against what the raid needs,
-    and whose turn it is to post the ad, with **Post ad** (asks before
+    and when the ad was last posted and by whom, with **Post ad** (asks before
     posting again if a crew mate just did). It replaces the size button,
     the For box and the tiles.
   - Four views (the fourth, **Loot**, is described below): **Find people** (the feed; the **Need** filter shows only
