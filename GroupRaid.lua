@@ -3190,7 +3190,7 @@ function ns.CrewSettingsList()
     return {
         { kind = "note", label = "Group members with the addon share the raid plan, loot and who was asked. Recruiting text, "
             .. "and ending a plan someone else started, are for friends added below." },
-        { kind = "row", label = "Crew", tip = "First names, separated by commas. Press Enter to save. Same as " .. cmd .. " add <name>. "
+        { kind = "row", label = "Crew", tip = "First and last names, separated by commas (Kel Smith, Dupp Jones). Press Enter to save. Same as " .. cmd .. " add <first last>. "
             .. "Add each other to share plans before you're grouped, and recruiting text.",
             get = function() return ns.CrewMembersText and ns.CrewMembersText() or "" end,
             set = function(v) if ns.CrewSetMembersText then ns.CrewSetMembersText(v) end end },

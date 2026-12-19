@@ -18,7 +18,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
 
 1. Anyone in your party or raid running Poogey Raid or Poogey Tools is in
    your crew automatically while you're grouped. To share before you're
-   grouped, add each friend once: `/praid add Kel` (or **Crew settings**
+   grouped, add each friend once: `/praid add Kel Smith` (first and last name) (or **Crew settings**
    in the window). They add you too.
 2. `/praid` opens the window. Along the top: **Find people** (LFG posts
    from chat, with who in your crew already asked each player),
@@ -114,7 +114,7 @@ in chat.
 |---|---|
 | `/praid` | Open or close the window |
 | `/praid loot` | Open Loot; `loot test` practises with a made-up raid, `loot test off` leaves it |
-| `/praid add <name>` / `remove <name>` | Add or remove a crew mate (first name) |
+| `/praid add <name>` / `remove <name>` | Add or remove a crew mate (first and last name, like Kel Smith) |
 | `/praid list` | List your crew and who's connected |
 | `/praid group off` / `group on` | Stop or start counting group members with the addon as crew |
 | `/praid share off` / `share on` | Stop or start sharing who you whisper (or Crew settings in the window) |

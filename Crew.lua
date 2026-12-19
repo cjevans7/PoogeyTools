@@ -318,7 +318,7 @@ local function NoteFull(name)
     if ns.API.NoteName then pcall(ns.API.NoteName, full) end
     local st = Store()
     local k = Key(full)
-    if st and k and (st.members[k] or groupPeers[k]) then
+    if st and k and st.members[k] then
         if type(st.full) ~= "table" then st.full = {} end
         st.full[k] = full
     end
@@ -345,15 +345,15 @@ end
 local function Target(to)
     local full = Dash(to)
     if full then return full end
+    NoteGroup()
+    if ns.API.WhisperName then
+        local ok, w = pcall(ns.API.WhisperName, to)
+        if ok and Dash(w) then return w end   -- seen this session (guild, group, chat)
+    end
     local st = Store()
     local k = Key(to)
     local saved = st and k and type(st.full) == "table" and st.full[k]
     if type(saved) == "string" then return saved end
-    NoteGroup()
-    if ns.API.WhisperName then
-        local ok, w = pcall(ns.API.WhisperName, to)
-        if ok and type(w) == "string" then return w end
-    end
     return to
 end
 
@@ -364,7 +364,11 @@ local function Pump()
         return
     end
     local ok, result = true, nil
-    if SendAddon then ok, result = pcall(SendAddon, PREFIX, item.text, "WHISPER", Target(item.to)) end
+    if SendAddon then
+        local okT, to = pcall(Target, item.to)
+        if not okT or type(to) ~= "string" then to = item.to end
+        ok, result = pcall(SendAddon, PREFIX, item.text, "WHISPER", to)
+    end
     pinged[Key(item.to) or ""] = time()
     if not ok or result == nil or result == true or result == 0 then
         table.remove(queue, 1)   -- sent (or the call itself failed: don't retry that)
@@ -568,7 +572,9 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
         if kind == "H1" and not strangers[k] then
             strangers[k] = true
             local n = Pretty(sender)
-            ns.Print(n .. " added you to their raid crew. Type " .. (ns.CREW_CMD or "/poogey crew") .. " add " .. n
+            local full = Dash(sender)
+            local addAs = full and full:gsub("%-", " ", 1) or n
+            ns.Print(n .. " added you to their raid crew. Type " .. (ns.CREW_CMD or "/poogey crew") .. " add " .. addAs
                 .. " to share who you've both whispered.")
         end
         return
@@ -993,7 +999,10 @@ local function Add(name)
     if not k or #k < 2 or #k > 24 or k:find("[%s,;|]") then return false end
     if k == Key(UnitName("player")) then return false end
     local m = Members()
-    if m[k] then return true end
+    if m[k] then
+        NoteFull(name)   -- re-adding with the last name saves it
+        return true
+    end
     m[k] = Pretty(name)
     NoteFull(name)   -- "Mack Surname" / "Mack-Surname": whispers need it
     -- Say hello if they look online (group or guild), so they hear about it.
@@ -1025,8 +1034,8 @@ function ns.CrewSetMembersText(text)
     for k, display in pairs(Members()) do
         if not want[k] then Remove(display) end
     end
-    for k, part in pairs(want) do
-        if not Members()[k] then Add(part) end
+    for _, part in pairs(want) do
+        Add(part)   -- also saves a last name for someone already in
     end
     Changed()
 end
@@ -1051,7 +1060,8 @@ end
 local function MyFullName()
     local n = UnitName and UnitName("player") or "you"
     local realm = UnitFullName and select(2, UnitFullName("player"))
-    if type(realm) == "string" and realm ~= "" and not IsSecret(realm) and not realm:find("%s") then
+    if type(realm) == "string" and realm ~= "" and not IsSecret(realm) and not realm:find("%s")
+        and ns.RealmIsSurname and ns.RealmIsSurname() then
         return Pretty(n) .. " " .. realm
     end
     return Pretty(n)
