@@ -993,6 +993,11 @@ characters in, or straight away from your other account once linked.
     **Also post in** in that list adds up to two more channels to the same
     click. **Whisper it to** sends the message on that tab to the name you
     type, once.
+  - **Add their group** in Whispers is for one player who speaks for
+    several: type each name (first and last, so invites reach them),
+    pick role and class, and **Add**. Each goes on the raid plan as
+    Coming for your whole crew, noted as coming with the player you're
+    talking to. Nothing is whispered and nobody is invited by it.
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
