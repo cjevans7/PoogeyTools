@@ -302,6 +302,61 @@ ns.CrewDescribe = Describe
 -- older ones return false on any failure). Same as Sync.lua.
 local RETRY = { [3] = true, [8] = true }   -- AddonMessageThrottle, ChannelThrottle
 
+-- The server only finds a player by "First-Last" (a first name alone gets
+-- "No player named ..."), so every full name we see is kept: saved for crew
+-- mates (st.full[key]), and for this session through ns.API.NoteName.
+local function Dash(name)
+    if type(name) ~= "string" or IsSecret(name) or #name > 60 then return nil end
+    local full = strtrim(name):gsub("%s+", "-", 1)
+    if full:match("^[^%-]+%-.") then return full end
+    return nil
+end
+
+local function NoteFull(name)
+    local full = Dash(name)
+    if not full then return end
+    if ns.API.NoteName then pcall(ns.API.NoteName, full) end
+    local st = Store()
+    local k = Key(full)
+    if st and k and (st.members[k] or groupPeers[k]) then
+        if type(st.full) ~= "table" then st.full = {} end
+        st.full[k] = full
+    end
+end
+
+-- Party and raid members' full names ("realm" is the surname here).
+local groupNotedAt = 0
+local function NoteGroup()
+    local now = GetTime and GetTime() or time()
+    if now - groupNotedAt < 5 then return end
+    groupNotedAt = now
+    if not UnitName then return end
+    local raid = ns.API.InRaid and ns.API.InRaid()
+    for i = 1, raid and 40 or 4 do
+        local ok, n, realm = pcall(UnitName, (raid and "raid" or "party") .. i)
+        if ok and type(n) == "string" and type(realm) == "string" and realm ~= ""
+            and not IsSecret(n) and not IsSecret(realm) then
+            NoteFull(n .. "-" .. realm)
+        end
+    end
+end
+
+-- The name the server will find: saved full name, then this session's.
+local function Target(to)
+    local full = Dash(to)
+    if full then return full end
+    local st = Store()
+    local k = Key(to)
+    local saved = st and k and type(st.full) == "table" and st.full[k]
+    if type(saved) == "string" then return saved end
+    NoteGroup()
+    if ns.API.WhisperName then
+        local ok, w = pcall(ns.API.WhisperName, to)
+        if ok and type(w) == "string" then return w end
+    end
+    return to
+end
+
 local function Pump()
     local item = queue[1]
     if not item then
@@ -309,7 +364,7 @@ local function Pump()
         return
     end
     local ok, result = true, nil
-    if SendAddon then ok, result = pcall(SendAddon, PREFIX, item.text, "WHISPER", item.to) end
+    if SendAddon then ok, result = pcall(SendAddon, PREFIX, item.text, "WHISPER", Target(item.to)) end
     pinged[Key(item.to) or ""] = time()
     if not ok or result == nil or result == true or result == 0 then
         table.remove(queue, 1)   -- sent (or the call itself failed: don't retry that)
@@ -498,6 +553,7 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     local k = Key(sender)
     if not k or k == Key(UnitName("player")) then return end
     local kind = text:sub(1, 2)
+    NoteFull(sender)
     -- Party/raid channel: only the group hello, from someone in your group.
     if channel ~= "WHISPER" then
         if (channel ~= "PARTY" and channel ~= "RAID") or kind ~= "H1" then return end
@@ -505,6 +561,7 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     end
     if not Members()[k] and ns.CrewAutoGroup() and ns.API.InGroupWith(Short(sender)) then
         groupPeers[k] = sender
+        NoteFull(sender)
     end
     if not IsMember(sender) then
         -- Someone added you: say so once, so you can add them back.
@@ -938,6 +995,7 @@ local function Add(name)
     local m = Members()
     if m[k] then return true end
     m[k] = Pretty(name)
+    NoteFull(name)   -- "Mack Surname" / "Mack-Surname": whispers need it
     -- Say hello if they look online (group or guild), so they hear about it.
     local online = OnlineMembers()
     if online[k] then Hello(online[k], false) end
@@ -949,6 +1007,7 @@ local function Remove(name)
     local m = Members()
     if not k or not m[k] then return false end
     m[k] = nil
+    if type(Store().full) == "table" then Store().full[k] = nil end
     heard[k], snapSent[k] = nil, nil
     ForgetFrom(k)
     return true
@@ -957,7 +1016,9 @@ end
 -- The Settings page's crew box: "Kel, Dupp".
 function ns.CrewSetMembersText(text)
     local want = {}
-    for part in tostring(text or ""):gmatch("[^,%s]+") do
+    -- Commas split names; "Mack Surname" stays one player (full name).
+    for part in tostring(text or ""):gmatch("[^,]+") do
+        part = strtrim(part)
         local k = Key(part)
         if k then want[k] = part end
     end
@@ -986,6 +1047,16 @@ function ns.CrewClearMine()
     Changed()
 end
 
+-- "Poogey Smith": your name as a crew mate should type it.
+local function MyFullName()
+    local n = UnitName and UnitName("player") or "you"
+    local realm = UnitFullName and select(2, UnitFullName("player"))
+    if type(realm) == "string" and realm ~= "" and not IsSecret(realm) and not realm:find("%s") then
+        return Pretty(n) .. " " .. realm
+    end
+    return Pretty(n)
+end
+
 -- Slash command body, shared by /poogey crew and /praid. cmd = how to
 -- type it ("/poogey crew" or "/praid") for the help lines.
 function ns.CrewCommand(arg, cmd)
@@ -994,9 +1065,11 @@ function ns.CrewCommand(arg, cmd)
     if verb == "add" and rest ~= "" then
         if Add(rest) then
             ns.Print(Pretty(rest) .. " is in your raid crew. They need to add you too (" .. cmd .. " add "
-                .. Pretty(UnitName("player") or "you") .. ") before anything is shared.")
+                .. MyFullName() .. ") before anything is shared."
+                .. (Dash(rest) and "" or " Tip: add them with their last name too (" .. cmd
+                    .. " add First Last), or whispers to them can fail."))
         else
-            ns.Print("can't add \"" .. rest .. "\": type just the character's first name.")
+            ns.Print("can't add \"" .. rest .. "\": type their first and last name, like Mack Smith.")
         end
         Changed()
     elseif (verb == "remove" or verb == "del") and rest ~= "" then

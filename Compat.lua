@@ -913,6 +913,7 @@ function api.GuildOnlineNames()
         if ok2 and type(name) == "string" and not api.IsSecret(name) and not api.IsSecret(online) and online then
             local short = name:match("^[^%-]+") or name
             out[short:lower()] = short
+            api.NoteName(name)   -- "First-Last": whispers need it
         end
     end
     guildCache, guildCacheAt = out, now
