@@ -408,6 +408,10 @@ function ns.RaidMoveNow(name, to, other)
         if x.sub == to then inTo = inTo + 1 end
     end
     if not u or u.sub == to then return false end
+    if GetTime() < busyUntil then
+        ns.Print("the raid is still catching up with the last move: the plan changed, Move raid does the rest.")
+        return false
+    end
     if not (v and v.sub == to) then
         v = nil
         if inTo >= 5 then
@@ -435,6 +439,8 @@ function ns.RaidMoveNow(name, to, other)
         ns.Print("the game wouldn't move " .. u.name .. ".")
         return false
     end
+    busyUntil = GetTime() + 2
+    if v then ns.Print("moved " .. u.name .. " to group " .. to .. ", swapped with " .. v.name .. ".") end
     return true
 end
 

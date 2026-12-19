@@ -228,7 +228,7 @@ local function Note(dir, name, text, guid)
     if dir == "i" then Learn(row, t, guid) end
     -- First and last name as the game gives them ("Kick Puncherr"), for show only.
     local last = name:match("^[^%-%s]+[%-%s]+([^%-%s|]+)")
-    if last and #last <= 24 then row.f = Pretty(name) .. " " .. last end
+    if last and #last <= 24 then row.f = Pretty(name) .. " " .. last:sub(1, 1):upper() .. last:sub(2) end
     row.lines[#row.lines + 1] = { d = dir, t = t, at = time() }
     if dir == "i" then row.new = (tonumber(row.new) or 0) + 1 end
     Prune(box)

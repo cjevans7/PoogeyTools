@@ -1494,7 +1494,7 @@ function ns.RaidPlanProgress()
     local counts = { tank = 0, heal = 0, dps = 0 }
     local classes, sure = {}, {}   -- sure[class][role]: someone here with a role that was set, not guessed
     for _, e in ipairs(ns.RaidRoster()) do
-        if (e.status == "ingroup" or e.status == "coming") and CLASS_BY_TOKEN[e.class or ""] then   -- coming counts once their class is known
+        if (e.status == "ingroup" or (e.status == "coming" and not e.archived)) and CLASS_BY_TOKEN[e.class or ""] then   -- coming counts once their class is known
             classes[e.class] = (classes[e.class] or 0) + 1
             if ROLES[e.role] and not e.guessedRole then
                 sure[e.class] = sure[e.class] or {}

@@ -1280,7 +1280,7 @@ do
     local LINK_COLORS = { { 0.3, 0.8, 1 }, { 1, 0.5, 0.9 }, { 0.6, 1, 0.4 }, { 1, 0.6, 0.2 }, { 0.7, 0.6, 1 }, { 1, 1, 0.4 } }
     local linkColor, linkCount = {}, 0
 
-    local function Finish(drop)
+    local function Finish(drop, byHand)
         local d = drag
         if not d then return end
         drag = nil
@@ -1314,8 +1314,8 @@ do
             ok, why = false, "group " .. to .. " is full. Drop on someone in it to swap places."
         end
         if not ok and why then ns.Print(why) end
-        -- In the raid already: their real group follows the drag (RaidGroups.lua).
-        if ok and to > 0 and ns.RaidMoveNow then ns.RaidMoveNow(d.name, to, ontoThere and onto or nil) end
+        -- In the raid already: their real group follows the drag (RaidGroups.lua). Only when the mouse release itself got here, not the fallback that watches the button.
+        if ok and byHand and to > 0 and ns.RaidMoveNow then ns.RaidMoveNow(d.name, to, ontoThere and onto or nil) end
         Acted()
     end
 
@@ -1443,7 +1443,7 @@ do
         s.name:SetPoint("LEFT", s.roleBtn, "RIGHT", 2, 0)
         s.name:SetPoint("RIGHT", s.class, "LEFT", -4, 0)
         s:SetScript("OnDragStart", ns.Safe(function(self) StartDrag(self) end))
-        s:SetScript("OnDragStop", ns.Safe(function() Finish(true) end))
+        s:SetScript("OnDragStop", ns.Safe(function() Finish(true, true) end))
         s:SetScript("OnClick", ns.Safe(function(self, mouse)
             local e = self.entry
             if not e or drag or GetTime() - draggedAt < 0.3 then return end
