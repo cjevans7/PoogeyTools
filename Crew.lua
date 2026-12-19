@@ -253,7 +253,7 @@ local function NoteMine(name, kind, status)
     if e then
         if (STATUS_RANK[status] or 0) >= (STATUS_RANK[e.s] or 0) then e.s = status end
         if kind ~= "manual" or not KINDS[e.k] then e.k = kind end
-        if status == "whispered" then e.at = now end
+        if status == "whispered" or (status == "invited" and e.s == "invited") then e.at = now end
     else
         Put(tk, ME, { n = Pretty(name), by = "you", at = now, s = status, k = kind })
     end
@@ -1227,6 +1227,9 @@ do
                 who = n
             end
         end
+        -- Same privacy as whispers: sharing off, customers, guild etc. stay out.
+        if not ns.CrewSharing() then return end
+        if ns.CrewSkip and ns.CrewSkip(who) then return end
         ns.CrewNoteSent(who, "manual", "invited")
     end
     if hooksecurefunc then
