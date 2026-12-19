@@ -1229,7 +1229,7 @@ do
         s.name:SetPoint("LEFT", s.role, "RIGHT", 4, 0)
         s.name:SetPoint("RIGHT", s.class, "LEFT", -4, 0)
         s:SetScript("OnDragStart", ns.Safe(function(self) StartDrag(self) end))
-        s:SetScript("OnDragEnd", ns.Safe(function() Finish(true) end))
+        s:SetScript("OnDragStop", ns.Safe(function() Finish(true) end))
         s:SetScript("OnClick", ns.Safe(function(self, mouse)
             local e = self.entry
             if not e or drag or GetTime() - draggedAt < 0.3 then return end
