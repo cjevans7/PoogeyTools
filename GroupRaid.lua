@@ -2043,7 +2043,17 @@ local function BuildRoster()
     v.bar.invite:SetPoint("LEFT", v.bar.move, "RIGHT", 3, 0)
     v.bar.hint = Label(v.bar)
     v.bar.hint:SetPoint("LEFT", v.bar.invite, "RIGHT", 8, 0)
-    v.bar.hint:SetPoint("RIGHT", -4, 0)
+    v.bar.credit = CreateFrame("Frame", nil, v.bar)
+    v.bar.credit:SetPoint("RIGHT", -4, 0)
+    v.bar.credit:SetSize(10, 18)
+    v.bar.credit:EnableMouse(true)
+    v.bar.credit.text = Label(v.bar.credit)
+    v.bar.credit.text:SetPoint("RIGHT")
+    Tip(v.bar.credit, function(self)
+        if (self.names or "") == "" then return nil end
+        return { "Recruited", self.names, "Who brought the people coming or in the raid: the crew mate who first marked each one Coming, or whose whisper they said yes to. Marking yourself doesn't count." }
+    end)
+    v.bar.hint:SetPoint("RIGHT", v.bar.credit, "LEFT", -8, 0)
     v.bar.hint:SetTextColor(0.6, 0.6, 0.6)
     v.bar.hint:SetText("Drag players between groups. Click a letter for the role.")
     v.bar:Hide()
@@ -2777,11 +2787,23 @@ local function DrawRoster(p)
     v.bar:SetShown(p ~= nil)
     for _, w in ipairs(v.addRow) do w:SetShown(p ~= nil) end
     if p then
-        v.bar.hint:SetShown((v.bar:GetWidth() or 0) >= 610)   -- cut off in a narrow window; the slots' tooltips say it too
         local info = ns.RaidArrangeInfo and ns.RaidArrangeInfo()
         v.bar.move:SetText((info and info.wrong > 0) and ("|cffffa000Move raid (" .. info.wrong .. ")|r") or "Move raid")
         local waiting = #ToInvite()
         v.bar.invite:SetText(waiting > 0 and ("|cff40ff40Invite all (" .. waiting .. ")|r") or "Invite all")
+        local credit = {}
+        for _, c in ipairs(ns.RaidRecruitTally and ns.RaidRecruitTally() or {}) do credit[#credit + 1] = c.name .. " " .. c.n end
+        v.bar.credit.text:SetText(#credit > 0 and ("|cffffd100Recruited:|r " .. table.concat(credit, ", ")) or "")
+        -- Room right of the buttons. Too little for the names: just the word,
+        -- with the names in its tooltip.
+        local room = (v.bar:GetWidth() or 0) - 302
+        v.bar.credit.names = table.concat(credit, ", ")
+        if #credit > 0 and (v.bar.credit.text:GetStringWidth() or 0) > room then
+            v.bar.credit.text:SetText("|cffffd100Recruited|r")
+        end
+        local cw = math.max(10, v.bar.credit.text:GetStringWidth() or 10)
+        v.bar.credit:SetWidth(cw)
+        v.bar.hint:SetShown(room - cw >= 305)   -- cut off otherwise; the slots' tooltips say it too
     end
     v.linkBar:ClearAllPoints()
     v.linkBar:SetPoint("TOPLEFT", 0, -2 - top)
