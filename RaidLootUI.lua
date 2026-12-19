@@ -32,8 +32,20 @@ StaticPopupDialogs[REOPEN] = {
         Say(ok, msg)
     end),
 }
+-- Who the selected drop goes to without a roll: the player you picked, or
+-- for a hard reserved drop the one player it is kept for (no pick needed).
+-- Worked out each time and never stored, so it can't carry over to the next
+-- drop or to the Reserves page. Second value: it is the hard reserve's player.
+local function Receiver()
+    local d = run and run.drops[picked]
+    if d and not d.result and not L.Active(run) then
+        local names, mode, clash = L.Reserved(run, d.item, L.Limit(plan))
+        if mode == "HR" and not clash and L.Members(true)[names[1]] then return names[1], true end
+    end
+    return player, false
+end
 local function Confirm(result)
-    local q, why = L.Decision(run, picked, result, player)
+    local q, why = L.Decision(run, picked, result, (Receiver()))
     if not q then Say(nil, why); return end
     local text = "Drop " .. picked .. "   " .. q.d.boss .. "\n" .. L.Label(q.d.item) .. "\n" .. q.label
     if q.name then text = text .. "   (won " .. L.Wins(run, q.name) .. " so far)" end
@@ -276,7 +288,7 @@ local function BuildInputs()
 
     f = Bar(80, true)
     ui.finish = f
-    ui.roller = Button(f, 4, 0, 112, "Player", "Who gets the selected drop when there's no roll, or whose missed roll you are typing in. During a roll, Award goes to the highest roll instead.", Who)
+    ui.roller = Button(f, 4, 0, 112, "Player", "Who gets the selected drop when there's no roll, or whose missed roll you are typing in. A hard reserved drop fills this in by itself. During a roll, Award goes to the highest roll instead.", Who)
     ns.Skin.ChoiceButton(ui.roller)
     ui.award = Button(f, 119, 0, 68, "Award", Tips("award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", true), function() Confirm("Award") end)
     ui.de = Button(f, 190, 0, 86, "Disenchant", Tips("de", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", true), function() Confirm("DE") end)
@@ -419,6 +431,8 @@ local function Row(text, action, fn, hint, record, item)
             GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
             if not pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.item) then
                 GameTooltip:AddLine(self.text or "", 1, 1, 1, true)
+            elseif self.label.IsTruncated and self.label:IsTruncated() then
+                GameTooltip:AddLine(self.text or "", 1, 1, 1, true)   -- the line was cut off: all of it here
             end
             GameTooltip:Show()
         end)
@@ -528,14 +542,18 @@ end
 local MODE = { ["MS/OS"] = "MS>OS", SR = "Reserved by", HR = "Hard reserved for", Tie = "Tiebreak" }
 local KIND = { ["MS/OS"] = "MS>OS", SR = "reserved", HR = "hard reserved", Tie = "tiebreak" }
 -- What to click next for the selected drop, as the first line of the list.
-local function NextStep(a, leaders, names, mode, blocked)
+local function NextStep(a, leaders, names, mode, blocked, held)
     local demo, tied, first = L.Demo(), #leaders > 1, leaders[1]
     if blocked then return blocked end
     if tied then
         return demo and "Tie! Click Reroll, then Simulate for the tied players."
             or ("Tie between " .. table.concat(leaders, ", ") .. ": click Reroll, and only they roll again.")
     elseif not a then
-        if mode == "HR" then return "Hard reserved for " .. tostring(names[1]) .. ": pick them under Player, then click Award." end
+        if mode == "HR" then
+            local kept = "Hard reserved for " .. tostring(names[1])
+            if not greyed.award then return kept .. ": click Award to save it." end
+            return held and (kept .. ". " .. greyed.award) or (kept .. ", who isn't in your group right now.")
+        end
         return demo and "Click Start roll, then Simulate. Shift-click Simulate to practice a tie."
             or "Click Start roll to ask for rolls in chat. No roll needed? Pick a Player, then click Award."
     elseif first then
@@ -569,7 +587,8 @@ local function Drops()
     local tied = #leaders > 1
     local d = run.drops[picked]
     local open = d ~= nil and not d.result
-    ui.roller:SetText(player or "Pick player")
+    local to, held = Receiver()
+    ui.roller:SetText(to or "Pick player")
     ui.timer:SetText("Timer " .. TimeText((L.RollTime())))
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.announce:SetShown(not L.Demo())
@@ -591,15 +610,15 @@ local function Drops()
         -- the same check the popup makes, and its words when it wouldn't.
         local blocked
         for key, result in pairs({ award = "Award", de = "DE", unclaimed = "Unclaimed", remove = "Removed" }) do
-            local q, no = L.Decision(run, picked, result, player)
+            local q, no = L.Decision(run, picked, result, to)
             Able(key, not q and (no or "not possible right now."))
         end
         if clash then blocked = "Two reserves clash on this item. Remove one on Reserves first." end
         Able("start", (a and not tied and "a roll is already running.") or (not a and blocked)
-            or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. ". Pick them under Player and click Award.")))
+            or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. ". No roll needed: click Award.")))
         local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
         ui.round:SetText((a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
-        Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked))
+        Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked, held))
         if a and a.mode == "Tie" then Row("Only these roll again: " .. table.concat(a.names, ", ")) end
         if #names > 0 then Row(MODE[mode] .. "   " .. table.concat(names, ", ")) end
         if a then
