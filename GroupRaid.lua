@@ -257,6 +257,7 @@ StaticPopupDialogs["POOGEYTOOLS_RAID_NOTE"] = {
     timeout = 0, whileDead = true, hideOnEscape = true,
     OnShow = function(self, data)
         local eb = self.editBox or self.EditBox
+        data = data or self.data
         if eb then
             eb:SetText(type(data) == "string" and ns.RaidPlayerNote and ns.RaidPlayerNote(data) or "")
             eb:SetFocus()
@@ -264,6 +265,7 @@ StaticPopupDialogs["POOGEYTOOLS_RAID_NOTE"] = {
     end,
     OnAccept = function(self, data)
         local eb = self.editBox or self.EditBox
+        data = data or self.data
         if eb and type(data) == "string" and ns.RaidSetPlayerNote then ns.RaidSetPlayerNote(data, eb:GetText()) end
     end,
     EditBoxOnEnterPressed = function(self)
