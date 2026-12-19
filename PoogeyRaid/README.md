@@ -23,7 +23,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
 2. `/praid` opens the window. Along the top: **Find people** (LFG posts
    from chat, with who in your crew already asked each player),
    **Whispers** (everyone the crew is talking to, in one conversation per
-   player), **Roster** (the raid plan: you, whoever started it, coming,
+   player), **Setup** (the raid plan: you, whoever started it, coming,
    maybe, declined, who came with whom) and **Loot** (reserves, rolls and
    history; raiders whisper `!sr item name` or a link once someone clicks
    **Announce**, **Lock** closes reserves for the whole crew, **Post
@@ -34,7 +34,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    to archive them for everyone. Anyone who whispers you while a raid plan
    is on shows in **Whispers** too (a green "new" count under the name, kept 2 hours, only on
    your screen unless they're a recruit). Type a name above the list to
-   whisper anyone. On **Roster**, the **Messages** card has the ad and
+   whisper anyone. On **Setup**, the **Messages** card has the ad and
    whisper wording: **Edit** changes it, **Post ad** posts it, **Whisper
    it to** sends it to one player.
 4. **Crew settings** (top right of the window) has your crew's names and
@@ -74,7 +74,7 @@ in chat.
   saved crew can switch raids or end the plan for everyone. Guests can
   click **Leave plan** or use `/praid raid end` to leave just the plan.
 - `/praid raid coming Kel` (or `maybe`, `no`, `clear`) marks a player for
-  everyone. Coming counts a single role from their post. On **Roster**,
+  everyone. Coming counts a single role from their post. On **Setup**,
   click a role or **?** to set it for your crew. Scroll for the rest of
   the roster or older conversations in **Whispers**.
   `/praid raid with Kel Dee` notes they came together.
@@ -83,17 +83,17 @@ in chat.
 - `/praid raid sr 0|1|2|3`: soft reserves each (0 = main spec over off spec).
   `/praid raid hr <text>`: hard reserves in your own words (`hr clear` = none).
   The ad made from the plan says both, like "2 SR, HR: Ashes". Or use the
-  SR buttons and the **HR** box on Roster.
+  SR buttons and the **HR** box on Setup.
 - `/praid raid slots 3 5 12`: how many tanks, healers and DPS the crew wants
-  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster
+  (`slots reset` = the raid size's numbers). Or the **Want** boxes on Setup
   (saved as you type).
 - `/praid raid need shaman mage`: ask for classes; the ad adds "LF Shaman,
   Mage" until one of each is in the raid (`need off shaman`, `need clear`).
   A spec works too (`need resto shaman`); it counts as here when someone of
   that class in the raid has the matching role on the roster.
-  Or the **Classes** buttons on Roster (right-click one for a spec), which also count each class in the
+  Or the **Classes** buttons on Setup (right-click one for a spec), which also count each class in the
   raid; the line under them lists raid buffs nobody there brings.
-- Raid groups: Roster shows the planned raid groups as boxes like the
+- Raid groups: Setup shows the planned raid groups as boxes like the
   game's raid page (drag a player to another group, or onto someone to
   swap; click the letter on a slot for their role). **Fill
   groups** places people by role and class (melee with a Shaman, healers

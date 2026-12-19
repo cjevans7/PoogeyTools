@@ -849,7 +849,7 @@ local function AddPick(list, name, id, hard, limit)
         end
         if r.name == name and not r.hard then used = used + 1 end
     end
-    if not hard and used >= limit then return nil, name .. " has no reserves left. The number each is set on Roster." end
+    if not hard and used >= limit then return nil, name .. " has no reserves left. The number each is set on Setup." end
     if #list >= MAX_PICKS then return nil, "The reserve list is full (" .. MAX_PICKS .. ")." end
     list[#list + 1] = { name = name, item = id, hard = hard }
     return true
@@ -1419,7 +1419,7 @@ function L.Tell(run)
     if L.Locked(run) then
         msg = "Reserves are locked: " .. soft .. " in from " .. players .. " player" .. (players == 1 and "" or "s") .. ". No more changes."
     else
-        if limit == 0 then return nil, "Set 1, 2 or 3 reserves each on Roster first." end
+        if limit == 0 then return nil, "Set 1, 2 or 3 reserves each on Setup first." end
         if L.Active(run) then return nil, "Stop the roll first." end
         if not L.Open(run) then L.Collect(run, true) end
         if not L.Open(run) then return nil, "Couldn't start taking !sr whispers." end

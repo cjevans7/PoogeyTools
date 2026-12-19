@@ -29,7 +29,7 @@ local GROUP_COLORS = { { 0.95, 0.6, 0.2 }, { 0.4, 0.7, 1 }, { 0.8, 0.45, 1 }, { 
 
 local outer, find
 local head, strip, talkView, rosterView, lootView
-local view = "find"
+local view, firstView = "find", false
 local selected            -- the player open in Whispers
 local drafts = {}         -- unsent replies stay with their recipient
 local linkFrom            -- "Came with...": waiting for the second player
@@ -273,7 +273,7 @@ local function OpenMenu(name, owner)
         { "Came with...", function()
             linkFrom = menu.name
             view = "roster"
-            ns.Print("click the player " .. menu.name .. " came with on the Roster (right-click cancels).")
+            ns.Print("click the player " .. menu.name .. " came with on Setup (right-click cancels).")
         end },
         { "Unlink", function() ns.RaidUnlink(menu.name) end },
         { "Invite", function() Invite(menu.name) end },
@@ -327,10 +327,10 @@ local function BuildHead()
     head:SetHeight(HEAD_H)
     head.tabs = {}
     local x = 4
-    for _, t in ipairs({ { "find", "Find people", "Posts from LookingForGroup and other channels, and whispers that look like LFG." },
+    for _, t in ipairs({ { "roster", "Setup", "The raid plan: what you need, the raid groups and who is coming, the ad and the whisper wording." },
+        { "find", "Find people", "Posts from LookingForGroup and other channels, and whispers that look like LFG." },
         { "talk", "Whispers", "Everyone who whispered you about the raid and every player your crew talked to. "
             .. "A green number means whispers you haven't opened yet." },
-        { "roster", "Roster", "Who's coming to the raid plan, and the plan itself." },
         { "loot", "Loot", "Reserves, drops and rolls for the raid plan, and who got what in past raids." } }) do
         if t[1] ~= "loot" or ns.BuildRaidLoot then
             local b = Button(head, t[2], 84, function() SetView(t[1]) end, t[3])
@@ -475,8 +475,8 @@ local function BuildStrip()
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
-        .. "(type new numbers under Want on the Roster view, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
-        "Amber means short, green means full. Click a role on Roster to correct it for the crew." })
+        .. "(type new numbers under Want on Setup, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
+        "Amber means short, green means full. Click a role letter on Setup to correct it for the crew." })
     strip.post = Button(strip, "Post ad", 110, function(self)
         local info = ns.RaidAdInfo()
         local force = info and info.mateRecent and self.armed and GetTime() - self.armed < 5
@@ -499,7 +499,7 @@ local function BuildStrip()
             lines[#lines + 1] = "|cffffa000" .. (info.by or "A crew mate") .. " posted it " .. Age(info.at) .. ". The first click only warns.|r"
         end
         lines[#lines + 1] = ns.RaidGuest(ns.RaidPlan()) and "Posts the suggested ad once. Only saved crew can edit it."
-            or "Posts once per click. Change the words on the Roster view."
+            or "Posts once per click. Change the words on Setup."
         return lines
     end, nil, BIG)
     strip.post:SetPoint("TOPRIGHT", -8, -4)
@@ -1969,7 +1969,7 @@ local function BuildRoster()
             if not ok then
                 ns.Print("couldn't save: only saved crew can change the wording, while a raid plan is on.")
             elseif msg.kind ~= "ad" and text ~= "" and ns.RaidUseShared and not ns.RaidUseShared() then
-                ns.Print("saved for your crew. Your own Whisper buttons keep your Setup wording, because you turned the crew's wording off.")
+                ns.Print("saved for your crew. Your own Whisper buttons keep your own wording (My wording on Find people), because you turned the crew's wording off.")
             end
         end
         box:SetScript("OnEnterPressed", ns.Safe(function() Save() Acted() end))
@@ -2083,7 +2083,7 @@ local function BuildRoster()
         local p = ns.RaidPlan and ns.RaidPlan()
         if not p then
             ns.Print(kind == "ad" and "start a raid plan first: the ad belongs to it."
-                or "no raid plan is on, so this is your own wording. Change it under Setup on Find people.")
+                or "no raid plan is on, so this is your own wording. Change it under My wording on Find people.")
             return
         end
         if ns.RaidGuest(p) then ns.Print("only saved crew can change the wording.") return end
@@ -2277,7 +2277,7 @@ local function DrawRoster(p)
         custom = t ~= nil
         shown = t or (ns.GroupText and ns.GroupText(kind)) or ""
         by = t and ((who or "?") .. "'s wording for the crew, sent " .. Age(when) .. ".")
-            or "Your own wording, from Setup. Each of you uses your own."
+            or "Your own wording, from My wording. Each of you uses your own."
     end
     shown = tostring(shown or "")
     msg.shown, msg.custom = shown, custom
@@ -2387,6 +2387,11 @@ function ns.GroupRaidRefresh()
     if not outer then return end
     local p = ns.RaidPlan and ns.RaidPlan()
     local planOn = p ~= nil
+    -- The first time it opens with a raid plan on, start on Setup.
+    if not firstView then
+        firstView = true
+        if planOn then view = "roster" end
+    end
     local top = HEAD_H + (planOn and STRIP_H or 0)
     local sig = table.concat({ dirty, view, tostring(planOn), math.floor(GetTime() / 5),
         ns.CrewTalkList and #ns.CrewTalkList() or 0, math.floor(outer:GetWidth()), math.floor(outer:GetHeight()) }, "|")
@@ -2453,6 +2458,6 @@ function ns.CrewSettingsList()
             get = function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
             set = function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,
             tip = "On: when someone in your crew sends new wording (" .. (ns.RAID_CMD or "/poogey raid") .. " offer <text>), your "
-                .. "Whisper buttons use it until the raid plan ends. Your own Setup text is never changed. Off: always your own wording." },
+                .. "Whisper buttons use it until the raid plan ends. Your own wording is never changed. Off: always your own wording." },
     }
 end

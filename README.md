@@ -856,7 +856,7 @@ characters in, or straight away from your other account once linked.
     invites them (Ctrl-click the row does the same). Right-click a row to
     ask about their experience, set their role, or hide them (Alt-click).
   - When someone you sent your offer to answers with a short yes ("inv",
-    "yes pls", "sure"), they're invited once. Switch it off under **Setup** on the Raid Builder tab,
+    "yes pls", "sure"), they're invited once. Switch it off under **My wording** on the Raid Builder tab's Find people,
     where you can also change all three whispers. Fill-ins: {role},
     {dungeon}, {myrole}, {class}, {level}.
   - While you're working trade, people you whispered from the Raid Builder tab
@@ -884,7 +884,7 @@ characters in, or straight away from your other account once linked.
     They add you too; nothing is shared until you both have. Friends who don't use Poogey Tools install the
     **Poogey Raid** addon instead (the `PoogeyRaid` zip on the
     releases page, `/praid` opens its window): it has the same Find people,
-    Whispers, Roster and Loot screens, test mode and crew switches.
+    Setup, Whispers and Loot screens, test mode and crew switches.
   - On the Raid Builder tab, a player a crew mate whispered in the last 2 hours
     gets a tag before their message, like **[Kel 4m: no]** (orange in the
     first 15 minutes). The **Whisper** button turns orange too: the first
@@ -934,14 +934,14 @@ characters in, or straight away from your other account once linked.
     roles the raid is short of, and the "asked" column shows which crew
     mate asked a player and what they said), **Whispers** (everyone the
     crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
-    buttons, and a box to whisper them) and **Roster** (Coming, Maybe, In
+    buttons, and a box to whisper them) and **Setup** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
     **Came with...**; the plan and Messages cards on the right).
     You're always on it ("You"), and whoever started the plan counts as
     coming ("Leading") until someone marks them otherwise. Scroll the
     roster for the full list, even in a 40-player raid. In a short window
     you can also scroll the plan and Messages on the right.
-  - Click the **T**, **H**, **D** or **?** beside a name on Roster to
+  - Click the **T**, **H**, **D** or **?** beside a name on Setup to
     choose Tank, Healer or DPS for this raid. Your crew sees the change.
     A player you mark Coming counts toward their chosen role or the
     single role in their post. A **?** leaves the slot open until you pick.
@@ -964,7 +964,7 @@ characters in, or straight away from your other account once linked.
     clocked in; only customers who asked for an enchant and whispers that
     name one are left out. Players have a first and last name here: the
     list shows the first name.
-  - The **Messages** card on Roster holds the **Ad**, **Offer** and **Ask
+  - The **Messages** card on Setup holds the **Ad**, **Offer** and **Ask
     to join** wording. **Edit** (or a click on the words) opens the box
     with the current words in it; **Save** or Enter keeps them for the
     crew for this raid, **Reset** goes back to the automatic ad or
@@ -990,13 +990,13 @@ characters in, or straight away from your other account once linked.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
   - `sr 0|1|2|3`: soft reserves each for loot (0 = plain main spec over off
-    spec). On the Roster view these are the 1 SR / 2 SR / 3 SR / MS>OS
+    spec). On the Setup view these are the 1 SR / 2 SR / 3 SR / MS>OS
     buttons. The ad made from the plan says "2 SR", or "MS>OS" once you
     pick that. Every PC in the crew
     needs this version before 3 works on Loot.
   - `hr <text>`: hard reserves for the ad, in your own words (`hr clear`
     = none). The ad made from the plan says "HR: " and your words. On the
-    Roster view: the **HR** box (press Enter). Only the starter and saved
+    Setup view: the **HR** box (press Enter). Only the starter and saved
     crew can set it, and it's words for the ad only: to hold an item for
     someone, use **Hard reserve** on Loot. A crew ad you typed yourself
     doesn't get SR or HR added; type them in.
@@ -1006,7 +1006,7 @@ characters in, or straight away from your other account once linked.
     0-40; `slots reset` goes back to the raid size's 2/3/5, 3/5/12 or
     5/10/25). Shared with the plan; the strip, the Need filter, the ad,
     Find people's green "fits an open slot" rows and the Whisper's role
-    all use it. On the Roster view: the **Want** T / H / D boxes (saved as
+    all use it. On the Setup view: the **Want** T / H / D boxes (saved as
     you type; Tab goes to the next box).
   - `need shaman mage`: ask for classes. The ad made from the plan adds
     "LF Shaman, Mage" until one of each is in the raid (a custom ad
@@ -1017,7 +1017,7 @@ characters in, or straight away from your other account once linked.
     when someone of that class in the raid has the role it plays set on
     the roster (a healer Shaman for Resto); for a class that only does
     damage, any of the class counts. On the
-    Roster view: the **Classes** buttons show how many of each class are in
+    Setup view: the **Classes** buttons show how many of each class are in
     the raid now; click one to ask for it (gold = asked), right-click it
     to choose a spec. The line under
     them lists the raid buffs nobody in the raid brings: Fortitude
@@ -1025,7 +1025,7 @@ characters in, or straight away from your other account once linked.
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have
     on them, and counts only players already in the raid.
-  - **Raid groups.** While a plan is on, the Roster view is the planned
+  - **Raid groups.** While a plan is on, the Setup view is the planned
     raid groups (as many as the raid has) as a grid of boxes, like the
     game's raid page: drag a player to another group, onto someone in a
     full group to swap places, or to **No group yet**. Click the letter on
@@ -1058,7 +1058,7 @@ characters in, or straight away from your other account once linked.
     2 minutes you're asked first (`post now` sends anyway).
   - `offer <text>` / `join <text>` send your crew new wording for the
     Raid Builder tab's Whisper buttons (fill-ins work). Their buttons use it
-    while the plan is on; nobody's own Setup text changes, and nothing is
+    while the plan is on; nobody's own wording changes, and nothing is
     whispered to anyone. Untick **Use my crew's offer...** under Raid crew
     on the Settings tab to always use your own.
   - `archive <name>` / `restore <name>` hides a player from the crew's raid
@@ -1094,7 +1094,7 @@ characters in, or straight away from your other account once linked.
     the item box and Shift-click an item, or type part of the item's
     name in the box), pick a **Player**, then
     **Reserve** (soft reserve; how many each player gets is the 1 SR /
-    2 SR / 3 SR / MS>OS choice on Roster) or **Hard reserve** (that player only,
+    2 SR / 3 SR / MS>OS choice on Setup) or **Hard reserve** (that player only,
     nobody rolls). Items show by name in their quality colour; point at
     a line for the item's tooltip.
     - **Take !sr** lets players in your group or marked Coming whisper

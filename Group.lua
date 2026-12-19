@@ -1235,7 +1235,7 @@ local function MakeRow(parent, i)
         if mate then
             lines[#lines + 1] = "|cffffa000" .. ns.CrewDescribe(mate) .. ". The first click only warns; click again to send.|r"
         end
-        lines[#lines + 1] = "Shift-click to open a blank whisper instead, right-click for more. Change the words under Setup."
+        lines[#lines + 1] = "Shift-click to open a blank whisper instead, right-click for more. Change the words under My wording."
         return lines
     end, true)
 
@@ -1334,7 +1334,7 @@ local function MakeSetup(parent)
     ns.Skin.Check(auto)
     f.auto = auto
 
-    f.done = Button(f, "Done", 70, function() f:Hide() end, "Close Setup.")
+    f.done = Button(f, "Done", 70, function() f:Hide() end, "Close My wording.")
     f.done:SetPoint("BOTTOMRIGHT", -8, 8)
 
     f:SetScript("OnShow", function(self)
@@ -1470,7 +1470,7 @@ local function Build(parent)
         wipe(posts)
     end, "Empty the list (new posts still come in).")
     panel.clear:SetPoint("TOPRIGHT", -4, 0)
-    panel.setupBtn = Button(panel, "Setup", 60, function()
+    panel.setupBtn = Button(panel, "My wording", 84, function()
         if panel.setup:IsShown() then panel.setup:Hide() else panel.setup:Show() end
     end, "Change the whispers and the auto-invite switch.")
     panel.setupBtn:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
