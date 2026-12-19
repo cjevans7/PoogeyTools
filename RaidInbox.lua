@@ -399,7 +399,12 @@ function ns.RaidInboxUnread()
     for _, row in pairs(box) do
         if type(row) == "table" and row.c == me and (tonumber(row.new) or 0) > 0 and type(row.lines) == "table" then
             local last = row.lines[#row.lines]
-            if type(last) == "table" and type(last.at) == "number" and last.at >= cutoff then n = n + 1 end
+            -- Archived conversations (Alt-click) are out of sight, so they don't count.
+            -- A new whisper from them brings them back, and the count with them.
+            if type(last) == "table" and type(last.at) == "number" and last.at >= cutoff
+                and not (ns.RaidArchived and type(row.n) == "string" and ns.RaidArchived(row.n)) then
+                n = n + 1
+            end
         end
     end
     return n
