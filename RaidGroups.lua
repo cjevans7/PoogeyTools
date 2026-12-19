@@ -302,7 +302,7 @@ function ns.RaidArrangeInfo()
     local info = { can = false, wrong = 0 }
     if ns.RaidRoster then
         for _, e in ipairs(ns.RaidRoster()) do
-            if e.sub and e.realSub and e.sub ~= e.realSub then info.wrong = info.wrong + 1 end
+            if e.planSub and e.realSub and e.planSub ~= e.realSub then info.wrong = info.wrong + 1 end
         end
     end
     local api = ns.API
@@ -334,7 +334,7 @@ function ns.RaidArrange()
     local want = {}
     for _, e in ipairs(ns.RaidRoster()) do
         local k = Key(e.name)
-        if k and e.sub then want[k] = e.sub end
+        if k and e.planSub then want[k] = e.planSub end
     end
     local units = api.RaidUnits()
     local count = {}
@@ -419,7 +419,7 @@ function ns.RaidMoveNow(name, to, other)
             local want = {}
             for _, e in ipairs(ns.RaidRoster()) do
                 local ek = Key(e.name)
-                if ek then want[ek] = e.sub or 0 end
+                if ek then want[ek] = e.planSub or 0 end
             end
             for _, x in ipairs(units) do
                 if x ~= u and x.sub == to and want[Key(x.name) or ""] ~= to then

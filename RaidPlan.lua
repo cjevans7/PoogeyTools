@@ -1431,13 +1431,25 @@ function ns.RaidRoster()
             if k then realSub[k] = u.sub end
         end
     end
-    local planned = {}
+    -- The groups mirror the real raid (Chris, raid night): someone in the
+    -- raid sits in the group they're really in (e.sub); their saved plan
+    -- group is e.planSub, which Move raid uses. People not in the raid yet
+    -- fill what's left of their planned group.
+    local planned, realCount = {}, {}
     for _, e in ipairs(out) do
         local k = Key(e.name)
         e.realSub = k and realSub[k] or nil
         local s = k and e.status ~= "declined" and not (e.archived and e.status ~= "ingroup") and SubEntry(st, k) or nil
         local g = s and tonumber(s.g)
-        if g and g >= 1 and g <= maxSub then
+        if g and (g < 1 or g > maxSub) then g = nil end
+        if e.realSub then
+            e.planSub = g
+            if e.realSub <= maxSub then
+                e.sub = e.realSub
+                realCount[e.realSub] = (realCount[e.realSub] or 0) + 1
+            end
+            if g and s then e.subBy, e.subAt = s.by, s.at end
+        elseif g then
             planned[g] = planned[g] or {}
             table.insert(planned[g], { e = e, at = s.at, by = s.by })
         end
@@ -1447,8 +1459,8 @@ function ns.RaidRoster()
             if a.at ~= b.at then return a.at < b.at end
             return a.e.name < b.e.name
         end)
-        for i = 1, math.min(#list, 5) do
-            list[i].e.sub, list[i].e.subBy, list[i].e.subAt = g, list[i].by, list[i].at
+        for i = 1, math.min(#list, 5 - (realCount[g] or 0)) do
+            list[i].e.sub, list[i].e.planSub, list[i].e.subBy, list[i].e.subAt = g, g, list[i].by, list[i].at
         end
     end
     -- "Came with": e.with = the others in their group (2 or more), e.group = its id.

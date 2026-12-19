@@ -1066,7 +1066,10 @@ characters in, or straight away from your other account once linked.
     on them, and counts people marked Coming once their class is known.
   - **Raid groups.** While a plan is on, the Setup view is the planned
     raid groups (as many as the raid has) as a grid of boxes, like the
-    game's raid page: drag a player to another group, onto someone in a
+    game's raid page. Everyone already in the raid shows in the group
+    they're really in, so it matches the game; people not in yet show in
+    their planned group. After **Fill groups**, the amber dots and the
+    count on **Move raid** show who still has to move: drag a player to another group, onto someone in a
     full group to swap places, or to **No group yet**. Click the letter on
     a slot for their role; **Invite** shows on someone coming who isn't in
     your group; click, Ctrl-click, Alt-click and right-click work as on

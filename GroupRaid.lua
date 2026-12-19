@@ -1539,8 +1539,8 @@ local function RosterRow(i)
     end, function()
         local e = row.entry
         if not e then return nil end
-        local lines = { e.sub and ("Planned for raid group " .. e.sub) or "No raid group planned" }
-        if e.sub and e.realSub and e.realSub ~= e.sub then
+        local lines = { e.planSub and ("Planned for raid group " .. e.planSub) or "No raid group planned" }
+        if e.planSub and e.realSub and e.realSub ~= e.planSub then
             lines[#lines + 1] = "|cffffa000In group " .. e.realSub .. " now.|r Move raid puts them right."
         elseif e.realSub then
             lines[#lines + 1] = "In group " .. e.realSub .. " now."
@@ -1752,9 +1752,9 @@ do
         local what = (e.role == "tank" and "Tank") or (e.role == "heal" and "Healer") or (e.role == "dps" and "DPS") or "No role yet"
         lines[#lines + 1] = what .. (ClassName(e.class) and (", " .. ClassName(e.class)) or "") .. ". "
             .. (e.me and "You" or STATUS_WORD[e.status] or "") .. "."
-        if e.sub and e.realSub and e.realSub ~= e.sub then
-            lines[#lines + 1] = "|cffffa000In raid group " .. e.realSub .. " now, planned for " .. e.sub .. ".|r Move raid puts them right."
-        elseif e.sub and e.realSub then
+        if e.planSub and e.realSub and e.realSub ~= e.planSub then
+            lines[#lines + 1] = "|cffffa000In raid group " .. e.realSub .. " now, planned for " .. e.planSub .. ".|r Move raid puts them right."
+        elseif e.planSub and e.realSub then
             lines[#lines + 1] = "|cff40ff40In their planned group.|r"
         end
         if e.sub and e.subBy then lines[#lines + 1] = "Group set by " .. e.subBy .. "." end
@@ -1910,7 +1910,7 @@ do
         -- Green: in the raid (and in this group). Amber: in the raid, in
         -- another group. Gold: coming. Grey: maybe.
         if e.status == "ingroup" then
-            if e.sub and e.realSub and e.realSub ~= e.sub then
+            if e.planSub and e.realSub and e.realSub ~= e.planSub then
                 s.dot:SetVertexColor(1, 0.63, 0)
             else
                 s.dot:SetVertexColor(0.25, 1, 0.25)
@@ -2880,8 +2880,9 @@ local function DrawRoster(p)
         if e then
             -- Planned raid group: green when they're in it, amber when
             -- they're in the raid but in another group.
-            local subColor = (e.sub and e.realSub) and (e.sub == e.realSub and "40ff40" or "ffa000") or "ffffff"
-            row.sub:SetText(e.sub and ("|cff" .. subColor .. e.sub .. "|r") or "|cff666666-|r")
+            local ps = e.planSub or e.sub
+            local subColor = (ps and e.realSub) and (ps == e.realSub and "40ff40" or "ffa000") or "ffffff"
+            row.sub:SetText(ps and ("|cff" .. subColor .. ps .. "|r") or "|cff666666-|r")
             row.sub:SetShown(e.status ~= "declined" and not (e.archived and e.status ~= "ingroup"))
             row.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
             row.role:SetAlpha(e.guessedRole and 0.6 or 1)
