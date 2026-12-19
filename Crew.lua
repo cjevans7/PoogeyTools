@@ -779,7 +779,8 @@ local function RosterChanged()
     local any = false
     for tk, row in pairs(st.log) do
         local e = type(row) == "table" and row[ME]
-        if type(e) == "table" and e.s ~= "joined" and type(e.n) == "string" and e.at >= time() - KEEP
+        -- "invited" stays: it's how Recruited knows who did the inviting.
+        if type(e) == "table" and e.s ~= "joined" and e.s ~= "invited" and type(e.n) == "string" and e.at >= time() - KEEP
             and ns.API.InGroupWith(e.n) then
             e.s = "joined"
             pending[tk] = true
@@ -881,6 +882,23 @@ end
 
 -- How YOU first contacted this player in the last 2 hours: "offer",
 -- "join", "ask" (a Group button) or "manual"; nil if you haven't.
+-- Who of the crew (you included) invited this player: the earliest
+-- "invited" contact. Returns a display name or nil.
+function ns.CrewInviter(name)
+    local st = Store()
+    local tk = Key(name)
+    local row = st and tk and st.log[tk]
+    if type(row) ~= "table" then return nil end
+    local who, at
+    for bk in pairs(row) do
+        local e = Entry(tk, bk)
+        if e and e.s == "invited" and (not at or e.at < at) then
+            who, at = (bk == ME) and Pretty(UnitName("player") or "you") or e.by, e.at
+        end
+    end
+    return type(who) == "string" and who or nil
+end
+
 function ns.CrewMyKind(name)
     local k = Key(name)
     local e = k and Entry(k, ME)
@@ -1193,3 +1211,28 @@ function ns.CrewStart()
 end
 
 function ns.CrewStarted() return started end
+
+-- Any invite you send while a raid plan is on (a Raid Builder button, the
+-- game's menu or /invite) counts as "invited" for Recruited. A post-hook:
+-- it only notes the name, never invites anyone.
+do
+    local function OnInvite(who)
+        if not started or type(who) ~= "string" or IsSecret(who) then return end
+        if not (ns.RaidPlan and ns.RaidPlan()) then return end
+        if UnitExists and UnitName then
+            local okU, isUnit = pcall(UnitExists, who)
+            if okU and isUnit and not IsSecret(isUnit) then
+                local okN, n = pcall(UnitName, who)
+                if not okN or type(n) ~= "string" or IsSecret(n) then return end
+                who = n
+            end
+        end
+        ns.CrewNoteSent(who, "manual", "invited")
+    end
+    if hooksecurefunc then
+        if InviteUnit then pcall(hooksecurefunc, "InviteUnit", ns.Safe(OnInvite)) end
+        if C_PartyInfo and C_PartyInfo.InviteUnit then
+            pcall(hooksecurefunc, C_PartyInfo, "InviteUnit", ns.Safe(OnInvite))
+        end
+    end
+end

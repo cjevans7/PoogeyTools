@@ -1500,26 +1500,15 @@ function ns.RaidNameColored(name)
 end
 
 -- Who built the raid: for everyone coming or in the group, the crew mate
--- who first marked them Coming (or whose whisper they said yes to).
--- Returns a list of { name, n }, most first. Marking yourself doesn't count.
+-- (or you) who invited them. Nobody else gets credit (Chris, raid night).
+-- Returns a list of { name, n }, most first.
 function ns.RaidRecruitTally()
     local out, by = {}, {}
-    local st = Store()
-    if not st or not ns.RaidPlan() then return out end
+    if not ns.RaidPlan() or not ns.CrewInviter then return out end
     for _, e in ipairs(ns.RaidRoster()) do
         if (e.status == "coming" or e.status == "ingroup") and not e.archived then
             local pk = Key(e.name)
-            local who, at
-            local row = pk and st.roster[pk]
-            if type(row) == "table" then
-                for _, m in pairs(row) do
-                    if type(m) == "table" and m.st == "coming" and type(m.at) == "number" and type(m.by) == "string"
-                        and (not at or m.at < at) then
-                        who, at = m.by, m.at
-                    end
-                end
-            end
-            if not who and e.fromYes and type(e.by) == "string" then who = (e.by == "you") and Me() or e.by end
+            local who = pk and ns.CrewInviter(e.name)
             local wk = who and Key(who)
             if wk and wk ~= pk then
                 if not by[wk] then

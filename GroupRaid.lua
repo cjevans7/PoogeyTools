@@ -2182,7 +2182,7 @@ local function BuildRoster()
     v.bar.credit.text:SetPoint("RIGHT")
     Tip(v.bar.credit, function(self)
         if (self.names or "") == "" then return nil end
-        return { "Recruited", self.names, "Who brought the people coming or in the raid: the crew mate who first marked each one Coming, or whose whisper they said yes to. Marking yourself doesn't count." }
+        return { "Recruited", self.names, "Who invited the people coming or in the raid: each one counts for the crew mate (or you) who sent them the group invite. Whispers and marks don't count." }
     end)
     v.bar.hint:SetPoint("RIGHT", v.bar.credit, "LEFT", -8, 0)
     v.bar.hint:SetTextColor(0.6, 0.6, 0.6)
