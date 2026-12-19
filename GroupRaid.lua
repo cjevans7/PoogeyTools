@@ -136,6 +136,45 @@ local function Invite(name)
     if ns.API.Invite(name) and ns.CrewNoteSent then ns.CrewNoteSent(name, "offer", "invited") end
 end
 
+-- Everyone marked Coming who isn't in your group yet (not you, not test
+-- players, not archived).
+local function ToInvite()
+    local list = {}
+    for _, e in ipairs(ns.RaidRoster and ns.RaidRoster() or {}) do
+        if e.status == "coming" and not e.archived and not e.me and not IsMe(e.name)
+            and not (ns.IsTestPlayer and ns.IsTestPlayer(e.name)) and not ns.API.InGroupWith(e.name) then
+            list[#list + 1] = e.name
+        end
+    end
+    return list
+end
+
+-- Invite all: one invite each, one pass, only from the click on the button
+-- (the user asked for this, Dec 2026). Stops at the room the group has: a
+-- party takes 5, so the rest wait until it is a raid and another click.
+local function InviteAll()
+    if not Guard("invite all") then return end
+    local list = ToInvite()
+    if #list == 0 then ns.Print("nobody marked Coming is waiting for an invite.") return end
+    if not ns.API.CanInvite() then
+        ns.Print("can't invite: your group is full or you're not the leader or an assistant.")
+        return
+    end
+    local room = (ns.API.InRaid() and 40 or 5) - math.max(ns.API.GroupSize(), 1)
+    local sent = 0
+    for _, name in ipairs(list) do
+        if sent >= room then break end
+        if ns.API.Invite(name) then
+            sent = sent + 1
+            lastClick["inv " .. name] = GetTime()
+            if ns.CrewNoteSent then ns.CrewNoteSent(name, "offer", "invited") end
+        end
+    end
+    local left = #list - sent
+    ns.Print("invited " .. sent .. " marked Coming." .. (left > 0 and (" " .. left .. " more didn't fit: "
+        .. (ns.API.InRaid() and "the raid is full." or "make the group a raid, then click Invite all again.")) or ""))
+end
+
 -- Is this player someone the crew is recruiting (so the crew reads the
 -- conversation)? A [TEST] player never is.
 local function Recruit(name)
@@ -1159,6 +1198,11 @@ do
     local function StartDrag(slot)
         local e = slot.entry
         if not e or drag then return end
+        if slot.fixed then
+            ns.Print(e.archived and (e.name .. " is archived: Alt-click to bring them back, then give them a group.")
+                or ("mark " .. e.name .. " Coming or Maybe first (right-click), then give them a group."))
+            return
+        end
         local ok, why = ns.RaidCanSetSubs()
         if not ok then ns.Print(why) return end
         if not ghost then
@@ -1200,8 +1244,15 @@ do
             lines[#lines + 1] = "|cff40ff40In their planned group.|r"
         end
         if e.sub and e.subBy then lines[#lines + 1] = "Group set by " .. e.subBy .. "." end
-        lines[#lines + 1] = "|cff999999Drag to another group, onto someone to swap, or to No group yet. "
-            .. "Click: conversation. Right-click: status. Roles and Invite are on List.|r"
+        if e.with then lines[#lines + 1] = "Came with " .. table.concat(e.with, ", ") .. "." end
+        if e.by then lines[#lines + 1] = "Last change: " .. e.by .. (e.at and (", " .. ns.RaidTimeText(e.at)) or "") end
+        if e.archived then lines[#lines + 1] = "Archived by " .. (e.archivedBy or "?") .. ". Alt-click to bring back." end
+        if self.fixed then
+            lines[#lines + 1] = "|cff999999Click: conversation. Right-click: status (Coming or Maybe puts them back). Alt-click: archive.|r"
+        else
+            lines[#lines + 1] = "|cff999999Drag to another group, onto someone to swap, or to No group yet. Click the letter for their role. "
+                .. "Click: conversation. Ctrl-click: invite. Alt-click: archive. Right-click: status, Came with...|r"
+        end
         return lines
     end
 
@@ -1214,9 +1265,41 @@ do
         s.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         s.bg:SetAllPoints()
         s:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        s.role = Label(s, "GameFontHighlight")
-        s.role:SetPoint("LEFT", 5, 0)
+        -- The role letter is its own small button: click to choose the role.
+        s.roleBtn = CreateFrame("Button", nil, s)
+        s.roleBtn:SetPoint("LEFT", 1, 0)
+        s.roleBtn:SetSize(22, SLOT_H - 2)
+        s.roleBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        s.role = Label(s.roleBtn, "GameFontHighlight")
+        s.role:SetPoint("CENTER")
+        s.role:SetJustifyH("CENTER")
         s.role:SetWidth(14)
+        s.roleBtn:SetScript("OnClick", ns.Safe(function(self)
+            local e, plan = s.entry, ns.RaidPlan()
+            if not e or not plan then return end
+            local options = {}
+            for index, choice in ipairs({ { "Tank", "tank" }, { "Healer", "heal" }, { "DPS", "dps" } }) do
+                options[index] = { choice[1], choice[2], choice[2] == e.role }
+            end
+            ns.Skin.Choose(self, options, function(role)
+                if ns.RaidPlan() ~= plan or not s.entry or s.entry.name ~= e.name then return end
+                ns.RaidSetRole(e.name, role)
+                Acted()
+            end)
+        end))
+        Tip(s.roleBtn, "Choose Tank, Healer or DPS for this raid. Your crew sees the change. A question mark means no role yet.")
+        -- Invite, for someone coming who isn't in your group yet.
+        s.inv = CreateFrame("Button", nil, s)
+        s.inv:SetSize(40, SLOT_H - 2)
+        s.inv:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        s.inv.text = Label(s.inv)
+        s.inv.text:SetPoint("CENTER")
+        s.inv.text:SetText("|cff40ff40Invite|r")
+        s.inv:SetScript("OnClick", ns.Safe(function()
+            if s.entry then Invite(s.entry.name) end
+            Acted()
+        end))
+        Tip(s.inv, function() return s.entry and ("Invite " .. s.entry.name .. " (one click, one invite).") or nil end)
         s.dot = s:CreateTexture(nil, "ARTWORK")
         s.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
         s.dot:SetSize(7, 7)
@@ -1226,7 +1309,8 @@ do
         s.class:SetJustifyH("RIGHT")
         s.class:SetTextColor(0.6, 0.6, 0.6)
         s.name = Label(s, "GameFontHighlight")
-        s.name:SetPoint("LEFT", s.role, "RIGHT", 4, 0)
+        s.inv:SetPoint("RIGHT", s.dot, "LEFT", -3, 0)
+        s.name:SetPoint("LEFT", s.roleBtn, "RIGHT", 2, 0)
         s.name:SetPoint("RIGHT", s.class, "LEFT", -4, 0)
         s:SetScript("OnDragStart", ns.Safe(function(self) StartDrag(self) end))
         s:SetScript("OnDragStop", ns.Safe(function() Finish(true) end))
@@ -1241,7 +1325,13 @@ do
                 linkFrom = nil
             elseif mouse == "RightButton" then
                 OpenMenu(e.name, self)
-            elseif not e.me then
+            elseif e.me then
+                return
+            elseif IsAltKeyDown and IsAltKeyDown() then
+                Archive(e.name)
+            elseif IsControlKeyDown and IsControlKeyDown() then
+                Invite(e.name)
+            else
                 ns.GroupRaidOpenTalk(e.name)
             end
             Acted()
@@ -1257,9 +1347,19 @@ do
             s.name:SetText("")
             s.class:SetText("")
             s.dot:Hide()
+            s.roleBtn:Hide()
+            s.inv:Hide()
             s.bg:SetVertexColor(1, 1, 1, 0.025)
             return
         end
+        s.roleBtn:Show()
+        local invite = e.status == "coming" and not e.archived and not (e.me or ns.API.InGroupWith(e.name))
+        s.inv:SetShown(invite and true or false)
+        s.class:SetShown(not invite)
+        s.name:ClearAllPoints()
+        s.name:SetPoint("LEFT", s.roleBtn, "RIGHT", 2, 0)
+        s.name:SetPoint("RIGHT", invite and s.inv or s.class, "LEFT", -4, 0)
+        s.name:SetAlpha(e.archived and 0.5 or 1)
         s.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
         s.role:SetAlpha(e.guessedRole and 0.6 or 1)
         s.name:SetText(ns.ClassColored(e.name, e.class))
@@ -1274,6 +1374,8 @@ do
             end
         elseif e.status == "coming" then
             s.dot:SetVertexColor(1, 0.82, 0)
+        elseif e.status == "declined" then
+            s.dot:SetVertexColor(1, 0.3, 0.3)
         else
             s.dot:SetVertexColor(0.55, 0.55, 0.55)
         end
@@ -1316,14 +1418,50 @@ do
 
     local function byName(a, b) return a.name < b.name end
 
+    -- A panel of slots in two columns under the boxes: No group yet,
+    -- Declined, Archived. open = false folds it to its title. Returns its height.
+    local function DrawList(f, y, list, title, hint, fixed, open)
+        local content = rosterView.content
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+        f:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
+        table.sort(list, byName)
+        local n = open and #list or 0
+        f.title:SetText(title)
+        f.tags:SetText(hint or "")
+        for i = 1, n do
+            local s = f.slots[i]
+            if not s then
+                s = MakeSlot(f)
+                f.slots[i] = s
+            end
+            s.fixed = fixed
+            Place(s, f, (i - 1) % 2, -TITLE_H - math.floor((i - 1) / 2) * SLOT_H, 4)
+            FillSlot(s, list[i])
+            s:Show()
+        end
+        for i = n + 1, #f.slots do
+            f.slots[i]:Hide()
+            f.slots[i].entry = nil
+        end
+        local h = TITLE_H + ((open and not fixed) and math.max(1, math.ceil(n / 2)) or math.ceil(n / 2)) * SLOT_H + 6
+        f:SetHeight(h)
+        f:Show()
+        return h
+    end
+
+    local declinedBox, archBox, showArch
+
     function grid.Hide()
         Finish(false)
         for _, box in ipairs(boxes) do box:Hide() end
         if pool then pool:Hide() end
+        if declinedBox then declinedBox:Hide() end
+        if archBox then archBox:Hide() end
     end
 
     -- Draws the grid into the roster's scroll child; returns its height.
-    function grid.Draw(lay)
+    function grid.Draw(lay, declined, archived)
         local v = rosterView
         local content = v.content
         for n = 1, lay.count do
@@ -1351,31 +1489,30 @@ do
         for n = lay.count + 1, #boxes do boxes[n]:Hide() end
         local y = -math.ceil(lay.count / 2) * (BOX_H + 4) - 4
         if not pool then pool = Panel(content) end
-        pool:ClearAllPoints()
-        pool:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
-        pool:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
-        table.sort(lay.none, byName)
         local n = #lay.none
-        pool.title:SetText("|cffaaaaaaNo group yet|r |cff888888" .. n .. "|r")
-        pool.tags:SetText(n == 0 and "|cff888888Drag someone here to take them out of their group|r" or "")
-        for i = 1, n do
-            local s = pool.slots[i]
-            if not s then
-                s = MakeSlot(pool)
-                pool.slots[i] = s
+        y = y - 4 - DrawList(pool, y, lay.none, "|cffaaaaaaNo group yet|r |cff888888" .. n .. "|r",
+            n == 0 and "|cff888888Drag someone here to take them out of their group|r" or "", nil, true)
+        if declined and #declined > 0 then
+            declinedBox = declinedBox or Panel(content)
+            y = y - 4 - DrawList(declinedBox, y, declined, "|cffff5050Declined|r |cff888888" .. #declined .. "|r", "", true, true)
+        elseif declinedBox then
+            declinedBox:Hide()
+        end
+        if archived and #archived > 0 then
+            if not archBox then
+                archBox = Panel(content)
+                archBox:EnableMouse(true)
+                archBox:SetScript("OnMouseUp", ns.Safe(function()
+                    showArch = not showArch
+                    Acted()
+                end))
             end
-            Place(s, pool, (i - 1) % 2, -TITLE_H - math.floor((i - 1) / 2) * SLOT_H, 4)
-            FillSlot(s, lay.none[i])
-            s:Show()
+            y = y - 4 - DrawList(archBox, y, archived, "|cff888888Archived " .. #archived .. "|r",
+                "|cff888888Click here to " .. (showArch and "hide" or "show") .. " them|r", true, showArch and true or false)
+        elseif archBox then
+            archBox:Hide()
         end
-        for i = n + 1, #pool.slots do
-            pool.slots[i]:Hide()
-            pool.slots[i].entry = nil
-        end
-        local poolH = TITLE_H + math.max(1, math.ceil(n / 2)) * SLOT_H + 6
-        pool:SetHeight(poolH)
-        pool:Show()
-        return -y + poolH + 4
+        return -y
     end
 end
 
@@ -1404,14 +1541,6 @@ local function BuildRoster()
     v.bar:SetPoint("TOPLEFT", 0, -2)
     v.bar:SetPoint("TOPRIGHT", -(SIDE_W + 30), -2)
     v.bar:SetHeight(24)
-    v.bar.list = Button(v.bar, "List", 50, function() v.bySub = false end,
-        "The roster by who's in the raid, coming and maybe.")
-    v.bar.list:SetPoint("LEFT", 4, 0)
-    v.bar.subs = Button(v.bar, "Groups", 62, function() v.bySub = true end,
-        { "Groups", "The raid groups you planned, as boxes like the game's raid page. Drag a player to another group, "
-            .. "onto someone in a full group to swap places, or to No group yet. Shared with the crew.",
-            "This only changes the plan. Move raid puts the real raid into these groups." })
-    v.bar.subs:SetPoint("LEFT", v.bar.list, "RIGHT", 3, 0)
     v.bar.fill = Button(v.bar, "Fill groups", 84, function()
         if not ns.RaidSuggestSubs then return end
         local all = IsShiftKeyDown and IsShiftKeyDown() and true or false
@@ -1424,7 +1553,7 @@ local function BuildRoster()
         "It goes by the roles on this list: a Priest counts as a Shadow Priest once their role is DPS. "
             .. "Classes are only known for people already in the raid.",
         "|cffffa000Shift-click starts over|r and replaces the groups you set by hand." })
-    v.bar.fill:SetPoint("LEFT", v.bar.subs, "RIGHT", 12, 0)
+    v.bar.fill:SetPoint("LEFT", 4, 0)
     v.bar.move = Button(v.bar, "Move raid", 98, function()
         if not ns.RaidArrange then return end
         local moved, left = ns.RaidArrange()
@@ -1441,6 +1570,20 @@ local function BuildRoster()
         return lines
     end)
     v.bar.move:SetPoint("LEFT", v.bar.fill, "RIGHT", 3, 0)
+    v.bar.invite = Button(v.bar, "Invite all", 98, InviteAll, function()
+        local list = ToInvite()
+        local lines = { "Invite all", "Invites everyone marked Coming who isn't in your group yet: one invite each, once per click." }
+        lines[#lines + 1] = #list > 0 and ("Waiting: " .. table.concat(list, ", ", 1, math.min(#list, 12)) .. (#list > 12 and "..." or "") .. ".")
+            or "Nobody is waiting for an invite."
+        lines[#lines + 1] = "A party holds 5: make it a raid, then click again for the rest."
+        return lines
+    end)
+    v.bar.invite:SetPoint("LEFT", v.bar.move, "RIGHT", 3, 0)
+    v.bar.hint = Label(v.bar)
+    v.bar.hint:SetPoint("LEFT", v.bar.invite, "RIGHT", 8, 0)
+    v.bar.hint:SetPoint("RIGHT", -4, 0)
+    v.bar.hint:SetTextColor(0.6, 0.6, 0.6)
+    v.bar.hint:SetText("Drag players between groups. Click a letter for the role.")
     v.bar:Hide()
     -- "Came with...": a pinned line over the list while it waits for the click.
     v.linkBar = CreateFrame("Frame", nil, v)
@@ -1958,10 +2101,11 @@ local function DrawRoster(p)
         items[#items + 1] = { head = text, toggle = toggle }
     end
     -- Groups: the planned raid groups as a grid of boxes (no rows at all).
-    local gridOn = (p and v.bySub and ns.RaidSubLayout) and true or false
+    -- (The rows below are only for the roster with no plan on.)
+    local gridOn = (p and ns.RaidSubLayout) and true or false
     local gridH = 0
     if gridOn then
-        gridH = grid.Draw(ns.RaidSubLayout())
+        gridH = grid.Draw(ns.RaidSubLayout(), groups.declined, archived)
     else
         grid.Hide()
         for _, st in ipairs({ "coming", "maybe", "ingroup" }) do
@@ -2042,17 +2186,14 @@ local function DrawRoster(p)
     if not p then linkFrom = nil end
     v.linkBar:SetShown(linkFrom ~= nil)
     v.linkBar.text:SetText(linkFrom and ("Click who " .. linkFrom .. " came with. Right-click or click here cancels.") or "")
-    -- The List | Groups bar sits on top while a plan is on.
+    -- The Fill groups | Move raid bar sits on top while a plan is on.
     local top = p and 26 or 0
     v.bar:SetShown(p ~= nil)
     if p then
-        local bySub = v.bySub and true or false
-        ns.Skin.SetSelected(v.bar.list, not bySub)
-        ns.Skin.SetSelected(v.bar.subs, bySub)
-        v.bar.fill:SetShown(bySub)
-        v.bar.move:SetShown(bySub)
-        local info = bySub and ns.RaidArrangeInfo and ns.RaidArrangeInfo()
+        local info = ns.RaidArrangeInfo and ns.RaidArrangeInfo()
         v.bar.move:SetText((info and info.wrong > 0) and ("|cffffa000Move raid (" .. info.wrong .. ")|r") or "Move raid")
+        local waiting = #ToInvite()
+        v.bar.invite:SetText(waiting > 0 and ("|cff40ff40Invite all (" .. waiting .. ")|r") or "Invite all")
     end
     v.linkBar:ClearAllPoints()
     v.linkBar:SetPoint("TOPLEFT", 0, -2 - top)

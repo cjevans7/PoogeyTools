@@ -1013,15 +1013,18 @@ characters in, or straight away from your other account once linked.
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have
     on them, and counts only players already in the raid.
-  - **Raid groups.** On the Roster view, the number button on each row
-    picks the raid group (1-8, as many as the raid has) planned for that
-    player; green means they're in it, amber means they're in the raid but
-    in another group. **Groups** above the list shows the planned groups
-    as a grid of boxes, like the game's raid page: drag a player to
-    another group, onto someone in a full group to swap places, or to
-    **No group yet**. The dot on a slot is green in the raid, amber in the
-    raid but in another group, gold coming, grey maybe. Dragging only
-    changes the plan. Each box has a tag when a group has Windfury (a Shaman with tanks or
+  - **Raid groups.** While a plan is on, the Roster view is the planned
+    raid groups (as many as the raid has) as a grid of boxes, like the
+    game's raid page: drag a player to another group, onto someone in a
+    full group to swap places, or to **No group yet**. Click the letter on
+    a slot for their role; **Invite** shows on someone coming who isn't in
+    your group; click, Ctrl-click, Alt-click and right-click work as on
+    the other raid lists. The dot on a slot is green in the raid, amber in
+    the raid but in another group, gold coming, grey maybe. **Declined**
+    and **Archived** sit under the groups (red dot = declined). **Invite
+    all** invites everyone marked Coming who isn't in your group yet, one
+    invite each per click; a party holds 5, so make it a raid and click
+    again for the rest. Dragging only changes the plan. Each box has a tag when a group has Windfury (a Shaman with tanks or
     melee) or a Shadow Priest with its healers, and an amber one when it
     lacks them. **Fill groups** places everyone in the raid or coming who
     has no group: tanks and melee together with a Shaman, healers together

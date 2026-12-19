@@ -147,6 +147,9 @@ it describes changes.
   members between raid groups in one click, to match the planned groups.
   Still only from a click or typed command, one pass per click, never from
   an event or timer, and it stops for the session if the game blocks it.
+  A third (Dec 2026): **Invite all** (GroupRaid.lua) invites everyone
+  marked Coming who isn't grouped yet: one invite each, one pass per
+  click, only as many as the group has room for, never from an event.
 - No protected/secure functions from addon code (casting, targeting, moving,
   using items); they're blocked in combat and taint the UI.
 
