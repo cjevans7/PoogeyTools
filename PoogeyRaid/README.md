@@ -66,7 +66,8 @@ to swap news. Who-whispered-whom is forgotten after 2 hours.
 ## Raid plan
 
 Crew you added by name (add everyone, and have them add you) share one raid
-plan. Type `/praid raid` to see it.
+plan. `/praid raid` opens the window; `/praid raid status` prints the plan
+in chat.
 
 - `/praid raid hyjal 9pm` (or `bd`, `ony`) starts or changes it. Anyone in
   the crew can adjust the numbers, time and note. Only the starter or

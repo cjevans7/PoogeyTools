@@ -163,7 +163,12 @@ SlashCmdList.POOGEYRAID = ns.Safe(function(msg)
     end
     local verb, rest = msg:match("^(%S+)%s*(.-)$")
     if verb and verb:lower() == "raid" and ns.RaidCommand then
-        ns.RaidCommand(rest or "")
+        -- Same as Poogey Tools: bare "raid" opens the window, "raid status" prints the plan.
+        if (rest or "") == "" then
+            if ns.ToggleWindow and ns.ShowTab then ns.ShowTab() end
+        else
+            ns.RaidCommand(rest)
+        end
         return
     end
     local c = verb and commands[verb:lower()]
