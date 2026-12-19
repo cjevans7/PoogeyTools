@@ -13,11 +13,12 @@
 --     group's post) and Invite. Right-click for more (ask about experience,
 --     set their role, hide them).
 --   * Someone you offered a spot who answers "inv" / "yes" / "sure" is
---     invited once (Setup switch, on by default). Nobody else is.
+--     invited once (Settings > Raid crew, on by default). Nobody else is.
 --
 -- Everything on the feed lasts for this session only (posts expire after
--- 20 minutes). Saved: ns.db.settings.group (choices, canned lines, and
--- autoInvite: nil = on, false = off).
+-- 20 minutes). Saved: ns.db.settings.group (choices, and
+-- autoInvite: nil = on, false = off; offer/join/exp there are from the old
+-- "My wording" screen and no longer read).
 
 local addonName, ns = ...
 
@@ -604,18 +605,15 @@ local function Fill(template, p, name)
     return out:sub(1, 255)   -- the game won't send a longer whisper
 end
 
--- Your own wording (what Setup shows and saves).
-local function OwnText(which)
-    local s = S()
-    local t = strtrim(tostring(s[which] or ""))
-    if t ~= "" then return t end
+-- The standard wording.
+local function StandardText(which)
     if which == "offer" then return DEFAULT_OFFER end
     if which == "join" then return DEFAULT_JOIN end
     return DEFAULT_EXP
 end
 
 -- What a Whisper button sends: the raid crew's shared wording while a raid
--- plan is on (RaidPlan.lua), otherwise your own.
+-- plan is on (RaidPlan.lua), otherwise the standard one.
 local function Text(which)
     if ns.RaidSharedText then
         local ok, t = pcall(ns.RaidSharedText, which)
@@ -623,12 +621,12 @@ local function Text(which)
     end
     -- No crew wording: while a raid plan is on, the offer is made from the
     -- plan like the ad (what the raid needs, SR, HR, the time). Turning the
-    -- crew's wording off keeps your own.
+    -- crew's wording off gives the standard line.
     if which == "offer" and ns.RaidOfferText and (not ns.RaidUseShared or ns.RaidUseShared()) then
         local ok, t = pcall(ns.RaidOfferText)
         if ok and type(t) == "string" and t ~= "" then return t end
     end
-    return OwnText(which)
+    return StandardText(which)
 end
 
 local function SetStatus(p, status)
@@ -1256,7 +1254,7 @@ local function MakeRow(parent, i)
         if mate then
             lines[#lines + 1] = "|cffffa000" .. ns.CrewDescribe(mate) .. ". The first click only warns; click again to send.|r"
         end
-        lines[#lines + 1] = "Shift-click to open a blank whisper instead, right-click for more. Change the words under My wording."
+        lines[#lines + 1] = "Shift-click to open a blank whisper instead, right-click for more."
         return lines
     end, true)
 
@@ -1292,77 +1290,11 @@ local function MakeRow(parent, i)
     return row
 end
 
----------------------------------------------------------------------------
--- Setup (canned lines, auto-invite)
----------------------------------------------------------------------------
-local function MakeSetup(parent)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetPoint("TOPLEFT", 0, -30)
-    f:SetPoint("BOTTOMRIGHT", 0, 0)
-    f:SetFrameLevel(parent:GetFrameLevel() + 30)
-    f:EnableMouse(true)
-    ns.Skin.DarkBg(f)
-    f:Hide()
-
-    local y = -8
-    local function Line(title, key, default, help)
-        local t = Label(f, "GameFontNormal")
-        t:SetPoint("TOPLEFT", 8, y)
-        t:SetText(title)
-        local e = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-        e:SetAutoFocus(false)
-        e:SetHeight(20)
-        e:SetPoint("TOPLEFT", 14, y - 16)
-        e:SetPoint("RIGHT", f, "RIGHT", -12, 0)
-        e:SetMaxLetters(240)
-        local function Save(self)
-            local v = strtrim(self:GetText() or "")
-            S()[key] = (v ~= "" and v ~= default) and v or nil
-            self:SetText(OwnText(key))
-            self:ClearFocus()
-            Acted()
-        end
-        e:SetScript("OnEnterPressed", Save)
-        e:SetScript("OnEditFocusLost", Save)
-        e:SetScript("OnEscapePressed", function(self)
-            self:SetText(OwnText(key))
-            self:ClearFocus()
-        end)
-        Tip(e, { title, help, "Fill-ins: {role} {dungeon} {myrole} {class} {level} {need}. Clear the box and press Enter to go back to the default." })
-        ns.Skin.Edit(e)
-        e.key = key
-        y = y - 46
-        return e
-    end
-    f.offer = Line("Offer a spot (Whisper on a player's post)", "offer", DEFAULT_OFFER,
-        "Sent when you click Whisper on someone looking for a group. If they answer \"inv\", \"yes\" or \"sure\", they're invited (switch below).")
-    f.join = Line("Ask to join (Whisper on a group's post)", "join", DEFAULT_JOIN,
-        "Sent when you click Whisper on a group that's looking for more.")
-    f.exp = Line("Ask about experience (right-click menu)", "exp", DEFAULT_EXP,
-        "Sent from a row's right-click menu. A \"yes\" to this never invites anyone.")
-
-    local auto = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    auto:SetSize(22, 22)
-    auto:SetPoint("TOPLEFT", 8, y)
-    auto.text = Label(f)
-    auto.text:SetPoint("LEFT", auto, "RIGHT", 2, 0)
-    auto.text:SetText("Invite people I offered a spot when they say yes")
-    auto:SetScript("OnClick", function(self)
-        if self:GetChecked() then S().autoInvite = nil else S().autoInvite = false end
-        Acted()
-    end)
-    Tip(auto, { "Auto-invite", "When someone you whispered your offer to (in the last 10 minutes) answers with a short yes, like \"inv\", \"yes pls\" or \"sure\", invite them once. Nobody else is ever auto-invited." })
-    ns.Skin.Check(auto)
-    f.auto = auto
-
-    f.done = Button(f, "Done", 70, function() f:Hide() end, "Close My wording.")
-    f.done:SetPoint("BOTTOMRIGHT", -8, 8)
-
-    f:SetScript("OnShow", function(self)
-        for _, e in ipairs({ self.offer, self.join, self.exp }) do e:SetText(OwnText(e.key)) end
-        self.auto:SetChecked(S().autoInvite ~= false)
-    end)
-    return f
+-- The auto-invite switch (Settings > Raid crew, through
+-- ns.CrewSettingsList in GroupRaid.lua). nil = on.
+function ns.GroupAutoInvite() return S().autoInvite ~= false end
+function ns.GroupSetAutoInvite(on)
+    if on then S().autoInvite = nil else S().autoInvite = false end
 end
 
 ---------------------------------------------------------------------------
@@ -1491,17 +1423,13 @@ local function Build(parent)
         wipe(posts)
     end, "Empty the list (new posts still come in).")
     panel.clear:SetPoint("TOPRIGHT", -4, 0)
-    panel.setupBtn = Button(panel, "My wording", 84, function()
-        if panel.setup:IsShown() then panel.setup:Hide() else panel.setup:Show() end
-    end, "Change the whispers and the auto-invite switch.")
-    panel.setupBtn:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
     panel.refresh = Button(panel, "Refresh", 64, function()
         RebuildFinder()   -- what the game's window already lists (the list starts empty after a reload)
         local ok, why = false, "this client has no Group Finder search for addons."
         if ns.API.GroupFinderSearch then ok, why = ns.API.GroupFinderSearch() end
         ns.Print(ok and "searching the Group Finder again..." or why)
     end, "Run the game's Group Finder search again (what you last picked in the game's own Group Finder window), so new listings show here. One search per click, at most every 10 seconds.")
-    panel.refresh:SetPoint("RIGHT", panel.setupBtn, "LEFT", -4, 0)
+    panel.refresh:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
 
     -- Slot tiles and your group's members.
     panel.tiles = {}
@@ -1595,7 +1523,6 @@ local function Build(parent)
     panel.fix:SetPoint("TOPLEFT", panel.empty, "BOTTOMLEFT", 0, -8)
     panel.fix:Hide()
 
-    panel.setup = MakeSetup(panel)
     panel:SetScript("OnHide", HideMenu)
     -- GroupRaid.lua: the raid header (view switch, raid strip) and the
     -- Whispers and Roster views.
@@ -1959,7 +1886,7 @@ function ns.GroupClassOf(name)
 end
 
 -- The wording a Whisper button uses now for "offer" or "join": the crew's
--- while a raid plan is on, otherwise your own from Setup.
+-- while a raid plan is on, otherwise the standard line.
 function ns.GroupText(which)
     if which ~= "offer" and which ~= "join" then return nil end
     return Text(which)

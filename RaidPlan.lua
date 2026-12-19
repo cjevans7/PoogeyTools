@@ -686,7 +686,7 @@ function ns.RaidShareText(kind, text)
 end
 
 -- The crew's wording for kind while a plan is active, for the Raid Builder tab's
--- Whisper buttons. nil = use your own Setup text (also when you turned
+-- Whisper buttons. nil = use the standard text (also when you turned
 -- the crew's messages off). Returns text, by, at.
 function ns.RaidSharedText(kind)
     local st = Store()

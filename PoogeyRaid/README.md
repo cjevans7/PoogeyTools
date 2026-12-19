@@ -37,8 +37,9 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    whisper anyone. On **Setup**, the **Messages** card has the ad and
    whisper wording: **Edit** changes it, **Post ad** posts it, **Whisper
    it to** sends it to one player.
-4. **Crew settings** (top right of the window) has your crew's names and
-   what you share with them, the same switches as Poogey Tools.
+4. **Crew settings** (top right of the window) has your crew's names,
+   what you share with them and whether someone you offered a spot is
+   invited when they say yes, the same switches as Poogey Tools.
 5. `/praid raid test` adds made-up players. Whisper **Fakeleader** under
    **Groups** and reply `DPS` to try a private practice conversation.
    Ads, real players and plan changes are still live. `/praid loot test`

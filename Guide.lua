@@ -166,7 +166,7 @@ local SECTIONS = {
             "*Players* shows people looking for a group, *Groups* shows groups looking for more.",
             "Try `/poogey raid test`. Whisper *Fakeleader* under *Groups* and reply DPS. Only [TEST] conversations are simulated. Remove them with `/poogey raid test off`.",
             "Right-click a post to set a role or hide it. Ctrl-click invites. Alt-click archives.",
-            "A short yes to your offer triggers one invite. Change the whispers or turn off auto-invite under *My wording*.",
+            "A short yes to your offer triggers one invite. Turn that off on the *Settings* tab under Raid crew.",
             "Posts drop off after 20 minutes. *Refresh* runs your last Group Finder search again.",
             "Raid crew: group members with the addon join by themselves and share the plan and loot while grouped; add others with */poogey crew add Name*. Rows a crew mate already whispered show *[Kel 4m: no]*, and Whisper asks twice.",
             "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`): the same screens. Your saved crew also reads your recruiting whispers (Raid Builder buttons, the plan, ad answers), never other chats: */poogey crew text off* stops it.",

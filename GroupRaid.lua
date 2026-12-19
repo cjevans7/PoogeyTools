@@ -1309,7 +1309,7 @@ local function DrawTalk()
 
     -- Chips: offer/join wording plus the crew messages.
     -- Raid messages first: the ad (while a plan is on), then Offer a spot
-    -- and Ask to join in the crew's wording, or your own from Setup.
+    -- and Ask to join in the crew's wording, or the standard one.
     local msgs = {}
     local ad = ns.RaidAdInfo and ns.RaidAdInfo()
     if ad and type(ad.text) == "string" and ad.text ~= "" then
@@ -1323,7 +1323,7 @@ local function DrawTalk()
         if type(t) == "string" and t ~= "" then
             msgs[#msgs + 1] = { name = k == "offer" and "Offer a spot" or "Ask to join", text = t,
                 by = crew and ((by or "?") .. "'s wording for the crew")
-                    or ((k == "offer" and ad and t:find("{need}", 1, true)) and "The offer, made from the plan" or "Your own wording"),
+                    or ((k == "offer" and ad and t:find("{need}", 1, true)) and "The offer, made from the plan" or "The standard wording"),
                 fill = true, kind = k }
         end
     end
@@ -2479,7 +2479,7 @@ local function BuildRoster()
             if not ok then
                 ns.Print("couldn't save: only saved crew can change the wording, while a raid plan is on.")
             elseif msg.kind ~= "ad" and text ~= "" and ns.RaidUseShared and not ns.RaidUseShared() then
-                ns.Print("saved for your crew. Your own Whisper buttons keep your own wording (My wording on Find people), because you turned the crew's wording off.")
+                ns.Print("saved for your crew. Your own Whisper buttons keep the standard wording, because you turned the crew's wording off (Raid crew settings).")
             end
         end
         box:SetScript("OnEnterPressed", ns.Safe(function() Save() Acted() end))
@@ -2600,7 +2600,7 @@ local function BuildRoster()
         end, function()
             if msg.kind == "ad" and msg.mine then return "Drop your own version. You post the crew's ad again; theirs is unchanged." end
             return msg.kind == "ad" and "Drop the crew's wording. The ad is made from the plan again and keeps up as people join."
-                or "Drop the crew's wording. Everyone goes back to their own from My wording."
+                or "Drop the crew's wording. Whisper buttons go back to the standard wording."
         end)
         msg.reset:SetPoint("LEFT", msg.cancel, "RIGHT", 3, 0)
 
@@ -2637,7 +2637,7 @@ local function BuildRoster()
         local p = ns.RaidPlan and ns.RaidPlan()
         if not p then
             ns.Print(kind == "ad" and "start a raid plan first: the ad belongs to it."
-                or "no raid plan is on, so this is your own wording. Change it under My wording on Find people.")
+                or "start a raid plan first: without one, Whisper buttons use the standard wording.")
             return
         end
         if ns.RaidGuest(p) then ns.Print("only saved crew can change the wording.") return end
@@ -2842,7 +2842,7 @@ local function DrawRoster(p)
         msg.template = made and ns.RaidOfferText() or nil
         by = t and ((who or "?") .. "'s wording for the crew, sent " .. Age(when) .. ".")
             or (made and "Made from the plan; keeps up as people join. Each player is told the role you need from them.")
-            or "Your own wording, from My wording. Each of you uses your own."
+            or "The standard wording, until your crew writes its own with Edit."
     end
     shown = tostring(shown or "")
     msg.shown, msg.custom = shown, custom
@@ -3031,6 +3031,11 @@ function ns.CrewSettingsList()
             get = function() return ns.RaidUseShared and ns.RaidUseShared() or false end,
             set = function(v) if ns.RaidSetUseShared then ns.RaidSetUseShared(v) end end,
             tip = "On: when someone in your crew sends new wording (" .. (ns.RAID_CMD or "/poogey raid") .. " offer <text>), your "
-                .. "Whisper buttons use it until the raid plan ends. Your own wording is never changed. Off: always your own wording." },
+                .. "Whisper buttons use it until the raid plan ends. Off: always the standard wording." },
+        { kind = "check", label = "Invite people I offered a spot when they say yes",
+            get = function() return ns.GroupAutoInvite and ns.GroupAutoInvite() or false end,
+            set = function(v) if ns.GroupSetAutoInvite then ns.GroupSetAutoInvite(v) end end,
+            tip = "On: when someone you whispered an offer to (in the last 10 minutes) answers with a short yes, like \"inv\", "
+                .. "\"yes pls\" or \"sure\", they're invited once. Nobody else is ever auto-invited from Raid Builder. Off: you invite them yourself." },
     }
 end

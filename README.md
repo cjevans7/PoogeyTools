@@ -856,8 +856,10 @@ characters in, or straight away from your other account once linked.
     invites them (Ctrl-click the row does the same). Right-click a row to
     ask about their experience, set their role, or hide them (Alt-click).
   - When someone you sent your offer to answers with a short yes ("inv",
-    "yes pls", "sure"), they're invited once. Switch it off under **My wording** on the Raid Builder tab's Find people,
-    where you can also change all three whispers. Fill-ins: {role},
+    "yes pls", "sure"), they're invited once. Switch it off on the Settings tab
+    under **Raid crew**: **Invite people I offered a spot when they say
+    yes**. Without a raid plan the whispers use the standard wording; with
+    one, change them on Setup's **Messages** card. Fill-ins there: {role},
     {dungeon}, {myrole}, {class}, {level}.
   - While you're working trade, people you whispered from the Raid Builder tab
     don't land on Requests, and a group you asked to join can invite you
@@ -984,7 +986,7 @@ characters in, or straight away from your other account once linked.
     to join** wording. **Edit** (or a click on the words) opens the box
     with the current words in it; **Save** or Enter keeps them for the
     crew for this raid, **Reset** goes back to the automatic ad or
-    everyone's own wording. While editing the ad, **Just me** keeps the
+    the standard wording. While editing the ad, **Just me** keeps the
     words as your own version instead: only you post it, the crew's ad is
     unchanged and nothing is sent to anyone. In your own version `{raid}`,
     `{count}`, `{need}`, `{lf}`, `{sr}`, `{hr}` and `{time}` are filled in
@@ -1092,9 +1094,9 @@ characters in, or straight away from your other account once linked.
     2 minutes you're asked first (`post now` sends anyway).
   - `offer <text>` / `join <text>` send your crew new wording for the
     Raid Builder tab's Whisper buttons (fill-ins work). Their buttons use it
-    while the plan is on; nobody's own wording changes, and nothing is
+    while the plan is on, and nothing is
     whispered to anyone. Untick **Use my crew's offer...** under Raid crew
-    on the Settings tab to always use your own.
+    on the Settings tab to always use the standard wording.
   - `archive <name>` / `restore <name>` hides a player from the crew's raid
     lists for everyone (`archive` alone lists them). A whisper from them
     brings them back.
@@ -1233,8 +1235,9 @@ characters in, or straight away from your other account once linked.
     floating gold-per-hour window and the disenchant tooltip lines.
   - **Conversations:** Compact layout and account-wide whisper history.
   - **Raid crew:** your crew's names, whether group members with the addon
-    join by themselves, whether to share everyone you whisper, and whether
-    to use your crew's whisper wording during a raid plan.
+    join by themselves, whether to share everyone you whisper, whether to
+    use your crew's whisper wording during a raid plan, and whether
+    someone you offered a spot is invited when they say yes.
   - **Characters:** **All factions** on the Rep view, and hide or delete
     characters.
   The tab's second view, **Trade ad**, is the ad editor.
