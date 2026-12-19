@@ -1237,6 +1237,42 @@ function api.GroupFinderResults()
     return out
 end
 
+-- Run the game's Group Finder search again, with whatever is picked in
+-- the game's own Group Finder window (category and activities). Only from
+-- a click, and at most once every 10 seconds: the game locks searching
+-- out when it's asked too often. The results arrive by the usual event.
+-- Returns true when the search went out, or false and why.
+local finderSearchAt = 0
+function api.GroupFinderSearch()
+    local L = _G.C_LFGList
+    if not api.HasGroupFinder() or type(L.Search) ~= "function" then
+        return false, "this client has no Group Finder search for addons."
+    end
+    local wait = 10 - (GetTime() - finderSearchAt)
+    if wait > 0 then return false, "the game allows a search every 10 seconds. Try again in " .. math.ceil(wait) .. "s." end
+    local browse = _G.LFGBrowseFrame
+    local open = "Open the game's Group Finder once and search there; Refresh then repeats that search."
+    if type(browse) ~= "table" or type(browse.CategoryDropdown) ~= "table" then return false, open end
+    local okC, category = pcall(function() return browse.CategoryDropdown:GetValue() end)
+    category = okC and tonumber(category) or nil
+    if not category or category <= 0 then return false, open end
+    local acts = type(browse.ActivityDropdown) == "table" and browse.ActivityDropdown.selectedValues or nil
+    if (type(acts) ~= "table" or #acts == 0) and type(_G.LFGUtil_GetFilteredActivities) == "function" then
+        local okA, list = pcall(_G.LFGUtil_GetFilteredActivities, category)
+        acts = okA and list or nil
+    end
+    if type(acts) ~= "table" or #acts == 0 then return false, open end
+    local langs
+    if type(L.GetLanguageSearchFilter) == "function" then
+        local okL, l = pcall(L.GetLanguageSearchFilter)
+        langs = okL and l or nil
+    end
+    finderSearchAt = GetTime()
+    local ok, err = pcall(L.Search, category, 0, 0, langs, false, nil, acts)
+    if not ok then return false, "the game refused the search: " .. tostring(err) end
+    return true
+end
+
 -- Opening the chat box from addon code. On clients with secret values
 -- (issecretvalue exists, like this one) that taints the chat box: later,
 -- when the game puts a hidden name or text into it (e.g. in a dungeon),

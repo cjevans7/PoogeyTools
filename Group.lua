@@ -1494,6 +1494,12 @@ local function Build(parent)
         if panel.setup:IsShown() then panel.setup:Hide() else panel.setup:Show() end
     end, "Change the whispers and the auto-invite switch.")
     panel.setupBtn:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
+    panel.refresh = Button(panel, "Refresh", 64, function()
+        local ok, why = false, "this client has no Group Finder search for addons."
+        if ns.API.GroupFinderSearch then ok, why = ns.API.GroupFinderSearch() end
+        ns.Print(ok and "searching the Group Finder again..." or why)
+    end, "Run the game's Group Finder search again (what you last picked in the game's own Group Finder window), so new listings show here. One search per click, at most every 10 seconds.")
+    panel.refresh:SetPoint("RIGHT", panel.setupBtn, "LEFT", -4, 0)
 
     -- Slot tiles and your group's members.
     panel.tiles = {}

@@ -824,7 +824,7 @@ characters in, or straight away from your other account once linked.
     So do whispers that look like an LFG offer or ask ("can heal for brd,
     inv?", "need a tank for strat?"), marked **[W]**. Enchant whispers
     aren't, and while you're working they still go to Requests as before.
-  - The game's own **Group Finder**: search in its window and what it finds
+  - The game's own **Group Finder**: search in its window once, then **Refresh** on Find people repeats that search (one per click, at most every 10 seconds); what it finds
     shows here too, marked **[GF]**, with the dungeon, the group's size and
     the roles a 5-player group is still missing. Search again to refresh.
     The addon only reads the results; signing up stays in the game's window.
