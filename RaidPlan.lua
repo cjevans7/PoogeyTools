@@ -850,7 +850,7 @@ function ns.RaidSetSub(name, sub)
     if sub > 0 then
         local n = 0
         for _, e in ipairs(ns.RaidRoster()) do
-            if e.sub == sub and Key(e.name) ~= Key(name) then n = n + 1 end
+            if e.planSub == sub and Key(e.name) ~= Key(name) then n = n + 1 end   -- the plan's 5, not the real raid's
         end
         if n >= 5 then return false, "group " .. sub .. " is full (5). Move someone out first." end
     end
@@ -1420,7 +1420,7 @@ function ns.RaidRoster()
         local e = out[i]
         if e.archived and e.status ~= "ingroup" and not e.me then table.remove(out, i) end
     end
-    -- Raid groups: e.sub = the group planned for them (1-8), e.realSub =
+    -- Raid groups: e.sub = the box they show in, e.planSub = the group planned for them (1-8), e.realSub =
     -- the group they're in now. Only people in the raid, coming or maybe
     -- hold a planned place; a group keeps its first five.
     local maxSub = ns.RaidSubCount(p)
@@ -1450,6 +1450,7 @@ function ns.RaidRoster()
             end
             if g and s then e.subBy, e.subAt = s.by, s.at end
         elseif g then
+            e.planSub, e.subBy, e.subAt = g, s.by, s.at   -- kept even when the box is full of real members
             planned[g] = planned[g] or {}
             table.insert(planned[g], { e = e, at = s.at, by = s.by })
         end
@@ -1460,7 +1461,7 @@ function ns.RaidRoster()
             return a.e.name < b.e.name
         end)
         for i = 1, math.min(#list, 5 - (realCount[g] or 0)) do
-            list[i].e.sub, list[i].e.planSub, list[i].e.subBy, list[i].e.subAt = g, g, list[i].by, list[i].at
+            list[i].e.sub = g
         end
     end
     -- "Came with": e.with = the others in their group (2 or more), e.group = its id.

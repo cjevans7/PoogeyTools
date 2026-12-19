@@ -130,8 +130,8 @@ function ns.RaidSuggestSubs(all)
     local todo = {}
     for _, e in ipairs(ns.RaidRoster()) do
         local mine = e.status == "ingroup" or (e.status == "coming" and not e.archived)
-        if e.sub and subs[e.sub] and not (all and mine) then
-            table.insert(subs[e.sub], e)   -- keeps their place (a Maybe with a group does too)
+        if e.planSub and subs[e.planSub] and not (all and mine) then
+            table.insert(subs[e.planSub], e)   -- keeps their place (a Maybe with a group does too)
         elseif mine then
             todo[#todo + 1] = e
         end
@@ -260,7 +260,7 @@ function ns.RaidSuggestSubs(all)
     -- Starting over: anyone who no longer fits (more people than places).
     if all then
         for _, t in ipairs(todo) do
-            if not map[t.name] and t.sub then map[t.name] = 0 end
+            if not map[t.name] and t.planSub then map[t.name] = 0 end
         end
     end
     local set, err = ns.RaidSetSubs(map)

@@ -1526,9 +1526,9 @@ local function RosterRow(i)
         local e, plan = row.entry, ns.RaidPlan()
         if not e or not plan or not ns.RaidSubLayout then return end
         local lay = ns.RaidSubLayout()
-        local options = { { "No group", 0, not e.sub } }
+        local options = { { "No group", 0, not e.planSub } }
         for n = 1, lay.count do
-            options[#options + 1] = { "Group " .. n .. " (" .. #lay.subs[n] .. "/5)", n, e.sub == n }
+            options[#options + 1] = { "Group " .. n .. " (" .. #lay.subs[n] .. "/5)", n, e.planSub == n }
         end
         ns.Skin.Choose(self, options, function(sub)
             if ns.RaidPlan() ~= plan or row.who ~= e.name then return end
@@ -1691,12 +1691,22 @@ do
         for _, e in ipairs(list) do
             if onto and Key(e.name) == Key(onto) then ontoThere = true end
         end
-        if to == from then Acted() return end
+        -- Boxes show the real raid: the plan's own group is what changes.
+        local dEntry
+        for _, e in ipairs(ns.RaidRoster()) do if Key(e.name) == Key(d.name) then dEntry = e end end
+        local planFrom = dEntry and dEntry.planSub or 0
+        if to == from and to == planFrom then Acted() return end
         local ok, why
         if to == 0 or #list < 5 then
             ok, why = ns.RaidSetSub(d.name, to)
         elseif ontoThere then
             local n
+            if not (dEntry and dEntry.realSub) then
+                -- Someone not in the raid can't take a real member's place.
+                ns.Print("group " .. to .. " is full in the raid. Move someone out of it first.")
+                Acted()
+                return
+            end
             ok, n = ns.RaidSetSubs({ [d.name] = to, [onto] = from })   -- full: swap the two
             if ok and n ~= 2 then ok, why = false, "couldn't swap " .. d.name .. " and " .. onto .. ". Check the groups." end
             if not ok and not why then why = n end
@@ -1705,7 +1715,13 @@ do
         end
         if not ok and why then ns.Print(why) end
         -- In the raid already: their real group follows the drag (RaidGroups.lua). Only when the mouse release itself got here, not the fallback that watches the button.
-        if ok and byHand and to > 0 and ns.RaidMoveNow then ns.RaidMoveNow(d.name, to, ontoThere and onto or nil) end
+        if ok and byHand and to > 0 and ns.RaidMoveNow then
+            local moved = ns.RaidMoveNow(d.name, to, ontoThere and onto or nil)
+            if not moved and dEntry and dEntry.realSub and dEntry.realSub ~= to
+                and not (ns.API.CanArrangeRaid and ns.API.CanArrangeRaid()) then
+                ns.Print(d.name .. " is planned for group " .. to .. "; Move raid puts them there (leader or assistant).")
+            end
+        end
         Acted()
     end
 
@@ -2880,7 +2896,7 @@ local function DrawRoster(p)
         if e then
             -- Planned raid group: green when they're in it, amber when
             -- they're in the raid but in another group.
-            local ps = e.planSub or e.sub
+            local ps = e.planSub
             local subColor = (ps and e.realSub) and (ps == e.realSub and "40ff40" or "ffa000") or "ffffff"
             row.sub:SetText(ps and ("|cff" .. subColor .. ps .. "|r") or "|cff666666-|r")
             row.sub:SetShown(e.status ~= "declined" and not (e.archived and e.status ~= "ingroup"))
