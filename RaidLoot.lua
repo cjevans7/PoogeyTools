@@ -746,7 +746,15 @@ local function OnDrops(_, _, text, saved, peer)
                 if not old then run.drops[free] = d end
                 any = true
                 local num = DropNumber(run, d) or 0
-                if active and active.run == run and run.drops[active.i] == d and d.result then
+                if d.result == "Deleted" then
+                    -- Deleted from History by a crew mate. Said once, not for
+                    -- every deleted drop a full list brings along.
+                    local stopped = active and active.run == run and run.drops[active.i] == d
+                    if stopped then active = nil end
+                    if old and was ~= "Deleted" then
+                        ns.Print((by or "A crew mate") .. " deleted Drop " .. num .. " (" .. L.Label(item) .. ") from History." .. (stopped and " Your roll on it was stopped." or ""))
+                    end
+                elseif active and active.run == run and run.drops[active.i] == d and d.result then
                     active = nil
                     ns.Print((by or "A crew mate") .. " saved a result for Drop " .. num .. " (" .. L.Label(item) .. "). Your roll on it was stopped.")
                 elseif was and not d.result then
@@ -1236,7 +1244,7 @@ function L.Add(run, item, boss)
     -- Drops removed as added by mistake keep their number (a crew mate may
     -- still hold them) but don't count toward the limit.
     local live = 0
-    for _, d in pairs(run.drops) do if d.result ~= "Removed" then live = live + 1 end end
+    for _, d in pairs(run.drops) do if d.result ~= "Removed" and d.result ~= "Deleted" then live = live + 1 end end
     for i = 1, live < MAX_DROPS and MAX_SLOTS or 0 do
         if not run.drops[i] then
             uidCount = uidCount + 1
@@ -1265,16 +1273,16 @@ function L.AddSeen(run, boss)
     -- A drop's time only moves forward, so "changed since the loot was seen"
     -- holds however long the rolls take. Two minutes of slack for clocks.
     local since = (tonumber(inbox and inbox.at) or time()) - 120
-    local have, gone, had = {}, {}, {}
+    local have, gone, had, del = {}, {}, {}, {}
     for _, d in pairs(run.drops) do
         if (tonumber(d.at) or 0) >= since then
             local k = tostring(d.item) .. "/" .. tostring(d.boss)
             had[k] = true
-            local t = d.result == "Removed" and gone or have
+            local t = d.result == "Removed" and gone or d.result == "Deleted" and del or have
             t[k] = (t[k] or 0) + 1
         end
     end
-    local added, there, out, noBoss, failed, why = 0, 0, 0, 0, 0, nil
+    local added, there, out, noBoss, failed, why, wiped = 0, 0, 0, 0, 0, nil, 0
     local bosses, one = 0, nil
     for _, id in ipairs(list) do
         local from = Boss(L.Source(p.raid, id) or boss)
@@ -1285,6 +1293,8 @@ function L.AddSeen(run, boss)
             have[k], there = have[k] - 1, there + 1
         elseif (gone[k] or 0) > 0 then
             gone[k], out = gone[k] - 1, out + 1
+        elseif (del[k] or 0) > 0 then
+            del[k], wiped = del[k] - 1, wiped + 1
         else
             -- L.Add asks once when a crew mate has the same drop. Where copies
             -- were counted above this is one more copy, so the second call
@@ -1307,6 +1317,7 @@ function L.AddSeen(run, boss)
         .. (bosses == 1 and (" from " .. one) or " from the last loot") .. "."
     if there > 0 then msg = msg .. " " .. there .. " already on the list." end
     if out > 0 then msg = msg .. " " .. out .. " you removed earlier left out (Reopen on History brings one back)." end
+    if wiped > 0 then msg = msg .. " " .. wiped .. " you deleted left out (Add drop adds one again)." end
     if noBoss > 0 then msg = msg .. " " .. noBoss .. " not added: pick the boss in the Boss box and add those one at a time." end
     if failed > 0 then msg = msg .. " " .. failed .. " not added: " .. (why or "the list is full.") end
     return added, msg
@@ -1679,6 +1690,7 @@ end
 function L.Outcome(d)
     if d.result == "Award" then return "Won by " .. (d.winner or "?") end
     if d.result == "Removed" then return "Removed (added by mistake)" end
+    if d.result == "Deleted" then return "Deleted from History" end
     return d.result == "DE" and "Disenchanted" or d.result or "No result yet"
 end
 -- Reopen: take a saved result off a drop, so it can be rolled or given
@@ -1689,7 +1701,7 @@ function L.Reopen(q)
     local run, d = q.run, q.d
     if not Writable(run) then return nil, "Only the raid plan that is running can be changed." end
     if L.Active(run) then return nil, "Stop the roll that is running first." end
-    if run.drops[q.i] ~= d or not d.result or (d.rev or 0) ~= q.rev then
+    if run.drops[q.i] ~= d or not d.result or d.result == "Deleted" or (d.rev or 0) ~= q.rev then
         return nil, "Something changed since you clicked. Check the drop and try again."
     end
     local was = L.Outcome(d)
@@ -1700,6 +1712,43 @@ function L.Reopen(q)
     if demo then return true, "Practice drop reopened (it was: " .. was .. "). Nothing was sent." end
     return true, "Drop " .. q.i .. " is open again (it was: " .. was .. "). "
         .. (L.CrewOnline() > 0 and "Your crew gets it in a few seconds." or "No crew mates are online to get it.")
+end
+
+-- Delete (History): a drop leaves History for good. There is no record
+-- for taking a drop away, so it stays in its place as a drop with the
+-- result "Deleted" that nothing shows: every build already takes that, and
+-- an older copy can't bring it back. (A build without Delete shows it as a
+-- closed result it can Reopen.) Where it goes: "crew" for the plan that is
+-- held, running or ended, since its loot is still shared; "local" for an
+-- older saved raid; "practice"; or nil and why not.
+function L.DeleteScope(run)
+    if type(run) ~= "table" or type(run.drops) ~= "table" then return nil, "Pick a raid first." end
+    if run == demo then return "practice" end
+    local st = ns.CrewStore()
+    local p = st and st.plan
+    if type(p) == "table" and p.id == run.id and p.raid == run.raid then
+        if L.RaidTest() then return nil, "The raid test is on. Turn it off first." end
+        return "crew"
+    end
+    return "local"
+end
+-- q = { run, i, d, rev } as it was when the user clicked.
+function L.Delete(q)
+    local run, d = q.run, q.d
+    local scope, why = L.DeleteScope(run)
+    if not scope then return nil, why end
+    if active and active.run == run then return nil, "Stop the roll that is running first." end
+    if run.drops[q.i] ~= d or d.result == "Deleted" or (d.rev or 0) ~= q.rev then
+        return nil, "Something changed since you clicked. Check the drop and try again."
+    end
+    d.result, d.winner, d.roll, d.max = "Deleted", nil, nil, nil
+    d.at, d.by, d.rev = time(), Me(), math.min((d.rev or 0) + 1, MAX_REV)
+    if scope == "crew" and d.u then Mark(run, d.u) end
+    Changed()
+    if scope == "practice" then return true, "Practice drop deleted. Nothing was sent." end
+    if scope == "local" then return true, "Drop " .. q.i .. " is deleted from that raid's History on this PC." end
+    return true, "Drop " .. q.i .. " is deleted from History. "
+        .. (L.CrewOnline() > 0 and "Your crew gets it in a few seconds." or "No crew mates are online to get it yet.")
 end
 
 function L.Demo() return demo ~= nil end

@@ -4,6 +4,15 @@ local L = ns.RaidLoot
 local ui, kit, run, plan, edit, picked, player, history, previous
 local page = "sr"
 local ROW = 25
+-- A player's name in their class colour, when the class is known.
+local function C(n)
+    return type(n) == "string" and ns.RaidNameColored and ns.RaidNameColored(n) or n
+end
+local function Cs(names)
+    local out = {}
+    for i, n in ipairs(names) do out[i] = C(n) end
+    return table.concat(out, ", ")
+end
 local function Say(ok, why)
     if why then ns.Print(why) elseif not ok then ns.Print("Check the current plan and selection.") end
     ns.RefreshRaidLoot()
@@ -31,6 +40,14 @@ StaticPopupDialogs[REOPEN] = {
         end
         Say(ok, msg)
     end),
+}
+-- Delete (History): the drop leaves History for good. The popup's words
+-- depend on whose History it is, so the whole text is passed in.
+local DELETE = ns.POOGEY_RAID and "POOGEYRAID_LOOT_DELETE" or "POOGEYTOOLS_LOOT_DELETE"
+StaticPopupDialogs[DELETE] = {
+    text = "%s",
+    button1 = "Delete", button2 = "Cancel", timeout = 0, whileDead = 1, hideOnEscape = true, preferredIndex = 3,
+    OnAccept = ns.Safe(function(_, q) Say(L.Delete(q)) end),
 }
 -- Who the selected drop goes to without a roll: the player you picked, or
 -- for a hard reserved drop the one player it is kept for (no pick needed).
@@ -117,7 +134,7 @@ local function Who(b)
     for n in pairs(L.Members(page ~= "sr")) do names[#names+1] = n end
     table.sort(names)
     for _, n in ipairs(names) do
-        options[#options+1] = { n .. "  (" .. L.Wins(run, n) .. " wins)", n, n == player }
+        options[#options+1] = { C(n) .. "  (" .. L.Wins(run, n) .. " wins)", n, n == player }
     end
     Choose(b, options, function(n) player = n end)
 end
@@ -441,6 +458,11 @@ local function Row(text, action, fn, hint, record, item)
             if r.down == r.record and r.fn then r.fn() end
         end)
         r.btn:HookScript("OnMouseDown", function() r.down = r.record end)
+        -- A second, smaller button (History's Delete). Shown by Second().
+        r.btn2 = Button(r, 85, 1, 52, "", function() return r.hint2 end, function()
+            if r.down2 == r.record and r.fn2 then r.fn2() end
+        end)
+        r.btn2:HookScript("OnMouseDown", function() r.down2 = r.record end)
         -- A row marked "whole" (a drop to select) also takes a click
         -- anywhere on its line. Never set for a row that removes something.
         r:SetScript("OnMouseDown", function() r.rowDown = r.record end)
@@ -454,6 +476,8 @@ local function Row(text, action, fn, hint, record, item)
         ui.rows[i] = r
     end
     r.fn, r.text, r.hint, r.record, r.item, r.whole = fn, text, hint, record, item, nil
+    r.fn2, r.hint2 = nil, nil
+    r.btn2:Hide()
     r.btn:SetShown(fn ~= nil)
     r.btn:SetText(action or "")
     r.label:SetPoint("TOPLEFT", fn and 88 or 5, -6)
@@ -461,12 +485,24 @@ local function Row(text, action, fn, hint, record, item)
     r:Show()
 end
 
+-- Gives the line just added a second button, after its first one.
+local function Second(title, fn, hint)
+    local r = ui.rows[ui.used]
+    local x = r.fn and 85 or 0
+    r.fn2, r.hint2 = fn, hint
+    r.btn2:ClearAllPoints()
+    r.btn2:SetPoint("TOPLEFT", x, -1)
+    r.btn2:SetText(title)
+    r.btn2:Show()
+    r.label:SetPoint("TOPLEFT", x + 58, -6)
+end
+
 local function Reserves()
     local used, totals, missing = {}, {}, {}
     local limit = L.Limit(plan)
     ui.collect:SetText(L.Open(run) and "Stop !sr" or "Take !sr")
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
-    ui.srPlayer:SetText(player or "Pick player")
+    ui.srPlayer:SetText(C(player) or "Pick player")
     local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
     local off = limit == 0 and "this raid is MS>OS, with no soft reserves. Choose 1 SR, 2 SR or 3 SR on Setup."
     local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
@@ -480,11 +516,12 @@ local function Reserves()
     end
     for n in pairs(L.Members()) do
         local count = used[n] or 0
-        if count < limit then missing[#missing+1] = n .. " " .. count .. "/" .. limit end
+        if count < limit then missing[#missing+1] = n end
     end
     table.sort(missing)
+    for i, n in ipairs(missing) do missing[i] = C(n) .. " " .. (used[n] or 0) .. "/" .. limit end
     local k = run.lock
-    local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. k.by) or "") .. "|r: no changes until someone clicks Unlock"))
+    local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. C(k.by)) or "") .. "|r: no changes until someone clicks Unlock"))
         or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r") or "Open"
     if limit == 0 then
         Row(state .. "   |cffffd100MS>OS|r: no soft reserves (Setup sets that). Hard reserve still works.")
@@ -500,7 +537,7 @@ local function Reserves()
             function() Say(L.Reply(q)) end, "Whisper one page of soft reserves to " .. q.sender .. ". Click again for each remaining page. Requests expire after ten minutes.", q)
     end
     for _, a in ipairs(L.Asks(run)) do
-        Row(a.name .. " asked for " .. L.Show(a.item) .. "   |cffffd100not on the loot list|r", "Add as typed",
+        Row(C(a.name) .. " asked for " .. L.Show(a.item) .. "   |cffffd100not on the loot list|r", "Add as typed",
             function() Say(L.Answer(a, true)) end, "Reserve it for them exactly as they wrote it. If it was a typo, leave it: the line goes away after ten minutes.", a)
     end
     if #missing > 0 and not L.Locked(run) then
@@ -525,7 +562,7 @@ local function Reserves()
         if not r.hard and limit == 0 then flag = flag .. "  |cff888888ignored: soft reserves are off|r"
         elseif not r.hard and used[r.name] > limit then flag = flag .. "  |cffff7777Too many|r" end
         if select(3, L.Reserved(run, r.item, limit)) then flag = flag .. "  |cffff7777Clash: remove one|r" end
-        Row(r.name .. "   " .. flag .. "   " .. L.Show(r.item), "Remove",
+        Row(C(r.name) .. "   " .. flag .. "   " .. L.Show(r.item), "Remove",
             function() Say(L.Remove(run, r)) end, "Remove this reserve. Not during a roll, and not while reserves are locked.", r, r.item)
     end
     if #run.picks == 0 and not L.Locked(run) then
@@ -547,17 +584,17 @@ local function NextStep(a, leaders, names, mode, blocked, held)
     if blocked then return blocked end
     if tied then
         return demo and "Tie! Click Reroll, then Simulate for the tied players."
-            or ("Tie between " .. table.concat(leaders, ", ") .. ": click Reroll, and only they roll again.")
+            or ("Tie between " .. Cs(leaders) .. ": click Reroll, and only they roll again.")
     elseif not a then
         if mode == "HR" then
-            local kept = "Hard reserved for " .. tostring(names[1])
+            local kept = "Hard reserved for " .. tostring(C(names[1]))
             if not greyed.award then return kept .. ": click Award to save it." end
             return held and (kept .. ". " .. greyed.award) or (kept .. ", who isn't in your group right now.")
         end
         return demo and "Click Start roll, then Simulate. Shift-click Simulate to practice a tie."
             or "Click Start roll to ask for rolls in chat. No roll needed? Pick a Player, then click Award."
     elseif first then
-        local lead = first .. " leads with " .. tostring(a.rolls[first] and a.rolls[first].roll) .. ". "
+        local lead = C(first) .. " leads with " .. tostring(a.rolls[first] and a.rolls[first].roll) .. ". "
         if demo then return lead .. "Click Award to save it in practice History." end
         -- No nudge to award while rolls still come in: undoing it takes a Reopen.
         return lead .. (a.closed and "Rolling is closed: click Award to save it." or "Wait for the other rolls, then click Award.")
@@ -588,7 +625,7 @@ local function Drops()
     local d = run.drops[picked]
     local open = d ~= nil and not d.result
     local to, held = Receiver()
-    ui.roller:SetText(to or "Pick player")
+    ui.roller:SetText(C(to) or "Pick player")
     ui.timer:SetText("Timer " .. TimeText((L.RollTime())))
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.announce:SetShown(not L.Demo())
@@ -619,8 +656,8 @@ local function Drops()
         local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
         ui.round:SetText((a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
         Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked, held))
-        if a and a.mode == "Tie" then Row("Only these roll again: " .. table.concat(a.names, ", ")) end
-        if #names > 0 then Row(MODE[mode] .. "   " .. table.concat(names, ", ")) end
+        if a and a.mode == "Tie" then Row("Only these roll again: " .. Cs(a.names)) end
+        if #names > 0 then Row(MODE[mode] .. "   " .. Cs(names)) end
         if a then
             local list = {}
             for n in pairs(a.rolls) do list[#list+1] = n end
@@ -632,14 +669,14 @@ local function Drops()
             end)
             for _, n in ipairs(list) do
                 local r = a.rolls[n]
-                Row("Roll   " .. n .. "    " .. r.roll .. (r.max == 99 and "  off spec" or "") .. "    won " .. L.Wins(run,n) .. " so far")
+                Row("Roll   " .. C(n) .. "    " .. r.roll .. (r.max == 99 and "  off spec" or "") .. "    won " .. L.Wins(run,n) .. " so far")
             end
         end
     end
     for _, i in ipairs(pending) do
         local drop = run.drops[i]
         local names, mode = L.Reserved(run, drop.item, L.Limit(plan))
-        local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. table.concat(names, ", ")
+        local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. (i == picked and table.concat(names, ", ") or Cs(names))
         Row(i == picked and "|cffffd100" .. title .. "|r" or title, i == picked and "Selected" or "Select", function()
             if i == picked then return end
             if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
@@ -660,22 +697,26 @@ local function History()
     ui.run:SetText(history and RunLabel(history) or "No raids saved")
     local filter = strtrim(ui.filter:GetText()):lower()
     local count, hidden = 0, 0
+    local scope = history and L.DeleteScope(history)
     for _, i in ipairs(L.Drops(history)) do
         local d = history.drops[i]
         local outcome = L.Outcome(d)
-        if d.roll and d.max then outcome = outcome .. " (rolled " .. d.roll .. (d.max == 99 and ", off spec" or "") .. ")" end
-        local text = DropText(i, d) .. "    " .. outcome
-        if d.result and d.by then text = text .. "   |cff888888saved by " .. d.by .. "|r"
+        local rolled = d.roll and d.max and (" (rolled " .. d.roll .. (d.max == 99 and ", off spec" or "") .. ")") or ""
+        local text = DropText(i, d) .. "    " .. (d.result == "Award" and ("Won by " .. C(d.winner or "?")) or outcome) .. rolled
+        outcome = outcome .. rolled
+        if d.result and d.by then text = text .. "   |cff888888saved by " .. C(d.by) .. "|r"
         -- A drop is added with one change; an open one with more was reopened.
-        elseif not d.result and d.by and (tonumber(d.rev) or 0) > 1 then text = text .. "   |cff888888reopened by " .. d.by .. "|r" end
+        elseif not d.result and d.by and (tonumber(d.rev) or 0) > 1 then text = text .. "   |cff888888reopened by " .. C(d.by) .. "|r" end
         -- Drops removed as added by mistake stay out of the plain list; any
         -- search shows the ones it matches.
-        if d.result == "Removed" and filter == "" then
+        if d.result == "Deleted" then
+            outcome = nil   -- deleted from History: never listed
+        elseif d.result == "Removed" and filter == "" then
             hidden = hidden + 1
         elseif (DropText(i, d, true) .. " " .. outcome):lower():find(filter, 1, true) then
             count = count + 1
             if not (edit and history == run) then
-                Row(text, nil, nil, nil, nil, d.item)   -- an ended raid, or you can only look
+                Row(text, nil, nil, nil, d, d.item)   -- an ended raid, or you can only look
             elseif d.result then
                 Row(text, "Reopen", function()
                     if L.Active(run) then ns.Print("Stop the roll that is running first."); return end
@@ -690,6 +731,20 @@ local function History()
                     page, picked, player = "drops", i, nil
                     ui.scroll:SetVerticalScroll(0)
                 end, "Go to Drops & rolls with this drop selected, to roll on it or save its result.", d, d.item)
+            end
+            if scope then
+                Second("Delete", function()
+                    if L.Active(history) then ns.Print("Stop the roll that is running first."); return end
+                    local ask = DropText(i, d, true) .. "\n" .. outcome .. "\n\nDelete this drop from History? "
+                        .. (scope == "crew" and "It is gone for every crew mate who holds this plan, and can't be brought back from here (a crew mate on an older version still can)."
+                            or scope == "local" and "That raid is over, so it is deleted on this PC only. It can't be brought back."
+                            or "Practice only.")
+                        .. (d.result == "Award" and d.winner and (" " .. d.winner .. " then has one win fewer.") or "")
+                        .. " This does not move the item, and nothing is posted in chat."
+                    if not StaticPopup_Show(DELETE, ask, nil, { run = history, i = i, d = d, rev = d.rev or 0 }) then
+                        ns.Print("The game couldn't show the question right now. Close other popups and click again.")
+                    end
+                end, "Delete this drop from History for good: it is no longer listed or counted. Asks first. For the raid plan you hold, your whole crew gets it; for an older raid it is deleted on this PC. To only take a misclick off the list and keep a way back, use Remove drop on Drops & rolls instead.")
             end
         end
     end

@@ -1201,7 +1201,7 @@ characters in, or straight away from your other account once linked.
     so. If a crew mate already added the same drop, Add drop tells you
     once; click it again if a second one really dropped.
   - **History:** every drop and result for the last ten raids, with a
-    search box and who saved each result. For the raid that is running, **Reopen** on a line takes its saved result off again for the whole crew (it asks first, stop any running roll before): the drop goes back to **Drops & rolls** to roll or give again, and chat tells your crew who reopened it and what the result was. It doesn't take the item back, and an ended raid can't be reopened. **Select** on a line with no result jumps to that drop. A crew mate who was offline
+    search box and who saved each result. **Delete** on a line takes that drop out of History for good, after asking: for the raid plan you hold your whole crew gets it (a crew mate on an older version still sees it as "Deleted" and can reopen it), for an older raid it is deleted on this PC only. Player names on the Loot page are in class colour when the class is known. For the raid that is running, **Reopen** on a line takes its saved result off again for the whole crew (it asks first, stop any running roll before): the drop goes back to **Drops & rolls** to roll or give again, and chat tells your crew who reopened it and what the result was. It doesn't take the item back, and an ended raid can't be reopened. **Select** on a line with no result jumps to that drop. A crew mate who was offline
     catches up by themselves when they come back; **Sync with crew**
     compares lists right away if one looks behind.
   - **Import / Export:** paste soft reserves from a sheet, one per line

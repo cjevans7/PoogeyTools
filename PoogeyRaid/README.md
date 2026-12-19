@@ -53,7 +53,7 @@ what to click, and a greyed-out button says why in its tooltip.
 In a real group **Start roll** and **Reroll** post the item and rules in
 raid or party chat. **Announce** repeats the request. **Stop roll** then
 **Start roll** rolls again, and **Reopen** on **History** takes a wrongly
-saved result off so the drop can be rolled again. Enter missed rolls
+saved result off so the drop can be rolled again, and **Delete** there removes a line for good. Enter missed rolls
 before the **Timer** runs out (3 minutes unless you change it). **Last loot > Add all** adds a whole corpse, **Remove drop** takes off a misclick. **Lock** and **Unlock** announce reserve changes.
 After unlocking, click **Take !sr** to collect picks again.
 
