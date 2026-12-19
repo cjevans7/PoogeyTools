@@ -68,6 +68,32 @@ function ns.RaidSubTags(list)
     return table.concat(tags, ", ")
 end
 
+-- Buffs that only reach the caster's own group on WoW Forever (most of
+-- the old party buffs reach the whole raid here): for one planned group,
+-- each one with whether someone in the group brings it and who.
+--   { { name =, icon =, buffs =, on = true/false, who = { names } }, ... }
+-- A Priest counts as Shadow once their role is DPS, a Shaman as Resto once
+-- their role is healer: the addon can't see anyone's spec.
+local SUB_BUFFS = {
+    { name = "Shadow Priest", icon = "Spell_Shadow_UnsummonBuilding", buffs = "Vampiric Embrace and the Shadow Priest's Spirit buff",
+        has = function(e) return e.class == "PRIEST" and e.role == "dps" end },
+    { name = "Paladin", icon = "Spell_Holy_DevotionAura", buffs = "Devotion, Retribution or Concentration Aura",
+        has = function(e) return e.class == "PALADIN" end },
+    { name = "Resto Shaman", icon = "Spell_Frost_SummonWaterElemental", buffs = "Mana Tide Totem",
+        has = function(e) return e.class == "SHAMAN" and e.role == "heal" end },
+}
+function ns.RaidSubBuffs(list)
+    local out = {}
+    for i, b in ipairs(SUB_BUFFS) do
+        local who = {}
+        for _, e in ipairs(type(list) == "table" and list or {}) do
+            if type(e) == "table" and b.has(e) then who[#who + 1] = e.full or e.name end
+        end
+        out[i] = { name = b.name, icon = b.icon, buffs = b.buffs, on = #who > 0, who = who }
+    end
+    return out
+end
+
 -- { subs = { [1] = { entries }, ... up to the raid's group count },
 --   none = { entries in the raid, coming or maybe with no group }, count }
 function ns.RaidSubLayout()

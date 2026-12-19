@@ -117,7 +117,39 @@ end
 -- game doesn't say), the role from a word in their whisper, a class that
 -- can only be DPS, or your own click. Kept on the inbox row (cl, r; rs =
 -- you set the role yourself) and, for players with no row, this session.
-local known = {}                -- player key -> { cl = "HUNTER", r = "dps", rs = true }
+-- Players with no whispers (someone you added by hand, maybe offline) keep
+-- theirs in the crew store's `known` list, saved for two weeks and never
+-- sent: player key -> { cl = "HUNTER", r = "dps", rs = true, at = time }.
+local KNOWN_KEEP, KNOWN_MAX = 14 * 24 * 60 * 60, 300
+local sessionKnown = {}
+local function Known()
+    local st = ns.CrewStore and ns.CrewStore()
+    if type(st) ~= "table" then return sessionKnown end
+    if type(st.known) ~= "table" then st.known = {} end
+    return st.known
+end
+local function KnownOf(k)
+    local info = k and Known()[k]
+    return type(info) == "table" and info or nil
+end
+local function PruneKnown()
+    local list, now, n = Known(), time(), 0
+    for k, info in pairs(list) do
+        if type(k) ~= "string" or type(info) ~= "table" or type(info.at) ~= "number" or now - info.at > KNOWN_KEEP then
+            list[k] = nil
+        else
+            n = n + 1
+        end
+    end
+    while n > KNOWN_MAX do
+        local oldest
+        for k, info in pairs(list) do
+            if not oldest or info.at < list[oldest].at then oldest = k end
+        end
+        list[oldest] = nil
+        n = n - 1
+    end
+end
 local CLASS_WORDS = {
     { "hunter", "HUNTER" }, { "mage", "MAGE" }, { "rogue", "ROGUE" }, { "warlock", "WARLOCK" }, { "lock", "WARLOCK" },
     { "priest", "PRIEST" }, { "druid", "DRUID" }, { "shaman", "SHAMAN" }, { "shammy", "SHAMAN" },
@@ -140,7 +172,7 @@ local function Learn(info, text, guid)
     local low = text:lower()
     local class = ClassFromGuid(guid)
     if class then
-        info.cl = class
+        info.cl, info.cs = class, true   -- cs: you (or /who) set it, not a guess from a word
     elseif not info.cl then
         for _, w in ipairs(CLASS_WORDS) do
             if low:find("%f[%a]" .. w[1] .. "s?%f[%A]") then info.cl = w[2] break end
@@ -189,8 +221,8 @@ local function Note(dir, name, text, guid)
     if t == "" then return end
     if not row then
         row = { n = Pretty(name), c = MeKey(), lines = {} }   -- replaces another character's old row
-        local was = known[k]
-        if was then row.cl, row.r, row.rs, row.rg, row.o = was.cl, was.r, was.rs, was.rg, was.o end
+        local was = KnownOf(k)
+        if was then row.cl, row.cs, row.r, row.rs, row.rg, row.o = was.cl, was.cs, was.r, was.rs, was.rg, was.o end
         box[k] = row
     end
     if dir == "i" then Learn(row, t, guid) end
@@ -224,13 +256,13 @@ local function Info(name)
     local k = Key(name)
     if not k then return nil end
     local box = Store()
-    return (box and Row(box, k)) or known[k]
+    return (box and Row(box, k)) or KnownOf(k)
 end
 local CLASS_OK = { WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true, SHAMAN = true,
     MAGE = true, WARLOCK = true, DRUID = true, DEATHKNIGHT = true }
 function ns.RaidInboxClass(name)
     local info = Info(name)
-    return info and CLASS_OK[info.cl or ""] and info.cl or nil
+    if info and CLASS_OK[info.cl or ""] then return info.cl, info.cs == true end
 end
 function ns.RaidInboxRole(name)
     local info = Info(name)
@@ -251,11 +283,12 @@ function ns.RaidInboxSet(name, class, role, off)
     local box = Store()
     local info = box and Row(box, k)
     if not info then
-        info = known[k] or {}
-        known[k] = info
+        info = KnownOf(k) or {}
+        info.at = time()
+        Known()[k] = info
     end
     if CLASS_OK[class or ""] then
-        info.cl = class
+        info.cl, info.cs = class, true   -- cs: you (or /who) set it, not a guess from a word
         if DPS_ONLY[class] and not info.rs then info.r = "dps" end
     end
     if ROLE_OK[role or ""] then info.r, info.rs, info.rg = role, true, nil end
@@ -263,13 +296,58 @@ function ns.RaidInboxSet(name, class, role, off)
     Changed()
 end
 
--- "Kick Puncherr" for "Kick" when a whisper gave the last name, else nil. For show only:
--- whispers and everything else go by the first name.
+-- "Kick Puncherr" for "Kick" when the last name is known, else nil. For show only:
+-- whispers and everything else go by the first name. From a whisper (the
+-- row's f) or from anywhere else a full name was seen (the known list's f).
+local function GoodFull(f, name)
+    return type(f) == "string" and #f <= 50 and not f:find("[|\t\r\n]") and Key(f) == Key(name) and f or nil
+end
 function ns.RaidInboxFull(name)
+    local k = Key(name)
+    if not k then return nil end
     local box = Store()
-    local row = box and Row(box, Key(name))
-    local f = row and row.f
-    if type(f) == "string" and #f <= 50 and not f:find("[|\t\r\n]") and Key(f) == Key(name) then return f end
+    local row = box and Row(box, k)
+    local info = KnownOf(k)
+    return GoodFull(row and row.f, name) or GoodFull(info and info.f, name)
+end
+
+-- Remember a full name seen anywhere ("Kick-Puncherr" or "Kick Puncherr"):
+-- the raid, /who, a saved conversation, or typed by you. True when it's new.
+function ns.RaidNoteFull(name)
+    if type(name) ~= "string" or IsSecret(name) or #name > 60 or name:find("[|\t\r\n]") then return false end
+    local k = Key(name)
+    local last = name:match("^[^%-%s]+[%-%s]+([^%-%s]+)$")
+    if not k or not last or #last > 24 or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false end
+    local f = Pretty(name) .. " " .. last
+    local info = KnownOf(k)
+    if info and info.f == f then return false end
+    info = info or {}
+    info.f, info.at = f, time()
+    Known()[k] = info
+    return true
+end
+
+-- Fill in full names from what this PC already has: everyone in your group
+-- and every saved conversation of your characters. Returns how many were new.
+function ns.RaidFillNames()
+    local n = 0
+    if ns.API and ns.API.GroupMembers then
+        for _, m in ipairs(ns.API.GroupMembers()) do
+            if ns.RaidNoteFull(m.name) then n = n + 1 end
+        end
+    end
+    local chars = type(ns.db) == "table" and ns.db.chars
+    if type(chars) == "table" then
+        for _, c in pairs(chars) do
+            if type(c) == "table" and type(c.chats) == "table" then
+                for who in pairs(c.chats) do
+                    if ns.RaidNoteFull(who) then n = n + 1 end
+                end
+            end
+        end
+    end
+    if n > 0 then Changed() end
+    return n
 end
 
 -- Players in the inbox, newest first: { name, at, new (unread whispers from them) }.
@@ -323,6 +401,8 @@ end
 
 -- Old whispers don't stay in the saved file when nobody opens the view.
 ns.On("PLAYER_LOGIN", function()
+    PruneKnown()
+    pcall(ns.RaidFillNames)
     local box = Store()
     if not box then return end
     Prune(box)
@@ -345,3 +425,54 @@ function ns.RaidInboxSeen(name)
     row.new = nil
     return true
 end
+
+---------------------------------------------------------------------------
+-- Class lookup: one /who for one player, to learn their class when they
+-- are online. ONLY from a click or a typed command (the game refuses a
+-- who search from anywhere else), one player at a time. Offline players
+-- get theirs from your own pick (ns.RaidInboxSet).
+---------------------------------------------------------------------------
+local whoName, whoToken = nil, 0
+
+local function WhoDone(found)
+    local name = whoName
+    if not name then return end
+    whoName = nil
+    if ns.API.WhoEnd then ns.API.WhoEnd() end
+    if not found then
+        ns.Print("/who found no " .. name .. ": they may be offline. Right-click them on Setup and pick Set class.")
+    end
+end
+
+-- Returns true when the search went out, or false and why.
+function ns.RaidLookupClass(name)
+    local k = Key(name)
+    if not k or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false, "nobody to look up." end
+    if not (ns.API.WhoAsk and ns.API.WhoResults) then return false, "this client has no /who for addons." end
+    if whoName then return false, "still looking up " .. whoName .. "." end
+    local ok, why = ns.API.WhoAsk(Pretty(name))
+    if not ok then return false, why or "the game refused the /who search." end
+    whoName, whoToken = Pretty(name), whoToken + 1
+    local token = whoToken
+    if C_Timer and C_Timer.After then
+        C_Timer.After(8, ns.Safe(function()
+            if whoName and whoToken == token then WhoDone(false) end
+        end))
+    end
+    return true
+end
+
+ns.On("WHO_LIST_UPDATE", function()
+    if not whoName then return end
+    local want = Key(whoName)
+    for _, r in ipairs(ns.API.WhoResults()) do
+        if Key(r.name) == want and CLASS_OK[r.class or ""] then
+            ns.RaidNoteFull(r.name)
+            ns.RaidInboxSet(whoName, r.class)
+            ns.Print(whoName .. " is a " .. (r.className or r.class) .. " (from /who).")
+            WhoDone(true)
+            return
+        end
+    end
+    WhoDone(false)
+end)

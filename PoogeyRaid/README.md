@@ -96,7 +96,7 @@ in chat.
   raid; the icons under them light up for each raid buff whose class is there.
 - Raid groups: Setup shows the planned raid groups as boxes like the
   game's raid page (drag a player to another group, or onto someone to
-  swap; click the letter on a slot for their role). **Fill
+  swap; click the letter on a slot for their role, right-click for Set class or a /who class lookup; the small icons are the group-only buffs: Shadow Priest, Paladin aura, Mana Tide). **Fill
   groups** places people by role and class (melee with a Shaman, healers
   with a Shadow Priest). **Move raid** (leader or assistant) moves the real
   raid to match. `/praid raid groups`, `groups suggest`, `groups move`,

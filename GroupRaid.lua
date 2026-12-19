@@ -278,12 +278,28 @@ local function OpenMenu(name, owner)
         { "Unlink", function() ns.RaidUnlink(menu.name) end },
         { "Invite", function() Invite(menu.name) end },
         { ns.RaidArchived and ns.RaidArchived(name) and "Restore" or "Archive", function() Archive(menu.name) end },
+        { "Set class...", function()
+            local who, items = menu.name, {}
+            local now = ns.RaidInboxClass and ns.RaidInboxClass(who)
+            for _, c in ipairs(ns.RAID_CLASSES or {}) do
+                items[#items + 1] = { label = ns.ClassColored(c.name, c.token), value = c.token, selected = c.token == now }
+            end
+            ns.Skin.Choose(menu.owner or menu, items, function(token)
+                if ns.RaidInboxSet then ns.RaidInboxSet(who, token) end
+                Acted()
+            end)
+        end },
+        { "Look up class (/who)", function()
+            if not ns.RaidLookupClass then return end
+            local ok, why = ns.RaidLookupClass(menu.name)
+            ns.Print(ok and ("looking up " .. menu.name .. " with /who...") or why)
+        end },
     }
     -- Without a plan, only what works without one.
     if not (ns.RaidPlan and ns.RaidPlan()) then
-        items = { items[7], items[8] }
+        items = { items[7], items[8], items[9], items[10] }
     end
-    menu.name = Pretty(name)
+    menu.name, menu.owner = Pretty(name), owner
     for _, b in ipairs(menu.items) do b:Hide() end
     for i, it in ipairs(items) do
         local b = menu.items[i]
@@ -1573,6 +1589,25 @@ do
                     s:SetPoint("TOPRIGHT", -4, -TITLE_H - (i - 1) * SLOT_H)
                     box.slots[i] = s
                 end
+                -- Group-only buffs as icons: lit when someone in the group brings it.
+                box.buffs = {}
+                for i = 1, 3 do
+                    local ic = CreateFrame("Frame", nil, box)
+                    ic:SetSize(16, 16)
+                    ic:SetPoint("TOPRIGHT", -5 - (3 - i) * 19, -3)
+                    ic:EnableMouse(true)
+                    ic.tex = ic:CreateTexture(nil, "ARTWORK")
+                    ic.tex:SetAllPoints()
+                    ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    Tip(ic, function(self)
+                        local b = self.buff
+                        if not b then return nil end
+                        return { b.buffs, b.on and ("|cff40ff40In this group:|r " .. table.concat(b.who, ", ") .. " (" .. b.name .. ").")
+                            or ("|cffffa000Not in this group:|r no " .. b.name .. " here."),
+                            "|cff888888Only reaches their own group. Goes by class and the role set here, not by anyone's real spec.|r" }
+                    end)
+                    box.buffs[i] = ic
+                end
                 boxes[n] = box
             end
             Place(box, content, (n - 1) % 2, -math.floor((n - 1) / 2) * (BOX_H + 4), 0)
@@ -1580,7 +1615,20 @@ do
             table.sort(list, byName)
             box.count = #list
             box.title:SetText("Group " .. n .. " |cff888888" .. #list .. "/5|r")
-            box.tags:SetText(ns.RaidSubTags(list))
+            box.tags:SetText("")
+            local buffs = ns.RaidSubBuffs and ns.RaidSubBuffs(list) or {}
+            for i, ic in ipairs(box.buffs) do
+                local b = buffs[i]
+                ic.buff = b
+                ic:SetShown(b ~= nil)
+                if b then
+                    ic.tex:SetTexture("Interface\\Icons\\" .. b.icon)
+                    if ic.tex.SetDesaturated then ic.tex:SetDesaturated(not b.on) end
+                    local lit = b.on and 1 or 0.4
+                    ic.tex:SetVertexColor(lit, lit, lit)
+                    ic:SetAlpha(b.on and 1 or 0.5)
+                end
+            end
             for i = 1, 5 do FillSlot(box.slots[i], list[i]) end
             box:Show()
         end

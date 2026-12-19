@@ -55,7 +55,7 @@ read_globals = {
     -- Groups and raid markers (all existence-checked in Compat.lua)
     "IsControlKeyDown", "IsAltKeyDown", "IsInGroup", "GetNumGroupMembers", "GetNumPartyMembers",
     "GetNumRaidMembers", "GetRaidTargetIndex",
-    "IsInRaid", "IsInGuild", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",   -- guild roster (vanilla API; C_GuildInfo existence-checked)
+    "C_FriendList", "IsInRaid", "IsInGuild", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",   -- guild roster (vanilla API; C_GuildInfo existence-checked)
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "IsRaidLeader", "IsRaidOfficer",
     "SetRaidSubgroup", "SwapRaidSubgroup",   -- raid groups (vanilla API; existence-checked, see RaidGroups.lua)
     "IsPartyLeader", "UnitInParty", "UnitInRaid", "DeclineGroup", "StaticPopup_Hide",

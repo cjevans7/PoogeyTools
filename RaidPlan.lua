@@ -1356,6 +1356,7 @@ function ns.RaidRoster()
     for _, m in ipairs(ns.API.GroupMembers()) do
         local k = Key(m.name)
         if k then inGroup[k], classes[k] = m.name, m.class end
+        if k and ns.RaidNoteFull then ns.RaidNoteFull(m.name) end
     end
     for pk, row in pairs(st.roster) do
         local best = LatestMark(row)
@@ -1397,7 +1398,9 @@ function ns.RaidRoster()
         -- their first and last name when a whisper gave it. Your screen
         -- only; the Classes count still takes people in the raid.
         if not e.class then
-            local cl = (ns.GroupClassOf and ns.GroupClassOf(e.name)) or (ns.RaidInboxClass and ns.RaidInboxClass(e.name))
+            local mine, firm = nil, false
+            if ns.RaidInboxClass then mine, firm = ns.RaidInboxClass(e.name) end
+            local cl = (firm and mine) or (ns.GroupClassOf and ns.GroupClassOf(e.name)) or mine
             if CLASS_BY_TOKEN[cl or ""] then e.class = cl end
         end
         e.full = ns.RaidInboxFull and ns.RaidInboxFull(e.name) or nil
@@ -1910,6 +1913,35 @@ function ns.RaidCommand(arg)
             or ("no class asked for. " .. cmd .. " need shaman mage adds some to the ad."))
         ns.Print(#miss > 0 and ("  buffs nobody in the raid brings: " .. table.concat(miss, ", ") .. ".")
             or "  every raid buff has its class in the raid.")
+    elseif verb == "names" or verb == "name" then
+        -- names: fill in full names from this PC. name Kick Puncherr: type one in.
+        if not ns.RaidNoteFull then ns.Print("full names aren't loaded.") return end
+        if rest ~= "" then
+            if ns.RaidNoteFull(rest) then
+                ns.Print("got it: " .. (ns.RaidInboxFull(rest) or rest) .. ".")
+                Changed()
+            else
+                ns.Print("type the first and last name, e.g. " .. cmd .. " name Kick Puncherr")
+            end
+            return
+        end
+        local n = ns.RaidFillNames()
+        ns.Print(n .. " full name" .. (n == 1 and "" or "s") .. " filled in from your group and saved conversations. One missing? "
+            .. cmd .. " name <first> <last>, or right-click them on Setup and pick Look up (/who).")
+    elseif verb == "class" or verb == "lookup" or verb == "who" then
+        -- class Kick warrior: set it by hand. lookup Kick: one /who for them.
+        local who, word = rest:match("^(%S+)%s*(%S*)")
+        if not who then ns.Print("whose? " .. cmd .. " class <name> <class>, or " .. cmd .. " lookup <name>") return end
+        if verb == "class" and word ~= "" then
+            local c = ClassFromWord(word:lower())
+            if not c then ns.Print("don't know the class \"" .. word .. "\".") return end
+            if ns.RaidInboxSet then ns.RaidInboxSet(who, c.token) end
+            ns.Print(Pretty(who) .. " is a " .. c.name .. " (on your screen).")
+            return
+        end
+        if not ns.RaidLookupClass then ns.Print("the class lookup isn't loaded.") return end
+        local ok, why = ns.RaidLookupClass(who)
+        ns.Print(ok and ("looking up " .. Pretty(who) .. " with /who...") or why)
     elseif verb == "hr" then
         local w = rest:lower()
         if w == "" then

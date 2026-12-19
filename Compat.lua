@@ -889,6 +889,70 @@ function api.GuildOnlineNames()
     return out
 end
 
+-- /who for one player by name (RaidInbox.lua's class lookup). The game
+-- only takes a who search from a click or a typed command, and at most
+-- one every few seconds. The results go to WHO_LIST_UPDATE; the game's own
+-- Who window is kept from opening for this one search. Returns true when
+-- the search went out, or false and why.
+local whoAt, whoMuted, whoUi = 0, nil, false
+function api.WhoAsk(name)
+    local f = C_FriendList
+    local send = (type(f) == "table" and f.SendWho) or _G.SendWho
+    if type(send) ~= "function" or type(name) ~= "string" or name == "" or name:find("[%s\"|]") then
+        return false, "this client has no /who for addons."
+    end
+    if GetTime() - whoAt < 5 then return false, "the game allows one /who every few seconds. Try again in a moment." end
+    whoAt = GetTime()
+    local frame = _G.FriendsFrame
+    if not whoMuted and type(frame) == "table" and frame.IsEventRegistered and frame.UnregisterEvent then
+        local okR, reg = pcall(frame.IsEventRegistered, frame, "WHO_LIST_UPDATE")
+        if okR and reg == true and pcall(frame.UnregisterEvent, frame, "WHO_LIST_UPDATE") then whoMuted = frame end
+    end
+    local toUi = (type(f) == "table" and f.SetWhoToUi) or _G.SetWhoToUI
+    if type(toUi) == "function" then whoUi = pcall(toUi, true) end
+    local ok = pcall(send, "n-\"" .. name .. "\"")
+    if not ok then
+        api.WhoEnd()
+        return false, "the game refused the /who search."
+    end
+    return true
+end
+
+-- Put the game's Who window back the way it was (after the answer, or a timeout).
+function api.WhoEnd()
+    if whoMuted then
+        pcall(whoMuted.RegisterEvent, whoMuted, "WHO_LIST_UPDATE")
+        whoMuted = nil
+    end
+    if whoUi then
+        local f = C_FriendList
+        local toUi = (type(f) == "table" and f.SetWhoToUi) or _G.SetWhoToUI
+        if type(toUi) == "function" then pcall(toUi, false) end
+        whoUi = false
+    end
+end
+
+-- The last who search's results: { { name =, class = "MAGE", className = "Mage" }, ... }.
+function api.WhoResults()
+    local out = {}
+    local f = C_FriendList
+    local count = (type(f) == "table" and f.GetNumWhoResults) or _G.GetNumWhoResults
+    local info = (type(f) == "table" and f.GetWhoInfo) or _G.GetWhoInfo
+    if type(count) ~= "function" or type(info) ~= "function" then return out end
+    local ok, n = pcall(count)
+    if not ok or api.IsSecret(n) or type(n) ~= "number" then return out end
+    for i = 1, math.min(n, 50) do
+        local ok2, a, _, _, _, className, _, classFile = pcall(info, i)
+        if ok2 and type(a) == "table" then
+            a, className, classFile = a.fullName, a.classStr, a.filename
+        end
+        if ok2 and type(a) == "string" and not api.IsSecret(a) and type(classFile) == "string" and not api.IsSecret(classFile) then
+            out[#out + 1] = { name = a, class = classFile, className = type(className) == "string" and className or nil }
+        end
+    end
+    return out
+end
+
 -- True if your group is a raid (unknown: guessed from the raid size).
 function api.InRaid()
     local inRaid = GroupCall(IsInRaid)

@@ -1049,9 +1049,9 @@ characters in, or straight away from your other account once linked.
     and **Archived** sit under the groups (red dot = declined). **Invite
     all** invites everyone marked Coming who isn't in your group yet, one
     invite each per click; a party holds 5, so make it a raid and click
-    again for the rest. Dragging only changes the plan. Each box has a tag when a group has Windfury (a Shaman with tanks or
-    melee) or a Shadow Priest with its healers, and an amber one when it
-    lacks them. **Fill groups** places everyone in the raid or coming who
+    again for the rest. Dragging only changes the plan. Names show first and last name when the addon has seen it (the raid, a whisper, a saved conversation, /who); `/poogey raid names` fills them in again and `/poogey raid name Kick Puncherr` types one in. Right-click a player for **Set class** (works for someone offline) or **Look up class (/who)**, one search per click for someone online; the role is the letter on their slot. Both the class and the full name are on your screen only. Each box has three small icons for the buffs that only reach their own group on WoW Forever: Shadow Priest (Vampiric Embrace and their Spirit buff), Paladin (Devotion, Retribution or Concentration Aura) and Resto Shaman (Mana Tide Totem), lit when the group has one (a Shaman with tanks or
+    melee no longer needs to share a group: totems reach the raid), grey when it
+    doesn't. **Fill groups** places everyone in the raid or coming who
     has no group: tanks and melee together with a Shaman, healers together
     with a Shadow Priest, Hunters in the melee groups' gaps, casters in
     the rest (Shift-click starts over). It goes by the roles on the
@@ -1429,7 +1429,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
-| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `class <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
