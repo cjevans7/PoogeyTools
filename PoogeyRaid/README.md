@@ -93,7 +93,7 @@ in chat.
   A spec works too (`need resto shaman`); it counts as here when someone of
   that class in the raid has the matching role on the roster.
   Or the **Classes** buttons on Setup (right-click one for a spec), which also count each class in the
-  raid; the line under them lists raid buffs nobody there brings.
+  raid; the icons under them light up for each raid buff whose class is there.
 - Raid groups: Setup shows the planned raid groups as boxes like the
   game's raid page (drag a player to another group, or onto someone to
   swap; click the letter on a slot for their role). **Fill

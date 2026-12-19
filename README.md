@@ -1032,8 +1032,8 @@ characters in, or straight away from your other account once linked.
     damage, any of the class counts. On the
     Setup view: the **Classes** buttons show how many of each class are in
     the raid now; click one to ask for it (gold = asked), right-click it
-    to choose a spec. The line under
-    them lists the raid buffs nobody in the raid brings: Fortitude
+    to choose a spec. The icons under
+    them are the raid buffs, lit when the class is in the raid, grey when not (hover for which): Fortitude
     (Priest), Intellect (Mage), Mark of the Wild (Druid), Blessings
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have

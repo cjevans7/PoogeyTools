@@ -1952,27 +1952,40 @@ local function BuildRoster()
         b.asked:Hide()
         plan.classes[c.token] = b
     end
+    -- Raid buffs: one icon per class that brings one, lit when that class
+    -- is in the raid, grey when it isn't. Hover says which buff and class.
     plan.buffs = CreateFrame("Frame", nil, plan)
     plan.buffs:SetPoint("TOPLEFT", 8, -254)
     plan.buffs:SetSize(RIGHT_W - 16, 38)
-    plan.buffs:EnableMouse(true)
-    plan.buffs.text = Label(plan.buffs)
-    plan.buffs.text:SetAllPoints()
-    plan.buffs.text:SetJustifyV("TOP")
-    if plan.buffs.text.SetWordWrap then plan.buffs.text:SetWordWrap(true) end
-    Tip(plan.buffs, function()
-        local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
-        if not prog then return nil end
-        local lines = { "Raid buffs", "Worked out from the classes in the raid now, not from the buffs on anyone." }
+    plan.buffs.icons = {}
+    do
+        local ICONS = { PRIEST = "Spell_Holy_WordFortitude", MAGE = "Spell_Holy_MagicalSentry", DRUID = "Spell_Nature_Regeneration",
+            PALADIN = "Spell_Holy_FistOfJustice", SHAMAN = "Spell_Nature_Windfury", WARRIOR = "Ability_Warrior_BattleShout",
+            WARLOCK = "INV_Stone_04" }
+        local n = 0
         for _, c in ipairs(ns.RAID_CLASSES or {}) do
             if c.buff then
-                local n = prog.classes[c.token] or 0
-                lines[#lines + 1] = (n > 0 and "|cff40ff40" or "|cffffa000") .. c.buff .. "|r: "
-                    .. (n > 0 and (n .. " " .. c.name) or ("no " .. c.name))
+                local ic = CreateFrame("Frame", nil, plan.buffs)
+                ic:SetSize(26, 26)
+                ic:SetPoint("TOPLEFT", n * 31, -2)
+                ic:EnableMouse(true)
+                ic.tex = ic:CreateTexture(nil, "ARTWORK")
+                ic.tex:SetAllPoints()
+                ic.tex:SetTexture("Interface\\Icons\\" .. (ICONS[c.token] or "INV_Misc_QuestionMark"))
+                ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                ic.class = c
+                Tip(ic, function(self)
+                    local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
+                    local here = prog and prog.classes[self.class.token] or 0
+                    return { self.class.buff, here > 0 and ("|cff40ff40In the raid:|r " .. here .. " " .. self.class.name .. ".")
+                        or ("|cffffa000Missing:|r no " .. self.class.name .. " in the raid yet."),
+                        "|cff888888Goes by the classes in the raid now, not by the buffs on anyone.|r" }
+                end)
+                plan.buffs.icons[c.token] = ic
+                n = n + 1
             end
         end
-        return lines
-    end)
+    end
     plan.endBtn = Button(plan, "End plan", 120, function(self)
         local p = ns.RaidPlan()
         if not p then return end
@@ -2344,10 +2357,12 @@ local function DrawRoster(p)
         b:SetText(ns.ClassColored(b.class.name, token) .. (here > 0 and (" " .. here) or " |cff8080800|r"))
         b.asked:SetShown((prog and prog.askedAny and prog.askedAny[token]) and true or false)
     end
-    local miss = {}
-    for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short end
-    plan.buffs.text:SetText(#miss > 0 and ("|cffffa000No buff from:|r " .. table.concat(miss, ", "))
-        or "|cff40ff40Every raid buff has its class here.|r")
+    for token, ic in pairs(plan.buffs.icons) do
+        local here = (prog and prog.classes and prog.classes[token] or 0) > 0
+        if ic.tex.SetDesaturated then ic.tex:SetDesaturated(not here) end
+        ic.tex:SetVertexColor(here and 1 or 0.45, here and 1 or 0.45, here and 1 or 0.45)
+        ic:SetAlpha(here and 1 or 0.6)
+    end
     local sr = tonumber(p.sr)   -- nothing picked yet: none lit, nothing about loot in the ad
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
     local btn = plan.endBtn
