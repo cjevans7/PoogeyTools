@@ -959,8 +959,11 @@ characters in, or straight away from your other account once linked.
     puts it in the box to edit first, right-click changes the wording).
     The line beside the name says **Only you see this** or **Your crew
     reads this**: only recruiting conversations are shared. These whispers
-    are kept for 2 hours on the character that had them, and not while
-    you're clocked in.
+    are kept for 2 hours on the character that had them. While a raid
+    plan is on, anyone who whispers you shows here, also while you're
+    clocked in; only customers who asked for an enchant and whispers that
+    name one are left out. Players have a first and last name here: the
+    list shows the first name.
   - The **Messages** card on Roster holds the **Ad**, **Offer** and **Ask
     to join** wording. **Edit** (or a click on the words) opens the box
     with the current words in it; **Save** or Enter keeps them for the
@@ -987,8 +990,9 @@ characters in, or straight away from your other account once linked.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
   - `sr 0|1|2|3`: soft reserves each for loot (0 = plain main spec over off
-    spec). On the Roster view these are the None / 1 SR / 2 SR / 3 SR
-    buttons. The ad made from the plan says "2 SR". Every PC in the crew
+    spec). On the Roster view these are the 1 SR / 2 SR / 3 SR / MS>OS
+    buttons. The ad made from the plan says "2 SR", or "MS>OS" once you
+    pick that. Every PC in the crew
     needs this version before 3 works on Loot.
   - `hr <text>`: hard reserves for the ad, in your own words (`hr clear`
     = none). The ad made from the plan says "HR: " and your words. On the
@@ -1089,8 +1093,8 @@ characters in, or straight away from your other account once linked.
     opens that boss's **Items** list straight away; or click
     the item box and Shift-click an item, or type part of the item's
     name in the box), pick a **Player**, then
-    **Reserve** (soft reserve; how many each player gets is the None / 1
-    SR / 2 SR / 3 SR choice on Roster) or **Hard reserve** (that player only,
+    **Reserve** (soft reserve; how many each player gets is the 1 SR /
+    2 SR / 3 SR / MS>OS choice on Roster) or **Hard reserve** (that player only,
     nobody rolls). Items show by name in their quality colour; point at
     a line for the item's tooltip.
     - **Take !sr** lets players in your group or marked Coming whisper

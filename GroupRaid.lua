@@ -1684,13 +1684,13 @@ local function BuildRoster()
     ll:SetText("Reserves")
     plan.loot = {}
     local lx = 62
-    for n = 0, 3 do
-        local b = Button(plan, n == 0 and "None" or (n .. " SR"), n == 0 and 46 or 38, function() ns.RaidPlanSet({ sr = n }) end,
-            { "Soft reserves per person", n == 0 and "None: plain main spec over off spec (/roll 100 main, /roll 99 off). Nothing about reserves goes in the ad."
+    for _, n in ipairs({ 1, 2, 3, 0 }) do
+        local b = Button(plan, n == 0 and "MS>OS" or (n .. " SR"), n == 0 and 52 or 36, function() ns.RaidPlanSet({ sr = n }) end,
+            { n == 0 and "Main spec over off spec" or "Soft reserves per person", n == 0 and "No soft reserves: plain main spec over off spec (/roll 100 main, /roll 99 off). The ad made from the plan says \"MS>OS\"."
                 or (n .. " soft reserve" .. (n > 1 and "s" or "") .. " each. The ad made from the plan says \"" .. n .. " SR\"."),
                 n == 3 and "Every PC in the crew needs this update before 3 works on Loot." or nil })
         b:SetPoint("TOPLEFT", lx, -70)
-        lx = lx + (n == 0 and 49 or 41)
+        lx = lx + 38
         plan.loot[n] = b
     end
     -- Hard reserves for the ad: plain words, as typed.
@@ -2250,7 +2250,7 @@ local function DrawRoster(p)
     for _, c in ipairs(prog and prog.missing or {}) do miss[#miss + 1] = c.short end
     plan.buffs.text:SetText(#miss > 0 and ("|cffffa000No buff from:|r " .. table.concat(miss, ", "))
         or "|cff40ff40Every raid buff has its class here.|r")
-    local sr = tonumber(p.sr) or 0
+    local sr = tonumber(p.sr)   -- nothing picked yet: none lit, nothing about loot in the ad
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
     local btn = plan.endBtn
     local armed = btn.armed and btn.plan == p and btn.guest == guest and GetTime() - btn.armed < 5

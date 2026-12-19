@@ -8,9 +8,10 @@
 --   * they whisper you while a raid plan is on, or after you whispered them
 --     from a Raid Builder button (Find people, Whispers, Roster),
 --   * and every later line to or from someone already in the inbox.
--- Left out: your own characters, Trade customers, enchant whispers and
--- anything while you're clocked in (ns.CrewSkip), saved crew mates, loot
--- reserve whispers and [TEST] players.
+-- Left out: your own characters, a Trade customer who asked for an
+-- enchant, whispers that name one (ns.CrewSkip), saved crew mates, loot
+-- reserve whispers and [TEST] players. Being clocked in doesn't hide a
+-- whisper here: you can recruit and enchant at once.
 --
 -- Saved in the crew store (new optional field, no migration):
 --   inbox = { [playerKey] = { n = "Name", c = your character's key (only
@@ -124,7 +125,7 @@ local function Note(dir, name, text)
     local open = opened[k] ~= nil and time() - opened[k] < OPEN_TIME
     if not row and not open then
         if ns.CrewIsSaved and ns.CrewIsSaved(name) then return end
-        if ns.CrewSkip and ns.CrewSkip(name, text) then return end
+        if ns.CrewSkip and ns.CrewSkip(name, text, true) then return end
         -- "manual" is any whisper you typed in normal chat: not Raid Builder's.
         local kind = ns.CrewMyKind and ns.CrewMyKind(name)
         local contacted = (ns.GroupContact and ns.GroupContact(name)) or (kind ~= nil and kind ~= "manual")

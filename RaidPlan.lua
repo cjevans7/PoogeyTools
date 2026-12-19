@@ -1650,8 +1650,9 @@ local function AdText(p)
         .. (#need > 0 and (", need " .. table.concat(need, ", ")) or "")
         .. (#lf > 0 and (", LF " .. table.concat(lf, ", ")) or "")
     -- Loot rules: "2 SR" (soft reserves each) and the crew's hard reserves, as typed.
-    local sr = tonumber(p.sr) or 0
-    text = text .. (sr > 0 and (", " .. sr .. " SR") or "")
+    -- MS>OS is said only once someone picked it (sr 0); a plan nobody set says nothing.
+    local sr = tonumber(p.sr)
+    text = text .. ((sr and sr > 0) and (", " .. sr .. " SR") or (sr == 0 and ", MS>OS" or ""))
     local tail = (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Whisper me!"
     -- The HR text gives way first when the line is full, never the ending.
     local hr = strtrim(CutText(HrText(p.hr), math.max(0, 255 - #text - #tail - 6)))

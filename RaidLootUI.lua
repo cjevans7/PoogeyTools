@@ -439,7 +439,7 @@ local function Reserves()
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
     ui.srPlayer:SetText(player or "Pick player")
     local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
-    local off = limit == 0 and "this raid has no soft reserves. Choose 1, 2 or 3 SR on Roster."
+    local off = limit == 0 and "this raid has no soft reserves. Choose 1 SR, 2 SR or 3 SR on Roster."
     local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
     Able("reserve", rolling or locked or off)
     Able("hard", rolling or locked)

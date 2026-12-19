@@ -1828,19 +1828,27 @@ end
 -- Whispers that aren't about building a group stay private: anything to
 -- your own characters, your linked account, Trade customers, enchant
 -- whispers, and everything while you're clocked in.
-function ns.CrewSkip(name, text)
+-- private: asked for your own Whispers inbox (RaidInbox.lua), which nobody
+-- else reads. Being clocked in or an old customer doesn't hide a whisper
+-- there: only your own characters, a customer who asked for an enchant
+-- and whispers that name one do.
+function ns.CrewSkip(name, text, private)
     local short = Short(name)
     if not short then return true end
-    if ns.GphActive and ns.GphActive() then return true end
+    if not private and ns.GphActive and ns.GphActive() then return true end
     if ns.SyncOnline and ns.SyncOnline[short] then return true end
     if ns.db and type(ns.db.chars) == "table" then
         for _, c in pairs(ns.db.chars) do
             if type(c) == "table" and c.name == short then return true end
         end
     end
-    if ns.TradeStageOf and ns.TradeStageOf(short) then return true end
-    if ns.TradeClosedRecently and ns.TradeClosedRecently(short) then return true end
-    if ns.RegularTag and ns.RegularTag(short) then return true end
+    if not private then
+        -- (While clocked in, Trade makes a "new" row for every stranger who
+        -- whispers, so a row by itself says nothing in private mode.)
+        if ns.TradeStageOf and ns.TradeStageOf(short) then return true end
+        if ns.TradeClosedRecently and ns.TradeClosedRecently(short) then return true end
+        if ns.RegularTag and ns.RegularTag(short) then return true end
+    end
     if ns.TradeWantsFor then
         local wants = ns.TradeWantsFor(short)
         if type(wants) == "table" and #wants > 0 then return true end
