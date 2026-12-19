@@ -1060,7 +1060,7 @@ characters in, or straight away from your other account once linked.
     to choose a spec. The icons under
     them are the raid buffs, lit when the class is in the raid, grey when not (hover for which): Fortitude
     (Priest), Intellect (Mage), Mark of the Wild (Druid), Blessings
-    (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
+    (Paladin, with a count such as 2/4: one blessing per Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have
     on them, and counts people marked Coming once their class is known.
   - **Raid groups.** While a plan is on, the Setup view is the planned

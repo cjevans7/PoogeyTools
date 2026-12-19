@@ -2387,12 +2387,21 @@ local function BuildRoster()
                 ic.tex:SetTexture("Interface\\Icons\\" .. (ICONS[c.token] or "INV_Misc_QuestionMark"))
                 ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                 ic.class = c
+                if c.token == "PALADIN" then
+                    ic.count = Label(ic, "GameFontHighlightSmall")
+                    ic.count:SetPoint("BOTTOM", 0, -11)
+                end
                 Tip(ic, function(self)
                     local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
                     local here = prog and prog.classes[self.class.token] or 0
-                    return { self.class.buff, here > 0 and ("|cff40ff40In the raid or coming:|r " .. here .. " " .. self.class.name .. ".")
+                    local lines = { self.class.buff, here > 0 and ("|cff40ff40In the raid or coming:|r " .. here .. " " .. self.class.name .. ".")
                         or ("|cffffa000Missing:|r no " .. self.class.name .. " in the raid or coming."),
                         "|cff888888Goes by the class of everyone in the raid or marked Coming, not by the buffs on anyone.|r" }
+                    if self.count then
+                        table.insert(lines, 3, "Each Paladin keeps up one blessing: " .. math.min(here, 4) .. " of 4 covered (Kings, Might, Wisdom, Light)"
+                            .. (here < 4 and (", so " .. (4 - here) .. " more Paladin" .. (4 - here > 1 and "s" or "") .. " for all four.") or "."))
+                    end
+                    return lines
                 end)
                 plan.buffs.icons[c.token] = ic
                 n = n + 1
@@ -2844,6 +2853,11 @@ local function DrawRoster(p)
         if ic.tex.SetDesaturated then ic.tex:SetDesaturated(not here) end
         ic.tex:SetVertexColor(here and 1 or 0.45, here and 1 or 0.45, here and 1 or 0.45)
         ic:SetAlpha(here and 1 or 0.6)
+        -- Blessings: one per Paladin, so the icon says how many of the four are covered.
+        if ic.count then
+            local pal = prog and prog.classes and prog.classes[token] or 0
+            ic.count:SetText((pal >= 4 and "|cff40ff40" or "|cffffa000") .. math.min(pal, 4) .. "/4|r")
+        end
     end
     local sr = tonumber(p.sr)   -- nothing picked yet: none lit, nothing about loot in the ad
     for cnt, b in pairs(plan.loot) do ns.Skin.SetSelected(b, cnt == sr) end
