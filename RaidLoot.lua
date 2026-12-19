@@ -714,6 +714,7 @@ local function OnDrops(_, _, text, saved, peer)
             if Beats(rev, at, by, old) and (old or free) then
                 local d = old or {}
                 local was, wasWinner = d.result, d.winner
+                local wasText = was and L.Outcome(d)
                 d.u, d.item, d.boss, d.result, d.winner = u, item, boss, result, result == "Award" and winner or nil
                 d.roll, d.max, d.at, d.by, d.rev = result and roll or nil, result and max or nil, at, by, rev
                 if not old then run.drops[free] = d end
@@ -722,6 +723,8 @@ local function OnDrops(_, _, text, saved, peer)
                 if active and active.run == run and run.drops[active.i] == d and d.result then
                     active = nil
                     ns.Print((by or "A crew mate") .. " saved a result for Drop " .. num .. " (" .. L.Label(item) .. "). Your roll on it was stopped.")
+                elseif was and not d.result then
+                    ns.Print((by or "A crew mate") .. " reopened Drop " .. num .. " (" .. L.Label(item) .. "). It was: " .. wasText .. ". It is back on Drops & rolls.")
                 elseif was and (was ~= d.result or wasWinner ~= d.winner) then
                     ns.Print((by or "A crew mate") .. " changed the result of Drop " .. num .. " (" .. L.Label(item) .. "). Check History.")
                 end
@@ -1548,6 +1551,32 @@ function L.Confirm(q)
     Changed()
     if demo then return true, "Practice result saved. Nothing was sent." end
     return true, "Saved. " .. (L.CrewOnline() > 0 and "Your crew gets it in a few seconds." or "No crew mates are online to get it.")
+end
+
+-- What a saved result says, as History shows it.
+function L.Outcome(d)
+    if d.result == "Award" then return "Won by " .. (d.winner or "?") end
+    return d.result == "DE" and "Disenchanted" or d.result or "No result yet"
+end
+-- Reopen: take a saved result off a drop, so it can be rolled or given
+-- again. Travels as the same drop record with no result and one more
+-- change, which every build already takes. q = { run, i, d, rev } as it
+-- was when the user clicked: anything changed since, and nothing happens.
+function L.Reopen(q)
+    local run, d = q.run, q.d
+    if not Writable(run) then return nil, "Only the raid plan that is running can be changed." end
+    if L.Active(run) then return nil, "Stop the roll that is running first." end
+    if run.drops[q.i] ~= d or not d.result or (d.rev or 0) ~= q.rev then
+        return nil, "Something changed since you clicked. Check the drop and try again."
+    end
+    local was = L.Outcome(d)
+    d.result, d.winner, d.roll, d.max = nil, nil, nil, nil
+    d.at, d.by, d.rev = time(), Me(), math.min((d.rev or 0) + 1, MAX_REV)
+    if d.u then Mark(run, d.u) end
+    Changed()
+    if demo then return true, "Practice drop reopened (it was: " .. was .. "). Nothing was sent." end
+    return true, "Drop " .. q.i .. " is open again (it was: " .. was .. "). "
+        .. (L.CrewOnline() > 0 and "Your crew gets it in a few seconds." or "No crew mates are online to get it.")
 end
 
 function L.Demo() return demo ~= nil end

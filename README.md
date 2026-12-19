@@ -1132,12 +1132,12 @@ characters in, or straight away from your other account once linked.
     roll chat missed under **Missed roll** (pick the **Player** first) before the three minutes end. Outside a roll, pick a
     **Player** and click **Award** to give it without a roll;
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
-    first, and a saved result can't be changed. If a crew mate saves a
+    first. A wrong saved result can be taken off again with **Reopen** on History. If a crew mate saves a
     result for the drop you are rolling on, your roll stops and chat says
     so. If a crew mate already added the same drop, Add drop tells you
     once; click it again if a second one really dropped.
   - **History:** every drop and result for the last ten raids, with a
-    search box and who saved each result. A crew mate who was offline
+    search box and who saved each result. For the raid that is running, **Reopen** on a line takes its saved result off again for the whole crew (it asks first, stop any running roll before): the drop goes back to **Drops & rolls** to roll or give again, and chat tells your crew who reopened it and what the result was. It doesn't take the item back, and an ended raid can't be reopened. **Select** on a line with no result jumps to that drop. A crew mate who was offline
     catches up by themselves when they come back; **Sync with crew**
     compares lists right away if one looks behind.
   - **Import / Export:** paste soft reserves from a sheet, one per line
@@ -1428,7 +1428,7 @@ has new ones; it never deletes anything from BugSack.
 - Raid loot: if a roll starts too soon after another post, it still
   takes rolls. Wait four seconds between posts and click **Announce**
   to retry. **Lock** or **Unlock** clicked within four seconds of
-  another post still changes the lock but isn't announced. A saved result can't be changed. Changes travel only
+  another post still changes the lock but isn't announced. A saved result can only be changed by reopening it on History while the plan is running. Changes travel only
   between crew mates who are online (in your group with the addon, or added by each other); someone your
   friend saved but you didn't gets your changes through that friend, the next time that friend's list syncs.
   When the plan is ended or switched to another raid, the loot screen

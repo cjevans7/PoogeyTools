@@ -48,7 +48,7 @@ Main areas (one line each; README has the detail):
   Crew settings from `ns.CrewSettingsList`). Shared files must use
   `ns.CREW_CMD`/`RAID_CMD`/`LOOT_CMD`/`CREW_SETTINGS_HINT`, never a
   hard-coded `/poogey`. Its Loot view keeps reserves, drops, rolls and a
-  ten-raid history in `ns.db.raidLoot`. Every crew mate can edit (saved,
+  ten-raid history in `ns.db.raidLoot`. A saved result can be reopened (`L.Reopen`: the same D2 record with no result and one more `rev`, so older builds take it). Every crew mate can edit (saved,
   or a group member running the addon: Crew.lua passes `saved` and `peer`
   to handlers; RaidPlan.lua guards what a peer may do to the plan);
   records travel as crew messages S2 (reserves), D2 (drops) and D0 (a

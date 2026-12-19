@@ -13,9 +13,24 @@ end
 -- one that loaded last doesn't answer for the other.
 local POPUP = ns.POOGEY_RAID and "POOGEYRAID_LOOT_RESULT" or "POOGEYTOOLS_LOOT_RESULT"
 StaticPopupDialogs[POPUP] = {
-    text = "%s\n\nSave this result? It can't be changed later. This does not move the item.",
+    text = "%s\n\nSave this result? This does not move the item. If it turns out wrong, Reopen it on History.",
     button1 = "Save", button2 = "Cancel", timeout = 0, whileDead = 1, hideOnEscape = true, preferredIndex = 3,
     OnAccept = ns.Safe(function(_, decision) Say(L.Confirm(decision)) end),
+}
+-- Reopen (History): takes a saved result off again. On yes, straight to
+-- Drops & rolls with that drop selected.
+local REOPEN = ns.POOGEY_RAID and "POOGEYRAID_LOOT_REOPEN" or "POOGEYTOOLS_LOOT_REOPEN"
+StaticPopupDialogs[REOPEN] = {
+    text = "%s\n\nReopen this drop? Its result is removed for your whole crew and it goes back to Drops & rolls, to roll or give again. This does not take the item back, and nothing is posted in chat.",
+    button1 = "Reopen", button2 = "Cancel", timeout = 0, whileDead = 1, hideOnEscape = true, preferredIndex = 3,
+    OnAccept = ns.Safe(function(_, q)
+        local ok, msg = L.Reopen(q)
+        if ok then
+            page, picked, player = "drops", q.i, nil
+            if ui then ui.scroll:SetVerticalScroll(0) end
+        end
+        Say(ok, msg)
+    end),
 }
 local function Confirm(result)
     local q, why = L.Decision(run, picked, result, player)
@@ -507,7 +522,7 @@ local function NextStep(a, leaders, names, mode, blocked)
     elseif first then
         local lead = first .. " leads with " .. tostring(a.rolls[first] and a.rolls[first].roll) .. ". "
         if demo then return lead .. "Click Award to save it in practice History." end
-        -- A saved result can't be changed: no nudge to award while rolls still come in.
+        -- No nudge to award while rolls still come in: undoing it takes a Reopen.
         return lead .. (a.closed and "Rolling is closed: click Award to save it." or "Wait for the other rolls, then click Award.")
     elseif a.closed then
         return "Nobody rolled. Click Disenchant or Unclaimed, or Stop roll to give it by hand."
@@ -597,6 +612,7 @@ local function Drops()
     if #pending == 0 then
         if L.Demo() then Row("See History for results. Pick a boss and item, then click Add drop to practice again.")
         else Row("Click Last loot for what just dropped, or pick a boss and an item above. Then click Add drop.") end
+        if #L.Drops(run) > 0 then Row("Saved a wrong result? Reopen it on History.") end
     end
 end
 
@@ -607,14 +623,31 @@ local function History()
     local count = 0
     for _, i in ipairs(L.Drops(history)) do
         local d = history.drops[i]
-        local outcome = d.result == "DE" and "Disenchanted" or d.result or "No result yet"
-        if d.result == "Award" then outcome = "Won by " .. (d.winner or "?") end
+        local outcome = L.Outcome(d)
         if d.roll and d.max then outcome = outcome .. " (rolled " .. d.roll .. (d.max == 99 and ", off spec" or "") .. ")" end
         local text = DropText(i, d) .. "    " .. outcome
-        if d.result and d.by then text = text .. "   |cff888888saved by " .. d.by .. "|r" end
+        if d.result and d.by then text = text .. "   |cff888888saved by " .. d.by .. "|r"
+        -- A drop is added with one change; an open one with more was reopened.
+        elseif not d.result and d.by and (tonumber(d.rev) or 0) > 1 then text = text .. "   |cff888888reopened by " .. d.by .. "|r" end
         if (DropText(i, d, true) .. " " .. outcome):lower():find(filter, 1, true) then
             count = count + 1
-            Row(text, nil, nil, nil, nil, d.item)
+            if not (edit and history == run) then
+                Row(text, nil, nil, nil, nil, d.item)   -- an ended raid, or you can only look
+            elseif d.result then
+                Row(text, "Reopen", function()
+                    if L.Active(run) then ns.Print("Stop the roll that is running first."); return end
+                    local q = { run = run, i = i, d = d, rev = d.rev or 0 }
+                    if not StaticPopup_Show(REOPEN, DropText(i, d, true) .. "\n" .. outcome, nil, q) then
+                        ns.Print("The game couldn't show the question right now. Close other popups and click again.")
+                    end
+                end, "Saved the wrong result? Take it off again, so the drop can be rolled or given again on Drops & rolls. Asks first. Your whole crew gets the change. Nothing is posted in chat.", d, d.item)
+            else
+                Row(text, "Select", function()
+                    if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
+                    page, picked, player = "drops", i, nil
+                    ui.scroll:SetVerticalScroll(0)
+                end, "Go to Drops & rolls with this drop selected, to roll on it or save its result.", d, d.item)
+            end
         end
     end
     ui.count:SetText(count .. " drops")

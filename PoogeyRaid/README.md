@@ -49,7 +49,9 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
 Under **Drops & rolls** the **Next:** line at the top of the list says
 what to click, and a greyed-out button says why in its tooltip.
 In a real group **Start roll** and **Reroll** post the item and rules in
-raid or party chat. **Announce** repeats the request. Enter missed rolls
+raid or party chat. **Announce** repeats the request. **Stop roll** then
+**Start roll** rolls again, and **Reopen** on **History** takes a wrongly
+saved result off so the drop can be rolled again. Enter missed rolls
 within three minutes. **Lock** and **Unlock** announce reserve changes.
 After unlocking, click **Take !sr** to collect picks again.
 
