@@ -516,12 +516,14 @@ local function BuildStrip()
         end
         lines[#lines + 1] = ns.RaidGuest(ns.RaidPlan()) and "Posts the suggested ad once. Only saved crew can edit it."
             or "Posts once per click. Change the words on Setup."
+        lines[#lines + 1] = "|cff999999The line underneath says who posted last and whose turn is next: you and your connected "
+            .. "crew take turns, so the ad comes from different names. It's only a hint; you can post any time.|r"
         return lines
     end, nil, BIG)
     strip.post:SetPoint("TOPRIGHT", -8, -4)
     strip.turn = Label(strip)
     strip.turn:SetPoint("TOPRIGHT", -8, -28)
-    strip.turn:SetWidth(170)
+    strip.turn:SetWidth(250)
     strip.turn:SetJustifyH("RIGHT")
 end
 
@@ -546,12 +548,19 @@ local function DrawStrip(p, prog)
         end
     end
     local info = ns.RaidAdInfo()
+    -- Who posted the ad last, then whose turn is next (you and your
+    -- connected crew take turns; alone, it's just when you last posted).
+    local last = (info and info.at) and (((info.by and IsMe(info.by)) and "You" or (info.by or "?")) .. " posted " .. Age(info.at)) or nil
+    local nextUp = prog.myTurn and "your turn" or ((prog.turnName or "?") .. "'s turn")
+    local alone = prog.myTurn and (not info or not info.at or (info.by and IsMe(info.by)))
     if info and info.mateRecent then
-        strip.turn:SetText("|cff999999" .. (info.by or "?") .. " posted " .. Age(info.at) .. "|r")
-    elseif prog.myTurn then
-        strip.turn:SetText("|cff40ff40Your turn to post the ad|r")
+        strip.turn:SetText("|cffffa000" .. last .. ": wait a bit|r")
+    elseif not last then
+        strip.turn:SetText(prog.myTurn and "|cff40ff40Ad not posted yet|r" or ("|cff999999Ad not posted yet: " .. nextUp .. "|r"))
+    elseif alone then
+        strip.turn:SetText("|cff999999" .. last .. "|r")
     else
-        strip.turn:SetText("|cff999999" .. (prog.turnName or "?") .. "'s turn to post|r")
+        strip.turn:SetText((prog.myTurn and "|cff40ff40" or "|cff999999") .. last .. ": " .. nextUp .. "|r")
     end
     local armed = strip.post.armed and GetTime() - strip.post.armed < 5
     strip.post:SetText(armed and "|cffffa000Post anyway?|r" or (info and info.mateRecent and "|cffffa000Post ad|r" or "Post ad"))
