@@ -386,6 +386,58 @@ function ns.RaidArrange()
     return moved, left
 end
 
+-- One player, right after you dragged them to a planned group on Setup:
+-- if they're in the raid and you may move people, their real group
+-- follows (a free place, the player they were dropped on, or someone in
+-- that group who is planned elsewhere). Only from that drag, one move per
+-- drag. Quietly does nothing when you can't move people (not in a raid,
+-- not leader or assistant, in combat): the plan still changed, and Move
+-- raid sorts the rest. Returns true when a move went out.
+function ns.RaidMoveNow(name, to, other)
+    to = tonumber(to)
+    local api = ns.API
+    if blocked or not to or to < 1 or to > 8 or not (ns.RaidPlan and ns.RaidPlan()) then return false end
+    if not (api.InRaid and api.InRaid() and api.CanArrangeRaid and api.CanArrangeRaid()) then return false end
+    if api.InCombat and api.InCombat() then return false end
+    local units = api.RaidUnits()
+    local u, v, inTo = nil, nil, 0
+    local k, ok2 = Key(name), other and Key(other) or nil
+    for _, x in ipairs(units) do
+        local xk = Key(x.name)
+        if xk and xk == k then u = x elseif xk and xk == ok2 then v = x end
+        if x.sub == to then inTo = inTo + 1 end
+    end
+    if not u or u.sub == to then return false end
+    if not (v and v.sub == to) then
+        v = nil
+        if inTo >= 5 then
+            -- Full in the real raid: swap with someone there who is planned elsewhere.
+            local want = {}
+            for _, e in ipairs(ns.RaidRoster()) do
+                local ek = Key(e.name)
+                if ek then want[ek] = e.sub or 0 end
+            end
+            for _, x in ipairs(units) do
+                if x ~= u and x.sub == to and want[Key(x.name) or ""] ~= to then
+                    if not v or want[Key(x.name) or ""] == u.sub then v = x end
+                end
+            end
+            if not v then
+                ns.Print("group " .. to .. " is full in the raid right now: the plan changed, " .. u.name .. " stays put until there's room.")
+                return false
+            end
+        end
+    end
+    local sent
+    if v then sent = api.SwapRaidMembers(u.index, v.index) else sent = api.MoveRaidMember(u.index, to) end
+    if blocked then return false end
+    if not sent then
+        ns.Print("the game wouldn't move " .. u.name .. ".")
+        return false
+    end
+    return true
+end
+
 -- The chat line for a Move raid result.
 function ns.RaidArrangeText(moved, left, again)
     if moved == 0 and left == 0 then return "the raid already matches the planned groups." end

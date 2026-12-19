@@ -1272,6 +1272,10 @@ do
     end
 
     -- The drag is over: drop = true puts the player where the mouse is.
+    -- People who came together get one colour each group of them (per draw).
+    local LINK_COLORS = { { 0.3, 0.8, 1 }, { 1, 0.5, 0.9 }, { 0.6, 1, 0.4 }, { 1, 0.6, 0.2 }, { 0.7, 0.6, 1 }, { 1, 1, 0.4 } }
+    local linkColor, linkCount = {}, 0
+
     local function Finish(drop)
         local d = drag
         if not d then return end
@@ -1306,6 +1310,8 @@ do
             ok, why = false, "group " .. to .. " is full. Drop on someone in it to swap places."
         end
         if not ok and why then ns.Print(why) end
+        -- In the raid already: their real group follows the drag (RaidGroups.lua).
+        if ok and to > 0 and ns.RaidMoveNow then ns.RaidMoveNow(d.name, to, ontoThere and onto or nil) end
         Acted()
     end
 
@@ -1378,6 +1384,12 @@ do
         s.bg = s:CreateTexture(nil, "BACKGROUND")
         s.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         s.bg:SetAllPoints()
+        s.link = s:CreateTexture(nil, "BORDER")
+        s.link:SetTexture("Interface\\Buttons\\WHITE8x8")
+        s.link:SetPoint("TOPLEFT", 0, -1)
+        s.link:SetPoint("BOTTOMLEFT", 0, 1)
+        s.link:SetWidth(3)
+        s.link:Hide()
         s:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         -- The role letter is its own small button: click to choose the role.
         s.roleBtn = CreateFrame("Button", nil, s)
@@ -1464,6 +1476,7 @@ do
             s.roleBtn:Hide()
             s.inv:Hide()
             s.bg:SetVertexColor(1, 1, 1, 0.025)
+            s.link:Hide()
             return
         end
         s.roleBtn:Show()
@@ -1495,6 +1508,19 @@ do
         end
         s.dot:Show()
         s.bg:SetVertexColor(1, 1, 1, 0.07)
+        -- Came together: the same coloured bar on the left of each of them.
+        if e.group and e.with then
+            local c = linkColor[e.group]
+            if not c then
+                linkCount = linkCount + 1
+                c = LINK_COLORS[(linkCount - 1) % #LINK_COLORS + 1]
+                linkColor[e.group] = c
+            end
+            s.link:SetVertexColor(c[1], c[2], c[3])
+            s.link:Show()
+        else
+            s.link:Hide()
+        end
     end
 
     local function Panel(parent)
@@ -1578,6 +1604,8 @@ do
     function grid.Draw(lay, declined, archived)
         local v = rosterView
         local content = v.content
+        for k in pairs(linkColor) do linkColor[k] = nil end
+        linkCount = 0
         for n = 1, lay.count do
             local box = boxes[n]
             if not box then
@@ -2025,9 +2053,9 @@ local function BuildRoster()
                 Tip(ic, function(self)
                     local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
                     local here = prog and prog.classes[self.class.token] or 0
-                    return { self.class.buff, here > 0 and ("|cff40ff40In the raid:|r " .. here .. " " .. self.class.name .. ".")
-                        or ("|cffffa000Missing:|r no " .. self.class.name .. " in the raid yet."),
-                        "|cff888888Goes by the classes in the raid now, not by the buffs on anyone.|r" }
+                    return { self.class.buff, here > 0 and ("|cff40ff40In the raid or coming:|r " .. here .. " " .. self.class.name .. ".")
+                        or ("|cffffa000Missing:|r no " .. self.class.name .. " in the raid or coming."),
+                        "|cff888888Goes by the class of everyone in the raid or marked Coming, not by the buffs on anyone.|r" }
                 end)
                 plan.buffs.icons[c.token] = ic
                 n = n + 1
