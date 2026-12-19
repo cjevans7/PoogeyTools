@@ -1250,25 +1250,19 @@ function api.GroupFinderSearch()
     end
     local wait = 10 - (GetTime() - finderSearchAt)
     if wait > 0 then return false, "the game allows a search every 10 seconds. Try again in " .. math.ceil(wait) .. "s." end
-    local browse = _G.LFGBrowseFrame
-    local open = "Open the game's Group Finder once and search there; Refresh then repeats that search."
-    if type(browse) ~= "table" or type(browse.CategoryDropdown) ~= "table" then return false, open end
-    local okC, category = pcall(function() return browse.CategoryDropdown:GetValue() end)
-    category = okC and tonumber(category) or nil
-    if not category or category <= 0 then return false, open end
-    local acts = type(browse.ActivityDropdown) == "table" and browse.ActivityDropdown.selectedValues or nil
-    if (type(acts) ~= "table" or #acts == 0) and type(_G.LFGUtil_GetFilteredActivities) == "function" then
-        local okA, list = pcall(_G.LFGUtil_GetFilteredActivities, category)
-        acts = okA and list or nil
+    -- The game's own Search Again button knows what is picked in its window.
+    local open = "Open the game's Group Finder window once, then Refresh repeats its search."
+    local rb, doSearch = _G.LFGBrowseFrameRefreshButton, _G.LFGBrowse_DoSearch
+    local ok, err
+    if type(rb) == "table" and type(rb.Click) == "function" then
+        finderSearchAt = GetTime()
+        ok, err = pcall(rb.Click, rb)
+    elseif type(doSearch) == "function" then
+        finderSearchAt = GetTime()
+        ok, err = pcall(doSearch)
+    else
+        return false, open
     end
-    if type(acts) ~= "table" or #acts == 0 then return false, open end
-    local langs
-    if type(L.GetLanguageSearchFilter) == "function" then
-        local okL, l = pcall(L.GetLanguageSearchFilter)
-        langs = okL and l or nil
-    end
-    finderSearchAt = GetTime()
-    local ok, err = pcall(L.Search, category, 0, 0, langs, false, nil, acts)
     if not ok then return false, "the game refused the search: " .. tostring(err) end
     return true
 end

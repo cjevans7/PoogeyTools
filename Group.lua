@@ -485,6 +485,7 @@ local function FinderChanged()
 end
 ns.On("LFG_LIST_SEARCH_RESULTS_RECEIVED", FinderChanged)
 ns.On("LFG_LIST_SEARCH_RESULT_UPDATED", FinderChanged)
+ns.On("PLAYER_ENTERING_WORLD", FinderChanged)   -- after a reload the game still holds its last results
 
 ---------------------------------------------------------------------------
 -- Your group: who fills which slot
@@ -1495,6 +1496,7 @@ local function Build(parent)
     end, "Change the whispers and the auto-invite switch.")
     panel.setupBtn:SetPoint("RIGHT", panel.clear, "LEFT", -4, 0)
     panel.refresh = Button(panel, "Refresh", 64, function()
+        RebuildFinder()   -- what the game's window already lists (the list starts empty after a reload)
         local ok, why = false, "this client has no Group Finder search for addons."
         if ns.API.GroupFinderSearch then ok, why = ns.API.GroupFinderSearch() end
         ns.Print(ok and "searching the Group Finder again..." or why)
