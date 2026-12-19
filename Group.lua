@@ -1030,13 +1030,13 @@ local MENU = {
       tip = function(p) return "Invite " .. Short(p.name) .. " to your group. (Ctrl-click the row does the same.)" end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.tank .. "Tank|r" end,
       run = function(p) SetRecruitRole(p, "tank") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a tank this session and update their role on the raid roster." end },
+      tip = function(p) return "Count " .. Short(p.name) .. " as a tank this session and update their role on the raid plan." end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.heal .. "Healer|r" end,
       run = function(p) SetRecruitRole(p, "heal") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a healer this session and update their role on the raid roster." end },
+      tip = function(p) return "Count " .. Short(p.name) .. " as a healer this session and update their role on the raid plan." end },
     { label = function() return "Their role: |cff" .. ROLE_COLOR.dps .. "DPS|r" end,
       run = function(p) SetRecruitRole(p, "dps") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as DPS this session and update their role on the raid roster." end },
+      tip = function(p) return "Count " .. Short(p.name) .. " as DPS this session and update their role on the raid plan." end },
     { label = function() return "|cffff6060Hide|r" end,
       run = function(p) hidden[p.key] = true end,
       tip = function(p) return "Hide " .. Short(p.name) .. "'s posts until you /reload. (Alt-click the row archives them for your crew instead.)" end },
@@ -1721,6 +1721,13 @@ local function DrawRows(list, why)
     local content = panel.content
     content:SetWidth(math.max(panel.scroll:GetWidth(), 1))
     local n = #list
+    -- "Kel asked 4m ago" takes a column only while someone on the list was
+    -- asked; otherwise the post's own words get the room.
+    local asked, askedOn = {}, false
+    for i = 1, n do
+        asked[i] = ns.GroupAskedText and ns.GroupAskedText(list[i].name) or ""
+        if asked[i] ~= "" then askedOn = true end
+    end
     for i = 1, n do
         local row = panel.rows[i]
         if not row then
@@ -1749,7 +1756,12 @@ local function DrawRows(list, why)
             or ("|cff888888" .. Age(p.time) .. "|r"))
         local tag = SOURCE_TAG[p.src or ""] or ""
         local crewRecent = ns.CrewRecent and ns.CrewRecent(p.name) and true or false
-        row.asked:SetText(ns.GroupAskedText and ns.GroupAskedText(p.name) or "")
+        row.asked:SetText(asked[i] or "")
+        if row.askedOn ~= askedOn then
+            row.askedOn = askedOn
+            row.asked:SetShown(askedOn)
+            row.msg:SetPoint("LEFT", askedOn and row.asked or row.status, "RIGHT", 4, 0)
+        end
         if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
         if p.src == "finder" then
             tag = tag .. ((p.activity and p.dungeons[1]) and (p.activity .. " ") or "")
