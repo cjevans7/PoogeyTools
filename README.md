@@ -1153,20 +1153,20 @@ characters in, or straight away from your other account once linked.
     wants.
   - **Drops & rolls:** the **Next:** line at the top of the list says
     what to click. The first button row is the drop and its roll, the
-    second is who gets it. **Last loot** lists the rare and better items from
+    second is who gets it. **Last loot > Add all** puts everything from the last corpse on the list in one click (safe to click again: a copy already added from that loot is not added twice and one you removed stays out; anything whose boss it can't tell is left for you to add). **Remove drop** takes a drop added by mistake off the list for the whole crew; History then says how many were removed, and **Show** there lets you **Reopen** one. **Timer** (30 seconds to 5 minutes, 3 minutes unless you change it, yours only: crew mates set their own) sets how long a roll takes rolls, and the roll announcement says it. **Last loot** lists the rare and better items from
     the last corpse you looted; pick one (or a boss and item) and click
     **Add drop**, once per copy. A single waiting drop is selected by
     itself; with several, click **Select** or anywhere on the drop's
     line. **Start roll** announces the item and
-    roll rules in raid or party chat, then watches chat for three
-    minutes: `/roll 100` is main spec, `/roll 99` is off spec, main spec
+    roll rules in raid or party chat, then watches chat until the
+    Timer runs out: `/roll 100` is main spec, `/roll 99` is off spec, main spec
     beats off spec, a player's first roll counts. On a reserved item only
     the players who soft reserved it can roll. **Announce** repeats the
     request. A tie turns the button into **Reroll**, which announces a
-    new round for the tied players. When the three minutes
-    are up no more rolls are taken, but the ones made stay until you
+    new round for the tied players. When the Timer's time
+    is up no more rolls are taken, but the ones made stay until you
     click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
-    roll chat missed under **Missed roll** (pick the **Player** first) before the three minutes end. Outside a roll, pick a
+    roll chat missed in the box next to **Add roll** (pick the **Player** first) before the time is up. Outside a roll, pick a
     **Player** and click **Award** to give it without a roll;
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
     first. A wrong saved result can be taken off again with **Reopen** on History. If a crew mate saves a

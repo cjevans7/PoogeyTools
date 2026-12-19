@@ -156,6 +156,9 @@ local function Items(button, list, autoBoss)
     end
     Choose(button, opts, function(id) PickItem(id, autoBoss) end)
 end
+local function TimeText(t)
+    return t < 60 and (t .. " sec") or t % 60 == 0 and (t / 60 .. " min") or (t .. " sec")
+end
 -- The loot list of the boss in the Boss box.
 local function BossItems(button)
     for _, e in ipairs(plan and L.Tables(plan.raid) or {}) do
@@ -197,8 +200,15 @@ local function BuildInputs()
             if ui.item:IsVisible() and ui.item:HasFocus() and L.Item(text) then PickItem(L.Item(text), true) end
         end)
     end
-    ui.seen = Button(f, 368, 0, 112, "Last loot", "Rare and better items from the last corpse or chest you looted in your group. The boss is filled in when the addon knows it: check it.", function(self)
-        Items(self, L.Seen(plan), true)
+    ui.seen = Button(f, 368, 0, 112, "Last loot", "Rare and better items from the last corpse or chest you looted in your group. Pick one and the boss is filled in when the addon knows it: check it. On Drops & rolls, Add all (last in the list) puts every one of them on the list in one click, for one person to do. Safe to click again: a copy already added from this loot is not added twice, and one you removed stays out.", function(self)
+        local seen, opts = L.Seen(plan), {}
+        for _, id in ipairs(seen) do opts[#opts+1] = { L.Label(id), id, id == ItemPicked() } end
+        if page == "drops" and #seen > 1 then opts[#opts+1] = { "|cffffd100Add all " .. #seen .. " as drops|r", "*all" } end
+        Choose(self, opts, function(id)
+            if id ~= "*all" then PickItem(id, true); return end
+            local _, msg = L.AddSeen(run, ui.boss:GetText())
+            ns.Print(msg)
+        end)
     end)
     ns.Skin.ChoiceButton(ui.seen)
     ui.itemText = Line(f, 486, 4, 4)
@@ -246,7 +256,7 @@ local function BuildInputs()
         else ns.Print(why) end
     end)
     Divider(f, 92)
-    ui.start = Button(f, 100, 0, 78, "Start roll", Tips("start", "Announce the selected drop and the roll rules in raid or party chat. Watch rolls for three minutes and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", true), function()
+    ui.start = Button(f, 100, 0, 78, "Start roll", Tips("start", "Announce the selected drop and the roll rules in raid or party chat. Watch rolls until the Timer runs out (three minutes unless you change it) and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", true), function()
         local a = L.Active(run)
         Say(L.StartFromButton(run, picked, a ~= nil))
     end)
@@ -255,7 +265,14 @@ local function BuildInputs()
         Say(L.Simulate(run, IsShiftKeyDown and IsShiftKeyDown()))
     end)
     ui.stop = Button(f, 260, 0, 72, "Stop roll", Tips("stop", "Throw away this round's rolls. The drop stays open, with no result."), function() L.Stop() end)
-    ui.round = Line(f, 342, 5, 4)
+    ui.timer = Button(f, 335, 0, 98, "Timer 3 min", "Timer: how long Start roll takes rolls before it closes by itself. Used for the next roll you start, and said in its announcement. Only for you: crew mates set their own.", function(self)
+        local now, times = L.RollTime()
+        local opts = {}
+        for _, t in ipairs(times) do opts[#opts+1] = { TimeText(t), t, t == now } end
+        Choose(self, opts, function(t) L.RollTime(t) end)
+    end)
+    ns.Skin.ChoiceButton(ui.timer)
+    ui.round = Line(f, 440, 5, 4)
 
     f = Bar(80, true)
     ui.finish = f
@@ -263,13 +280,11 @@ local function BuildInputs()
     ns.Skin.ChoiceButton(ui.roller)
     ui.award = Button(f, 119, 0, 68, "Award", Tips("award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", true), function() Confirm("Award") end)
     ui.de = Button(f, 190, 0, 86, "Disenchant", Tips("de", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", true), function() Confirm("DE") end)
-    ui.unclaimed = Button(f, 279, 0, 90, "Unclaimed", Tips("unclaimed", "Write down that nobody took the selected drop. Asks first.", true), function() Confirm("Unclaimed") end)
-    Divider(f, 377)
-    local missed = kit.label(f)
-    missed:SetPoint("TOPLEFT", 385, -5)
-    missed:SetText("|cffaaaaaaMissed roll|r")
+    ui.unclaimed = Button(f, 279, 0, 84, "Unclaimed", Tips("unclaimed", "Write down that nobody took the selected drop. Asks first.", true), function() Confirm("Unclaimed") end)
+    ui.remove = Button(f, 366, 0, 92, "Remove drop", Tips("remove", "Added the selected drop by mistake? Take it off the list for your whole crew. Asks first. It also leaves History's normal list: History says how many were removed, and Show there lets you Reopen one.", true), function() Confirm("Removed") end)
+    Divider(f, 466)
     ui.value = kit.edit(f, 56, 7)
-    ui.value:SetPoint("TOPLEFT", 456, -1)
+    ui.value:SetPoint("TOPLEFT", 480, -1)
     kit.tip(ui.value, "A roll that chat missed: pick the Player, type their roll here, like 87 (main spec) or 87/99 (off spec), and press Enter. Only a player's first roll counts.")
     local function EnterRoll()
         local v, max = ui.value:GetText():match("^(%d+)/(%d+)$")
@@ -278,7 +293,7 @@ local function BuildInputs()
         Say(ok, why)
     end
     ui.value:SetScript("OnEnterPressed", ns.Safe(EnterRoll))
-    ui.addRoll = Button(f, 518, 0, 66, "Add roll", Tips("addRoll", "Add the typed roll for the picked player, before the three minutes are up. Works in practice."), EnterRoll)
+    ui.addRoll = Button(f, 542, 0, 66, "Add roll", Tips("addRoll", "Add the typed roll for the picked player, before the roll's time is up. Works in practice."), EnterRoll)
 end
 
 local function RunLabel(r)
@@ -533,7 +548,7 @@ local function NextStep(a, leaders, names, mode, blocked)
     end
     return demo and "Click Simulate for practice rolls, or pick a Player and add a roll by hand."
         or ("Waiting for rolls: /roll 100 main spec" .. (a.mode == "MS/OS" and ", /roll 99 off spec" or "")
-            .. ". Chat missed one? Use Missed roll.")
+            .. ". Chat missed one? Pick the Player, type it, Add roll.")
 end
 local function Drops()
     local a = L.Active(run)
@@ -555,6 +570,7 @@ local function Drops()
     local d = run.drops[picked]
     local open = d ~= nil and not d.result
     ui.roller:SetText(player or "Pick player")
+    ui.timer:SetText("Timer " .. TimeText((L.RollTime())))
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.announce:SetShown(not L.Demo())
     ui.announce:SetEnabled(a ~= nil and not a.closed and not L.Demo())
@@ -566,7 +582,7 @@ local function Drops()
     if not open then
         local none = #pending > 0 and "select a drop first." or "add a drop first."
         Able("start", none)
-        for _, key in ipairs({ "award", "de", "unclaimed" }) do Able(key, none) end
+        for _, key in ipairs({ "award", "de", "unclaimed", "remove" }) do Able(key, none) end
         ui.round:SetText("")
         if #pending > 0 then Row("|cffffd100Next:|r click Select on the drop you want to roll for or give out.") end
     else
@@ -574,7 +590,7 @@ local function Drops()
         -- The save buttons are lit exactly when the save would go through:
         -- the same check the popup makes, and its words when it wouldn't.
         local blocked
-        for key, result in pairs({ award = "Award", de = "DE", unclaimed = "Unclaimed" }) do
+        for key, result in pairs({ award = "Award", de = "DE", unclaimed = "Unclaimed", remove = "Removed" }) do
             local q, no = L.Decision(run, picked, result, player)
             Able(key, not q and (no or "not possible right now."))
         end
@@ -582,7 +598,7 @@ local function Drops()
         Able("start", (a and not tied and "a roll is already running.") or (not a and blocked)
             or (not a and mode == "HR" and ("hard reserved for " .. tostring(names[1]) .. ". Pick them under Player and click Award.")))
         local clock = a and (a.closed and "|cffff7777rolling closed|r" or (math.ceil(a.untilAt - GetTime()) .. "s left"))
-        ui.round:SetText("Drop " .. picked .. "   " .. (a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
+        ui.round:SetText((a and (KIND[a.mode] .. "   " .. clock) or KIND[mode]) .. "   " .. L.Show(d.item))
         Row("|cffffd100Next:|r " .. NextStep(a, leaders, names, mode, blocked))
         if a and a.mode == "Tie" then Row("Only these roll again: " .. table.concat(a.names, ", ")) end
         if #names > 0 then Row(MODE[mode] .. "   " .. table.concat(names, ", ")) end
@@ -616,7 +632,7 @@ local function Drops()
     if #pending == 0 then
         if L.Demo() then Row("See History for results. Pick a boss and item, then click Add drop to practice again.")
         else Row("Click Last loot for what just dropped, or pick a boss and an item above. Then click Add drop.") end
-        if #L.Drops(run) > 0 then Row("Saved a wrong result? Reopen it on History.") end
+        if #L.Drops(run) > 0 then Row("Saved a wrong result, or removed a drop you wanted? Reopen it on History.") end
     end
 end
 
@@ -624,7 +640,7 @@ local function History()
     history = history or L.Runs()[1]
     ui.run:SetText(history and RunLabel(history) or "No raids saved")
     local filter = strtrim(ui.filter:GetText()):lower()
-    local count = 0
+    local count, hidden = 0, 0
     for _, i in ipairs(L.Drops(history)) do
         local d = history.drops[i]
         local outcome = L.Outcome(d)
@@ -633,7 +649,11 @@ local function History()
         if d.result and d.by then text = text .. "   |cff888888saved by " .. d.by .. "|r"
         -- A drop is added with one change; an open one with more was reopened.
         elseif not d.result and d.by and (tonumber(d.rev) or 0) > 1 then text = text .. "   |cff888888reopened by " .. d.by .. "|r" end
-        if (DropText(i, d, true) .. " " .. outcome):lower():find(filter, 1, true) then
+        -- Drops removed as added by mistake stay out of the plain list; any
+        -- search shows the ones it matches.
+        if d.result == "Removed" and filter == "" then
+            hidden = hidden + 1
+        elseif (DropText(i, d, true) .. " " .. outcome):lower():find(filter, 1, true) then
             count = count + 1
             if not (edit and history == run) then
                 Row(text, nil, nil, nil, nil, d.item)   -- an ended raid, or you can only look
@@ -661,6 +681,11 @@ local function History()
         elseif L.RaidTest() then Row("The raid test is on. Turn it off (" .. (ns.RAID_CMD or "/poogey raid") .. " test off) to record loot.")
         elseif plan then Row("Nothing yet. Anyone in your crew can add what drops under Drops & rolls.")
         else Row("Click Start a raid plan above to record loot, or try it safely with " .. (ns.LOOT_CMD or "/poogey loot") .. " test.") end
+    end
+    if hidden > 0 then
+        Row("|cff888888" .. hidden .. (hidden == 1 and " drop was" or " drops were") .. " removed as added by mistake.|r", "Show", function()
+            ui.filter:SetText("removed")
+        end, "List the removed drops (it types removed in the search box). Reopen on one puts it back.", history)
     end
 end
 

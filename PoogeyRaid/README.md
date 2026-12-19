@@ -53,7 +53,7 @@ In a real group **Start roll** and **Reroll** post the item and rules in
 raid or party chat. **Announce** repeats the request. **Stop roll** then
 **Start roll** rolls again, and **Reopen** on **History** takes a wrongly
 saved result off so the drop can be rolled again. Enter missed rolls
-within three minutes. **Lock** and **Unlock** announce reserve changes.
+before the **Timer** runs out (3 minutes unless you change it). **Last loot > Add all** adds a whole corpse, **Remove drop** takes off a misclick. **Lock** and **Unlock** announce reserve changes.
 After unlocking, click **Take !sr** to collect picks again.
 
 Group members and players marked Coming can whisper `!srs` for all soft

@@ -11,7 +11,9 @@ local MAX_RUNS, MAX_DROPS, MAX_PICKS = 10, 80, 120
 local MAX_GONE, MAX_REV = 240, 1000000
 local MAX_SLOTS = 200   -- drop numbers accepted from saved data and crew (a later build may raise MAX_DROPS)
 local demo, demoPlan, active, inbox, lastPost, collecting
-local outcomes = { Award = true, DE = true, Unclaimed = true }
+-- Removed: a drop added by mistake. There is no record for deleting a drop,
+-- so it is a result like the others (older builds show it in History).
+local outcomes = { Award = true, DE = true, Unclaimed = true, Removed = true }
 local function Text(v)
     return type(v) == "string" and not api.IsSecret(v) and v or ""
 end
@@ -435,7 +437,19 @@ local function Writable(run)
     local current, p, edit = L.Current()
     if run and edit and current == run then return p end
 end
--- The round for this run. When its three minutes are up it stops taking
+-- How long a round takes rolls, in seconds: the Timer choice on Drops &
+-- rolls, each player's own in settings.lootRollTime. Three minutes unless set.
+-- L.RollTime(seconds) sets it; returns the time in use and the choices.
+local ROLL_TIMES = { 30, 60, 90, 120, 180, 300 }
+function L.RollTime(set)
+    local s = ns.db and ns.db.settings
+    if type(s) ~= "table" then return 180, ROLL_TIMES end
+    for _, t in ipairs(ROLL_TIMES) do if t == set then s.lootRollTime = t end end
+    local now = tonumber(s.lootRollTime)
+    for _, t in ipairs(ROLL_TIMES) do if t == now then return t, ROLL_TIMES end end
+    return 180, ROLL_TIMES
+end
+-- The round for this run. When its time is up (L.RollTime) it stops taking
 -- /roll lines from chat but keeps the rolls it has, until Award, Reroll or
 -- Stop roll.
 function L.Active(run)
@@ -1187,7 +1201,15 @@ ns.On("LOOT_OPENED", function()
         end
     end
     if #items > 0 then
-        inbox = { id = plan.id, raid = plan.raid, items = items }
+        -- Looking at the same corpse again (nothing new in it) keeps the
+        -- time it was first seen: Add all uses it to tell what's already added.
+        local at, old = time(), {}
+        if inbox and inbox.id == plan.id and inbox.raid == plan.raid then
+            for _, id in ipairs(inbox.items) do old[id] = true end
+            at = tonumber(inbox.at) or at
+            for _, id in ipairs(items) do if not old[id] then at = time() end end
+        end
+        inbox = { id = plan.id, raid = plan.raid, items = items, at = at }
         Changed()
     end
 end)
@@ -1211,7 +1233,11 @@ function L.Add(run, item, boss)
         end
     end
     dupAsk = nil
-    for i = 1, MAX_DROPS do
+    -- Drops removed as added by mistake keep their number (a crew mate may
+    -- still hold them) but don't count toward the limit.
+    local live = 0
+    for _, d in pairs(run.drops) do if d.result ~= "Removed" then live = live + 1 end end
+    for i = 1, live < MAX_DROPS and MAX_SLOTS or 0 do
         if not run.drops[i] then
             uidCount = uidCount + 1
             run.drops[i] = { item = item, boss = boss, at = time(), by = Me(), rev = 1,
@@ -1223,6 +1249,67 @@ function L.Add(run, item, boss)
         end
     end
     return nil, "This raid already has " .. MAX_DROPS .. " drops."
+end
+
+
+-- Add all: everything Last loot holds, as drops, from one click. Safe to
+-- click twice or after looking at the corpse again: a copy that came onto
+-- the list since that loot was first seen (by anyone) is not added a second
+-- time, and one removed as a mistake stays out (Reopen brings it back).
+-- The boss is the one the loot list names, else the typed one.
+function L.AddSeen(run, boss)
+    local p = Writable(run)
+    if not p then return 0, "Start a raid plan first." end
+    local list = L.Seen(p)
+    if #list == 0 then return 0, "No loot seen yet. Loot the boss first." end
+    -- A drop's time only moves forward, so "changed since the loot was seen"
+    -- holds however long the rolls take. Two minutes of slack for clocks.
+    local since = (tonumber(inbox and inbox.at) or time()) - 120
+    local have, gone, had = {}, {}, {}
+    for _, d in pairs(run.drops) do
+        if (tonumber(d.at) or 0) >= since then
+            local k = tostring(d.item) .. "/" .. tostring(d.boss)
+            had[k] = true
+            local t = d.result == "Removed" and gone or have
+            t[k] = (t[k] or 0) + 1
+        end
+    end
+    local added, there, out, noBoss, failed, why = 0, 0, 0, 0, 0, nil
+    local bosses, one = 0, nil
+    for _, id in ipairs(list) do
+        local from = Boss(L.Source(p.raid, id) or boss)
+        local k = tostring(id) .. "/" .. tostring(from)
+        if not from then
+            noBoss = noBoss + 1
+        elseif (have[k] or 0) > 0 then
+            have[k], there = have[k] - 1, there + 1
+        elseif (gone[k] or 0) > 0 then
+            gone[k], out = gone[k] - 1, out + 1
+        else
+            -- L.Add asks once when a crew mate has the same drop. Where copies
+            -- were counted above this is one more copy, so the second call
+            -- is the answer; otherwise theirs is the drop.
+            local i, reason = L.Add(run, id, from)
+            local theirs = not i and type(reason) == "string" and reason:find("already added this drop", 1, true)
+            if theirs and had[k] then i, reason = L.Add(run, id, from) end
+            if theirs and not i then
+                -- A crew mate added it before this loot was seen here.
+                there = there + 1
+            elseif i then
+                added = added + 1
+                if one ~= from then bosses, one = bosses + 1, from end
+            else
+                failed, why = failed + 1, reason
+            end
+        end
+    end
+    local msg = "Added " .. added .. " drop" .. (added == 1 and "" or "s")
+        .. (bosses == 1 and (" from " .. one) or " from the last loot") .. "."
+    if there > 0 then msg = msg .. " " .. there .. " already on the list." end
+    if out > 0 then msg = msg .. " " .. out .. " you removed earlier left out (Reopen on History brings one back)." end
+    if noBoss > 0 then msg = msg .. " " .. noBoss .. " not added: pick the boss in the Boss box and add those one at a time." end
+    if failed > 0 then msg = msg .. " " .. failed .. " not added: " .. (why or "the list is full.") end
+    return added, msg
 end
 
 -- One short-lived round. One valid roll per player, MS outranks OS.
@@ -1273,7 +1360,7 @@ function L.Begin(run, i, tie)
     local allow = {}
     for _, n in ipairs(names) do allow[n] = true end
     active = { run = run, i = i, rolls = {}, allow = allow, mode = mode, names = names,
-        untilAt = GetTime() + 180, limit = L.Limit(p), sig = sig }
+        untilAt = GetTime() + (L.RollTime()), limit = L.Limit(p), sig = sig }
     collecting = nil
     Changed()
     return true
@@ -1353,7 +1440,15 @@ local function RollMessage(a)
         if #item + 3 + #rules + #names > 250 then item = label end
         if #item + 3 + #rules + #names <= 250 then rules = rules .. names end
     end
-    return item .. " - " .. rules
+    local msg = item .. " - " .. rules
+    -- How long is left to roll, when it still fits in one chat line.
+    local left = math.floor((tonumber(a.untilAt) or 0) - GetTime() + 0.5)
+    if left > 0 and not a.closed then
+        local t = left % 60 == 0 and (left / 60 .. " min") or left >= 120 and ("about " .. math.floor(left / 60 + 0.5) .. " min") or (left .. " sec")
+        local tail = (msg:sub(-1) == "." and " " or ". ") .. t .. " to roll."
+        if #msg + #tail <= 250 then msg = msg .. tail end
+    end
+    return msg
 end
 
 local function PostLine(msg)
@@ -1533,6 +1628,7 @@ function L.Decision(run, i, result, player)
     if not p or not d or d.result or not outcomes[result] then return nil, "Select a drop that has no result yet." end
     local a = L.Active(run)
     if a and (a.i ~= i or a.limit ~= L.Limit(p)) then return nil, "Stop the roll that is running first." end
+    if a and result == "Removed" then return nil, "Stop the roll first." end   -- no misclick mid-roll
     local name, roll
     if result == "Award" then
         local excess = CheckLimit(run, p)
@@ -1560,7 +1656,7 @@ function L.Decision(run, i, result, player)
         roll = a and a.rolls[name]
     end
     local label = name and (name .. (roll and (" (rolled " .. roll.roll .. (roll.max == 99 and ", off spec" or "") .. ")")
-        or " (no roll)")) or (result == "DE" and "Disenchanted" or "Unclaimed")
+        or " (no roll)")) or (result == "DE" and "Disenchanted") or (result == "Removed" and "Removed (added by mistake)") or "Unclaimed"
     return { run = run, i = i, d = d, result = result, name = name, roll = roll, label = label, round = a }
 end
 function L.Confirm(q)
@@ -1582,6 +1678,7 @@ end
 -- What a saved result says, as History shows it.
 function L.Outcome(d)
     if d.result == "Award" then return "Won by " .. (d.winner or "?") end
+    if d.result == "Removed" then return "Removed (added by mistake)" end
     return d.result == "DE" and "Disenchanted" or d.result or "No result yet"
 end
 -- Reopen: take a saved result off a drop, so it can be rolled or given
