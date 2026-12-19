@@ -1903,6 +1903,13 @@ function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name), name)
 end
 
+-- The class token ("WARRIOR") seen on this player's post, or nil (for
+-- class-coloured names on the Whispers view).
+function ns.GroupClassOf(name)
+    local p = PostFor(name)
+    return p and p.class or nil
+end
+
 -- The wording a Whisper button uses now for "offer" or "join": the crew's
 -- while a raid plan is on, otherwise your own from Setup.
 function ns.GroupText(which)

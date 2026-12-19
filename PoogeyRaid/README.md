@@ -32,7 +32,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    asked and what they answered, so nobody asks the same person twice.
    Click a player for their conversation, Ctrl-click to invite, Alt-click
    to archive them for everyone. Anyone who whispers you while a raid plan
-   is on shows in **Whispers** too (green when new, kept 2 hours, only on
+   is on shows in **Whispers** too (a green "new" count under the name, kept 2 hours, only on
    your screen unless they're a recruit). Type a name above the list to
    whisper anyone. On **Roster**, the **Messages** card has the ad and
    whisper wording: **Edit** changes it, **Post ad** posts it, **Whisper

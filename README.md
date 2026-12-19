@@ -950,7 +950,9 @@ characters in, or straight away from your other account once linked.
     are coming.
   - **Whispers** also lists anyone who whispers you while a raid plan is
     on, and anyone you whispered from Raid Builder, even with no crew.
-    New ones are green and the tab shows a count, like **Whispers (2)**.
+    New ones show a green "2 new" under the name and the tab shows a
+    count, like **Whispers (2)**. Names are in class colour when the
+    class is known (group members and players with a Find people post).
     Type a name in the box above the list and press Enter to start a
     conversation with anyone. The buttons over the reply box send the
     **Ad**, **Offer a spot** or **Ask to join** in one click (Shift-click

@@ -783,6 +783,17 @@ local function DrawTalk()
     end
     -- A conversation you just opened by name has no lines yet: show it on top.
     if selected and not found then table.insert(list, 1, { name = selected, at = nil, fresh = true }) end
+    -- Names in their class colour, like Find people: from the raid (group
+    -- members) or from the player's post. Unknown classes stay white.
+    local roster = ns.RaidRoster and ns.RaidRoster() or {}
+    local classOf = {}
+    for _, e in ipairs(roster) do
+        if e.class and Key(e.name) then classOf[Key(e.name)] = e.class end
+    end
+    local function Colored(name)
+        local class = classOf[Key(name) or ""] or (ns.GroupClassOf and ns.GroupClassOf(name))
+        return class and ns.ClassColored and ns.ClassColored(name, class) or name
+    end
     local n = #list
     v.list:SetHeight(math.max(1, n * 35 + 2))
     for i = 1, n do
@@ -790,7 +801,7 @@ local function DrawTalk()
         local p = list[i]
         b.who = p.name
         local new = tonumber(p.new) or 0
-        b.name:SetText(new > 0 and ("|cff40ff40" .. p.name .. "|r") or p.name)
+        b.name:SetText(Colored(p.name))   -- unread shows as the green "2 new" underneath
         local archived = ns.RaidArchived and ns.RaidArchived(p.name)
         b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
             .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
@@ -816,12 +827,12 @@ local function DrawTalk()
     v.right:SetShown(selected ~= nil)
     if not selected then return end
     local mark
-    for _, e in ipairs(ns.RaidRoster and ns.RaidRoster() or {}) do
+    for _, e in ipairs(roster) do
         if Key(e.name) == Key(selected) then mark = e end
     end
     local test = ns.IsTestPlayer and ns.IsTestPlayer(selected)
     local chat = ns.RaidTestChats and ns.RaidTestChats[Key(selected)]
-    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. selected .. (mark and mark.role and (" " .. ROLE_LETTER[mark.role]) or ""))
+    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. Colored(selected) .. (mark and mark.role and (" " .. ROLE_LETTER[mark.role]) or ""))
     local talking
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do
         if Key(c.name) == Key(selected) and (not talking or c.at > talking.at) then talking = c end
