@@ -928,11 +928,12 @@ characters in, or straight away from your other account once linked.
   - A strip at the top shows the raid, start time and leader, how many
     are in (and coming), tanks/healers/DPS against what the raid needs,
     and when the ad was last posted and by whom, with **Post ad** (asks before
-    posting again if a crew mate just did). It replaces the size button,
+    posting again if a crew mate just did). Hover the raid's name for who's
+    in, coming, maybe and declined, and the plan's note. It replaces the size button,
     the For box and the tiles.
   - Four views (the fourth, **Loot**, is described below): **Find people** (the feed; the **Need** filter shows only
-    roles the raid is short of, and the "asked" column shows which crew
-    mate asked a player and what they said), **Whispers** (everyone the
+    roles the raid is short of, and once someone on the list was asked, a column shows which crew
+    mate asked them and what they said), **Whispers** (everyone the
     crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
     buttons, and a box to whisper them) and **Setup** (Coming, Maybe, In
     the raid, Declined, with Invite/Whisper; right-click for status and
@@ -956,15 +957,17 @@ characters in, or straight away from your other account once linked.
     Type a name in the box above the list and press Enter to start a
     conversation with anyone. The buttons over the reply box send the
     **Ad**, **Offer a spot** or **Ask to join** in one click (Shift-click
-    puts it in the box to edit first, right-click changes the wording).
-    The line beside the name says **Only you see this** or **Your crew
+    puts it in the box to edit first, right-click changes the wording). When
+    they don't all fit, the last button is **More**: pick a message and it
+    goes in the box, to send yourself.
+    The line under the name says **Only you see this** or **Your crew
     reads this**: only recruiting conversations are shared. These whispers
     are kept for 2 hours on the character that had them. While a raid
     plan is on, anyone who whispers you shows here, also while you're
     clocked in; only customers who asked for an enchant and whispers that
     name one are left out. Players show with their first and last
     name once they've whispered you. The name is in class colour: the class is
-    read from the whisper itself. Beside the name on the right are the
+    read from the whisper itself. Under the name are the
     role (read from words like "healer" or "tank" in their whisper, or
     DPS for a class that can only be DPS) and the class; click **Role?** or
     **Class?** to set one yourself. A role you set reaches your crew once
@@ -1004,8 +1007,13 @@ characters in, or straight away from your other account once linked.
     attendance and missing roles in chat.
   - `coming|maybe|no|clear <name>` marks a player for everyone. Anyone a
     crew mate got a yes from (or invited) counts as coming. **Remove
-    from the roster** or `clear` keeps that earlier yes from putting them
+    from the plan** or `clear` keeps that earlier yes from putting them
     straight back. Mark them Coming again to restore their place.
+  - The box at the bottom of Setup adds someone by name: type it and press
+    Enter for Coming, or click **Coming**, **Maybe** or **Declined**. After
+    an invite, **Invite** on their slot says **Sent** for half a minute.
+  - **Starts**, **HR** and **Note** on Setup save when you press Enter or
+    leave the box; Escape keeps the old words. An empty Starts means no time.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
   - `sr 0|1|2|3`: soft reserves each for loot (0 = plain main spec over off
@@ -1015,7 +1023,7 @@ characters in, or straight away from your other account once linked.
     needs this version before 3 works on Loot.
   - `hr <text>`: hard reserves for the ad, in your own words (`hr clear`
     = none). The ad made from the plan says "HR: " and your words. On the
-    Setup view: the **HR** box (press Enter). Only the starter and saved
+    Setup view: the **HR** box. Only the starter and saved
     crew can set it, and it's words for the ad only: to hold an item for
     someone, use **Hard reserve** on Loot. A crew ad you typed yourself
     doesn't get SR or HR added; type them in.
@@ -1034,16 +1042,16 @@ characters in, or straight away from your other account once linked.
     works too: `need resto shaman` puts "LF Resto Shaman" in the ad (up to
     8 asks). The game doesn't show anyone's spec, so a spec counts as here
     when someone of that class in the raid has the role it plays set on
-    the roster (a healer Shaman for Resto); for a class that only does
+    Setup (a healer Shaman for Resto); for a class that only does
     damage, any of the class counts. On the
     Setup view: the **Classes** buttons show how many of each class are in
-    the raid now; click one to ask for it (gold = asked), right-click it
+    the raid or coming; click one to ask for it (gold = asked), right-click it
     to choose a spec. The icons under
     them are the raid buffs, lit when the class is in the raid, grey when not (hover for which): Fortitude
     (Priest), Intellect (Mage), Mark of the Wild (Druid), Blessings
     (Paladin), Totems (Shaman), Battle Shout (Warrior), Healthstones and
     summons (Warlock). It goes by class only, not by the buffs people have
-    on them, and counts only players already in the raid.
+    on them, and counts people marked Coming once their class is known.
   - **Raid groups.** While a plan is on, the Setup view is the planned
     raid groups (as many as the raid has) as a grid of boxes, like the
     game's raid page: drag a player to another group, onto someone in a
@@ -1175,7 +1183,7 @@ characters in, or straight away from your other account once linked.
     is up no more rolls are taken, but the ones made stay until you
     click **Award** (highest roll), **Reroll** or **Stop roll**. Type a
     roll chat missed in the box next to **Add roll** (pick the **Player** first) before the time is up. Outside a roll, pick a
-    **Player** and click **Award** to give it without a roll;
+    **Player** and click **Award** to give it without a roll (a hard reserved drop fills in its player by itself);
     **Disenchant** and **Unclaimed** close a drop nobody won. Each asks
     first. A wrong saved result can be taken off again with **Reopen** on History. If a crew mate saves a
     result for the drop you are rolling on, your roll stops and chat says

@@ -448,7 +448,7 @@ end
 function ns.RaidArrangeText(moved, left, again)
     if moved == 0 and left == 0 then return "the raid already matches the planned groups." end
     if left > 0 then return "moved " .. moved .. ", " .. left .. " still out of place: " .. again .. " again in a moment." end
-    return "moved " .. moved .. ". Check the Groups view in a moment: every number should be green."
+    return "moved " .. moved .. ". Check Setup in a moment: everyone in the raid should have a green dot."
 end
 
 ---------------------------------------------------------------------------
@@ -481,7 +481,7 @@ function ns.RaidSubsCommand(rest, cmd)
         for _, e in ipairs(ns.RaidRoster()) do
             if Key(e.name) == Key(verb) then name = e.name break end
         end
-        if not name then ns.Print(verb .. " isn't on the roster.") return end
+        if not name then ns.Print(verb .. " isn't on the plan.") return end
         local ok, why = ns.RaidSetSub(name, sub)
         if not ok then ns.Print(why) return end
         ns.Print(sub == 0 and (name .. " has no planned group now.") or (name .. " is planned for group " .. sub .. "."))

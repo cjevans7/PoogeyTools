@@ -77,7 +77,7 @@ in chat.
 - `/praid raid coming Kel` (or `maybe`, `no`, `clear`) marks a player for
   everyone. Coming counts a single role from their post. On **Setup**,
   click a role or **?** to set it for your crew. Scroll for the rest of
-  the roster or older conversations in **Whispers**.
+  the groups or older conversations in **Whispers**.
   `/praid raid with Kel Dee` notes they came together.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone;
@@ -94,7 +94,7 @@ in chat.
 - `/praid raid need shaman mage`: ask for classes; the ad adds "LF Shaman,
   Mage" until one of each is in the raid (`need off shaman`, `need clear`).
   A spec works too (`need resto shaman`); it counts as here when someone of
-  that class in the raid has the matching role on the roster.
+  that class in the raid has the matching role on Setup.
   Or the **Classes** buttons on Setup (right-click one for a spec), which also count each class (in the raid or marked Coming) in the
   raid; the icons under them light up for each raid buff whose class is there.
 - Raid groups: Setup shows the planned raid groups as boxes like the
