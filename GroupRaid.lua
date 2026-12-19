@@ -722,6 +722,7 @@ local function BuildTalk()
                 else
                     v.editor.name:SetText(m.name or "")
                     v.editor.text:SetText(m.text or "")
+                    if v.grp then v.grp:Hide() end
                     v.editor:Show()
                     v.editor.text:SetFocus()
                 end
@@ -745,6 +746,7 @@ local function BuildTalk()
     end
     v.edit = Button(right, "Messages...", 84, function()
         v.editor:SetShown(not v.editor:IsShown())
+        if v.editor:IsShown() and v.grp then v.grp:Hide() end
         if ns.CrewMsgsFetch then ns.CrewMsgsFetch() end
     end, { "Crew messages", "Add or change the copy-pastes your whole crew shares (raid rules, where to meet...)." })
     v.edit:SetPoint("BOTTOMRIGHT", 0, 30)
@@ -798,6 +800,121 @@ local function BuildTalk()
     ed.close:SetPoint("RIGHT", ed.share, "LEFT", -4, 0)
     ed:Hide()
     v.editor = ed
+
+    -- Add their group: the player you're talking to speaks for several.
+    -- One click adds one player as Coming, with role and class, linked to
+    -- them as "came together". Nothing is whispered and nobody is invited.
+    do
+        local grp = CreateFrame("Frame", nil, right)
+        grp:SetPoint("BOTTOMLEFT", 0, 58)
+        grp:SetPoint("BOTTOMRIGHT", 0, 58)
+        grp:SetHeight(76)
+        grp:SetFrameLevel(right:GetFrameLevel() + 5)
+        ns.Skin.DarkBg(grp)
+        grp:EnableMouse(true)
+        grp.added = {}
+        grp.hint = Label(grp)
+        grp.hint:SetPoint("TOPLEFT", 6, -4)
+        grp.hint:SetPoint("RIGHT", -6, 0)
+        grp.hint:SetTextColor(0.7, 0.7, 0.7)
+        grp.name = Edit(grp, 170, 50)
+        grp.name:SetPoint("TOPLEFT", 8, -20)
+        grp.name.hint = grp.name:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        grp.name.hint:SetPoint("LEFT", 4, 0)
+        grp.name.hint:SetText("First Last")
+        grp.name:HookScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+        grp.name:HookScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
+        Tip(grp.name, { "Their name", "Type the player's name, first and last if you know it (invites and whispers need both). "
+            .. "Enter adds them." })
+        grp.roleBtn = Button(grp, "Role?", 76, function(self)
+            local options = {}
+            for index, choice in ipairs({ { "Tank", "tank" }, { "Healer", "heal" }, { "DPS", "dps" } }) do
+                options[index] = { choice[1], choice[2], choice[2] == self.role }
+            end
+            ns.Skin.Choose(self, options, function(role)
+                self.role = role
+                self:SetText(({ tank = "Tank", heal = "Healer", dps = "DPS" })[role] or "Role?")
+            end)
+        end, "The role this player comes as. It goes on the raid plan with them, for your whole crew.")
+        grp.roleBtn:SetPoint("LEFT", grp.name, "RIGHT", 6, 0)
+        ns.Skin.ChoiceButton(grp.roleBtn)
+        grp.classBtn = Button(grp, "Class?", 96, function(self)
+            local options = {}
+            for index, c in ipairs(ns.RAID_CLASSES or {}) do
+                options[index] = { c.name, c.token, c.token == self.class }
+            end
+            ns.Skin.Choose(self, options, function(class)
+                self.class = class
+                for _, c in ipairs(ns.RAID_CLASSES or {}) do
+                    if c.token == class then self:SetText(c.name) end
+                end
+            end)
+        end, "This player's class. Kept on your screen (the game fills it in for everyone once they join the raid).")
+        grp.classBtn:SetPoint("LEFT", grp.roleBtn, "RIGHT", 3, 0)
+        ns.Skin.ChoiceButton(grp.classBtn)
+        local function AddOne()
+            local who = selected
+            if not who then return end
+            if not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
+            local typed = strtrim(grp.name:GetText() or "")
+            local first = typed:match("^[^%s%-]+")
+            if not first or #first > 24 or typed:find("[,;|]") then ns.Print("type the player's name first.") return end
+            if IsMe(first) then ns.Print("that's you.") return end
+            if ns.IsTestPlayer and (ns.IsTestPlayer(first) or ns.IsTestPlayer(who)) then
+                ns.Print("test players can't be mixed with real ones.")
+                return
+            end
+            if Key(first) == Key(who) then ns.Print("that's the player you're talking to: use Coming at the top for them.") return end
+            local role, class = grp.roleBtn.role, grp.classBtn.class
+            -- Class and role first, so a class that can only be DPS gets its role on the plan.
+            if ns.RaidInboxSet then ns.RaidInboxSet(first, class, role) end
+            if not ns.RaidMark(first, "coming", role) then ns.Print("couldn't add " .. first .. ": check the name.") return end
+            -- "First Last": whispers and invites need both names, also after a /reload.
+            local last = typed:match("^[^%s%-]+[%s%-]+([^%s%-]+)")
+            if last then
+                local full = Pretty(first) .. " " .. last
+                if ns.API.NoteName then ns.API.NoteName(full) end
+                if ns.RaidNoteFull then ns.RaidNoteFull(full) end
+            end
+            do
+                -- The link needs both ends on the roster.
+                if ns.RaidOnRoster and not ns.RaidOnRoster(who) then ns.RaidMark(who, "coming") end
+                if ns.RaidLink then ns.RaidLink(who, first) end
+            end
+            if grp.forWho ~= Key(who) then grp.forWho, grp.added = Key(who), {} end
+            grp.added[#grp.added + 1] = Pretty(first) .. (role and (" " .. ROLE_LETTER[role]) or "")
+            grp.done:SetText("|cff40ff40Added as Coming:|r " .. table.concat(grp.added, ", "))
+            grp.name:SetText("")
+            grp.roleBtn.role, grp.classBtn.class = nil, nil
+            grp.roleBtn:SetText("Role?")
+            grp.classBtn:SetText("Class?")
+            grp.name:SetFocus()
+        end
+        grp.name:SetScript("OnEnterPressed", ns.Safe(function() AddOne() Acted() end))
+        grp.name:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        grp.add = Button(grp, "Add", 60, AddOne, { "Add this player",
+            "Marks them Coming on the raid plan with that role, for your whole crew, and notes they came with the player "
+                .. "you're talking to (who is marked Coming too, if not on the plan yet). One click, one player. Nothing is whispered and nobody is invited." })
+        grp.add:SetPoint("LEFT", grp.classBtn, "RIGHT", 6, 0)
+        grp.close = Button(grp, "Close", 60, function() grp:Hide() end, "Close this. Everyone you added stays on the plan (right-click them on Setup to take one off).")
+        grp.close:SetPoint("BOTTOMRIGHT", -8, 6)
+        grp.done = Label(grp)
+        grp.done:SetPoint("BOTTOMLEFT", 8, 10)
+        grp.done:SetPoint("RIGHT", grp.close, "LEFT", -8, 0)
+        grp:Hide()
+        v.grp = grp
+        v.grpBtn = Button(right, "Add their group", 112, function()
+            if not grp:IsShown() and not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
+            grp:SetShown(not grp:IsShown())
+            if grp:IsShown() then
+                ed:Hide()
+                grp.name:SetFocus()
+            end
+        end, { "Add their group", "When the player you're talking to speaks for several: add each one by name, with role and class. "
+            .. "They go on the raid plan as Coming, noted as coming together. Nothing is whispered and nobody is invited." })
+        v.grpBtn:SetPoint("RIGHT", v.edit, "LEFT", -4, 0)
+        v.grpBtn:SetHeight(BIG)
+    end
 end
 
 local function SelectTalk(name)
@@ -962,6 +1079,13 @@ local function DrawTalk()
     end
     v.right:SetShown(selected ~= nil)
     if not selected then return end
+    local testTalk = ns.IsTestPlayer and ns.IsTestPlayer(selected)
+    v.grpBtn:SetShown(not testTalk)
+    if testTalk then v.grp:Hide() end
+    if v.grp:IsShown() then
+        v.grp.hint:SetText("Players coming with " .. Pretty(selected) .. ": name, role, class, then Add. One at a time; they go on the plan as Coming.")
+        if v.grp.forWho ~= Key(selected) then v.grp.done:SetText("") end
+    end
     local mark
     for _, e in ipairs(roster) do
         if Key(e.name) == Key(selected) then mark = e end
@@ -1088,7 +1212,7 @@ local function DrawTalk()
         end
     end
     for _, m in ipairs(ns.CrewMsgs and ns.CrewMsgs() or {}) do msgs[#msgs + 1] = m end
-    local fit = math.max(1, math.floor(((v.right:GetWidth() or 400) - 90) / 94))
+    local fit = math.max(1, math.floor(((v.right:GetWidth() or 400) - 206) / 94))   -- room for Add their group and Messages...
     for i, c in ipairs(v.chips) do
         local m = i <= fit and msgs[i] or nil
         c.msg = m
