@@ -1084,7 +1084,10 @@ characters in, or straight away from your other account once linked.
   item, so hand the item over yourself.
   - **How the pages read:** buttons with a small arrow open a list.
     A greyed-out button can't be used right now, and its tooltip says
-    why. Once a raid has locked reserves or a drop, Loot opens on
+    why. The line at the top shows the rules picked on Setup: **2 SR
+    each** or **MS>OS**, and the **HR** text, which **Announce** also
+    posts when it fits (in an MS>OS raid Announce posts the roll rules and HR instead; chat tells you when the HR text was too long for the line). HR is plain words, so it is a reminder only: to
+    keep an item off the rolls, **Hard reserve** it for a player. Once a raid is MS>OS, has locked reserves or a drop, Loot opens on
     **Drops & rolls**.
   - **Reserves:** the left of the button row adds one reserve by hand,
     the right (**Whole raid**) runs it for everyone, in the order of the

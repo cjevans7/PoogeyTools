@@ -46,6 +46,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    **Simulate** on a fresh round to force a tie, then **Reroll** and
    **Simulate**. Add `off` to each test command to leave it.
 
+The top of **Loot** shows the rules picked on Setup (SR count or MS>OS, and HR).
 Under **Drops & rolls** the **Next:** line at the top of the list says
 what to click, and a greyed-out button says why in its tooltip.
 In a real group **Start roll** and **Reroll** post the item and rules in

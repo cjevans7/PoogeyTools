@@ -371,6 +371,18 @@ end
 function L.Limit(p)
     return p and Number(p.sr, 3) or 0
 end
+-- The loot rules Setup picks for the plan, in short: "2 SR each" or
+-- "MS>OS", and the hard reserves typed there ("" when none). The HR text
+-- is the crew's own words, so it is only ever shown, never matched.
+function L.Rules(p)
+    local n = L.Limit(p)
+    local hr = p and strtrim((Text(p.hr):gsub("[|%c]", " "))) or ""
+    -- 60 bytes at most, never ending halfway through a letter.
+    if #hr > 60 then hr = strtrim((hr:sub(1, 60):gsub("[\192-\255][\128-\191]*$", ""))) end
+    if n > 0 then return n .. " SR each", hr, true end
+    -- 0 picked on purpose is MS>OS; nothing picked yet rolls the same way.
+    return "MS>OS", hr, p ~= nil and tonumber(p.sr) == 0
+end
 function L.Members(groupOnly)
     local members = {}
     if demo then
@@ -1416,11 +1428,19 @@ function L.Tell(run)
     end
     local players = 0
     for _ in pairs(who) do players = players + 1 end
-    if L.Locked(run) then
+    local _, hr, set = L.Rules(p)
+    if limit == 0 and set then
+        -- MS>OS picked on purpose: one line with the rules, nothing to
+        -- collect, locked or not.
+        if L.Active(run) then return nil, "Stop the roll first." end
+        lastPost = GetTime()
+        return PostLine("Loot is MS>OS: /roll 100 main spec, /roll 99 off spec, main spec wins."
+            .. (hr ~= "" and (" HR: " .. hr .. ".") or ""))
+    elseif L.Locked(run) then
         msg = "Reserves are locked: " .. soft .. " in from " .. players .. " player" .. (players == 1 and "" or "s") .. ". No more changes."
     else
-        if limit == 0 then return nil, "Set 1, 2 or 3 reserves each on Setup first." end
         if L.Active(run) then return nil, "Stop the roll first." end
+        if limit == 0 then return nil, "Pick 1 SR, 2 SR, 3 SR or MS>OS on Setup first." end
         if not L.Open(run) then L.Collect(run, true) end
         if not L.Open(run) then return nil, "Couldn't start taking !sr whispers." end
         msg = "Soft reserves are open, " .. limit .. " each. Whisper " .. (Me() or "me")
@@ -1430,8 +1450,14 @@ function L.Tell(run)
     msg = msg .. " " .. LastChange(run) .. "."
     -- Say whom to whisper: a lookup typed in raid chat reaches nobody.
     local hint = " To look up, whisper " .. (Me() or "me") .. ": !srs, !mysr or !srs Name."
-    if #msg + #hint <= 250 then msg = msg .. hint end
-    return PostLine(msg)
+    local fits = #msg + #hint <= 250
+    -- The hard reserves typed on Setup, when the line still has room.
+    local room = hr == "" or #msg + #hr + 6 + (fits and #hint or 0) <= 250
+    if hr ~= "" and room then msg = msg .. " HR: " .. hr .. "." end
+    if fits then msg = msg .. hint end
+    local ok, why = PostLine(msg)
+    if ok and not room then why = "Posted, but the HR text didn't fit on the line. It still shows at the top of Loot." end
+    return ok, why
 end
 -- Post: the whole reserve list, an item and its players at a time, in as
 -- few lines as fit (8 at most), a line every second and a half.
