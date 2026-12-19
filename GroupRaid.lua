@@ -291,10 +291,21 @@ local function OpenMenu(name, owner)
         menu:SetClampedToScreen(true)
         ns.Skin.DarkBg(menu)
         menu:EnableMouse(true)
-        menu.items = {}
+        menu.items, menu.chips, menu.heads, menu.lines = {}, {}, {}, {}
+        -- A solid panel with a thin gold edge, so it reads over the slots behind it.
+        local solid = menu:CreateTexture(nil, "BACKGROUND", nil, -8)
+        solid:SetTexture("Interface\\Buttons\\WHITE8x8")
+        solid:SetVertexColor(0.04, 0.04, 0.06, 1)
+        solid:SetAllPoints()
+        local edge = menu:CreateTexture(nil, "BACKGROUND", nil, -8)
+        edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+        edge:SetVertexColor(1, 0.82, 0, 0.55)
+        edge:SetPoint("TOPLEFT", -1, 1)
+        edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        solid:SetDrawLayer("BACKGROUND", -7)
         menu.title = Label(menu, "GameFontNormal")
         menu.title:SetPoint("TOPLEFT", 10, -7)
-        menu.title:SetWidth(150)
+        menu.title:SetWidth(216)
         -- Click anywhere else to close it.
         menu.catcher = CreateFrame("Button", nil, UIParent)
         menu.catcher:SetAllPoints(UIParent)
@@ -312,29 +323,41 @@ local function OpenMenu(name, owner)
         menu:Hide()
         if UISpecialFrames then table.insert(UISpecialFrames, "PoogeyToolsRaidMenu") end
     end
-    -- Only what applies to this player. on: their current status or role,
-    -- marked with a gold arrow like the pickers.
-    local items = {}
+    -- Only what applies to this player, in short sections. Rows:
+    --   { kind = "pick", label =, options = { { text, tip, fn, on } } }  one line of small buttons
+    --   { kind = "item", text =, tip =, fn = }                           one line
+    --   { kind = "line" }                                                a divider
+    local rows = {}
     local function Add(label, tip, fn, on)
-        items[#items + 1] = { (on and "|cffffd100> |r" or "") .. label, tip, fn }
+        rows[#rows + 1] = { kind = "item", text = (on and "|cffffd100> |r" or "") .. label, tip = tip, fn = fn }
+    end
+    local function Line()
+        if #rows > 0 and rows[#rows].kind ~= "line" then rows[#rows + 1] = { kind = "line" } end
     end
     menu.name, menu.owner = Pretty(name), owner
     local who = menu.name
-    if ns.RaidPlan and ns.RaidPlan() then
-        local e
+    local e, status
+    local planOn = ns.RaidPlan and ns.RaidPlan() ~= nil
+    if planOn then
         for _, r in ipairs(ns.RaidRoster()) do
             if Key(r.name) == Key(name) then e = r end
         end
-        local status = e and ((e.mark and e.mark ~= "none" and e.mark) or (not e.inGroup and e.status)) or nil
+        status = e and ((e.mark and e.mark ~= "none" and e.mark) or (not e.inGroup and e.status)) or nil
+        local pick = { kind = "pick", label = "Status", options = {} }
         for _, st in ipairs({ "coming", "maybe", "declined" }) do
-            Add(STATUS_WORD[st], "Mark them " .. STATUS_WORD[st] .. " on the raid plan, for your whole crew.",
-                function() ns.RaidMark(who, st) end, status == st)
+            pick.options[#pick.options + 1] = { STATUS_WORD[st], "Mark them " .. STATUS_WORD[st] .. " on the raid plan, for your whole crew.",
+                function() ns.RaidMark(who, st) end, status == st }
         end
-        if status then
-            Add("Remove from the plan", e.inGroup and "Clears their mark and the role you set, for your whole crew. They stay on Setup while they're in your group."
-                or "Takes them off the plan, for your whole crew.",
-                function() ns.RaidMark(who, nil) end)
+        rows[#rows + 1] = pick
+        if e and ns.RaidSetRole then
+            pick = { kind = "pick", label = "Role", options = {} }
+            for _, r in ipairs({ { "tank", "Tank" }, { "heal", "Healer" }, { "dps", "DPS" } }) do
+                pick.options[#pick.options + 1] = { r[2], "Count them as " .. r[2] .. " for this raid, for your whole crew.",
+                    function() ns.RaidSetRole(who, r[1]) end, e.role == r[1] and not e.guessedRole }
+            end
+            rows[#rows + 1] = pick
         end
+        Line()
         Add("Came with...", "Then click the player they came with on Setup. Both get the same coloured bar.", function()
             linkFrom = who
             view = "roster"
@@ -343,19 +366,7 @@ local function OpenMenu(name, owner)
         if e and e.with then
             Add("Unlink", "They didn't come with " .. table.concat(e.with, ", ") .. " after all.", function() ns.RaidUnlink(who) end)
         end
-        if e and ns.RaidSetRole then
-            for _, r in ipairs({ { "tank", "Tank" }, { "heal", "Healer" }, { "dps", "DPS" } }) do
-                Add("Role: " .. r[2], "Count them as " .. r[2] .. " for this raid, for your whole crew.",
-                    function() ns.RaidSetRole(who, r[1]) end, e.role == r[1] and not e.guessedRole)
-            end
-        end
     end
-    if not ns.API.InGroupWith(name) then
-        Add("Invite", "Invite them to your group (one click, one invite).", function() Invite(who) end)
-    end
-    local archived = ns.RaidArchived and ns.RaidArchived(name)
-    Add(archived and "Restore" or "Archive", archived and "Bring them back to everyone's lists."
-        or "Hide them from your whole crew's lists. A whisper from them brings them back.", function() Archive(who) end)
     Add("Set class...", "Pick their class yourself, also when they're offline. Only on your screen.", function()
         local choices = {}
         local now = ns.RaidInboxClass and ns.RaidInboxClass(who)
@@ -372,39 +383,119 @@ local function OpenMenu(name, owner)
         local ok, why = ns.RaidLookupClass(who)
         ns.Print(ok and ("looking up " .. who .. " with /who...") or why)
     end)
-    Add("Note...", "Write a short note on them. It shows in their tooltip on Setup, on this PC only.", function()
+    Add("Note...", "Write a short note on them. It shows on their row on Setup, on this PC only.", function()
         if StaticPopup_Show then StaticPopup_Show("POOGEYTOOLS_RAID_NOTE", who, nil, who) end
     end, ns.RaidPlayerNote and ns.RaidPlayerNote(who) ~= nil)
+    Line()
+    -- On Setup the slot has its own Invite button (and Ctrl-click): no line for it here.
+    if not e and not ns.API.InGroupWith(name) then
+        Add("Invite", "Invite them to your group (one click, one invite).", function() Invite(who) end)
+    end
+    local archived = ns.RaidArchived and ns.RaidArchived(name)
+    Add(archived and "Restore" or "Archive", archived and "Bring them back to everyone's lists."
+        or "Hide them from your whole crew's lists. A whisper from them brings them back.", function() Archive(who) end)
+    if status then
+        Add("Remove from the plan", e.inGroup and "Clears their mark and the role you set, for your whole crew. They stay on Setup while they're in your group."
+            or "Takes them off the plan, for your whole crew.",
+            function() ns.RaidMark(who, nil) end)
+    end
     menu.title:SetText(who)
-    for _, b in ipairs(menu.items) do b:Hide() end
-    for i, it in ipairs(items) do
-        local b = menu.items[i]
-        if not b then
-            b = CreateFrame("Button", nil, menu)
-            b:SetSize(162, 20)
-            b:SetPoint("TOPLEFT", 4, -24 - (i - 1) * 20)
-            b.text = Label(b, "GameFontHighlight")
-            b.text:SetPoint("LEFT", 6, 0)
-            b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-            b:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine(self.tip or "", 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-            menu.items[i] = b
-        end
-        b.text:SetText(it[1])
-        b.tip = it[2]
-        local fn = it[3]
-        b:SetScript("OnClick", ns.Safe(function()
+    for _, pool in ipairs({ menu.items, menu.chips, menu.heads, menu.lines }) do
+        for _, f in ipairs(pool) do f:Hide() end
+    end
+    local function ShowTip(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.tip or "", 1, 1, 1, true)
+        GameTooltip:Show()
+    end
+    local function Run(fn)
+        return ns.Safe(function()
             menu:Hide()
             fn()
             Acted()
-        end))
-        b:Show()
+        end)
     end
-    menu:SetHeight(#items * 20 + 28)
+    local W = 236
+    local y, nItem, nChip, nHead, nLine = -28, 0, 0, 0, 0
+    for _, row in ipairs(rows) do
+        if row.kind == "line" then
+            nLine = nLine + 1
+            local t = menu.lines[nLine]
+            if not t then
+                t = menu:CreateTexture(nil, "ARTWORK")
+                t:SetTexture("Interface\\Buttons\\WHITE8x8")
+                t:SetVertexColor(1, 1, 1, 0.14)
+                t:SetHeight(1)
+                menu.lines[nLine] = t
+            end
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", 8, y - 4)
+            t:SetPoint("TOPRIGHT", -8, y - 4)
+            t:Show()
+            y = y - 9
+        elseif row.kind == "pick" then
+            nHead = nHead + 1
+            local h = menu.heads[nHead]
+            if not h then
+                h = Label(menu)
+                h:SetTextColor(0.6, 0.6, 0.6)
+                menu.heads[nHead] = h
+            end
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", 10, y - 4)
+            h:SetText(row.label)
+            h:Show()
+            local x = 56
+            for _, o in ipairs(row.options) do
+                nChip = nChip + 1
+                local b = menu.chips[nChip]
+                if not b then
+                    b = CreateFrame("Button", nil, menu)
+                    b:SetSize(56, 20)
+                    b.bg = b:CreateTexture(nil, "BACKGROUND")
+                    b.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+                    b.bg:SetAllPoints()
+                    b.text = Label(b, "GameFontHighlightSmall")
+                    b.text:SetPoint("CENTER")
+                    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+                    b:SetScript("OnEnter", ShowTip)
+                    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    menu.chips[nChip] = b
+                end
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", x, y)
+                b.text:SetText(o[4] and ("|cffffd100" .. o[1] .. "|r") or o[1])
+                if o[4] then b.bg:SetVertexColor(1, 0.82, 0, 0.28) else b.bg:SetVertexColor(1, 1, 1, 0.08) end
+                b.tip = o[2]
+                b:SetScript("OnClick", Run(o[3]))
+                b:Show()
+                x = x + 58
+            end
+            y = y - 23
+        else
+            nItem = nItem + 1
+            local b = menu.items[nItem]
+            if not b then
+                b = CreateFrame("Button", nil, menu)
+                b:SetSize(W - 8, 20)
+                b.text = Label(b, "GameFontHighlight")
+                b.text:SetPoint("LEFT", 6, 0)
+                b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+                b:SetScript("OnEnter", ShowTip)
+                b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                menu.items[nItem] = b
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", 4, y)
+            b.text:SetText(row.text)
+            b.tip = row.tip
+            b:SetScript("OnClick", Run(row.fn))
+            b:Show()
+            y = y - 20
+        end
+    end
+    menu:SetWidth(W)
+    menu:SetHeight(-y + 6)
     menu:ClearAllPoints()
     menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 20, 0)
     GameTooltip:Hide()
