@@ -1393,9 +1393,17 @@ function ns.RaidRoster()
     end
     for _, e in ipairs(out) do
         if e.inGroup then e.class = classes[Key(e.name)] end
+        -- Not in the group yet: the class from their post or a whisper, and
+        -- their first and last name when a whisper gave it. Your screen
+        -- only; the Classes count still takes people in the raid.
+        if not e.class then
+            local cl = (ns.GroupClassOf and ns.GroupClassOf(e.name)) or (ns.RaidInboxClass and ns.RaidInboxClass(e.name))
+            if CLASS_BY_TOKEN[cl or ""] then e.class = cl end
+        end
+        e.full = ns.RaidInboxFull and ns.RaidInboxFull(e.name) or nil
         if not e.role and e.inGroup and ns.GroupRoleOf then
-            e.role, e.guessedRole = ns.GroupRoleOf(e.name, classes[Key(e.name)])
-        elseif not e.role and e.status == "coming" and ns.GroupRecruitRole then
+            e.role, e.guessedRole = ns.GroupRoleOf(e.name, e.class)
+        elseif not e.role and (e.status == "coming" or e.status == "maybe") and ns.GroupRecruitRole then
             e.role = ns.GroupRecruitRole(e.name)
         end
         local a, aby = ns.RaidArchived(e.name)

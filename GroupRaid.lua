@@ -1325,14 +1325,14 @@ do
         end
         drag = { name = e.name, plan = ns.RaidPlan() }
         GameTooltip:Hide()
-        ghost.text:SetText(ns.ClassColored(e.name, e.class))
+        ghost.text:SetText(ns.ClassColored(e.full or e.name, e.class))
         ghost:Show()
     end
 
     local function SlotTip(self)
         local e = self.entry
         if not e then return nil end
-        local lines = { e.name }
+        local lines = { e.full or e.name }
         local what = (e.role == "tank" and "Tank") or (e.role == "heal" and "Healer") or (e.role == "dps" and "DPS") or "No role yet"
         lines[#lines + 1] = what .. (ClassName(e.class) and (", " .. ClassName(e.class)) or "") .. ". "
             .. (e.me and "You" or STATUS_WORD[e.status] or "") .. "."
@@ -1460,7 +1460,7 @@ do
         s.name:SetAlpha(e.archived and 0.5 or 1)
         s.role:SetText(e.role and ROLE_LETTER[e.role] or "|cff666666?|r")
         s.role:SetAlpha(e.guessedRole and 0.6 or 1)
-        s.name:SetText(ns.ClassColored(e.name, e.class))
+        s.name:SetText(ns.ClassColored(e.full or e.name, e.class))
         s.class:SetText(ClassName(e.class) or "")
         -- Green: in the raid (and in this group). Amber: in the raid, in
         -- another group. Gold: coming. Grey: maybe.
