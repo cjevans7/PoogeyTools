@@ -1644,8 +1644,116 @@ function ns.RaidAdChannels()
     return ns.API.JoinedChannels and ns.API.JoinedChannels() or {}, st and tonumber(st.adChannel) or nil
 end
 
--- The text that would go out: your saved ad, or one made from the plan.
-local function AdText(p)
+-- More channels one Post ad click also posts in (yours only): at most
+-- ALSO_MAX besides the main one. Saved as adAlso = { [number] = true }.
+local ALSO_MAX = 2
+local function AlsoSet()
+    local st = Store()
+    if not st then return nil end
+    if type(st.adAlso) ~= "table" then st.adAlso = {} end
+    return st.adAlso
+end
+-- The extra channels you're in right now, without the main one: { { number, name } }.
+local function AlsoChannels(main)
+    local out = {}
+    local set = AlsoSet()
+    if not set then return out end
+    for _, ch in ipairs(ns.API.JoinedChannels and ns.API.JoinedChannels() or {}) do
+        if set[ch[1]] == true and ch[1] ~= main and #out < ALSO_MAX then out[#out + 1] = ch end
+    end
+    return out
+end
+-- { [number] = true } for the channel picker.
+function ns.RaidAdAlso()
+    local out = {}
+    for num, on in pairs(AlsoSet() or {}) do
+        if on == true and type(num) == "number" then out[num] = true end
+    end
+    return out
+end
+-- Add or drop an extra channel. Returns false and why when it's full.
+function ns.RaidToggleAdAlso(num)
+    local set = AlsoSet()
+    num = tonumber(num)
+    if not set or not num then return false, "not ready yet" end
+    -- Channels you left (or made the main one) can't be seen in the list: drop them, so they don't count.
+    local joined = {}
+    for _, ch in ipairs(ns.API.JoinedChannels and ns.API.JoinedChannels() or {}) do joined[ch[1]] = true end
+    local main = AdChannel()
+    for k in pairs(set) do
+        if not joined[k] or k == main then set[k] = nil end
+    end
+    if set[num] then
+        set[num] = nil
+    else
+        local n = 0
+        for _ in pairs(set) do n = n + 1 end
+        if n >= ALSO_MAX then return false, "the ad goes to " .. (ALSO_MAX + 1) .. " channels at most. Take one off first." end
+        set[num] = true
+    end
+    Changed()
+    return true
+end
+
+-- Your own version of the ad (never sent to the crew): only what YOU post.
+-- Saved for this plan only, as myAd = { id = plan id, text }. {raid},
+-- {count}, {need}, {sr}, {hr} and {time} in it are filled in from the plan,
+-- so the numbers keep up.
+local MY_AD_MAX = 200
+local function MyAd(p)
+    local st = Store()
+    local m = st and st.myAd
+    if type(m) ~= "table" or m.id ~= p.id or type(m.text) ~= "string" then return nil end
+    local t = Text(m.text, MY_AD_MAX)
+    return t ~= "" and t or nil
+end
+function ns.RaidMyAd()
+    local p = ns.RaidPlan()
+    return p and MyAd(p) or nil
+end
+-- "" clears it. Nothing is posted or sent to anyone.
+function ns.RaidSetMyAd(text)
+    local p = ns.RaidPlan()
+    local st = Store()
+    if not p or not st then return false end
+    local t = Text(text, MY_AD_MAX)
+    st.myAd = t ~= "" and { id = p.id, text = t } or nil
+    Changed()
+    return true
+end
+local function FillMyAd(template, p)
+    local r = RAID_BY_KEY[p.raid]
+    local prog = ns.RaidPlanProgress()
+    local sr = tonumber(p.sr)
+    local values = {
+        raid = r.name,
+        count = (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size,
+        need = ns.RaidOfferNeed(nil),
+        sr = (sr and sr > 0) and (sr .. " SR") or (sr == 0 and "MS>OS" or ""),
+        hr = HrText(p.hr),
+        time = p.start and ns.RaidTimeText(p.start) or "",
+    }
+    local lf = {}
+    for _, c in ipairs(prog and prog.asking or {}) do lf[#lf + 1] = c.name end
+    values.lf = table.concat(lf, ", ")
+    local function Fill()
+        local out = template:gsub("{(%a+)}", function(k) return values[k] end)
+        return strtrim((out:gsub("%s%s+", " ")))
+    end
+    local out = Fill()
+    -- Too long for one chat line: the HR text gives way first, as in the crew's ad.
+    if #out > 255 and values.hr ~= "" then
+        values.hr = strtrim(CutText(values.hr, math.max(0, #values.hr - (#out - 255))))
+        out = Fill()
+    end
+    return CutText(out, 255)
+end
+
+-- The text that would go out: your own version, the crew's saved ad, or
+-- one made from the plan.
+local function AdText(p, crewOnly)
+    local mine = not crewOnly and MyAd(p)
+    if mine then return FillMyAd(mine, p) end
     if type(p.ad) == "string" and p.ad ~= "" then return p.ad end
     local r = RAID_BY_KEY[p.raid]
     local prog = ns.RaidPlanProgress()
@@ -1716,6 +1824,7 @@ function ns.RaidAdInfo()
     local id, nameOrWhy = AdChannel()
     local now = time()
     return { text = AdText(p), custom = type(p.ad) == "string" and p.ad ~= "", at = p.adAt, by = p.adBy,
+        mine = MyAd(p) ~= nil, myText = MyAd(p), crewText = AdText(p, true), also = AlsoChannels(id),
         chan = p.adChan, channel = id, channelName = id and nameOrWhy or nil, channelWhy = (not id) and nameOrWhy or nil,
         mateRecent = type(p.adAt) == "number" and now - p.adAt < MATE_POSTED and p.adBy ~= Me(),
         cooldown = math.max(0, POST_COOLDOWN - (now - lastPost)) }
@@ -1739,6 +1848,12 @@ function ns.RaidPostAd(force)
     if not send then return false, "can't send chat on this client." end
     local ok, err = pcall(send, info.text, "CHANNEL", nil, info.channel)
     if not ok then return false, "couldn't post: " .. tostring(err) end
+    -- The extra channels you picked: the same click, the same words, once
+    -- each (two more at most). One that fails is only reported.
+    for _, ch in ipairs(info.also or {}) do
+        local ok2, err2 = pcall(send, info.text, "CHANNEL", nil, ch[1])
+        if not ok2 then ns.Print("couldn't post in " .. tostring(ch[2] or ch[1]) .. ": " .. tostring(err2)) end
+    end
     lastPost = time()
     p.adAt, p.adBy, p.adChan = time(), Me(), Clean(info.channelName, 30)
     NotePost(p, Me(), p.adAt)
@@ -1979,6 +2094,19 @@ function ns.RaidCommand(arg)
         local w = rest:lower()
         if w == "on" or w == "off" then ns.RaidSetUseShared(w == "on") end
         ns.Print("crew wording for whispers: " .. (ns.RaidUseShared() and "used while a plan is on" or "off (always your own)") .. ".")
+    elseif verb == "myad" then
+        local w = rest:lower()
+        if w == "" then
+            local mine = ns.RaidMyAd()
+            ns.Print(mine and ("your own ad: " .. mine .. " (" .. cmd .. " myad clear drops it.)")
+                or ("no ad of your own: you post the crew's. " .. cmd .. " myad <text> sets one, with {raid} {count} {need} {lf} {sr} {hr} {time} filled in."))
+            return
+        end
+        if ns.RaidSetMyAd(w == "clear" and "" or rest) then
+            ns.Print(w == "clear" and "your own ad is gone: you post the crew's again." or "saved as your own ad. Only you post it; the crew's ad is unchanged.")
+        else
+            ns.Print("no raid plan yet.")
+        end
     elseif verb == "ad" then
         if ns.RaidGuest(ns.RaidPlan()) then ns.Print("Only saved crew can change the ad.") return end
         if ns.RaidSetAd(rest) then

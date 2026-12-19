@@ -216,7 +216,10 @@ local function Archive(name)
     -- A double click must not archive the row that slid under the mouse too.
     if lastClick.archive and GetTime() - lastClick.archive < 0.5 then return end
     lastClick.archive = GetTime()
-    ns.RaidArchive(Short(name), not ns.RaidArchived(name))
+    local on = not ns.RaidArchived(name)
+    ns.RaidArchive(Short(name), on)
+    -- Archiving the conversation you have open closes it: the next one opens.
+    if on and selected and Key(selected) == Key(name) then selected = nil end
 end
 
 -- "Kel asked 4m ago: said no" for the Find people "Asked already?" column.
@@ -511,9 +514,12 @@ local function BuildStrip()
     end, function()
         local info = ns.RaidAdInfo and ns.RaidAdInfo()
         if not info then return nil end
-        local lines = { "Post the crew's ad", "\"" .. info.text .. "\"" }
+        local lines = { info.mine and "Post your own version of the ad" or "Post the crew's ad", "\"" .. info.text .. "\"" }
         lines[#lines + 1] = info.channel and ("Goes to " .. info.channel .. ". " .. (info.channelName or ""))
             or ("|cffff6060" .. (info.channelWhy or "no channel") .. "|r")
+        for _, ch in ipairs(info.channel and info.also or {}) do
+            lines[#lines + 1] = "Also to " .. ch[1] .. ". " .. tostring(ch[2] or "")
+        end
         if info.mateRecent then
             lines[#lines + 1] = "|cffffa000" .. (info.by or "A crew mate") .. " posted it " .. Age(info.at) .. ". The first click only warns.|r"
         end
@@ -573,17 +579,17 @@ local function BuildTalk()
     listBg:SetVertexColor(1, 1, 1, 0.03)
     listBg:SetPoint("TOPLEFT", 0, 0)
     listBg:SetPoint("BOTTOMLEFT", 0, 0)
-    listBg:SetWidth(170)
+    listBg:SetWidth(220)
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidPeopleScroll", v, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 0, -28)
     scroll:SetPoint("BOTTOMLEFT", 0, 30)
-    scroll:SetWidth(146)
+    scroll:SetWidth(196)
     v.list = CreateFrame("Frame", nil, scroll)
-    v.list:SetSize(146, 1)
+    v.list:SetSize(196, 1)
     scroll:SetScrollChild(v.list)
     ns.Skin.Scroll(scroll)
     -- Start a conversation with anyone: type a name, press Enter.
-    v.to = Edit(v, 152, 24)
+    v.to = Edit(v, 202, 24)
     v.to:SetPoint("TOPLEFT", 10, -4)
     v.to.hint = v.to:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     v.to.hint:SetPoint("LEFT", 4, 0)
@@ -602,17 +608,17 @@ local function BuildTalk()
     Tip(v.to, { "Whisper someone", "Type a player's name and press Enter to open a conversation with them here. "
         .. "Nothing is sent until you type a message or click one of the message buttons." })
     v.empty = Label(v)
-    v.empty:SetPoint("TOPLEFT", 8, -34)
-    v.empty:SetWidth(156)
+    v.empty:SetPoint("TOPLEFT", 8, -36)
+    v.empty:SetWidth(182)
     if v.empty.SetWordWrap then v.empty:SetWordWrap(true) end
     v.empty:SetTextColor(0.6, 0.6, 0.6)
-    v.archBtn = Button(v, "", 160, function() v.showArch = not v.showArch end,
+    v.archBtn = Button(v, "", 210, function() v.showArch = not v.showArch end,
         "Players your crew archived (Alt-click). Click to show them; Alt-click one to bring it back.")
     v.archBtn:SetPoint("BOTTOMLEFT", 5, 4)
 
     -- Right: header, conversation, chips, reply.
     local right = CreateFrame("Frame", nil, v)
-    right:SetPoint("TOPLEFT", 176, 0)
+    right:SetPoint("TOPLEFT", 226, 0)
     right:SetPoint("BOTTOMRIGHT", -4, 0)
     v.right = right
     v.title = Label(right, "GameFontNormal")
@@ -838,7 +844,7 @@ end
 local function PersonRow(i)
     local v = talkView
     local b = CreateFrame("Button", nil, v.list)
-    b:SetSize(142, 34)
+    b:SetSize(192, 34)
     b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 35)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -849,8 +855,8 @@ local function PersonRow(i)
     b.name:SetPoint("TOPLEFT", 4, -4)
     b.sub = Label(b)
     b.sub:SetPoint("BOTTOMLEFT", 4, 4)
-    b.name:SetWidth(134)
-    b.sub:SetWidth(134)
+    b.name:SetWidth(184)
+    b.sub:SetWidth(184)
     b:SetScript("OnClick", ns.Safe(function(self, mouse)
         if not self.who then return end
         if mouse == "RightButton" then OpenMenu(self.who, self) return end
@@ -885,8 +891,10 @@ local function DrawTalk()
     for _, p in ipairs(all) do
         local a = ns.RaidArchived and ns.RaidArchived(p.name)
         if a then arch = arch + 1 end
-        if not a or v.showArch then list[#list + 1] = p end
-        if selected and Key(p.name) == Key(selected) then found = true end
+        local open = selected and Key(p.name) == Key(selected)
+        -- The conversation you have open is always in the list, archived or not.
+        if not a or v.showArch or open then list[#list + 1] = p end
+        if open then found = true end
     end
     -- A conversation you just opened by name has no lines yet: show it on top.
     if selected and not found then table.insert(list, 1, { name = selected, at = nil, fresh = true }) end
@@ -943,8 +951,8 @@ local function DrawTalk()
     end
     for i = n + 1, #v.people do v.people[i]:Hide() v.people[i].who = nil end
     v.empty:SetShown(#list == 0)
-    v.empty:SetText("Nobody yet. Players who whisper you while a raid plan is on, and anyone you or your crew whisper "
-        .. "while recruiting, show up here. Type a name above to start.")
+    v.empty:SetText(arch > 0 and ("No open conversations. " .. arch .. " archived: click Archived below to see them.")
+        or "Nobody yet. Players who whisper you while a raid plan is on show up here. Type a name above to start one.")
     v.archBtn:SetShown(arch > 0)
     v.archBtn:SetText((v.showArch and "Hide archived" or "Archived") .. " (" .. arch .. ")")
 
@@ -1065,7 +1073,7 @@ local function DrawTalk()
     local msgs = {}
     local ad = ns.RaidAdInfo and ns.RaidAdInfo()
     if ad and type(ad.text) == "string" and ad.text ~= "" then
-        msgs[#msgs + 1] = { name = "Ad", text = ad.text, by = ad.custom and "The crew's ad" or "The ad, made from the plan", kind = "ad" }
+        msgs[#msgs + 1] = { name = "Ad", text = ad.text, by = (ad.mine and "Your own version of the ad") or (ad.custom and "The crew's ad") or "The ad, made from the plan", kind = "ad" }
     end
     for _, k in ipairs({ "offer", "join" }) do
         local t, by = nil, nil
@@ -2008,7 +2016,9 @@ local function BuildRoster()
             or ("|cff888888The game doesn't show anyone's spec, so a spec counts as here when a "
                 .. c.name .. " in the raid has the role it plays set on the roster.|r")
         local info = ns.RaidAdInfo and ns.RaidAdInfo()
-        if info and info.custom then
+        if info and info.mine then
+            lines[#lines + 1] = "|cffffa000You post your own version of the ad: classes show in it only where you put {lf}.|r"
+        elseif info and info.custom then
             lines[#lines + 1] = "|cffffa000The ad has crew wording, so classes aren't added to it. Clear the ad's wording to use them.|r"
         end
         return lines
@@ -2103,7 +2113,7 @@ local function BuildRoster()
 
     -- Shared messages: Ad | Offer | Ask to join.
     local msg = Card(right, "Shared messages", -302, 10)
-    msg:SetPoint("BOTTOMRIGHT", 0, 0)
+    msg:SetHeight(250)   -- its own height: the words need a few lines, not the rest of the window
     v.msg = msg
     msg.title:SetText("Messages")
     msg.kind = "ad"
@@ -2112,7 +2122,7 @@ local function BuildRoster()
     -- then how to send them: Post ad and its channel, and Whisper it to a name.
     do
         -- Room for all of that, however tall the plan card above is.
-        local MSG_MIN = 214
+        local MSG_MIN = 250
         local function Fit()
             local _, _, _, _, top = msg:GetPoint(1)
             right:SetHeight(math.max(right:GetHeight() or 0, MSG_MIN - (tonumber(top) or 0)))
@@ -2134,7 +2144,7 @@ local function BuildRoster()
 
         local frame = CreateFrame("Frame", nil, msg, BackdropTemplateMixin and "BackdropTemplate" or nil)
         frame:SetPoint("TOPLEFT", 6, -48)
-        frame:SetPoint("BOTTOMRIGHT", -6, 84)
+        frame:SetPoint("BOTTOMRIGHT", -6, 100)
         if frame.SetBackdrop then
             frame:SetBackdrop({
                 bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -2166,15 +2176,26 @@ local function BuildRoster()
             msg.editing, msg.wantEdit = false, nil
             box:ClearFocus()
         end
-        local function Save()
+        -- mineOnly == true: the Just me button. Words that came from your own
+        -- version of the ad go back there, never to the crew.
+        local function Save(mineOnly)
             if not msg.editing then return end
             local text = OneLine(box:GetText())
+            local toMine = msg.kind == "ad" and (mineOnly == true or msg.mine) and ns.RaidSetMyAd
+            local newMine = toMine and not msg.mine
             Cancel()
             -- Words you didn't change stay what they were (an ad made from
             -- the plan keeps updating itself).
-            if text == OneLine(msg.orig) then return end
+            if text == OneLine(msg.orig) and not newMine then return end
             local ok
-            if msg.kind == "ad" then ok = ns.RaidSetAd(text) else ok = ns.RaidShareText(msg.kind, text) end
+            if toMine then
+                if text == "" and newMine then return end
+                ok = ns.RaidSetMyAd(text)
+            elseif msg.kind == "ad" then
+                ok = ns.RaidSetAd(text)
+            else
+                ok = ns.RaidShareText(msg.kind, text)
+            end
             if not ok then
                 ns.Print("couldn't save: only saved crew can change the wording, while a raid plan is on.")
             elseif msg.kind ~= "ad" and text ~= "" and ns.RaidUseShared and not ns.RaidUseShared() then
@@ -2191,9 +2212,6 @@ local function BuildRoster()
             msg.wantEdit = true
             Acted()
         end))
-        Tip(frame, function()
-            return (not msg.editing) and "Click to change these words. The box opens with the words you see now." or nil
-        end)
 
         msg.by = Label(msg)
         msg.by:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 2, -3)
@@ -2229,12 +2247,43 @@ local function BuildRoster()
             for _, ch in ipairs(list) do
                 options[#options + 1] = { ch[1] .. ". " .. tostring(ch[2]), ch[1], picked == ch[1] }
             end
+            -- More channels for the same click ("a:<number>"): on or off each.
+            local info = ns.RaidAdInfo and ns.RaidAdInfo()
+            local also = ns.RaidAdAlso and ns.RaidAdAlso() or {}
+            for _, ch in ipairs(ns.RaidToggleAdAlso and list or {}) do
+                if not (info and info.channel == ch[1]) then
+                    options[#options + 1] = { "Also post in: " .. ch[1] .. ". " .. tostring(ch[2]), "a:" .. ch[1], also[ch[1]] == true }
+                end
+            end
             ns.Skin.Choose(self, options, function(num)
-                if ns.RaidSetAdChannel then ns.RaidSetAdChannel(num ~= 0 and num or nil) end
+                if type(num) == "string" then
+                    local ok, why = ns.RaidToggleAdAlso(tonumber(num:match("^a:(%d+)$")))
+                    if not ok and why then ns.Print(why) end
+                elseif ns.RaidSetAdChannel then
+                    ns.RaidSetAdChannel(num ~= 0 and num or nil)
+                end
                 Acted()
             end)
-        end, { "Where the ad goes", "Choose the chat channel Post ad uses. Automatic takes LookingForGroup, World or General, "
-            .. "whichever you're in first. This is your own choice, not the crew's." })
+        end, function()
+            local info = ns.RaidAdInfo and ns.RaidAdInfo()
+            local lines = { "Where the ad goes", "Choose the chat channel Post ad uses. Automatic takes LookingForGroup, World or General, "
+                .. "whichever you're in first. \"Also post in\" adds up to two more channels to the same click. "
+                .. "This is your own choice, not the crew's." }
+            if info and info.channel then
+                lines[#lines + 1] = "|cff40ff40Now: " .. info.channel .. ". " .. tostring(info.channelName or "") .. "|r"
+                for _, ch in ipairs(info.also or {}) do
+                    lines[#lines + 1] = "|cff40ff40Also: " .. ch[1] .. ". " .. tostring(ch[2] or "") .. "|r"
+                end
+            end
+            return lines
+        end)
+        -- "LookingForGroup" is too long for the button: LFG, and no zone part.
+        msg.ChanShort = function(name)
+            name = tostring(name or "")
+            if name:lower():find("lookingforgroup", 1, true) then return "LFG" end
+            name = strtrim(name:match("^[^%-]+") or name)
+            return #name > 12 and (name:sub(1, 11) .. ".") or name
+        end
         msg.chan:SetPoint("LEFT", msg.post, "RIGHT", 3, 0)
         ns.Skin.ChoiceButton(msg.chan)
         local cfs = msg.chan:GetFontString()
@@ -2242,18 +2291,34 @@ local function BuildRoster()
             cfs:SetWidth(100)
             if cfs.SetWordWrap then cfs:SetWordWrap(false) end
         end
-        msg.save = Button(msg, "Save", 58, Save, function()
+        msg.save = Button(msg, "Save", 46, Save, function()
+            if msg.kind == "ad" and msg.mine then
+                return "Save these words as your own version of the ad. Only you post it; the crew's ad is unchanged. Nothing is posted yet."
+            end
             return msg.kind == "ad" and "Save these words as the crew's ad and send them to every connected crew mate. Nothing is posted yet."
                 or "Save these words for the whole crew's Whisper buttons, for this raid. Nothing is whispered to any player."
         end)
         msg.save:SetPoint("BOTTOMLEFT", 6, 30)
-        msg.cancel = Button(msg, "Cancel", 58, Cancel, "Close the box and keep the words as they were.")
+        msg.justMe = Button(msg, "Just me", 56, function() Save(true) end, { "Your own version of the ad",
+            "Save these words for your own posts only, so the crew's ads don't all read the same. The crew's ad is unchanged "
+                .. "and nothing is sent to anyone.",
+            "Put {raid}, {count}, {need}, {lf}, {sr}, {hr} or {time} in the words and they are filled in from the plan each time you post." })
+        msg.justMe:SetPoint("LEFT", msg.save, "RIGHT", 3, 0)
+        msg.cancel = Button(msg, "Cancel", 52, Cancel, "Close the box and keep the words as they were.")
         msg.cancel:SetPoint("LEFT", msg.save, "RIGHT", 3, 0)
-        msg.reset = Button(msg, "Reset", 58, function()
+        msg.reset = Button(msg, "Reset", 48, function()
             local kind = msg.kind
+            local mine = msg.mine
             Cancel()
-            if kind == "ad" then ns.RaidSetAd("") else ns.RaidShareText(kind, "") end
+            if kind == "ad" and mine and ns.RaidSetMyAd then
+                ns.RaidSetMyAd("")
+            elseif kind == "ad" then
+                ns.RaidSetAd("")
+            else
+                ns.RaidShareText(kind, "")
+            end
         end, function()
+            if msg.kind == "ad" and msg.mine then return "Drop your own version. You post the crew's ad again; theirs is unchanged." end
             return msg.kind == "ad" and "Drop the crew's wording. The ad is made from the plan again and keeps up as people join."
                 or "Drop the crew's wording. Everyone goes back to their own from My wording."
         end)
@@ -2479,11 +2544,13 @@ local function DrawRoster(p)
     if kind == "ad" then
         shown = info and info.text or ""
         custom = info and info.custom or false
-        by = custom and "The crew's wording." or "Made from the plan; keeps up as people join."
-        if info and info.at then
-            by = by .. " " .. (info.by or "?") .. " posted it " .. Age(info.at) .. (info.chan and (" in " .. info.chan) or "") .. "."
-        end
+        msg.mine = (info and info.mine and not guest) and true or false
+        -- Your own version opens with its {fill-ins}, not the numbers they became.
+        msg.template = msg.mine and info.myText or nil
+        by = (msg.mine and "Your own version: only you post this.") or (custom and "The crew's wording.")
+            or "Made from the plan; keeps up as people join."
     else
+        msg.mine = false
         local t, who, when = ns.RaidSharedText(kind)
         custom = t ~= nil
         -- No crew wording: the offer is made from the plan, like the ad.
@@ -2505,16 +2572,17 @@ local function DrawRoster(p)
     msg.box:SetShown(editing)
     if starting then
         -- Open with the words on screen in it, cursor at the end.
-        msg.box:SetMaxLetters(kind == "ad" and 140 or 150)
+        msg.box:SetMaxLetters((kind == "ad" and (msg.mine and 200 or 140)) or 150)
         -- The plan-made offer opens with {need} in it, so saved words still name each player's role.
         msg.box:SetText(msg.template or shown)
         msg.orig = msg.box:GetText() or shown   -- what the box really holds (it may have cut long words)
         msg.box:SetFocus()
-        if msg.box.SetCursorPosition then msg.box:SetCursorPosition(#shown) end
+        if msg.box.SetCursorPosition then msg.box:SetCursorPosition(#msg.orig) end
     end
     msg.text:SetText((shown:gsub("|", "||")))
     if editing then
-        by = kind == "ad" and "Enter saves it for the crew. Your own words stop the numbers updating; Reset brings that back."
+        by = (kind == "ad" and msg.mine and "Enter saves your own version. {raid} {count} {need} {lf} {sr} {hr} {time} are filled in.")
+            or (kind == "ad" and "Enter saves it for the crew. Just me keeps it to your own posts.")
             or "Enter saves it for the crew, for this raid. {need}, {role} and {dungeon} are filled in for each player."
     elseif guest then
         by = "Only saved crew can change the wording. You can still send it."
@@ -2523,14 +2591,20 @@ local function DrawRoster(p)
     msg.editBtn:SetShown(not editing and not guest)
     msg.save:SetShown(editing)
     msg.cancel:SetShown(editing)
-    msg.reset:SetShown(editing and custom)
+    msg.reset:SetShown(editing and (custom or msg.mine))
+    local justMe = editing and kind == "ad" and not msg.mine and ns.RaidSetMyAd ~= nil
+    msg.justMe:SetShown(justMe)
+    msg.cancel:ClearAllPoints()
+    msg.cancel:SetPoint("LEFT", justMe and msg.justMe or msg.save, "RIGHT", 3, 0)
     local adRow = kind == "ad" and not editing
     msg.post:SetShown(adRow)
     msg.chan:SetShown(adRow)
     if adRow then
         local adArmed = strip.post.armed and GetTime() - strip.post.armed < 5
         msg.post:SetText(adArmed and "|cffffa000Anyway?|r" or (info and info.mateRecent and "|cffffa000Post ad|r" or "Post ad"))
-        msg.chan:SetText(info and info.channel and ("in " .. tostring(info.channelName or info.channel)) or "|cffff6060no channel|r")
+        local more = info and info.channel and #(info.also or {}) or 0
+        msg.chan:SetText(info and info.channel and (msg.ChanShort(info.channelName or info.channel) .. (more > 0 and (" +" .. more) or ""))
+            or "|cffff6060no channel|r")
     end
 end
 

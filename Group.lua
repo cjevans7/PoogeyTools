@@ -359,6 +359,7 @@ local function AddPost(post, name, at, src)
     local old = posts[k]
     if old and old.time > at and old.src ~= src then return end
     post.name, post.key, post.time, post.src = name, k, at, src
+    if ns.API.NoteName then ns.API.NoteName(name) end   -- whispers and invites need the last name too
     if old then
         -- A listing over a chat post: keep the post, to put back when the
         -- listing goes.

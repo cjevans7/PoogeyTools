@@ -199,6 +199,7 @@ local function Note(dir, name, text, guid)
     if not ValidName(Short(name)) then return end
     local k = Key(name)
     if not k or k == Key(UnitName("player")) then return end
+    if ns.API.NoteName then ns.API.NoteName(name) end   -- whispers and invites need the last name too
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then return end
     if ns.RaidLoot and ns.RaidLoot.IsReserveText and ns.RaidLoot.IsReserveText(text) then return end
     local box = Store()

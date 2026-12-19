@@ -981,9 +981,15 @@ characters in, or straight away from your other account once linked.
     to join** wording. **Edit** (or a click on the words) opens the box
     with the current words in it; **Save** or Enter keeps them for the
     crew for this raid, **Reset** goes back to the automatic ad or
-    everyone's own wording. **Post ad** posts in the channel you pick
-    beside it, and **Whisper it to** sends the message on that tab to the
-    name you type, once.
+    everyone's own wording. While editing the ad, **Just me** keeps the
+    words as your own version instead: only you post it, the crew's ad is
+    unchanged and nothing is sent to anyone. In your own version `{raid}`,
+    `{count}`, `{need}`, `{lf}`, `{sr}`, `{hr}` and `{time}` are filled in
+    from the plan each time you post; **Reset** drops it. It lasts for
+    this raid plan. **Post ad** posts in the channel you pick beside it;
+    **Also post in** in that list adds up to two more channels to the same
+    click. **Whisper it to** sends the message on that tab to the name you
+    type, once.
   - On every list: click opens the conversation, Ctrl-click invites,
     Alt-click archives for the whole crew.
   - Group members who run the addon but aren't in your crew show as amber
@@ -1066,6 +1072,8 @@ characters in, or straight away from your other account once linked.
     From chat: `groups` lists them, `groups suggest` (`suggest all` starts
     over), `groups move`, `groups Kel 3` (0 = no group).
   - `ad <text>` sets the crew's LFG ad (blank = made from the plan);
+    `myad <text>` sets your own version that only you post (`myad clear`
+    drops it, `myad` alone shows it);
     `post` posts it once in LookingForGroup (or World, or General; pick
     another with `channel <number>`). If a crew mate posted it in the last
     2 minutes you're asked first (`post now` sends anyway).

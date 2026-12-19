@@ -80,7 +80,10 @@ in chat.
   the roster or older conversations in **Whispers**.
   `/praid raid with Kel Dee` notes they came together.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
-  just did). `/praid raid ad <text>` changes its wording for everyone.
+  just did). `/praid raid ad <text>` changes its wording for everyone;
+  `/praid raid myad <text>` is your own version that only you post
+  (`myad clear` drops it). The channel button beside **Post ad** can add up
+  to two more channels to the same click.
 - `/praid raid sr 0|1|2|3`: soft reserves each (0 = main spec over off spec).
   `/praid raid hr <text>`: hard reserves in your own words (`hr clear` = none).
   The ad made from the plan says both, like "2 SR, HR: Ashes". Or use the

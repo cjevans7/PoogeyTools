@@ -780,7 +780,37 @@ end
 ---------------------------------------------------------------------------
 -- Newer engines move SendChatMessage into C_ChatInfo. Public channels only
 -- accept it during a click or key press, so call this straight from one.
+-- WoW Forever characters have a first and a last name, and the server only
+-- finds a player by both: a whisper or invite to "Zimm" alone answers "No
+-- player named 'Zimm'", and a space cuts the name short the same way. The
+-- form that works is the one chat hands out, "First-Last". The addon keys
+-- players by first name, so every full name it sees is remembered here
+-- (this session) and put back when it whispers or invites.
+local fullNames = {}
+local function DashName(name)
+    return (strtrim(name):gsub("%s+", "-", 1))
+end
+function api.NoteName(name)
+    if type(name) ~= "string" or api.IsSecret(name) or #name > 60 then return end
+    local full = DashName(name)
+    local first = full:match("^([^%-]+)%-.")
+    if first then fullNames[first:lower()] = full end
+end
+-- The name to whisper or invite: "First-Last" when the last name is known.
+function api.WhisperName(name)
+    if type(name) ~= "string" or api.IsSecret(name) then return name end
+    local full = DashName(name)
+    if full:find("-", 1, true) then return full end
+    local known = fullNames[full:lower()]
+    if not known and ns.RaidInboxFull then
+        local ok, f = pcall(ns.RaidInboxFull, full)
+        if ok and type(f) == "string" and f:find("[%-%s]") then known = DashName(f) end
+    end
+    return known or full
+end
+
 function api.SendChat(msg, chatType, language, target)
+    if chatType == "WHISPER" then target = api.WhisperName(target) end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     return send(msg, chatType, language, target)
 end
@@ -1096,7 +1126,7 @@ end
 function api.Invite(name)
     local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
     if not fn then return false end
-    return (pcall(fn, name))
+    return (pcall(fn, api.WhisperName(name)))
 end
 
 -- The next "X requests to join your group" (or a party member's
