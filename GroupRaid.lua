@@ -278,6 +278,9 @@ local function OpenMenu(name, owner)
         { "Unlink", function() ns.RaidUnlink(menu.name) end },
         { "Invite", function() Invite(menu.name) end },
         { ns.RaidArchived and ns.RaidArchived(name) and "Restore" or "Archive", function() Archive(menu.name) end },
+        { "Role: Tank", function() if ns.RaidSetRole then ns.RaidSetRole(menu.name, "tank") end end },
+        { "Role: Healer", function() if ns.RaidSetRole then ns.RaidSetRole(menu.name, "heal") end end },
+        { "Role: DPS", function() if ns.RaidSetRole then ns.RaidSetRole(menu.name, "dps") end end },
         { "Set class...", function()
             local who, items = menu.name, {}
             local now = ns.RaidInboxClass and ns.RaidInboxClass(who)
@@ -297,7 +300,7 @@ local function OpenMenu(name, owner)
     }
     -- Without a plan, only what works without one.
     if not (ns.RaidPlan and ns.RaidPlan()) then
-        items = { items[7], items[8], items[9], items[10] }
+        items = { items[7], items[8], items[12], items[13] }
     end
     menu.name, menu.owner = Pretty(name), owner
     for _, b in ipairs(menu.items) do b:Hide() end
