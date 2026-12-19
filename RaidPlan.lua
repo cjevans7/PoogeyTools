@@ -1928,11 +1928,11 @@ function ns.RaidCommand(arg)
         local n = ns.RaidFillNames()
         ns.Print(n .. " full name" .. (n == 1 and "" or "s") .. " filled in from your group and saved conversations. One missing? "
             .. cmd .. " name <first> <last>, or right-click them on Setup and pick Look up (/who).")
-    elseif verb == "class" or verb == "lookup" or verb == "who" then
+    elseif verb == "setclass" or verb == "lookup" or verb == "who" then
         -- class Kick warrior: set it by hand. lookup Kick: one /who for them.
         local who, word = rest:match("^(%S+)%s*(%S*)")
-        if not who then ns.Print("whose? " .. cmd .. " class <name> <class>, or " .. cmd .. " lookup <name>") return end
-        if verb == "class" and word ~= "" then
+        if not who then ns.Print("whose? " .. cmd .. " setclass <name> <class>, or " .. cmd .. " lookup <name>") return end
+        if verb == "setclass" and word ~= "" then
             local c = ClassFromWord(word:lower())
             if not c then ns.Print("don't know the class \"" .. word .. "\".") return end
             if ns.RaidInboxSet then ns.RaidInboxSet(who, c.token) end

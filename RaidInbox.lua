@@ -293,6 +293,12 @@ function ns.RaidInboxSet(name, class, role, off)
     end
     if ROLE_OK[role or ""] then info.r, info.rs, info.rg = role, true, nil end
     if off == false then info.o = false elseif ROLE_OK[off or ""] then info.o = off end   -- false: you said none, don't guess again
+    -- A whisper row only lasts two hours: keep your picks in the known list too.
+    if box and Row(box, k) == info then
+        local keep = KnownOf(k) or {}
+        keep.cl, keep.cs, keep.r, keep.rs, keep.rg, keep.o, keep.at = info.cl, info.cs, info.r, info.rs, info.rg, info.o, time()
+        Known()[k] = keep
+    end
     Changed()
 end
 
@@ -318,7 +324,7 @@ function ns.RaidNoteFull(name)
     local k = Key(name)
     local last = name:match("^[^%-%s]+[%-%s]+([^%-%s]+)$")
     if not k or not last or #last > 24 or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false end
-    local f = Pretty(name) .. " " .. last
+    local f = Pretty(name) .. " " .. last:sub(1, 1):upper() .. last:sub(2)
     local info = KnownOf(k)
     if info and info.f == f then return false end
     info = info or {}

@@ -282,7 +282,7 @@ local function OpenMenu(name, owner)
             local who, items = menu.name, {}
             local now = ns.RaidInboxClass and ns.RaidInboxClass(who)
             for _, c in ipairs(ns.RAID_CLASSES or {}) do
-                items[#items + 1] = { label = ns.ClassColored(c.name, c.token), value = c.token, selected = c.token == now }
+            items[#items + 1] = { ns.ClassColored(c.name, c.token), c.token, c.token == now }
             end
             ns.Skin.Choose(menu.owner or menu, items, function(token)
                 if ns.RaidInboxSet then ns.RaidInboxSet(who, token) end
