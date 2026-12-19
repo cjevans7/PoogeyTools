@@ -21,8 +21,9 @@
 --   M1 id kind age by text           (crew wording for a canned whisper: kind offer|join)
 --   G1 id name,sub,age;...           (the sender's OWN planned raid groups: sub 1-8, 0 = none)
 -- P1 also carries, appended later: lead (who started the plan), sr (soft
--- reserves each: 0 = plain MS > OS, 1 or 2), guest, slots "t/h/d", asks
--- (one letter per class asked for, "-" = none). Missing fields are fine.
+-- reserves each: 0 = plain MS > OS, 1 to 3), guest, slots "t/h/d", asks
+-- (one letter per class asked for, "-" = none), hr (hard reserves as
+-- typed, for the ad; saved as plan.hr). Missing fields are fine.
 -- Saved in the crew store: plan = { id, raid, start, note, by, at, ended,
 --   ad, adTextAt, adAt, adBy, adChan, lead, sr, posts = { [key] = time },
 --   msgs = { offer = { text, by, at }, join = {...} } },
@@ -36,9 +37,11 @@ local _, ns = ...
 
 local KEEP = 12 * 60 * 60       -- a plan (and its marks) lasts this long after its last change
 local FLUSH_DELAY = 3
+local HR_MAX = 60               -- hard reserves text on the plan
 local MATE_POSTED = 120         -- a crew mate posted the ad this recently: ask before posting again
 local POST_COOLDOWN = 30        -- your own repeat clicks
 local MSG_MAX = 240
+local PLAN_MAX = 250             -- the plan message (P1) with its HR text; the game's limit is 255
 local ME = "@me"
 
 local RAIDS = {
@@ -200,6 +203,19 @@ local function Text(s, max)
     s = tostring(s or ""):gsub("[|\t\r\n]", "")
     return strtrim(s):sub(1, max)
 end
+-- The first max bytes of s, without cutting a multi-byte letter in half.
+local function CutText(s, max)
+    if #s <= max then return s end
+    while max > 0 and s:byte(max + 1) >= 128 and s:byte(max + 1) < 192 do max = max - 1 end
+    return s:sub(1, max)
+end
+-- The plan's hard reserves text, safe to send and show ("" = none; a lone
+-- "-" is how the wire says none).
+local function HrText(s)
+    if type(s) ~= "string" then return "" end
+    s = strtrim(CutText(Text(s, 200), HR_MAX))
+    return s == "-" and "" or s
+end
 -- A character name the crew can receive: one word, no separators.
 local function ValidName(name)
     return type(name) == "string" and name ~= "" and #name <= 24 and not name:find("[%s,;|]")
@@ -258,13 +274,34 @@ local SHARED_KINDS = { offer = "offer whisper", join = "ask-to-join whisper" }
 local function PlanMsg(p)
     local now = time()
     local startIn = type(p.start) == "number" and tostring(math.floor((p.start - now) / 60 + 0.5)) or "-"
-    return "P1\t" .. p.id .. "\t" .. p.raid .. "\t" .. startIn .. "\t" .. math.max(0, now - p.at) .. "\t"
+    local msg = "P1\t" .. p.id .. "\t" .. p.raid .. "\t" .. startIn .. "\t" .. math.max(0, now - p.at) .. "\t"
         .. (p.ended and "1" or "0") .. "\t" .. Clean(p.by, 24) .. "\t" .. Text(p.note, 80)
         .. "\t" .. Clean(p.lead, 24) .. "\t" .. (tonumber(p.sr) and tostring(p.sr) or "")
         .. "\t" .. (p.guest and "1" or "")   -- 11: I hold this as a guest of the group
         .. "\t" .. (type(p.slots) == "table" and ((tonumber(p.slots.tank) or 0) .. "/" .. (tonumber(p.slots.heal) or 0)
             .. "/" .. (tonumber(p.slots.dps) or 0)) or "")   -- 12: the crew's own tank/heal/DPS numbers
         .. "\t" .. AsksCode(p)   -- 13: classes the crew asks for ("-" = none)
+    -- 14: hard reserves as typed ("-" = none). RaidPlanSet keeps it short
+    -- enough to fit; if it still doesn't (never cut here: the receiver would
+    -- keep the cut text as the real one), the field is left off and the
+    -- receiver keeps what it has.
+    local hr = HrText(p.hr)
+    if hr == "" then hr = "-" end
+    if #msg + 1 + #hr > PLAN_MAX then return msg end
+    return msg .. "\t" .. hr
+end
+
+-- Shortens the plan's HR text until the plan fits one message. True when cut.
+local function FitHr(p)
+    local hr = HrText(p.hr)
+    local cut = false
+    p.hr = ""
+    -- PlanMsg sent "-" (1 byte) for none. 8 spare: the age and start-time
+    -- numbers in the message grow as the plan gets older.
+    local room = PLAN_MAX - 8 - #PlanMsg(p) + 1
+    if #hr > room then hr, cut = strtrim(CutText(hr, math.max(0, room))), true end
+    p.hr = hr ~= "" and hr or nil
+    return cut
 end
 
 local function AdMsg(p, saved)
@@ -530,8 +567,13 @@ function ns.RaidPlanSet(fields)
     if fields.raid and ns.RaidGuest(p) and fields.raid ~= p.raid then
         return nil, "Only the starter or their saved crew can switch raids. Leave this plan first to start your own."
     end
+    -- The HR text goes out in the public ad: the starter and saved crew only.
+    local guest = ns.RaidGuest(p)
+    if fields.hr ~= nil and guest then
+        return nil, "Only the starter or their saved crew can set the HR text: it goes in the public ad."
+    end
     local sr = fields.sr ~= nil and tonumber(fields.sr) or nil
-    if fields.sr ~= nil and (not sr or sr < 0 or sr > 2) then return nil, "soft reserves: 0 (MS > OS), 1 or 2" end
+    if fields.sr ~= nil and (not sr or sr < 0 or sr > 3) then return nil, "soft reserves: 0 (MS > OS), 1, 2 or 3" end
     local slots
     if type(fields.slots) == "table" then
         slots = ParseSlots((tonumber(fields.slots.tank) or -1) .. "/" .. (tonumber(fields.slots.heal) or -1)
@@ -580,7 +622,13 @@ function ns.RaidPlanSet(fields)
     end
     if fields.start == false then p.start = nil elseif type(fields.start) == "number" then p.start = fields.start end
     if fields.note ~= nil then p.note = Text(fields.note, 80) end
+    if fields.hr ~= nil then p.hr = HrText(fields.hr) end   -- hard reserves for the ad, in the crew's own words ("" = none)
     if sr then p.sr = math.floor(sr) end
+    -- The plan travels as one message: the HR text gives way when it's full.
+    -- (A guest's copy isn't touched: theirs is never taken by anyone.)
+    if not guest and FitHr(p) then
+        ns.Print("the HR text was shortened to fit: " .. (p.hr or "(nothing fits; shorten the note first)"))
+    end
     p.at, p.by, p.ended = time(), Me(), nil
     dirtyPlan = true
     if fields.raid and ns.GroupSetTarget then
@@ -1016,6 +1064,10 @@ local function OnPlan(_, fromName, text, saved, peer)
     -- A saved mate who holds it as a guest of some group passes it on as a
     -- guest plan too, or it would spread to the rest of our crew.
     local fromPeer, adopt = (not saved) or f[11] == "1", false
+    -- Is the sender this plan's starter (as I know it, or as a new plan names it)?
+    local hrLead = f[9]
+    if cur and cur.id == id then hrLead = cur.lead end
+    local hrStarter = type(hrLead) == "string" and hrLead ~= "" and Key(hrLead) == Key(fromName)
     if fromPeer then
         if cur and cur.id == id then
             if cur.ended and ns.RaidGuest(cur) then return end
@@ -1065,7 +1117,16 @@ local function OnPlan(_, fromName, text, saved, peer)
     p.raid, p.start, p.at, p.ended = raid, start, at, ended == "1" or nil
     p.by = Pretty(Clean((by and by ~= "") and by or fromName, 24))
     p.note = Text(note, 80)
-    if sr and sr >= 0 and sr <= 2 then p.sr = math.floor(sr) end
+    if sr and sr >= 0 and sr <= 3 then p.sr = math.floor(sr) end
+    -- Field 14, the hard reserves as typed: missing (an older sender) keeps
+    -- what we have, unless it's a new plan.
+    -- It goes out in the public ad, so only saved crew and the plan's
+    -- starter may set it, like the ad itself.
+    if newPlan then p.hr = nil end
+    if type(f[14]) == "string" and (not fromPeer or hrStarter) then
+        local hr = HrText(f[14])
+        p.hr = hr ~= "" and hr or nil
+    end
     -- Field 12, the crew's own slots: "" = the size's numbers; missing (an
     -- older sender) keeps what we have, unless it's a new plan.
     if f[12] ~= nil then
@@ -1585,10 +1646,16 @@ local function AdText(p)
     end
     local lf = {}
     for _, c in ipairs(prog and prog.asking or {}) do lf[#lf + 1] = c.name end
-    return "LFM " .. r.name .. " (" .. (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size .. ")"
+    local text = "LFM " .. r.name .. " (" .. (prog and math.min(prog.inGroup, r.size) or 1) .. "/" .. r.size .. ")"
         .. (#need > 0 and (", need " .. table.concat(need, ", ")) or "")
         .. (#lf > 0 and (", LF " .. table.concat(lf, ", ")) or "")
-        .. (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Whisper me!"
+    -- Loot rules: "2 SR" (soft reserves each) and the crew's hard reserves, as typed.
+    local sr = tonumber(p.sr) or 0
+    text = text .. (sr > 0 and (", " .. sr .. " SR") or "")
+    local tail = (p.start and (", starting " .. ns.RaidTimeText(p.start)) or "") .. ". Whisper me!"
+    -- The HR text gives way first when the line is full, never the ending.
+    local hr = strtrim(CutText(HrText(p.hr), math.max(0, 255 - #text - #tail - 6)))
+    return (text .. (hr ~= "" and (", HR: " .. hr) or "") .. tail):sub(1, 255)
 end
 
 function ns.RaidAdInfo()
@@ -1650,7 +1717,7 @@ local function Status()
     end
     if #parts > 0 then ns.Print("  " .. table.concat(parts, ", ")) end
     if p.sr then ns.Print("  loot: " .. (p.sr == 0 and "MS > OS, no soft reserves" or (p.sr .. " soft reserve" .. (p.sr > 1 and "s" or "") .. " each"))) end
-    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2, slots <tanks> <heals> <dps>, need <class> [class], groups [suggest|move|<name> <n>], offer|join <text>, ad <text>, post, channel <n>, end")
+    ns.Print("  " .. cmd .. " coming|maybe|no|clear <name>, with <name> <name>, alone <name>, time <9pm>, note <text>, sr 0|1|2|3, hr <text>, slots <tanks> <heals> <dps>, need <class> [class], groups [suggest|move|<name> <n>], offer|join <text>, ad <text>, post, channel <n>, end")
 end
 
 function ns.RaidCommand(arg)
@@ -1794,6 +1861,17 @@ function ns.RaidCommand(arg)
             or ("no class asked for. " .. cmd .. " need shaman mage adds some to the ad."))
         ns.Print(#miss > 0 and ("  buffs nobody in the raid brings: " .. table.concat(miss, ", ") .. ".")
             or "  every raid buff has its class in the raid.")
+    elseif verb == "hr" then
+        local w = rest:lower()
+        if w == "" then
+            local cur = ns.RaidPlan()
+            ns.Print((cur and (cur.hr or "") ~= "") and ("hard reserves: " .. cur.hr .. ". " .. cmd .. " hr clear removes them.")
+                or ("no hard reserves in the ad. " .. cmd .. " hr <text> adds some."))
+            return
+        end
+        local p, why = ns.RaidPlanSet({ hr = (w == "clear" or w == "none") and "" or rest })
+        if not p then ns.Print(why) return end
+        ns.Print((p.hr or "") ~= "" and ("hard reserves: " .. p.hr .. " (in the ad as HR).") or "no hard reserves in the ad.")
     elseif verb == "sr" then
         local w = rest:lower()
         local n = (w == "none" or w == "off" or w == "ms" or w == "0") and 0 or tonumber(w)

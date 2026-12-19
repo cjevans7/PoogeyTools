@@ -225,7 +225,7 @@ local function BuildInputs()
     ui.collect = Button(f, 429, 0, 76, "Take !sr", Tips("collect", "While this is on, a whisper to you that says !sr and an item (its name or part of it, a link, or its number) from someone in your group or marked Coming adds their reserve. One item per whisper. Nothing is whispered back: chat tells you what was added, and a name that fits several items or none is not added. Click again to stop."), function()
         if L.Demo() then ns.Print("Practice ignores all whispers."); return end
         if L.Locked(run) then ns.Print("Reserves are locked. Click Unlock first."); return end
-        if L.Limit(plan) == 0 then ns.Print("Set 1 or 2 reserves each on Roster first."); return end
+        if L.Limit(plan) == 0 then ns.Print("Set 1, 2 or 3 reserves each on Roster first."); return end
         L.Collect(run, not L.Open(run))
     end)
     ui.post = Button(f, 508, 0, 66, "Post list", Tips("post", "Post every reserve in raid or party chat: each item with who reserved it, in as few lines as fit (8 at most). Anyone in the crew can click it. Never posts in practice."), function()
@@ -439,7 +439,7 @@ local function Reserves()
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
     ui.srPlayer:SetText(player or "Pick player")
     local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
-    local off = limit == 0 and "this raid has no soft reserves. Choose 1 each or 2 each on Roster."
+    local off = limit == 0 and "this raid has no soft reserves. Choose 1, 2 or 3 SR on Roster."
     local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
     Able("reserve", rolling or locked or off)
     Able("hard", rolling or locked)
@@ -458,7 +458,7 @@ local function Reserves()
     local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. k.by) or "") .. "|r: no changes until someone clicks Unlock"))
         or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r") or "Open"
     if limit == 0 then
-        Row(state .. "   |cffffd100No soft reserves|r: set 1 or 2 each on Roster. Hard reserve still works.")
+        Row(state .. "   |cffffd100No soft reserves|r: set 1, 2 or 3 each on Roster. Hard reserve still works.")
     else
         Row(state .. "   " .. limit .. " each   " .. #missing .. " still to pick")
     end

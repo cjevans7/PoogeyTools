@@ -1637,12 +1637,12 @@ local function BuildRoster()
     side:SetPoint("BOTTOMRIGHT", -26, 2)
     side:SetWidth(RIGHT_W)
     local right = CreateFrame("Frame", nil, side)
-    right:SetSize(RIGHT_W, 426)
+    right:SetSize(RIGHT_W, 450)
     side:SetScrollChild(right)
-    side:SetScript("OnSizeChanged", function(_, _, h) right:SetHeight(math.max(426, h or 0)) end)
+    side:SetScript("OnSizeChanged", function(_, _, h) right:SetHeight(math.max(450, h or 0)) end)
     ns.Skin.Scroll(side)
     v.right = side
-    local plan = Card(right, "Raid plan", 0, 274)
+    local plan = Card(right, "Raid plan", 0, 298)
     v.plan = plan
     plan.guest = Label(plan)
     plan.guest:SetPoint("TOPLEFT", 8, -28)
@@ -1684,19 +1684,36 @@ local function BuildRoster()
     ll:SetText("Reserves")
     plan.loot = {}
     local lx = 62
-    for n = 0, 2 do
-        local b = Button(plan, n == 0 and "None" or (n .. " each"), 54, function() ns.RaidPlanSet({ sr = n }) end,
-            { "Soft reserves per person", n == 0 and "None: plain main spec over off spec (/roll 100 main, /roll 99 off)."
-                or (n .. " soft reserve" .. (n > 1 and "s" or "") .. " each.") })
+    for n = 0, 3 do
+        local b = Button(plan, n == 0 and "None" or (n .. " SR"), n == 0 and 46 or 38, function() ns.RaidPlanSet({ sr = n }) end,
+            { "Soft reserves per person", n == 0 and "None: plain main spec over off spec (/roll 100 main, /roll 99 off). Nothing about reserves goes in the ad."
+                or (n .. " soft reserve" .. (n > 1 and "s" or "") .. " each. The ad made from the plan says \"" .. n .. " SR\"."),
+                n == 3 and "Every PC in the crew needs this update before 3 works on Loot." or nil })
         b:SetPoint("TOPLEFT", lx, -70)
-        lx = lx + 57
+        lx = lx + (n == 0 and 49 or 41)
         plan.loot[n] = b
     end
+    -- Hard reserves for the ad: plain words, as typed.
+    local hl = Label(plan)
+    hl:SetPoint("TOPLEFT", 8, -98)
+    hl:SetText("HR")
+    plan.hr = Edit(plan, 170, 60)
+    plan.hr:SetPoint("TOPLEFT", 50, -94)
+    plan.hr:SetScript("OnEnterPressed", ns.Safe(function(self)
+        local _, why = ns.RaidPlanSet({ hr = self:GetText() or "" })
+        if why then ns.Print(why) end
+        self:ClearFocus()
+        Acted()
+    end))
+    plan.hr:SetScript("OnEscapePressed", function(self) self:ClearFocus() Acted() end)
+    Tip(plan.hr, { "Hard reserves, in your own words", "Type what's hard reserved (like Ashes, Onyxia bag) and press Enter. "
+        .. "The ad made from the plan says \"HR: \" and your words. Empty it and press Enter for none.",
+        "Words for the ad only. To hold an item for someone, use Hard reserve on Loot." })
     local nl = Label(plan)
-    nl:SetPoint("TOPLEFT", 8, -98)
+    nl:SetPoint("TOPLEFT", 8, -122)
     nl:SetText("Note")
     plan.note = Edit(plan, 170, 80)
-    plan.note:SetPoint("TOPLEFT", 50, -94)
+    plan.note:SetPoint("TOPLEFT", 50, -118)
     plan.note:SetScript("OnEnterPressed", ns.Safe(function(self)
         ns.RaidPlanSet({ note = self:GetText() or "" })
         self:ClearFocus()
@@ -1705,7 +1722,7 @@ local function BuildRoster()
     Tip(plan.note, "A short note for the crew (press Enter).")
     -- How many tanks / healers / DPS the crew wants (shared with the plan).
     local rl = Label(plan)
-    rl:SetPoint("TOPLEFT", 8, -122)
+    rl:SetPoint("TOPLEFT", 8, -146)
     rl:SetText("Want")
     plan.slots = {}
     -- Saved as you type (it used to need Enter, and anything else quietly
@@ -1734,11 +1751,11 @@ local function BuildRoster()
     local slotBoxes = {}
     for _, role in ipairs({ { "tank", "T", "Tanks" }, { "heal", "H", "Healers" }, { "dps", "D", "DPS" } }) do
         local l = Label(plan)
-        l:SetPoint("TOPLEFT", sx, -122)
+        l:SetPoint("TOPLEFT", sx, -146)
         l:SetText(role[2])
         local b = Edit(plan, 26, 2)
         b:SetNumeric(true)
-        b:SetPoint("TOPLEFT", sx + 12, -118)
+        b:SetPoint("TOPLEFT", sx + 12, -142)
         b:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
         b:SetScript("OnTextChanged", ns.Safe(function(self, typed)
             if not typed then return end   -- the screen filling the box in
@@ -1767,11 +1784,11 @@ local function BuildRoster()
         if not p then ns.Print(why) end
         Acted()
     end, "Back to this raid size's numbers (10: 2/3/5, 20: 3/5/12, 40: 5/10/25).")
-    plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -118)
+    plan.slotsReset:SetPoint("TOPLEFT", sx + 2, -142)
     -- Classes: how many of each are in the raid; click one to ask for it
     -- in the ad (shared with the plan). Under it, the buffs nobody brings.
     local cl = Label(plan)
-    cl:SetPoint("TOPLEFT", 8, -146)
+    cl:SetPoint("TOPLEFT", 8, -170)
     cl:SetText("Classes |cff888888(click to ask, right-click for a spec)|r")
     plan.classes = {}
     local function ClassTip(self)
@@ -1828,7 +1845,7 @@ local function BuildRoster()
             if not p then ns.Print(why) end
         end, ClassTip, true)
         b.class = c
-        b:SetPoint("TOPLEFT", 6 + ((i - 1) % 3) * 75, -162 - math.floor((i - 1) / 3) * 22)
+        b:SetPoint("TOPLEFT", 6 + ((i - 1) % 3) * 75, -186 - math.floor((i - 1) / 3) * 22)
         b.asked = b:CreateTexture(nil, "ARTWORK")
         b.asked:SetTexture("Interface\\Buttons\\WHITE8x8")
         b.asked:SetVertexColor(1, 0.82, 0, 0.3)
@@ -1838,7 +1855,7 @@ local function BuildRoster()
         plan.classes[c.token] = b
     end
     plan.buffs = CreateFrame("Frame", nil, plan)
-    plan.buffs:SetPoint("TOPLEFT", 8, -230)
+    plan.buffs:SetPoint("TOPLEFT", 8, -254)
     plan.buffs:SetSize(RIGHT_W - 16, 38)
     plan.buffs:EnableMouse(true)
     plan.buffs.text = Label(plan.buffs)
@@ -1876,7 +1893,7 @@ local function BuildRoster()
     plan.endBtn:SetPoint("TOPRIGHT", -4, -3)
 
     -- Shared messages: Ad | Offer | Ask to join.
-    local msg = Card(right, "Shared messages", -278, 10)
+    local msg = Card(right, "Shared messages", -302, 10)
     msg:SetPoint("BOTTOMRIGHT", 0, 0)
     v.msg = msg
     msg.title:SetText("Messages")
@@ -2216,6 +2233,8 @@ local function DrawRoster(p)
     end
     if not plan.start:HasFocus() then plan.start:SetText(p.start and ns.RaidTimeText(p.start) or "") end
     if not plan.note:HasFocus() then plan.note:SetText(p.note or "") end
+    if not plan.hr:HasFocus() then plan.hr:SetText(type(p.hr) == "string" and p.hr or "") end
+    if plan.hr.SetEnabled then plan.hr:SetEnabled(not guest) end   -- the crew's to set: it goes in the public ad
     local prog = ns.RaidPlanProgress and ns.RaidPlanProgress()
     for role, b in pairs(plan.slots) do
         local want = prog and prog.roles and prog.roles[role] and prog.roles[role].want

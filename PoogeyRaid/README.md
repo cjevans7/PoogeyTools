@@ -80,7 +80,10 @@ in chat.
   `/praid raid with Kel Dee` notes they came together.
 - `/praid raid post` posts the crew's LFG ad once (asks first if a crew mate
   just did). `/praid raid ad <text>` changes its wording for everyone.
-- `/praid raid sr 0|1|2`: soft reserves each (0 = main spec over off spec).
+- `/praid raid sr 0|1|2|3`: soft reserves each (0 = main spec over off spec).
+  `/praid raid hr <text>`: hard reserves in your own words (`hr clear` = none).
+  The ad made from the plan says both, like "2 SR, HR: Ashes". Or use the
+  SR buttons and the **HR** box on Roster.
 - `/praid raid slots 3 5 12`: how many tanks, healers and DPS the crew wants
   (`slots reset` = the raid size's numbers). Or the **Want** boxes on Roster
   (saved as you type).

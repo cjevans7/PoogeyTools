@@ -986,8 +986,16 @@ characters in, or straight away from your other account once linked.
     straight back. Mark them Coming again to restore their place.
   - `with <name> <name>` notes players who came together (invites are one
     at a time here, so it's by hand); `alone <name>` undoes it.
-  - `sr 0|1|2`: soft reserves each for loot (0 = plain main spec over off
-    spec). On the Roster view these are the None / 1 each / 2 each buttons.
+  - `sr 0|1|2|3`: soft reserves each for loot (0 = plain main spec over off
+    spec). On the Roster view these are the None / 1 SR / 2 SR / 3 SR
+    buttons. The ad made from the plan says "2 SR". Every PC in the crew
+    needs this version before 3 works on Loot.
+  - `hr <text>`: hard reserves for the ad, in your own words (`hr clear`
+    = none). The ad made from the plan says "HR: " and your words. On the
+    Roster view: the **HR** box (press Enter). Only the starter and saved
+    crew can set it, and it's words for the ad only: to hold an item for
+    someone, use **Hard reserve** on Loot. A crew ad you typed yourself
+    doesn't get SR or HR added; type them in.
     For the starter and saved crew, End plan asks first ("End for everyone?"); click it again within
     5 seconds to end it for the whole crew.
   - `slots 3 5 12`: how many tanks, healers and DPS the crew wants (each
@@ -1082,7 +1090,7 @@ characters in, or straight away from your other account once linked.
     the item box and Shift-click an item, or type part of the item's
     name in the box), pick a **Player**, then
     **Reserve** (soft reserve; how many each player gets is the None / 1
-    each / 2 each choice on Roster) or **Hard reserve** (that player only,
+    SR / 2 SR / 3 SR choice on Roster) or **Hard reserve** (that player only,
     nobody rolls). Items show by name in their quality colour; point at
     a line for the item's tooltip.
     - **Take !sr** lets players in your group or marked Coming whisper
@@ -1401,7 +1409,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
-| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <name>`, `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |

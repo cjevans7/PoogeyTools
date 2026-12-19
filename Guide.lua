@@ -175,7 +175,7 @@ local SECTIONS = {
             "The count shows who's in the group plus those coming. A single role in a post fills a slot when marked *Coming*. Pick missing roles on *Roster*.",
             "Guests can *Leave plan* without ending it for others. Only the starter or saved crew can switch raids or end the plan.",
             "*Messages* on *Roster* holds the ad and Whisper wording: *Edit* opens the words to change, *Post ad* posts once in the channel beside it, *Whisper it to* sends it to a name. In *Whispers*, type a name above the list to message anyone.",
-            "Set reserves on *Roster*. In *Loot*, click *Announce* to collect *!sr* picks. *Lock* and *Unlock* announce changes. *Post list* shares the list.",
+            "Set *SR* (None to 3) and type *HR* on *Roster*: both go in the ad. In *Loot*, click *Announce* to collect *!sr* picks. *Lock* and *Unlock* announce changes. *Post list* shares the list.",
             "On *Reserves*, click *Reply* to answer whispers asking for all soft reserves (`!srs`), their own (`!mysr`) or someone's picks (`!srs Kel`).",
             "Under *Drops & rolls* the *Next:* line says what to click, and greyed buttons say why in their tooltip. *Start roll* and *Reroll* announce in raid or party chat. *Stop roll* then *Start roll* rolls again. *Award* only records the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*. In practice, Shift-click *Simulate* for a tie.",
         },

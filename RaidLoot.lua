@@ -369,7 +369,7 @@ function L.Drops(run)
     return out
 end
 function L.Limit(p)
-    return p and Number(p.sr, 2) or 0
+    return p and Number(p.sr, 3) or 0
 end
 function L.Members(groupOnly)
     local members = {}
@@ -1419,7 +1419,7 @@ function L.Tell(run)
     if L.Locked(run) then
         msg = "Reserves are locked: " .. soft .. " in from " .. players .. " player" .. (players == 1 and "" or "s") .. ". No more changes."
     else
-        if limit == 0 then return nil, "Set 1 or 2 reserves each on Roster first." end
+        if limit == 0 then return nil, "Set 1, 2 or 3 reserves each on Roster first." end
         if L.Active(run) then return nil, "Stop the roll first." end
         if not L.Open(run) then L.Collect(run, true) end
         if not L.Open(run) then return nil, "Couldn't start taking !sr whispers." end
