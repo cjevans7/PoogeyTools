@@ -1407,7 +1407,7 @@ local function DrawTalk()
     -- conversation sat far below the name and the pane looked empty. Blank
     -- lines after it push it up to the top (redone when the pane is resized).
     local _, fontH = v.smf:GetFont()
-    local lineH = (tonumber(fontH) or 14) + (v.smf.GetSpacing and tonumber(v.smf:GetSpacing()) or 0)
+    local lineH = (tonumber(fontH) or 14) + (v.smf.GetSpacing and tonumber((v.smf:GetSpacing())) or 0)
     local paneW, paneH = v.smf:GetWidth() or 0, v.smf:GetHeight() or 0
     local fitLines = (lineH > 0 and paneW > 50) and math.floor(paneH / lineH) or 0
     sig = sig .. ":" .. fitLines .. ":" .. math.floor(paneW / 40)
