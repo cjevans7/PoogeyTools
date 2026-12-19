@@ -454,7 +454,9 @@ local function DrawHead(planOn)
         if m.group then
             adds[#adds + 1] = m.name
         else
-            names[#names + 1] = (m.online and "|cff40ff40" or "|cff888888") .. m.name .. "|r"
+            -- Online: the class colour when it's known, else green. Offline: grey.
+            local col = m.online and ns.RaidNameColored and ns.RaidNameColored(m.name) or nil
+            names[#names + 1] = (col and col ~= m.name) and col or ((m.online and "|cff40ff40" or "|cff888888") .. m.name .. "|r")
         end
     end
     local crewName = ns.CrewName and ns.CrewName()
@@ -608,7 +610,7 @@ local function DrawStrip(p, prog)
     local r = ns.RaidInfo(p.raid)
     strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r")
     strip.when:SetText((p.start and ("Starts " .. ns.RaidTimeText(p.start)) or "No start time")
-        .. ", led by " .. (prog.lead or p.by or "?"))
+        .. ", led by " .. (ns.RaidNameColored and ns.RaidNameColored(prog.lead or p.by or "?") or (prog.lead or p.by or "?")))
     local have = math.min(prog.inGroup, r.size)
     strip.count:SetText(have .. "/" .. r.size .. (prog.coming > 0 and ("  +" .. prog.coming) or ""))
     local w = 120
@@ -628,7 +630,8 @@ local function DrawStrip(p, prog)
     -- When the ad was last posted and by whom (amber right after a crew mate did).
     if info and info.at then
         strip.turn:SetText(((info.mateRecent and "|cffffa000") or "|cff999999") .. "posted " .. Age(info.at) .. " by "
-            .. ((info.by and IsMe(info.by)) and "you" or (info.by or "?")) .. "|r")
+            .. ((info.by and IsMe(info.by)) and "you" or ((ns.RaidNameColored and info.by and ns.RaidNameColored(info.by) or info.by or "?")
+                .. ((info.mateRecent and "|cffffa000") or "|cff999999"))) .. "|r")
     else
         strip.turn:SetText("|cff999999not posted yet|r")
     end
@@ -2801,7 +2804,9 @@ local function DrawRoster(p)
         local waiting = #ToInvite()
         v.bar.invite:SetText(waiting > 0 and ("|cff40ff40Invite all (" .. waiting .. ")|r") or "Invite all")
         local credit = {}
-        for _, c in ipairs(ns.RaidRecruitTally and ns.RaidRecruitTally() or {}) do credit[#credit + 1] = c.name .. " " .. c.n end
+        for _, c in ipairs(ns.RaidRecruitTally and ns.RaidRecruitTally() or {}) do
+            credit[#credit + 1] = (ns.RaidNameColored and ns.RaidNameColored(c.name) or c.name) .. " " .. c.n
+        end
         v.bar.credit.text:SetText(#credit > 0 and ("|cffffd100Recruited:|r " .. table.concat(credit, ", ")) or "")
         -- Room right of the buttons. Too little for the names: just the word,
         -- with the names in its tooltip.

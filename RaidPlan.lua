@@ -1463,6 +1463,40 @@ function ns.RaidRoster()
     return out
 end
 
+-- A name in its class colour, for crew mates and anyone else: the class
+-- from your group, your own characters, the Whispers view (Set class) or
+-- their post. Unknown classes stay as they are.
+local classCache, classCacheAt = {}, 0
+function ns.RaidClassOf(name)
+    local k = Key(name)
+    if not k then return nil end
+    local now = GetTime()
+    if now - classCacheAt > 2 then
+        classCache, classCacheAt = {}, now
+        local mk = Key(UnitName("player"))
+        local okC, _, mine = pcall(UnitClass, "player")
+        if mk and okC and type(mine) == "string" and not IsSecret(mine) then classCache[mk] = mine end
+        for _, m in ipairs(ns.API.GroupMembers()) do
+            local gk = Key(m.name)
+            if gk and m.class then classCache[gk] = m.class end
+        end
+        local chars = type(ns.db) == "table" and ns.db.chars
+        if type(chars) == "table" then
+            for ck, c in pairs(chars) do
+                local ak = type(ck) == "string" and Key(ck)
+                if ak and not classCache[ak] and type(c) == "table" and CLASS_BY_TOKEN[c.class or ""] then classCache[ak] = c.class end
+            end
+        end
+    end
+    local cl = classCache[k] or (ns.RaidInboxClass and ns.RaidInboxClass(name)) or (ns.GroupClassOf and ns.GroupClassOf(name))
+    return CLASS_BY_TOKEN[cl or ""] and cl or nil
+end
+function ns.RaidNameColored(name)
+    if type(name) ~= "string" then return name end
+    local cl = ns.RaidClassOf(name)
+    return cl and ns.ClassColored and ns.ClassColored(name, cl) or name
+end
+
 -- Who built the raid: for everyone coming or in the group, the crew mate
 -- who first marked them Coming (or whose whisper they said yes to).
 -- Returns a list of { name, n }, most first. Marking yourself doesn't count.
