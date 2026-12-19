@@ -968,7 +968,10 @@ characters in, or straight away from your other account once linked.
     role (read from words like "healer" or "tank" in their whisper, or
     DPS for a class that can only be DPS) and the class; click **Role?** or
     **Class?** to set one yourself. A role you set reaches your crew once
-    the player is marked Coming or Maybe; the class stays on your screen.
+    the player is marked Coming or Maybe; the class stays on your screen. The Role button's **Also:** choices add
+    a second role they can play (off-spec), shown small like **H/d**; it's
+    picked up by itself when a whisper names two roles ("heal or dps"). It
+    is a note on your screen only: the raid counts them in their first role.
     **Offer a spot** is made from the plan like the ad while a plan is on:
     "Hey! Need a healer for Hyjal Summit (8/20), 2 SR, HR: ..., starting
     9pm. Want an invite?" It names the player's role when the raid needs

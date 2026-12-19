@@ -606,14 +606,26 @@ local function BuildTalk()
         for index, choice in ipairs({ { "Tank", "tank" }, { "Healer", "heal" }, { "DPS", "dps" } }) do
             options[index] = { choice[1], choice[2], choice[2] == self.role }
         end
+        -- A second role they can also play (off-spec). Only on your screen.
+        for _, choice in ipairs({ { "Also: Tank", "tank" }, { "Also: Healer", "heal" }, { "Also: DPS", "dps" } }) do
+            if self.role and choice[2] ~= self.role then options[#options + 1] = { choice[1], "o:" .. choice[2], choice[2] == self.off } end
+        end
+        if self.off then options[#options + 1] = { "No second role", "o:", false } end
         ns.Skin.Choose(self, options, function(role)
-            if selected ~= who then return end
-            if ns.RaidInboxSet then ns.RaidInboxSet(who, nil, role) end
-            if ns.RaidPlan() and ns.RaidSetRole then ns.RaidSetRole(who, role) end   -- on the plan: the crew sees it
+            if selected ~= who or type(role) ~= "string" then return end
+            local off = role:match("^o:(.*)$")
+            if off then
+                if ns.RaidInboxSet then ns.RaidInboxSet(who, nil, nil, off ~= "" and off or false) end
+            else
+                if ns.RaidInboxSet then ns.RaidInboxSet(who, nil, role) end
+                if ns.RaidPlan() and ns.RaidSetRole then ns.RaidSetRole(who, role) end   -- on the plan: the crew sees it
+            end
             Acted()
         end)
     end, { "Their role", "Tank, Healer or DPS. Read from their whisper when they say it; click to set or correct it. "
-        .. "Once they're marked Coming or Maybe, your crew sees the role too." })
+        .. "Once they're marked Coming or Maybe, your crew sees the role too.",
+        "\"Also\" adds a second role they can play (off-spec), shown small after the first, like H/d. "
+        .. "It's a note on your screen only: the raid counts them in their first role." })
     v.roleBtn:SetPoint("LEFT", v.title, "RIGHT", 6, 0)
     ns.Skin.ChoiceButton(v.roleBtn)
     v.classBtn = Button(right, "Class?", 92, function(self)
@@ -881,6 +893,14 @@ local function DrawTalk()
     local function RoleFor(name)
         return roleBy[Key(name) or ""] or (ns.RaidInboxRole and (ns.RaidInboxRole(name))) or nil
     end
+    -- "H" or, with a second role, "H/d" (the second small and grey).
+    local function RoleText(name)
+        local role = RoleFor(name)
+        if not role then return nil end
+        local off = ns.RaidInboxOff and ns.RaidInboxOff(name)
+        if off == role then off = nil end
+        return ROLE_LETTER[role] .. (off and ("|cff999999/" .. ({ tank = "t", heal = "h", dps = "d" })[off] .. "|r") or ""), role, off
+    end
     local n = #list
     v.list:SetHeight(math.max(1, n * 35 + 2))
     for i = 1, n do
@@ -888,8 +908,8 @@ local function DrawTalk()
         local p = list[i]
         b.who = p.name
         local new = tonumber(p.new) or 0
-        local prole = RoleFor(p.name)
-        b.name:SetText(Colored(p.name) .. (prole and (" " .. ROLE_LETTER[prole]) or ""))   -- unread shows as the green "2 new" underneath
+        local prole = RoleText(p.name)
+        b.name:SetText(Colored(p.name) .. (prole and (" " .. prole) or ""))   -- unread shows as the green "2 new" underneath
         local archived = ns.RaidArchived and ns.RaidArchived(p.name)
         b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
             .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
@@ -921,9 +941,10 @@ local function DrawTalk()
     local test = ns.IsTestPlayer and ns.IsTestPlayer(selected)
     local chat = ns.RaidTestChats and ns.RaidTestChats[Key(selected)]
     v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. Colored(selected))
-    local srole, sclass = RoleFor(selected), ClassFor(selected)
-    v.roleBtn.role, v.classBtn.class = srole, sclass
-    v.roleBtn:SetText(srole and ROLE_LETTER[srole] or "Role?")
+    local sclass = ClassFor(selected)
+    local stext, srole, soff = RoleText(selected)
+    v.roleBtn.role, v.roleBtn.off, v.classBtn.class = srole, soff, sclass
+    v.roleBtn:SetText(stext or "Role?")
     local cname
     for _, c in ipairs(ns.RAID_CLASSES or {}) do
         if c.token == sclass then cname = c.name end

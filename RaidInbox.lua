@@ -146,11 +146,19 @@ local function Learn(info, text, guid)
             if low:find("%f[%a]" .. w[1] .. "s?%f[%A]") then info.cl = w[2] break end
         end
     end
+    local learned = false
     if not info.r then
         for _, w in ipairs(ROLE_WORDS) do
-            if low:find("%f[%a]" .. w[1]) then info.r, info.rg = w[2], true break end   -- rg: a guess from a word
+            if low:find("%f[%a]" .. w[1]) then info.r, info.rg, learned = w[2], true, true break end   -- rg: a guess from a word
         end
         if not info.r and DPS_ONLY[info.cl or ""] then info.r = "dps" end
+    end
+    -- A second role they name ("heal or dps") is their off-spec (o).
+    -- Only from the whisper that gave the role, and never for a DPS-only class.
+    if learned and info.o == nil and not DPS_ONLY[info.cl or ""] then
+        for _, w in ipairs(ROLE_WORDS) do
+            if w[2] ~= info.r and low:find("%f[%a]" .. w[1]) then info.o = w[2] break end
+        end
     end
 end
 
@@ -182,7 +190,7 @@ local function Note(dir, name, text, guid)
     if not row then
         row = { n = Pretty(name), c = MeKey(), lines = {} }   -- replaces another character's old row
         local was = known[k]
-        if was then row.cl, row.r, row.rs, row.rg = was.cl, was.r, was.rs, was.rg end
+        if was then row.cl, row.r, row.rs, row.rg, row.o = was.cl, was.r, was.rs, was.rg, was.o end
         box[k] = row
     end
     if dir == "i" then Learn(row, t, guid) end
@@ -230,7 +238,14 @@ function ns.RaidInboxRole(name)
 end
 -- Your own pick, from a click in the Whispers view. class / role: nil
 -- leaves that one as it is. Private: nothing is sent to anyone.
-function ns.RaidInboxSet(name, class, role)
+-- Their off-spec role, or nil. Only on your screen.
+function ns.RaidInboxOff(name)
+    local info = Info(name)
+    local o = info and info.o
+    if ROLE_OK[o or ""] and o ~= info.r then return o end
+end
+-- off: a role, or false for no off-spec.
+function ns.RaidInboxSet(name, class, role, off)
     local k = Key(name)
     if not k or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return end
     local box = Store()
@@ -244,6 +259,7 @@ function ns.RaidInboxSet(name, class, role)
         if DPS_ONLY[class] and not info.rs then info.r = "dps" end
     end
     if ROLE_OK[role or ""] then info.r, info.rs, info.rg = role, true, nil end
+    if off == false then info.o = false elseif ROLE_OK[off or ""] then info.o = off end   -- false: you said none, don't guess again
     Changed()
 end
 
