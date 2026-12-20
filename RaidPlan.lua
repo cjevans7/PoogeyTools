@@ -1524,7 +1524,16 @@ function ns.RaidFullName(name)
     if type(name) ~= "string" then return name end
     local first, last = name:match("^([^%-%s|]+)[%-%s]+([^%-%s|]+)$")
     if first then return first .. " " .. last end
-    return ns.RaidInboxFull and ns.RaidInboxFull(name) or name
+    local known = ns.RaidInboxFull and ns.RaidInboxFull(name)
+    if known then return known end
+    -- A crew mate you added as "First Last" (Crew.lua keeps "First-Last").
+    local st, k = ns.CrewStore and ns.CrewStore(), Key(name)
+    local full = k and type(st) == "table" and type(st.full) == "table" and st.full[k]
+    if type(full) == "string" and not full:find("|", 1, true) then
+        first, last = full:match("^([^%-%s]+)[%-%s]+([^%-%s]+)$")
+        if first then return first .. " " .. last end
+    end
+    return name
 end
 -- How every raid screen shows a player: first and last name in class colour.
 -- short: the first name only, for a small button or a tight line.

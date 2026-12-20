@@ -164,10 +164,10 @@ local SECTIONS = {
         more = {
             "Posts come from the LookingForGroup channel (join it) and the game's Group Finder. They drop off after 20 minutes; *Refresh* runs your last Group Finder search again.",
             "*Players* shows people looking for a group, *Groups* shows groups looking for more. *18/20 2T 3H 13D* is 18 of 20, with 2 tanks, 3 healers and 13 DPS.",
-            "On every raid list: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has the rest: status, role, *Came with*, *Set class*, *Note*.",
+            "On *Find people*, *Whispers* and *Setup*: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has the rest: status, role, *Came with*, *Set class*, *Note*.",
             "A short yes to your offer triggers one invite. Turn that off in *Settings* > Raid crew.",
             "*Raid crew*: group members with the addon share the plan and loot while grouped. Add others with `/poogey crew add First Last`.",
-            "The *asked* column on *Find people* shows who already whispered a player and what they said. *Whisper* then asks twice.",
+            "The *asked* column on *Find people* shows who already whispered a player and what they said. For 15 minutes after that, *Whisper* asks twice.",
             "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`). Your saved crew reads your recruiting whispers, never other chats: `/poogey crew text off` stops it.",
             "*Setup* shows the raid groups. Drag a player to another group, or onto someone to swap; if they're in the raid and you lead or assist, they really move.",
             "*Fill groups* places people by role and class, *Move raid* moves the real raid to match, *Invite all* invites everyone marked *Coming*.",
@@ -177,7 +177,7 @@ local SECTIONS = {
             "Pick *1 SR* to *3 SR* or *MS>OS* on *Setup*. Then on *Loot*, *Announce* asks for *!sr* whispers and *Lock* closes reserves.",
             "The tiles on *Loot* count who has reserved, drops waiting and drops awarded. The *Next:* line on *Drops & rolls* says what to click.",
             "*Award* only writes down the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*.",
-            "Try it all with made-up players: `/poogey raid test`, then `/poogey raid test off`.",
+            "Try the screens with made-up players: `/poogey raid test`, then `/poogey raid test off`. Loot has its own practice, `/poogey loot test`.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },

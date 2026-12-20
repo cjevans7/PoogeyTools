@@ -1504,7 +1504,7 @@ has new ones; it never deletes anything from BugSack.
   while anyone in the crew is on an older build a spec ask can turn back
   into any Shaman for everyone.
 - Raid loot: if a roll starts too soon after another post, it still
-  takes rolls. Wait four seconds between posts and click **Announce**
+  takes rolls. Wait four seconds between posts and click **Remind**
   to retry. **Lock** or **Unlock** clicked within four seconds of
   another post still changes the lock but isn't announced. A saved result can only be changed by reopening it on History while the plan is running. Changes travel only
   between crew mates who are online (in your group with the addon, or added by each other); someone your
