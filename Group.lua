@@ -1010,13 +1010,9 @@ local function Label(parent, template)
 end
 
 ---------------------------------------------------------------------------
--- Right-click menu (same style as the Trade tab's; not a Blizzard dropdown)
+-- Right-click menu: the raid screens' one menu (GroupRaid.lua), with Find
+-- people's own lines on top
 ---------------------------------------------------------------------------
-local MENU_W, MENU_ITEM_H = 190, 20
-local menu
-
-local function HideMenu() if menu then menu:Hide() end end
-
 -- "\nKel whispered them 4m ago (said no)." in orange, or "" (raid crew).
 local function CrewTipLine(p)
     local mate = ns.CrewRecent and ns.CrewRecent(p.name)
@@ -1036,140 +1032,35 @@ local function OpenWhisper(p)
     ns.API.OpenWhisper(p.name)
 end
 
-local MENU = {
-    { label = function() return "Whisper my line" end,
-      run = function(p) Send(p, p.kind == "lfm" and "join" or "offer") end,
-      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text(p.kind == "lfm" and "join" or "offer"), p) .. "\"" .. CrewTipLine(p) end },
-    { label = function() return "Ask about experience" end,
-      ok = function(p) return p.kind == "lfg" end,
-      run = function(p) Send(p, "exp") end,
-      tip = function(p) return "Whisper " .. Short(p.name) .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" .. CrewTipLine(p) end },
-    { label = function() return "Open a whisper" end,
-      run = OpenWhisper,
-      tip = function(p) return "Start a whisper to " .. Short(p.name) .. " yourself (sends nothing). A small box opens: type and press Enter." end },
-    { label = function() return "Invite" end,
-      ok = function(p) return not ns.API.InGroupWith(p.name) end,
-      run = Invite,
-      tip = function(p) return "Invite " .. Short(p.name) .. " to your group. (Ctrl-click the row does the same.)" end },
-    { label = function() return "Their role: |cff" .. ROLE_COLOR.tank .. "Tank|r" end,
-      run = function(p) SetRecruitRole(p, "tank") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a tank this session and update their role on the raid plan." end },
-    { label = function() return "Their role: |cff" .. ROLE_COLOR.heal .. "Healer|r" end,
-      run = function(p) SetRecruitRole(p, "heal") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as a healer this session and update their role on the raid plan." end },
-    { label = function() return "Their role: |cff" .. ROLE_COLOR.dps .. "DPS|r" end,
-      run = function(p) SetRecruitRole(p, "dps") end,
-      tip = function(p) return "Count " .. Short(p.name) .. " as DPS this session and update their role on the raid plan." end },
-    { label = function() return "|cffff6060Hide|r" end,
-      run = function(p) hidden[p.key] = true end,
-      tip = function(p) return "Hide " .. Short(p.name) .. "'s posts until you /reload. (Alt-click the row archives them for your crew instead.)" end },
-}
-
-local function BuildMenu()
-    menu = CreateFrame("Frame", nil, UIParent)
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetFrameLevel(20)
-    menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
-    menu:Hide()
-    local edge = menu:CreateTexture(nil, "BACKGROUND", nil, -1)
-    edge:SetTexture("Interface\\Buttons\\WHITE8x8")
-    edge:SetVertexColor(0.35, 0.35, 0.45, 1)
-    edge:SetAllPoints()
-    local bg = menu:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetVertexColor(0.07, 0.07, 0.09, 0.98)
-    bg:SetPoint("TOPLEFT", 1, -1)
-    bg:SetPoint("BOTTOMRIGHT", -1, 1)
-    menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    menu.title:SetPoint("TOPLEFT", 8, -6)
-    menu.title:SetPoint("TOPRIGHT", -8, -6)
-    menu.title:SetJustifyH("LEFT")
-    if menu.title.SetWordWrap then menu.title:SetWordWrap(false) end
-
-    local catcher = CreateFrame("Button", nil, UIParent)
-    catcher:SetAllPoints(UIParent)
-    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
-    catcher:SetFrameLevel(19)
-    catcher:EnableMouse(true)
-    if catcher.RegisterForClicks then catcher:RegisterForClicks("AnyUp") end
-    catcher:SetScript("OnClick", HideMenu)
-    catcher:Hide()
-    menu.catcher = catcher
-
-    menu.items = {}
-    for i = 1, #MENU do
-        local b = CreateFrame("Button", nil, menu)
-        b:SetHeight(MENU_ITEM_H)
-        b:SetPoint("TOPLEFT", 4, -24 - (i - 1) * MENU_ITEM_H)
-        b:SetPoint("TOPRIGHT", -4, -24 - (i - 1) * MENU_ITEM_H)
-        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        b.text:SetPoint("LEFT", 6, 0)
-        b.text:SetPoint("RIGHT", -6, 0)
-        b.text:SetJustifyH("LEFT")
-        b:SetScript("OnClick", ns.Safe(function(self)
-            local item, name = MENU[self.index], menu.name
-            HideMenu()
-            local p = posts[name]
-            if p and (not item.ok or item.ok(p)) then item.run(p) end
-            Acted()
-        end))
-        b:SetScript("OnEnter", function(self)
-            local p = posts[menu.name]
-            if not p then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(MENU[self.index].tip(p), 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        ns.Skin.Font(b.text)
-        menu.items[i] = b
+local function OpenMenu(p, row)
+    if not p or not ns.GroupRaidMenu then return end
+    local key, kind, name = p.key, p.kind, Short(p.name)
+    local which = kind == "lfm" and "join" or "offer"
+    local top = {}
+    -- The post as it is when you click: nothing happens if it's gone or now
+    -- says something else (a player who started a group).
+    local function Add(label, tip, run)
+        top[#top + 1] = { label, tip, function()
+            local now = posts[key]
+            if now and now.kind == kind then run(now) else ns.Print(name .. "'s post changed or is gone.") end
+        end }
     end
-    ns.Skin.Font(menu.title)
-    menu:SetScript("OnKeyDown", function(self, key)
-        if InCombatLockdown and InCombatLockdown() then
-            self:Hide()
-            return
-        end
-        if key == "ESCAPE" then self:Hide() end
-        pcall(self.SetPropagateKeyboardInput, self, key ~= "ESCAPE")
-    end)
-    menu:SetScript("OnHide", function(self)
-        self.catcher:Hide()
-        if self.EnableKeyboard then self:EnableKeyboard(false) end
-    end)
-end
-
-local function OpenMenu(p)
-    if not p then return end
-    if not menu then BuildMenu() end
-    menu.name = p.key
-    menu.title:SetText(ns.ClassColored(Short(p.name), p.class))
-    local n = 0
-    for i, item in ipairs(MENU) do
-        if not item.ok or item.ok(p) then
-            n = n + 1
-            local b = menu.items[n]
-            b.index = i
-            b.text:SetText(item.label(p))
-            b:Show()
-        end
+    Add("Whisper my line", "Whisper " .. name .. " right now:\n\"" .. Fill(Text(which), p) .. "\"" .. CrewTipLine(p),
+        function(now) Send(now, which) end)
+    if kind == "lfg" then
+        Add("Ask about experience", "Whisper " .. name .. " right now:\n\"" .. Fill(Text("exp"), p) .. "\"" .. CrewTipLine(p),
+            function(now) Send(now, "exp") end)
     end
-    for i = n + 1, #menu.items do menu.items[i]:Hide() end
-    menu:SetSize(MENU_W, 30 + n * MENU_ITEM_H)
-    local scale = UIParent:GetEffectiveScale()
-    local x, y = GetCursorPosition()
-    menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 4, y / scale + 4)
-    GameTooltip:Hide()
-    menu.catcher:Show()
-    menu:Show()
-    local canKeys = menu.SetPropagateKeyboardInput and menu.EnableKeyboard
-        and not (InCombatLockdown and InCombatLockdown())
-    if canKeys and pcall(menu.SetPropagateKeyboardInput, menu, true) then
-        menu:EnableKeyboard(true)
+    Add("Open a whisper", "Start a whisper to " .. name .. " yourself (sends nothing). A small box opens: type and press Enter.", OpenWhisper)
+    if not ns.API.InGroupWith(p.name) then
+        Add("Invite", "Invite " .. name .. " to your group. (Ctrl-click the row does the same.)", Invite)
     end
+    Add("|cffff6060Hide|r", "Hide " .. name .. "'s posts until you /reload. (Alt-click the row archives them for your crew instead.)",
+        function() hidden[key] = true end)
+    ns.GroupRaidMenu(p.name, row, { top = top, cursor = true, role = roleOf[key],
+        setRole = function(role) SetRecruitRole(p, role) end,
+        -- Invites and whispers need the last name, also after the post is gone.
+        marking = function() if ns.RaidNoteFull then ns.RaidNoteFull(p.name) end end })
 end
 
 ---------------------------------------------------------------------------
@@ -1179,7 +1070,7 @@ local function RowTooltip(row)
     local p = row.post and posts[row.post]
     if not p then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+    GameTooltip:AddLine(ns.RaidNameColored(p.name))
     if p.src == "finder" and p.activity then GameTooltip:AddLine(p.activity, 1, 0.82, 0) end
     if p.text and p.text ~= "" then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
     if SOURCE_TIP[p.src or ""] then GameTooltip:AddLine(SOURCE_TIP[p.src], 0.4, 0.8, 1, true) end
@@ -1252,7 +1143,7 @@ local function MakeRow(parent, i)
     row.whisper = Button(row, "Whisper", 92, function(self, mouse)
         local p = posts[self:GetParent().post or ""]
         if not p then return end
-        if mouse == "RightButton" then OpenMenu(p) return end
+        if mouse == "RightButton" then OpenMenu(p, self:GetParent()) return end
         if IsShiftKeyDown and IsShiftKeyDown() then
             OpenWhisper(p)
             return
@@ -1294,7 +1185,7 @@ local function MakeRow(parent, i)
     row:SetScript("OnClick", ns.Safe(function(self, mouse)
         local p = posts[self.post or ""]
         if not p then return end
-        if mouse == "RightButton" then OpenMenu(p) return end
+        if mouse == "RightButton" then OpenMenu(p, self) return end
         if IsAltKeyDown and IsAltKeyDown() then
             if GetTime() - lastArchive < 0.5 then return end
             lastArchive = GetTime()
@@ -1549,7 +1440,6 @@ local function Build(parent)
     panel.fix:SetPoint("TOPLEFT", panel.empty, "BOTTOMLEFT", 0, -8)
     panel.fix:Hide()
 
-    panel:SetScript("OnHide", HideMenu)
     -- GroupRaid.lua: the raid header (view switch, raid strip) and the
     -- Whispers and Roster views.
     if ns.GroupRaidAttach then ns.GroupRaidAttach(outer, panel) end
@@ -1692,6 +1582,7 @@ local function DrawRows(list, why)
     end
     local narrow = groupsOn and panel:GetWidth() < 760
     local nameOn = not (narrow and same)
+    local nameW = panel:GetWidth() >= 760 and 128 or 92   -- first and last name; cut with ... when narrow
     for i = 1, n do
         local row = panel.rows[i]
         if not row then
@@ -1700,6 +1591,10 @@ local function DrawRows(list, why)
             panel.rows[i] = row
         end
         local p = list[i]
+        if row.nameW ~= nameW then
+            row.nameW = nameW
+            row.name:SetWidth(nameW)
+        end
         row.post = p.key
         if p.fits then
             row.bg:SetVertexColor(0.2, 0.8, 0.2, 0.16)
@@ -1708,7 +1603,7 @@ local function DrawRows(list, why)
         else
             row.bg:SetVertexColor(0, 0, 0, 0)
         end
-        row.name:SetText(ns.ClassColored(Short(p.name), p.class))
+        row.name:SetText(ns.RaidNameColored(p.name))
         row.roles:SetText(Grouped(p) and GroupPills(p) or RolePills(p.shownRoles, p.shownGuess, p.kind == "lfm"))
         local d = p.dungeons[1]
         local dt = d and d[2] or p.activity or (p.kind == "lfm" and "|cff888888group|r" or "|cff888888any|r")
@@ -1897,7 +1792,6 @@ end
 -- Test mode: add made-up posts ({ name, class, text, age }), or remove them all.
 function ns.GroupTestPosts(list)
     if not list then
-        HideMenu()
         for k in pairs(ns.testPlayers or {}) do roleOf[k], hidden[k], crewConfirm[k] = nil, nil, nil end
         for k, p in pairs(posts) do
             if p.src == "test" then posts[k] = nil end

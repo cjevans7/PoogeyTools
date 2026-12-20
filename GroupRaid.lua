@@ -299,7 +299,13 @@ StaticPopupDialogs["POOGEYTOOLS_RAID_NOTE"] = {
 local menu
 local function HideMenu() if menu then menu:Hide() end end
 
-local function OpenMenu(name, owner)
+-- The one right-click menu of the raid screens. Find people (Group.lua)
+-- opens it too, with a plan on or not, and adds its own lines (extra):
+--   top      { { text, tip, fn }, ... } lines above the rest, its Invite included
+--   role     the role picked for them there; setRole(role) sets it
+--   marking  called before they're marked on the plan
+--   cursor   true: open at the mouse (its rows are as wide as the window)
+local function OpenMenu(name, owner, extra)
     if IsMe(name) then return end   -- nothing on the menu is for yourself
     if not menu then
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
@@ -332,9 +338,19 @@ local function OpenMenu(name, owner)
         menu.catcher:SetScript("OnClick", function() menu:Hide() end)
         menu.catcher:Hide()
         menu:SetScript("OnShow", function() menu.catcher:Show() end)
-        menu:SetScript("OnHide", function()
+        menu:SetScript("OnHide", function(self)
             menu.catcher:Hide()
+            if self.EnableKeyboard then self:EnableKeyboard(false) end
             GameTooltip:Hide()
+        end)
+        -- Escape closes just the menu, not the window behind it.
+        menu:SetScript("OnKeyDown", function(self, key)
+            if InCombatLockdown and InCombatLockdown() then
+                self:Hide()
+                return
+            end
+            if key == "ESCAPE" then self:Hide() end
+            pcall(self.SetPropagateKeyboardInput, self, key ~= "ESCAPE")
         end)
         menu:SetFrameLevel(20)
         menu:Hide()
@@ -353,6 +369,10 @@ local function OpenMenu(name, owner)
     end
     menu.name, menu.owner = Pretty(name), owner
     local who = menu.name
+    if extra then
+        for _, line in ipairs(extra.top) do Add(line[1], line[2], line[3]) end
+        Line()
+    end
     local e, status
     local planOn = ns.RaidPlan and ns.RaidPlan() ~= nil
     if planOn then
@@ -363,18 +383,26 @@ local function OpenMenu(name, owner)
         local pick = { kind = "pick", label = "Status", options = {} }
         for _, st in ipairs({ "coming", "maybe", "declined" }) do
             pick.options[#pick.options + 1] = { STATUS_WORD[st], "Mark them " .. STATUS_WORD[st] .. " on the raid plan, for your whole crew.",
-                function() ns.RaidMark(who, st) end, status == st }
+                function()
+                    if extra then extra.marking() end
+                    ns.RaidMark(who, st)
+                end, status == st }
         end
         rows[#rows + 1] = pick
-        if e and ns.RaidSetRole then
-            pick = { kind = "pick", label = "Role", options = {} }
-            for _, r in ipairs({ { "tank", "Tank" }, { "heal", "Healer" }, { "dps", "DPS" } }) do
-                pick.options[#pick.options + 1] = { r[2], "Count them as " .. r[2] .. " for this raid, for your whole crew.",
-                    function() ns.RaidSetRole(who, r[1]) end, e.role == r[1] and not e.guessedRole }
-            end
-            rows[#rows + 1] = pick
+    end
+    if extra or (e and ns.RaidSetRole) then
+        local now = extra and extra.role
+        if e and e.role and not e.guessedRole then now = e.role end
+        local pick = { kind = "pick", label = "Role", options = {} }
+        for _, r in ipairs({ { "tank", "Tank" }, { "heal", "Healer" }, { "dps", "DPS" } }) do
+            pick.options[#pick.options + 1] = { r[2], "Count them as " .. r[2] .. (e and " for this raid, for your whole crew."
+                    or ". Your crew sees it once they're marked Coming or Maybe."),
+                function() if extra then extra.setRole(r[1]) else ns.RaidSetRole(who, r[1]) end end, now == r[1] }
         end
-        Line()
+        rows[#rows + 1] = pick
+    end
+    Line()
+    if planOn then
         Add("Came with...", "Then click the player they came with on Setup. Both get the same coloured bar.", function()
             linkFrom = who
             view = "roster"
@@ -392,6 +420,7 @@ local function OpenMenu(name, owner)
         end
         ns.Skin.Choose(menu.owner or menu, choices, function(token)
             if ns.RaidInboxSet then ns.RaidInboxSet(who, token) end
+            if ns.InvalidateGroupFeed then ns.InvalidateGroupFeed() end
             Acted()
         end)
     end)
@@ -405,7 +434,7 @@ local function OpenMenu(name, owner)
     end, ns.RaidPlayerNote and ns.RaidPlayerNote(who) ~= nil)
     Line()
     -- On Setup the slot has its own Invite button (and Ctrl-click): no line for it here.
-    if not e and not ns.API.InGroupWith(name) then
+    if not extra and not e and not ns.API.InGroupWith(name) then
         Add("Invite", "Invite them to your group (one click, one invite).", function() Invite(who) end)
     end
     local archived = ns.RaidArchived and ns.RaidArchived(name)
@@ -416,7 +445,7 @@ local function OpenMenu(name, owner)
             or "Takes them off the plan, for your whole crew.",
             function() ns.RaidMark(who, nil) end)
     end
-    menu.title:SetText(who)
+    menu.title:SetText(ns.RaidNameColored(name))
     for _, pool in ipairs({ menu.items, menu.chips, menu.heads, menu.lines }) do
         for _, f in ipairs(pool) do f:Hide() end
     end
@@ -429,6 +458,7 @@ local function OpenMenu(name, owner)
         return ns.Safe(function()
             menu:Hide()
             fn()
+            if ns.InvalidateGroupFeed then ns.InvalidateGroupFeed() end   -- Find people keeps its own redraw count
             Acted()
         end)
     end
@@ -514,10 +544,22 @@ local function OpenMenu(name, owner)
     menu:SetWidth(W)
     menu:SetHeight(-y + 6)
     menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 20, 0)
+    if extra and extra.cursor then
+        local scale = UIParent:GetEffectiveScale()
+        local x, cy = GetCursorPosition()
+        menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 4, cy / scale + 4)
+    else
+        menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 20, 0)
+    end
     GameTooltip:Hide()
     menu:Show()
+    local canKeys = menu.SetPropagateKeyboardInput and menu.EnableKeyboard
+        and not (InCombatLockdown and InCombatLockdown())
+    if canKeys and pcall(menu.SetPropagateKeyboardInput, menu, true) then
+        menu:EnableKeyboard(true)
+    end
 end
+ns.GroupRaidMenu = OpenMenu
 
 ---------------------------------------------------------------------------
 -- Header: view switch and crew line
@@ -568,7 +610,12 @@ local function BuildHead()
     head.crewHit:SetAllPoints(head.crew)
     head.crewHit:EnableMouse(true)
     Tip(head.crewHit, function()
-        return { "Your raid crew", "Green: connected right now. Grey: not heard from lately.",
+        local names = {}
+        for _, m in ipairs(ns.CrewMembers and ns.CrewMembers() or {}) do
+            if not m.group then names[#names + 1] = ns.RaidNameColored(m.name) end
+        end
+        return { "Your raid crew", #names > 0 and table.concat(names, ", ") or "Nobody yet.",
+            "In colour or green: connected right now. Grey: not heard from lately.",
             "Add friends under " .. (ns.CREW_SETTINGS_HINT or "Raid crew in Settings") .. ", or with "
                 .. (ns.CREW_CMD or "/poogey crew") .. " add Name. They need to add you too." }
     end)
@@ -596,8 +643,9 @@ local function DrawHead(planOn)
             adds[#adds + 1] = m.name
         else
             -- Online: the class colour when it's known, else green. Offline: grey.
-            local col = m.online and ns.RaidNameColored and ns.RaidNameColored(m.name) or nil
-            names[#names + 1] = (col and col ~= m.name) and col or ((m.online and "|cff40ff40" or "|cff888888") .. m.name .. "|r")
+            -- First names only: the line is short (its tooltip has them in full).
+            names[#names + 1] = (m.online and ns.RaidClassOf(m.name)) and ns.RaidNameColored(m.name, true)
+                or ((m.online and "|cff40ff40" or "|cff888888") .. (Short(m.name) or "?") .. "|r")
         end
     end
     local crewName = ns.CrewName and ns.CrewName()
@@ -690,7 +738,8 @@ local function BuildStrip()
         local prog = p and ns.RaidPlanProgress()
         if not prog then return nil end
         local lines = { prog.raidName .. " (" .. prog.size .. ")", prog.inGroup .. " in your group (you included), "
-            .. prog.coming .. " more coming, " .. prog.maybe .. " maybe, " .. prog.declined .. " declined." }
+            .. prog.coming .. " more coming, " .. prog.maybe .. " maybe, " .. prog.declined .. " declined.",
+            "Led by " .. ns.RaidNameColored(prog.lead or p.by or "?") .. "." }
         if type(p.note) == "string" and p.note ~= "" then lines[#lines + 1] = "Note: " .. p.note end
         lines[#lines + 1] = "|cff999999The bar is bright for who's in and pale for who's coming. Change the raid, time and note on Setup.|r"
         return lines
@@ -751,7 +800,7 @@ local function DrawStrip(p, prog)
     local r = ns.RaidInfo(p.raid)
     strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r")
     strip.when:SetText((p.start and ("Starts " .. ns.RaidTimeText(p.start)) or "No start time")
-        .. ", led by " .. (ns.RaidNameColored and ns.RaidNameColored(prog.lead or p.by or "?") or (prog.lead or p.by or "?")))
+        .. ", led by " .. ns.RaidNameColored(prog.lead or p.by or "?"))
     local have = math.min(prog.inGroup, r.size)
     strip.count:SetText(have .. "/" .. r.size .. (prog.coming > 0 and ("  +" .. prog.coming) or ""))
     local w = 120
@@ -771,7 +820,7 @@ local function DrawStrip(p, prog)
     -- When the ad was last posted and by whom (amber right after a crew mate did).
     if info and info.at then
         strip.turn:SetText(((info.mateRecent and "|cffffa000") or "|cff999999") .. "posted " .. Age(info.at) .. " by "
-            .. ((info.by and IsMe(info.by)) and "you" or ((ns.RaidNameColored and info.by and ns.RaidNameColored(info.by) or info.by or "?")
+            .. ((info.by and IsMe(info.by)) and "you" or (ns.RaidNameColored(info.by or "?")
                 .. ((info.mateRecent and "|cffffa000") or "|cff999999"))) .. "|r")
     else
         strip.turn:SetText("|cff999999not posted yet|r")
@@ -1251,7 +1300,7 @@ local function PersonRow(i)
     end))
     Tip(b, function(self)
         if not self.who then return nil end
-        local lines = { self.who }
+        local lines = { ns.RaidNameColored(self.who) }
         for _, l in ipairs(ns.CrewLines and ns.CrewLines(self.who) or {}) do lines[#lines + 1] = l end
         lines[#lines + 1] = "|cff999999Click: open. Ctrl-click: invite. Alt-click: archive. Right-click for more.|r"
         return lines
@@ -1277,22 +1326,7 @@ local function DrawTalk()
     end
     -- A conversation you just opened by name has no lines yet: show it on top.
     if selected and not found then table.insert(list, 1, { name = selected, at = nil, fresh = true }) end
-    -- Names in their class colour, like Find people: from the raid (group
-    -- members) or from the player's post. Unknown classes stay white.
     local roster = ns.RaidRoster and ns.RaidRoster() or {}
-    local classOf = {}
-    for _, e in ipairs(roster) do
-        if e.class and Key(e.name) then classOf[Key(e.name)] = e.class end
-    end
-    local function ClassFor(name)
-        return classOf[Key(name) or ""] or (ns.GroupClassOf and ns.GroupClassOf(name))
-            or (ns.RaidInboxClass and ns.RaidInboxClass(name)) or nil
-    end
-    local function Colored(name)
-        local class = ClassFor(name)
-        local full = (ns.RaidInboxFull and ns.RaidInboxFull(name)) or name   -- first and last name, when a whisper gave it
-        return class and ns.ClassColored and ns.ClassColored(full, class) or full
-    end
     local roleBy = {}
     for _, e in ipairs(roster) do
         if e.role and Key(e.name) then roleBy[Key(e.name)] = e.role end
@@ -1316,7 +1350,7 @@ local function DrawTalk()
         b.who = p.name
         local new = tonumber(p.new) or 0
         local prole = RoleText(p.name)
-        b.name:SetText(Colored(p.name) .. (prole and (" " .. prole) or ""))   -- unread shows as the green "2 new" underneath
+        b.name:SetText(ns.RaidNameColored(p.name) .. (prole and (" " .. prole) or ""))   -- unread shows as the green "2 new" underneath
         local archived = ns.RaidArchived and ns.RaidArchived(p.name)
         b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
             .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
@@ -1354,8 +1388,8 @@ local function DrawTalk()
     end
     local test = ns.IsTestPlayer and ns.IsTestPlayer(selected)
     local chat = ns.RaidTestChats and ns.RaidTestChats[Key(selected)]
-    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. Colored(selected))
-    local sclass = ClassFor(selected)
+    v.title:SetText((test and "|cff00ffff[TEST]|r " or "") .. ns.RaidNameColored(selected))
+    local sclass = ns.RaidClassOf(selected)
     local stext, srole, soff = RoleText(selected)
     v.roleBtn.role, v.roleBtn.off, v.classBtn.class = srole, soff, sclass
     v.roleBtn:SetText(stext or "Role?")
@@ -1382,7 +1416,7 @@ local function DrawTalk()
         and ns.CrewMembersText and ns.CrewMembersText() ~= ""
     pill = (shared and "|cff66ccffYour crew reads this|r" or "|cff888888Only you see this|r") .. pill   -- first: never the part that's cut off
     v.pill:SetText(test and (chat and chat.status or "Practice") or (pill .. (about and ("  " .. about) or "")))
-    v.pillTip = { selected, test and "A practice player. Nothing you type here is sent." or (shared
+    v.pillTip = { ns.RaidNameColored(selected), test and "A practice player. Nothing you type here is sent." or (shared
         and "Your saved crew reads this conversation, because it's about the raid."
         or "Only you see this conversation. Your crew reads along once it's about the raid and sharing is on in the crew settings.") }
     if about and not test then v.pillTip[3] = about end
@@ -2166,7 +2200,7 @@ local function BuildRoster()
     v.bar = CreateFrame("Frame", nil, v)
     v.bar:SetPoint("TOPLEFT", 0, -2)
     v.bar:SetPoint("TOPRIGHT", -(SIDE_W + 30), -2)
-    v.bar:SetHeight(24)
+    v.bar:SetHeight(28)
     v.bar.fill = Button(v.bar, "Fill groups", 84, function()
         if not ns.RaidSuggestSubs then return end
         local all = IsShiftKeyDown and IsShiftKeyDown() and true or false
@@ -2178,7 +2212,7 @@ local function BuildRoster()
             .. "Hunters fill the melee groups, casters take the rest.",
         "It goes by the roles on this list: a Priest counts as a Shadow Priest once their role is DPS. "
             .. "Someone whose class isn't known yet goes by role alone.",
-        "|cffffa000Shift-click starts over|r and replaces the groups you set by hand." })
+        "|cffffa000Shift-click starts over|r and replaces the groups you set by hand." }, nil, BIG)
     v.bar.fill:SetPoint("LEFT", 4, 0)
     v.bar.move = Button(v.bar, "Move raid", 98, function()
         if not ns.RaidArrange then return end
@@ -2194,7 +2228,7 @@ local function BuildRoster()
             or "Everyone in the raid with a planned group is in it."
         if not info.can then lines[#lines + 1] = "|cffff6060" .. (info.why or "") .. "|r" end
         return lines
-    end)
+    end, nil, BIG)
     v.bar.move:SetPoint("LEFT", v.bar.fill, "RIGHT", 3, 0)
     v.bar.invite = Button(v.bar, "Invite all", 98, InviteAll, function()
         local list = ToInvite()
@@ -2203,7 +2237,7 @@ local function BuildRoster()
             or "Nobody is waiting for an invite."
         lines[#lines + 1] = "A party holds 5: make it a raid, then click again for the rest."
         return lines
-    end)
+    end, nil, BIG)
     v.bar.invite:SetPoint("LEFT", v.bar.move, "RIGHT", 3, 0)
     v.bar.hint = Label(v.bar)
     v.bar.hint:SetPoint("LEFT", v.bar.invite, "RIGHT", 8, 0)
@@ -2956,7 +2990,7 @@ local function DrawRoster(p)
     v.linkBar:SetShown(linkFrom ~= nil)
     v.linkBar.text:SetText(linkFrom and ("Click who " .. linkFrom .. " came with. Right-click or click here cancels.") or "")
     -- The Fill groups | Move raid bar sits on top while a plan is on.
-    local top = p and 26 or 0
+    local top = p and 30 or 0
     v.bar:SetShown(p ~= nil)
     for _, w in ipairs(v.addRow) do w:SetShown(p ~= nil) end
     if p then
@@ -2964,17 +2998,19 @@ local function DrawRoster(p)
         v.bar.move:SetText((info and info.wrong > 0) and ("|cffffa000Move raid (" .. info.wrong .. ")|r") or "Move raid")
         local waiting = #ToInvite()
         v.bar.invite:SetText(waiting > 0 and ("|cff40ff40Invite all (" .. waiting .. ")|r") or "Invite all")
-        local credit = {}
-        for _, c in ipairs(ns.RaidRecruitTally and ns.RaidRecruitTally() or {}) do
-            credit[#credit + 1] = (ns.RaidNameColored and ns.RaidNameColored(c.name) or c.name) .. " " .. c.n
+        local credit, brief = {}, {}
+        for i, c in ipairs(ns.RaidRecruitTally and ns.RaidRecruitTally() or {}) do
+            credit[i] = ns.RaidNameColored(c.name) .. " " .. c.n
+            brief[i] = ns.RaidNameColored(c.name, true) .. " " .. c.n
         end
-        v.bar.credit.text:SetText(#credit > 0 and ("|cffffd100Recruited:|r " .. table.concat(credit, ", ")) or "")
-        -- Room right of the buttons. Too little for the names: just the word,
-        -- with the names in its tooltip.
+        -- Room right of the buttons. Too little for the full names: first
+        -- names, then just the word (the tooltip always has them in full).
         local room = (v.bar:GetWidth() or 0) - 302
         v.bar.credit.names = table.concat(credit, ", ")
-        if #credit > 0 and (v.bar.credit.text:GetStringWidth() or 0) > room then
-            v.bar.credit.text:SetText("|cffffd100Recruited|r")
+        v.bar.credit.text:SetText("")
+        for _, t in ipairs(#credit > 0 and { ": |r" .. table.concat(credit, ", "), ": |r" .. table.concat(brief, ", "), "|r" } or {}) do
+            v.bar.credit.text:SetText("|cffffd100Recruited" .. t)
+            if (v.bar.credit.text:GetStringWidth() or 0) <= room then break end
         end
         local cw = math.max(10, v.bar.credit.text:GetStringWidth() or 10)
         v.bar.credit:SetWidth(cw)

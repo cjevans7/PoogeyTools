@@ -1509,13 +1509,29 @@ function ns.RaidClassOf(name)
             end
         end
     end
-    local cl = classCache[k] or (ns.RaidInboxClass and ns.RaidInboxClass(name)) or (ns.GroupClassOf and ns.GroupClassOf(name))
+    local cl = classCache[k]
+    if not cl then
+        -- The roster's order: a class you set, their post, a guess from a whisper.
+        local mine, firm = nil, false
+        if ns.RaidInboxClass then mine, firm = ns.RaidInboxClass(name) end
+        cl = (firm and mine) or (ns.GroupClassOf and ns.GroupClassOf(name)) or mine
+    end
     return CLASS_BY_TOKEN[cl or ""] and cl or nil
 end
-function ns.RaidNameColored(name)
+-- "First Last" for show: the last name that came with the name ("Kick-Puncherr"),
+-- else the one remembered for this first name, else the name as it is.
+function ns.RaidFullName(name)
     if type(name) ~= "string" then return name end
-    local cl = ns.RaidClassOf(name)
-    return cl and ns.ClassColored and ns.ClassColored(name, cl) or name
+    local first, last = name:match("^([^%-%s|]+)[%-%s]+([^%-%s|]+)$")
+    if first then return first .. " " .. last end
+    return ns.RaidInboxFull and ns.RaidInboxFull(name) or name
+end
+-- How every raid screen shows a player: first and last name in class colour.
+-- short: the first name only, for a small button or a tight line.
+function ns.RaidNameColored(name, short)
+    if type(name) ~= "string" then return name end
+    local shown = short and (name:match("^[^%-%s]+") or name) or ns.RaidFullName(name)
+    return ns.ClassColored(shown, ns.RaidClassOf(name))
 end
 
 -- Who built the raid: for everyone coming or in the group, the crew mate
