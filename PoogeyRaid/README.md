@@ -122,3 +122,12 @@ in chat.
 | `/praid msg <name> = <text>` | Share a copy-paste with your crew (`/praid msg` lists them) |
 | `/praid name <name>` | Name your crew for everyone in it (`/praid name none` takes it off) |
 | `/praid clear` | Forget who you whispered, here and on your crew's screens |
+
+## Raid planner website
+
+Double-click **RaidSync.bat** in the PoogeyRaid folder after you `/reload` or
+log out: it sends who you whispered (never what was said) and your marks to
+forever.poogeyspalace.com/raids and brings the upcoming raids into the game.
+The first time it asks your name and the raid planner password. In game,
+`/praid web` lists the raids; on raid day `/praid web use 1` makes one your
+raid plan.

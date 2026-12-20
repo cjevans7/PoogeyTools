@@ -1259,6 +1259,32 @@ characters in, or straight away from your other account once linked.
     characters.
   The tab's second view, **Trade ad**, is the ad editor.
 
+### Raid planner website (Raid Sync)
+
+The raid planner at **forever.poogeyspalace.com/raids** is where the crew
+plans raids together (shared password; you pick your name). The game can't
+talk to a website, so a small helper carries things back and forth:
+
+- **RaidSync.bat** in the PoogeyTools (or PoogeyRaid) folder. Double-click it
+  after you `/reload` or log out. It sends who you asked for the raid with
+  the Group tab's buttons and their answer (yes or no, never the words), your **Coming / Maybe / No** marks and
+  **Came with** links, and brings the website's upcoming raids into the
+  game. It shows one line ("sent 6 updates, got 3 raids") and closes.
+- The first time, it asks your name and the raid planner password. It keeps
+  only a sign-in from the website in `%LOCALAPPDATA%\PoogeyRaidSync`, never
+  the password. To sign in again, run `RaidSync.bat -Reset` from a command prompt.
+- With automatic updates set up, the **Play WoW** shortcut also syncs before
+  the game starts and once more after you quit.
+- In game, the website's raids show after your next login or `/reload`.
+  `/poogey web` lists them, `/poogey web 1` shows one in chat, and on raid
+  day `/poogey web use 1` makes it your raid plan (raid, time, soft
+  reserves, slots, who's coming and **Came with** links). If you already
+  have a plan with people on it, add `new` to replace it.
+- Nothing installs. Double-clicked, it closes by itself; from Play WoW it
+  waits hidden until you quit the game. It only reads your saved files and
+  writes `PoogeyWebData.lua` in the addon folder. What it did is in
+  `%LOCALAPPDATA%\PoogeyRaidSync\RaidSync.log`.
+
 ## Look
 
 If atrocityEssentials is installed, Poogey Tools uses its skinning (flat dark
@@ -1472,6 +1498,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
 | `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
+| `/poogey web [number \| use number [new]]` | Raids from the raid planner website (after Raid Sync): list them, show one, or make one your raid plan on raid day. Poogey Raid: `/praid web`. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <first last>` (use their last name too: the server only finds players by full name), `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
@@ -1499,6 +1526,10 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- Raid Sync moves data only when you run it, and the game only sees new
+  website raids after a `/reload` or login. `/poogey web use` works only
+  within 12 hours of the raid (an in-game plan lasts 12 hours). It runs on
+  Windows only.
 - Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
   that has them. A crew mate on an older build sees it as any Shaman, and
   while anyone in the crew is on an older build a spec ask can turn back

@@ -40,6 +40,8 @@ RaidLoot.lua
 RaidLootUI.lua
 GroupRaid.lua
 RaidTest.lua
+PoogeyWebData.lua
+WebSync.lua
 Sync.lua
 Update.lua
 Errors.lua

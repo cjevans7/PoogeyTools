@@ -12,3 +12,8 @@ PCSync.log
 
 # Auto-update log (AutoUpdate.ps1)
 AutoUpdate.log
+
+# Raid Sync: the raid website's data, written on each PC by RaidSync.ps1
+PoogeyWebData.lua
+PoogeyWebData.lua.tmp
+PoogeyRaid/PoogeyWebData.lua

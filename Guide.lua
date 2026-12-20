@@ -178,6 +178,8 @@ local SECTIONS = {
             "The tiles on *Loot* count who has reserved, drops waiting and drops awarded. The *Next:* line on *Drops & rolls* says what to click.",
             "*Award* only writes down the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*.",
             "Try the screens with made-up players: `/poogey raid test`, then `/poogey raid test off`. Loot has its own practice, `/poogey loot test`.",
+            "*Raid website* (forever.poogeyspalace.com/raids): double-click *RaidSync.bat* in the addon folder after you /reload or log out. It sends who you whispered and your marks, and brings the website's raids in on your next /reload.",
+            "`/poogey web` lists the website's raids. On raid day, `/poogey web use 1` makes one your raid plan, with its roster and *Came with* links.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },
@@ -185,6 +187,7 @@ local SECTIONS = {
             { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `need shaman`, `groups`, `post`, `end` and `test`." },
             { "/poogey group clear", "empty the Find people list" },
             { "/poogey loot", "open Raid Builder > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
+            { "/poogey web", "raids from the raid website (`web <number>` shows one, `web use <number>` makes it your plan on raid day)" },
         },
     },
     {

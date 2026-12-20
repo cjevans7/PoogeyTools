@@ -288,6 +288,17 @@ try {
                 if (-not $p.WaitForExit(60000)) { Write-Log 'PC sync before playing took too long; starting anyway.' }
             } catch { Write-Log ('PC sync before playing failed: ' + $_.Exception.Message) }
         }
+        # Raid Sync set up on this PC? Sync with the raid website now, and
+        # again once the game closes (it waits in the background, hidden).
+        $raidSync = Join-Path $addon 'RaidSync.ps1'
+        if ((Test-Path -LiteralPath $raidSync) -and
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt')) -and
+            (Select-String -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt') -Pattern '^token=' -Quiet)) {
+            try {
+                Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
+                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $raidSync + '"'), '-AfterGame') | Out-Null
+            } catch { Write-Log ('Raid Sync before playing failed: ' + $_.Exception.Message) }
+        }
         $target = Get-LaunchTarget
         if ($target) {
             # Its own folder, so Battle.net doesn't keep the addon folder in use.
