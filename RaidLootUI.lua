@@ -4,9 +4,13 @@ local L = ns.RaidLoot
 local ui, kit, run, plan, edit, picked, player, history, previous
 local page = "sr"
 local ROW = 25
--- A player's name in their class colour, when the class is known.
+-- A player's first and last name in their class colour, when known.
 local function C(n)
-    return type(n) == "string" and ns.RaidNameColored and ns.RaidNameColored(n) or n
+    return ns.RaidNameColored(n)
+end
+-- For a small button: the first name, or what the button picks.
+local function Picked(n)
+    return n and ns.RaidNameColored(n, true) or "Player"
 end
 local function Cs(names)
     local out = {}
@@ -30,7 +34,7 @@ StaticPopupDialogs[POPUP] = {
 -- Drops & rolls with that drop selected.
 local REOPEN = ns.POOGEY_RAID and "POOGEYRAID_LOOT_REOPEN" or "POOGEYTOOLS_LOOT_REOPEN"
 StaticPopupDialogs[REOPEN] = {
-    text = "%s\n\nReopen this drop? Its result is removed for your whole crew and it goes back to Drops & rolls, to roll or give again. This does not take the item back, and nothing is posted in chat.",
+    text = "%s\n\nReopen this drop? Its result is removed for your whole crew and it goes back to Drops & rolls, to roll or give again. This does not take the item back. Nothing is posted in raid or party chat: crew mates only get a note in their own chat window.",
     button1 = "Reopen", button2 = "Cancel", timeout = 0, whileDead = 1, hideOnEscape = true, preferredIndex = 3,
     OnAccept = ns.Safe(function(_, q)
         local ok, msg = L.Reopen(q)
@@ -81,24 +85,24 @@ local function Choose(b, options, action)
         ns.RefreshRaidLoot()
     end)
 end
-local function Button(f, x, y, w, title, tip, fn)
+local function Button(f, x, y, w, title, tip, fn, height)
     local b = kit.button(f, title, w, function(self)
         if run ~= L.Current() or (f.needRun and not (run and plan)) then ns.RefreshRaidLoot(); return end
         fn(self)
         ns.RefreshRaidLoot()
-    end, tip, false, 22)
+    end, tip, false, height or 22)
     b:SetPoint("TOPLEFT", x, -y)
     -- A greyed-out button still shows its tooltip.
     if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     return b
 end
 -- A thin upright line between two groups of buttons on one bar.
-local function Divider(f, x)
+local function Divider(f, x, y)
     local t = f:CreateTexture(nil, "ARTWORK")
     t:SetTexture("Interface\\Buttons\\WHITE8x8")
     t:SetVertexColor(1, 1, 1, 0.18)
     t:SetSize(1, 18)
-    t:SetPoint("TOPLEFT", x, -2)
+    t:SetPoint("TOPLEFT", x, -(y or 2))
 end
 -- A tooltip that also says why its button is greyed out right now, and
 -- (named) which drop it would act on. Able() sets both for one button.
@@ -126,8 +130,76 @@ local function Bar(y, needRun)
     f:SetPoint("TOPLEFT", 0, -y)
     f:SetPoint("TOPRIGHT", 0, -y)
     f:SetHeight(24)
-    f.needRun = needRun
+    f.needRun, f.y = needRun, y
     return f
+end
+-- Stat tiles above the bars of Reserves and Drops & rolls. They push those
+-- bars down by TILES; a short window has no room for them, so there they
+-- stay away and the list keeps its lines.
+local TILES, TILES_MIN = 28, 300
+local function BuildTiles()
+    ui.tiles = {}
+    for i, t in ipairs({ { "reserved", { 0.3, 0.7, 1 } }, { "drops waiting", { 1, 0.63, 0 } }, { "awarded", { 0.25, 1, 0.25 } } }) do
+        local tile = ns.Skin.Tile(ui, t[1], t[2])
+        tile:SetHeight(24)
+        tile:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), -27)
+        kit.tip(tile, function() return tile.tip end)
+        ui.tiles[i] = tile
+    end
+end
+-- Soft reserves so far: how many each player has, who still has to pick
+-- (sorted), and how many players there are.
+local function Picks(limit)
+    local used, missing, total = {}, {}, 0
+    for _, r in ipairs(run.picks) do
+        if not r.hard then used[r.name] = (used[r.name] or 0) + 1 end
+    end
+    for n in pairs(L.Members()) do
+        total = total + 1
+        if (used[n] or 0) < limit then missing[#missing+1] = n end
+    end
+    table.sort(missing)
+    return used, missing, total
+end
+-- Fills or hides the tiles; returns how far down they push the bars.
+local function DrawTiles()
+    local on = run ~= nil and (page == "sr" or page == "drops") and (ui:GetHeight() or 0) >= TILES_MIN
+    for _, t in ipairs(ui.tiles) do t:SetShown(on) end
+    if on then
+        local limit = L.Limit(plan)
+        local sr, wait, won = ui.tiles[1], ui.tiles[2], ui.tiles[3]
+        local hard, waiting, awarded, de, left = 0, 0, 0, 0, 0
+        for _, r in ipairs(run.picks) do if r.hard then hard = hard + 1 end end
+        for _, d in pairs(run.drops) do
+            if not d.result then waiting = waiting + 1
+            elseif d.result == "Award" then awarded = awarded + 1
+            elseif d.result == "DE" then de = de + 1
+            elseif d.result == "Unclaimed" then left = left + 1 end
+        end
+        if limit > 0 then
+            local _, missing, total = Picks(limit)
+            sr.num:SetText((total - #missing) .. "/" .. total)
+            sr.label:SetText("reserved")
+            sr.tip = { "Reserved", (total - #missing) .. " of " .. total .. " players (your group and everyone marked Coming) have all their reserves, "
+                .. limit .. " each.",
+                #missing > 0 and ("Still to pick: " .. Cs(missing)) or "Nobody still has to pick." }
+        else
+            sr.num:SetText(hard)
+            sr.label:SetText("hard reserved")
+            sr.tip = { "Hard reserved", "Items kept for one player. This raid rolls MS>OS, so there are no soft reserves to wait for." }
+        end
+        wait.num:SetText(waiting)
+        wait.label:SetText(waiting == 1 and "drop waiting" or "drops waiting")
+        wait.tip = { "Waiting", "Drops on the list with no result yet. Roll on them or give them out on Drops & rolls." }
+        won.num:SetText(awarded)
+        won.tip = { "Awarded", "Drops a player got this raid. Also " .. de .. " disenchanted and " .. left .. " unclaimed. History lists them all." }
+    end
+    local off = on and TILES or 0
+    for _, f in ipairs({ ui.inputs, ui.sr, ui.drops, ui.finish }) do
+        f:SetPoint("TOPLEFT", 0, -(f.y + off))
+        f:SetPoint("TOPRIGHT", 0, -(f.y + off))
+    end
+    return off
 end
 local function Who(b)
     local names, options = {}, {}
@@ -275,45 +347,48 @@ local function BuildInputs()
     end)
 
     -- Drops: this bar is the drop and its roll, the next one is who gets it.
+    -- Start roll and Award are the big ones; the rest sit level with them.
     f = Bar(54, true)
+    f:SetHeight(28)
     ui.drops = f
-    ui.add = Button(f, 4, 0, 80, "Add drop", "Add the item above as a drop from the boss above. Add it once for each copy that dropped.", function()
+    ui.add = Button(f, 4, 3, 80, "Add drop", "Add the item above as a drop from the boss above. Add it once for each copy that dropped.", function()
         local i, why = L.Add(run, (ItemPicked()), ui.boss:GetText())
         if i then
             if not L.Active(run) then picked, player = i, nil end
             ui.item:SetText("")
         else ns.Print(why) end
     end)
-    Divider(f, 92)
-    ui.start = Button(f, 100, 0, 78, "Start roll", Tips("start", "Announce the selected drop and the roll rules in raid or party chat. Watch rolls until the Timer runs out (three minutes unless you change it) and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", true), function()
+    Divider(f, 92, 5)
+    ui.start = Button(f, 100, 1, 78, "Start roll", Tips("start", "Announce the selected drop and the roll rules in raid or party chat. Watch rolls until the Timer runs out (three minutes unless you change it) and stop taking !sr picks. Reroll asks only tied players. Practice shows a private preview.", true), function()
         local a = L.Active(run)
         Say(L.StartFromButton(run, picked, a ~= nil))
-    end)
-    ui.announce = Button(f, 181, 0, 76, "Announce", "Repeat the roll request in raid or party chat. Wait four seconds between posts.", function() Say(L.Announce(run)) end)
-    ui.simulate = Button(f, 181, 0, 76, "Simulate", "Roll for eligible practice players who haven't rolled yet. Shift-click in a fresh round to force a tie. Nothing goes to chat.", function()
+    end, 26)
+    ui.announce = Button(f, 181, 3, 76, "Remind", "Repeat the roll request in raid or party chat. Wait four seconds between posts.", function() Say(L.Announce(run)) end)
+    ui.simulate = Button(f, 181, 3, 76, "Simulate", "Roll for eligible practice players who haven't rolled yet. Shift-click in a fresh round to force a tie. Nothing goes to chat.", function()
         Say(L.Simulate(run, IsShiftKeyDown and IsShiftKeyDown()))
     end)
-    ui.stop = Button(f, 260, 0, 72, "Stop roll", Tips("stop", "Throw away this round's rolls. The drop stays open, with no result."), function() L.Stop() end)
-    ui.timer = Button(f, 335, 0, 98, "Timer 3 min", "Timer: how long Start roll takes rolls before it closes by itself. Used for the next roll you start, and said in its announcement. Only for you: crew mates set their own.", function(self)
+    ui.stop = Button(f, 260, 3, 72, "Stop roll", Tips("stop", "Throw away this round's rolls. The drop stays open, with no result."), function() L.Stop() end)
+    ui.timer = Button(f, 335, 3, 98, "Timer 3 min", "Timer: how long Start roll takes rolls before it closes by itself. Used for the next roll you start, and said in its announcement. Only for you: crew mates set their own.", function(self)
         local now, times = L.RollTime()
         local opts = {}
         for _, t in ipairs(times) do opts[#opts+1] = { TimeText(t), t, t == now } end
         Choose(self, opts, function(t) L.RollTime(t) end)
     end)
     ns.Skin.ChoiceButton(ui.timer)
-    ui.round = Line(f, 440, 5, 4)
+    ui.round = Line(f, 440, 8, 4)
 
-    f = Bar(80, true)
+    f = Bar(84, true)
+    f:SetHeight(28)
     ui.finish = f
-    ui.roller = Button(f, 4, 0, 112, "Player", "Who gets the selected drop when there's no roll, or whose missed roll you are typing in. A hard reserved drop fills this in by itself. During a roll, Award goes to the highest roll instead.", Who)
+    ui.roller = Button(f, 4, 3, 112, "Player", "Who gets the selected drop when there's no roll, or whose missed roll you are typing in. A hard reserved drop fills this in by itself. During a roll, Award goes to the highest roll instead.", Who)
     ns.Skin.ChoiceButton(ui.roller)
-    ui.award = Button(f, 119, 0, 68, "Award", Tips("award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", true), function() Confirm("Award") end)
-    ui.de = Button(f, 190, 0, 86, "Disenchant", Tips("de", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", true), function() Confirm("DE") end)
-    ui.unclaimed = Button(f, 279, 0, 84, "Unclaimed", Tips("unclaimed", "Write down that nobody took the selected drop. Asks first.", true), function() Confirm("Unclaimed") end)
-    ui.remove = Button(f, 366, 0, 92, "Remove drop", Tips("remove", "Added the selected drop by mistake? Take it off the list for your whole crew. Asks first. It also leaves History's normal list: History says how many were removed, and Show there lets you Reopen one.", true), function() Confirm("Removed") end)
-    Divider(f, 466)
+    ui.award = Button(f, 119, 1, 68, "Award", Tips("award", "Give the selected drop to the highest roll, or to the picked player when no roll is running. Asks first. Only writes it down: hand the item over yourself.", true), function() Confirm("Award") end, 26)
+    ui.de = Button(f, 190, 3, 86, "Disenchant", Tips("de", "Write down that the selected drop was disenchanted. Asks first. Doesn't disenchant anything.", true), function() Confirm("DE") end)
+    ui.unclaimed = Button(f, 279, 3, 84, "Unclaimed", Tips("unclaimed", "Write down that nobody took the selected drop. Asks first.", true), function() Confirm("Unclaimed") end)
+    ui.remove = Button(f, 366, 3, 92, "Remove drop", Tips("remove", "Added the selected drop by mistake? Take it off the list for your whole crew. Asks first. It also leaves History's normal list: History says how many were removed, and Show there lets you Reopen one.", true), function() Confirm("Removed") end)
+    Divider(f, 466, 5)
     ui.value = kit.edit(f, 56, 7)
-    ui.value:SetPoint("TOPLEFT", 480, -1)
+    ui.value:SetPoint("TOPLEFT", 480, -4)
     kit.tip(ui.value, "A roll that chat missed: pick the Player, type their roll here, like 87 (main spec) or 87/99 (off spec), and press Enter. Only a player's first roll counts.")
     local function EnterRoll()
         local v, max = ui.value:GetText():match("^(%d+)/(%d+)$")
@@ -322,7 +397,7 @@ local function BuildInputs()
         Say(ok, why)
     end
     ui.value:SetScript("OnEnterPressed", ns.Safe(EnterRoll))
-    ui.addRoll = Button(f, 542, 0, 66, "Add roll", Tips("addRoll", "Add the typed roll for the picked player, before the roll's time is up. Works in practice."), EnterRoll)
+    ui.addRoll = Button(f, 542, 3, 66, "Add roll", Tips("addRoll", "Add the typed roll for the picked player, before the roll's time is up. Works in practice."), EnterRoll)
 end
 
 local function RunLabel(r)
@@ -412,6 +487,7 @@ function ns.BuildRaidLoot(parent, helpers)
     end
     ui.statusX = x + 4
     ui.status = Line(ui, x + 4, 6, 4)
+    BuildTiles()
     BuildInputs()
     BuildReview()
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsLootList", ui, "UIPanelScrollFrameTemplate")
@@ -428,6 +504,7 @@ function ns.BuildRaidLoot(parent, helpers)
     return ui
 end
 
+local ALT = "|cff999999Alt-click: remove this reserve.|r"
 -- Rows are reused. Capture the record on mouse-down so a refresh while
 -- clicking cannot remove a different pick or switch to another drop.
 local function Row(text, action, fn, hint, record, item)
@@ -441,7 +518,7 @@ local function Row(text, action, fn, hint, record, item)
         r:SetHeight(ROW)
         if i % 2 == 1 then ns.Skin.DarkBg(r):SetVertexColor(1,1,1,0.045) end
         r:EnableMouse(true)
-        kit.tip(r, function() return r.text end)
+        kit.tip(r, function() return r.alt and (r.text .. "\n\n" .. ALT) or r.text end)
         -- A line about an item shows the item's own tooltip instead.
         r:HookScript("OnEnter", function(self)
             if type(self.item) ~= "number" or not L.Known(self.item) then return end
@@ -451,6 +528,7 @@ local function Row(text, action, fn, hint, record, item)
             elseif self.label.IsTruncated and self.label:IsTruncated() then
                 GameTooltip:AddLine(self.text or "", 1, 1, 1, true)   -- the line was cut off: all of it here
             end
+            if self.alt then GameTooltip:AddLine(ALT, 1, 1, 1, true) end
             GameTooltip:Show()
         end)
         r.label = Line(r, 88, 6, 4)
@@ -464,19 +542,21 @@ local function Row(text, action, fn, hint, record, item)
         end)
         r.btn2:HookScript("OnMouseDown", function() r.down2 = r.record end)
         -- A row marked "whole" (a drop to select) also takes a click
-        -- anywhere on its line. Never set for a row that removes something.
+        -- anywhere on its line. A row that removes something only ever has
+        -- "alt": Alt-click, like archiving on the other raid lists.
         r:SetScript("OnMouseDown", function() r.rowDown = r.record end)
-        r:SetScript("OnMouseUp", ns.Safe(function()
-            local same = r.whole and r.fn and r.rowDown ~= nil and r.rowDown == r.record
+        r:SetScript("OnMouseUp", ns.Safe(function(_, mouse)
+            local go = (r.whole and r.fn) or (r.alt and mouse == "LeftButton" and IsAltKeyDown and IsAltKeyDown() and r.alt)
+            local same = go and r.rowDown ~= nil and r.rowDown == r.record
             r.rowDown = nil
             if not same or run ~= L.Current() then return end
-            r.fn()
+            go()
             ns.RefreshRaidLoot()
         end))
         ui.rows[i] = r
     end
     r.fn, r.text, r.hint, r.record, r.item, r.whole = fn, text, hint, record, item, nil
-    r.fn2, r.hint2 = nil, nil
+    r.fn2, r.hint2, r.alt = nil, nil, nil
     r.btn2:Hide()
     r.btn:SetShown(fn ~= nil)
     r.btn:SetText(action or "")
@@ -497,12 +577,14 @@ local function Second(title, fn, hint)
     r.label:SetPoint("TOPLEFT", x + 58, -6)
 end
 
+local removedAt
 local function Reserves()
-    local used, totals, missing = {}, {}, {}
+    local totals = {}
     local limit = L.Limit(plan)
+    local used, missing = Picks(limit)
     ui.collect:SetText(L.Open(run) and "Stop !sr" or "Take !sr")
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
-    ui.srPlayer:SetText(C(player) or "Pick player")
+    ui.srPlayer:SetText(Picked(player))
     local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
     local off = limit == 0 and "this raid is MS>OS, with no soft reserves. Choose 1 SR, 2 SR or 3 SR on Setup."
     local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
@@ -511,14 +593,8 @@ local function Reserves()
     Able("collect", rolling or (not L.Open(run) and (locked or off)))
     Able("post", #run.picks == 0 and "there are no reserves to post yet.")
     for _, r in ipairs(run.picks) do
-        if not r.hard then used[r.name] = (used[r.name] or 0) + 1 end
         totals[r.item] = (totals[r.item] or 0) + 1
     end
-    for n in pairs(L.Members()) do
-        local count = used[n] or 0
-        if count < limit then missing[#missing+1] = n end
-    end
-    table.sort(missing)
     for i, n in ipairs(missing) do missing[i] = C(n) .. " " .. (used[n] or 0) .. "/" .. limit end
     local k = run.lock
     local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. C(k.by)) or "") .. "|r: no changes until someone clicks Unlock"))
@@ -541,7 +617,7 @@ local function Reserves()
             function() Say(L.Answer(a, true)) end, "Reserve it for them exactly as they wrote it. If it was a typo, leave it: the line goes away after ten minutes.", a)
     end
     if #missing > 0 and not L.Locked(run) then
-        for i = 1, #missing, 4 do Row("|cffffd100Waiting|r   " .. table.concat(missing, ", ", i, math.min(i+3, #missing))) end
+        for i = 1, #missing, 3 do Row("|cffffd100Waiting|r   " .. table.concat(missing, ", ", i, math.min(i+2, #missing))) end
     end
     -- Shown by player, so someone's two picks sit together. Names are read
     -- once before sorting: one that loads halfway would confuse the sort.
@@ -562,8 +638,15 @@ local function Reserves()
         if not r.hard and limit == 0 then flag = flag .. "  |cff888888ignored: soft reserves are off|r"
         elseif not r.hard and used[r.name] > limit then flag = flag .. "  |cffff7777Too many|r" end
         if select(3, L.Reserved(run, r.item, limit)) then flag = flag .. "  |cffff7777Clash: remove one|r" end
-        Row(C(r.name) .. "   " .. flag .. "   " .. L.Show(r.item), "Remove",
-            function() Say(L.Remove(run, r)) end, "Remove this reserve. Not during a roll, and not while reserves are locked.", r, r.item)
+        local function Remove()
+            -- A double click must not remove the reserve that slid under the mouse too.
+            if removedAt and GetTime() - removedAt < 0.5 then return end
+            removedAt = GetTime()
+            Say(L.Remove(run, r))
+        end
+        Row(C(r.name) .. "   " .. flag .. "   " .. L.Show(r.item), "Remove", Remove,
+            "Remove this reserve (Alt-click anywhere on its line does the same). Not during a roll, and not while reserves are locked.", r, r.item)
+        ui.rows[ui.used].alt = Remove
     end
     if #run.picks == 0 and not L.Locked(run) then
         if limit > 0 and not L.Demo() and not L.Open(run) then
@@ -625,7 +708,7 @@ local function Drops()
     local d = run.drops[picked]
     local open = d ~= nil and not d.result
     local to, held = Receiver()
-    ui.roller:SetText(C(to) or "Pick player")
+    ui.roller:SetText(Picked(to))
     ui.timer:SetText("Timer " .. TimeText((L.RollTime())))
     ui.start:SetText(tied and "Reroll" or "Start roll")
     ui.announce:SetShown(not L.Demo())
@@ -676,7 +759,9 @@ local function Drops()
     for _, i in ipairs(pending) do
         local drop = run.drops[i]
         local names, mode = L.Reserved(run, drop.item, L.Limit(plan))
-        local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. (i == picked and table.concat(names, ", ") or Cs(names))
+        local plain = {}   -- the selected line is all gold: names without their own colour
+        for at, n in ipairs(names) do plain[at] = ns.RaidFullName(n) end
+        local title = DropText(i, drop) .. "    " .. MODE[mode] .. "  " .. (i == picked and table.concat(plain, ", ") or Cs(names))
         Row(i == picked and "|cffffd100" .. title .. "|r" or title, i == picked and "Selected" or "Select", function()
             if i == picked then return end
             if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
@@ -713,7 +798,7 @@ local function History()
             outcome = nil   -- deleted from History: never listed
         elseif d.result == "Removed" and filter == "" then
             hidden = hidden + 1
-        elseif (DropText(i, d, true) .. " " .. outcome):lower():find(filter, 1, true) then
+        elseif (DropText(i, d, true) .. " " .. outcome .. " " .. (ns.RaidFullName(d.winner) or "")):lower():find(filter, 1, true) then
             count = count + 1
             if not (edit and history == run) then
                 Row(text, nil, nil, nil, d, d.item)   -- an ended raid, or you can only look
@@ -724,7 +809,7 @@ local function History()
                     if not StaticPopup_Show(REOPEN, DropText(i, d, true) .. "\n" .. outcome, nil, q) then
                         ns.Print("The game couldn't show the question right now. Close other popups and click again.")
                     end
-                end, "Saved the wrong result? Take it off again, so the drop can be rolled or given again on Drops & rolls. Asks first. Your whole crew gets the change. Nothing is posted in chat.", d, d.item)
+                end, "Saved the wrong result? Take it off again, so the drop can be rolled or given again on Drops & rolls. Asks first. Your whole crew gets the change, with a note in their own chat window. Nothing is posted in raid or party chat.", d, d.item)
             else
                 Row(text, "Select", function()
                     if L.Active(run) then ns.Print("Stop or finish the active roll first."); return end
@@ -740,7 +825,7 @@ local function History()
                             or scope == "local" and "That raid is over, so it is deleted on this PC only. It can't be brought back."
                             or "Practice only.")
                         .. (d.result == "Award" and d.winner and (" " .. d.winner .. " then has one win fewer.") or "")
-                        .. " This does not move the item, and nothing is posted in chat."
+                        .. " This does not move the item, and nothing is posted in raid or party chat."
                     if not StaticPopup_Show(DELETE, ask, nil, { run = history, i = i, d = d, rev = d.rev or 0 }) then
                         ns.Print("The game couldn't show the question right now. Close other popups and click again.")
                     end
@@ -816,13 +901,14 @@ function ns.RefreshRaidLoot()
     ui.csvBar:SetShown(csv)
     ui.csvScroll:SetShown(csv)
     ui.scroll:SetShown(not csv)
+    local off = DrawTiles()
     if csv then return end
     if sr or drops then
         ui.seen:SetText("Last loot (" .. #L.Seen(plan) .. ")")
         local _, shown = ItemPicked()
         ui.itemText:SetText(shown)
     end
-    ui.scroll:SetPoint("TOPLEFT", 4, -(sr and 80 or drops and 106 or 56))
+    ui.scroll:SetPoint("TOPLEFT", 4, -(sr and 80 + off or drops and 114 + off or 56))
     ui.list:SetWidth(math.max(1, ui.scroll:GetWidth()))
     ui.used = 0
     if sr then Reserves() elseif drops then Drops() else History() end

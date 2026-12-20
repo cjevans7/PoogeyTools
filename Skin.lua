@@ -225,6 +225,12 @@ local function MakePicker()
             p:Hide()
             if item then choose(item[2]) end
         end)
+        -- A long line (a full name and more) is cut inside its button.
+        local fs = p.rows[i]:GetFontString()
+        if fs then
+            fs:SetWidth(202)
+            if fs.SetWordWrap then fs:SetWordWrap(false) end
+        end
     end
     local y = -4 - PAGE * 24
     p.prev = Button(4, y, 54, "Prev", "Previous choices", function() DrawChoices(p.offset - PAGE) end)

@@ -1492,7 +1492,7 @@ function L.StartFromButton(run, i, tie)
     if demo then return true, "Practice preview: " .. RollMessage(active) end
     if not api.InGroup() then return true, "Roll started locally. Join a group to announce it." end
     local posted, reason = L.Announce(run)
-    if not posted then return true, "Roll started without a post. " .. reason .. " Click Announce to retry." end
+    if not posted then return true, "Roll started without a post. " .. reason .. " Click Remind to retry." end
     return true
 end
 

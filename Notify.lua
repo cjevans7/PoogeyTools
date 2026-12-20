@@ -63,13 +63,13 @@ local function LoginSummary()
     for _, key in ipairs(order) do
         local g = byChar[key]
         table.insert(parts, string.format("%s (%s)",
-            ns.ClassColored(g.c.name or key, g.c.class), table.concat(g.names, ", ")))
+            ns.ClassColored(ns.CharFullName(g.c, key), g.c.class), table.concat(g.names, ", ")))
     end
     ns.Print("|cff00ff00ready:|r " .. table.concat(parts, ", "))
 end
 
 local function Alert(r)
-    local msg = string.format("%s is ready on %s", r.name, r.c.name or r.key)
+    local msg = string.format("%s is ready on %s", r.name, ns.CharFullName(r.c, r.key))
     if RaidNotice_AddMessage and RaidWarningFrame then
         RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
     end
@@ -127,7 +127,7 @@ function ns.AnyCooldownReady()
 end
 
 local function CharLabel(l)
-    return ns.ClassColored(l.c.name or l.key, l.c.class)
+    return ns.ClassColored(ns.CharFullName(l.c, l.key), l.c.class)
 end
 
 local function SavePosition(self)
@@ -268,6 +268,7 @@ local function CreateBox()
         b.text:SetPoint("LEFT", 2, 0)
         b.text:SetPoint("RIGHT", -2, 0)
         b.text:SetJustifyH("LEFT")
+        if b.text.SetWordWrap then b.text:SetWordWrap(false) end   -- one line each; the tooltip has it in full
         b:SetScript("OnClick", LineClick)
         b:SetScript("OnEnter", LineTooltip)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)

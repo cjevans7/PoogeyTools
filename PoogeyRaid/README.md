@@ -33,10 +33,10 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    Click a player for their conversation, Ctrl-click to invite, Alt-click
    to archive them for everyone. Anyone who whispers you while a raid plan
    is on shows in **Whispers** too (a green "new" count under the name, kept 2 hours, only on
-   your screen unless they're a recruit). Type a name above the list to
+   your screen unless they're a recruit). Type a first and last name above the list to
    whisper anyone. On **Setup**, the **Messages** card has the ad and
-   whisper wording: **Edit** changes it, **Post ad** posts it, **Whisper
-   it to** sends it to one player.
+   whisper wording: **Edit** changes it, **Post ad** posts it, the **To**
+   box sends it to one player (first and last name).
 4. **Crew settings** (top right of the window) has your crew's names,
    what you share with them and whether someone you offered a spot is
    invited when they say yes, the same switches as Poogey Tools.
@@ -51,7 +51,7 @@ The top of **Loot** shows the rules picked on Setup (SR count or MS>OS, and HR).
 Under **Drops & rolls** the **Next:** line at the top of the list says
 what to click, and a greyed-out button says why in its tooltip.
 In a real group **Start roll** and **Reroll** post the item and rules in
-raid or party chat. **Announce** repeats the request. **Stop roll** then
+raid or party chat. **Remind** repeats the request. **Stop roll** then
 **Start roll** rolls again, and **Reopen** on **History** takes a wrongly
 saved result off so the drop can be rolled again, and **Delete** there removes a line for good. Enter missed rolls
 before the **Timer** runs out (3 minutes unless you change it). **Last loot > Add all** adds a whole corpse, **Remove drop** takes off a misclick. **Lock** and **Unlock** announce reserve changes.

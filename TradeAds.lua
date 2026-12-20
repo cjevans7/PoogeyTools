@@ -9,7 +9,7 @@
 --     {enchants} (the best enchants this character knows, most requested
 --     first, as many as fit in one message).
 -- Settings live in the Trade settings (Trade.lua S()) and are edited in the
--- Trade tab's Ad view (ns.CreateAdEditor below).
+-- editor under Settings > Trade ad (ns.CreateAdEditor below).
 
 local _, ns = ...
 local api = ns.API
@@ -773,7 +773,7 @@ local function AdChannel()
         local id, name, how = api.TradeChannel()
         if id then return id, name, how end
         return nil, "can't find your Trade channel (it only works in cities). "
-            .. "Type its number (e.g. 8) in the Ad view's Post in channel box; "
+            .. "Type its number (e.g. 8) under Settings > Trade ad, Post in channel; "
             .. "/poogey debug lists your channels."
     end
     local num, lower = tonumber(want), want:lower()
@@ -782,7 +782,7 @@ local function AdChannel()
             return ch[1], ch[2], "Channel setting"
         end
     end
-    return nil, "you're not in channel '" .. want .. "' (Ad view > Post in channel)."
+    return nil, "you're not in channel '" .. want .. "' (Settings > Trade ad, Post in channel)."
 end
 
 ---------------------------------------------------------------------------

@@ -562,18 +562,18 @@ characters in, or straight away from your other account once linked.
     you; the game only allows Trade posts from a click or key press, and
     automating it breaks Blizzard's rules. After posting, the button counts
     down (3 minutes by default) and, while you're working, a sound plays
-    when you can post again (switch it off in the Ad view).
+    when you can post again (switch it off under Settings > Trade ad).
     Shift-click posts early. Hover it to see exactly what will be sent.
-    - **Ad** view (next to Board) is where you write it: a big
+    - **Settings > Trade ad** (or **Edit ad** in Conversations) is where you write it: a big
       text box, buttons to insert `{loc}` and `{enchants}`, a live preview
       with the length (Trade allows 255), the timer and place settings, and
       a list of your enchants to tick or untick.
-    - Tick **Also /yell it** in the Ad view to yell the same message to
+    - Tick **Also /yell it** there to yell the same message to
       players around you (e.g. at the AH) with each click.
     - The ad goes to the Trade channel. If your server trades somewhere
       else, put that channel's name or number (e.g. `World` or `4`) in the
-      Ad view's **Post in channel** box. `/poogey debug` lists your channels.
-    - `{loc}` in the ad becomes where you are, set in the Ad view as
+      **Post in channel** box there. `/poogey debug` lists your channels.
+    - `{loc}` in the ad becomes where you are, set there as
       `Orgrimmar = Org AH, Undercity = UC AH, ...`. Other zones use the zone name.
     - `{enchants}` becomes your ticked enchants, most requested first, as
       many as fit (8 at most by default). Open your Enchanting window once so
@@ -581,7 +581,7 @@ characters in, or straight away from your other account once linked.
       favourites (Crusader, +4 Stats Chest, Minor Speed...) and learns from
       what buyers ask for on the Board ("asked 5x" in the list).
     - Enchants that aren't on the popular list (rare ones like
-      Spellblasting) are hidden in the Ad view until you press
+      Spellblasting) are hidden in its list until you press
       **Show all**. Tick one to add it; ticked rare ones go first.
     - **Hotkey:** Esc > Key Bindings > AddOns > Poogey Tools has
       "Post trade ad" and "Post trade ad now" (skips the timer). Pressing the
@@ -857,8 +857,11 @@ characters in, or straight away from your other account once linked.
   - **Whisper** sends your offer ("Hey! Need a healer for Blackrock Depths,
     want an invite?") on a player's row, or your ask-to-join line on a
     group's row. Shift-click opens a blank whisper instead. **Invite**
-    invites them (Ctrl-click the row does the same). Right-click a row to
-    ask about their experience, set their role, or hide them (Alt-click).
+    invites them (Ctrl-click the row does the same). Right-click a row for
+    the raid lists' one menu: whisper your line, ask about experience,
+    open a whisper, invite or hide on top, then their role, class and
+    note, and with a raid plan on also their status and **Came with...**.
+    Hide lasts until you /reload; Alt-click archives them for your crew.
   - When someone you sent your offer to answers with a short yes ("inv",
     "yes pls", "sure"), they're invited once. Switch it off on the Settings tab
     under **Raid crew**: **Invite people I offered a spot when they say
@@ -892,8 +895,8 @@ characters in, or straight away from your other account once linked.
     releases page, `/praid` opens its window): it has the same Find people,
     Setup, Whispers and Loot screens, test mode and crew switches.
   - On the Raid Builder tab, a player a crew mate whispered in the last 2 hours
-    gets a tag before their message, like **[Kel 4m: no]** (orange in the
-    first 15 minutes). The **Whisper** button turns orange too: the first
+    shows who asked, when and what they said in an extra column (orange in
+    the first 15 minutes). The **Whisper** button turns orange too: the first
     click only tells you who asked them, a second click sends. Hover the
     row for every crew contact with them.
   - Whisper someone a crew mate asked in the last 15 minutes, or get a
@@ -942,12 +945,12 @@ characters in, or straight away from your other account once linked.
     roles the raid is short of, and once someone on the list was asked, a column shows which crew
     mate asked them and what they said), **Whispers** (everyone the
     crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
-    buttons, and a box to whisper them) and **Setup** (Coming, Maybe, In
-    the raid, Declined, with Invite/Whisper; right-click for status and
-    **Came with...**; the plan and Messages cards on the right).
-    You're always on it ("You"), and whoever started the plan counts as
-    coming ("Leading") until someone marks them otherwise. Scroll the
-    roster for the full list, even in a 40-player raid. In a short window
+    buttons, and a box to whisper them) and **Setup** (the raid groups as
+    boxes, with **No group yet** and **Declined** under them; right-click
+    a player for status and **Came with...**; the plan and Messages cards
+    on the right). You're always on it, and whoever started the plan counts
+    as coming until someone marks them otherwise. Scroll down for all
+    the groups of a 40-player raid. In a short window
     you can also scroll the plan and Messages on the right.
   - Click the **T**, **H**, **D** or **?** beside a name on Setup to
     choose Tank, Healer or DPS for this raid. Your crew sees the change.
@@ -1133,7 +1136,10 @@ characters in, or straight away from your other account once linked.
     each** or **MS>OS**, and the **HR** text, which **Announce** also
     posts when it fits (in an MS>OS raid Announce posts the roll rules and HR instead; chat tells you when the HR text was too long for the line). HR is plain words, so it is a reminder only: to
     keep an item off the rolls, **Hard reserve** it for a player. Once a raid is MS>OS, has locked reserves or a drop, Loot opens on
-    **Drops & rolls**.
+    **Drops & rolls**. Tiles above the buttons of Reserves and Drops & rolls
+    count the players who have all their reserves (**12/15 reserved**),
+    the drops waiting for a result and the drops awarded; hover one for who
+    still has to pick. A very short window leaves the tiles out.
   - **Reserves:** the left of the button row adds one reserve by hand,
     the right (**Whole raid**) runs it for everyone, in the order of the
     night: **Announce**, **Take !sr**, **Post list**, **Lock**. The list
@@ -1176,6 +1182,8 @@ characters in, or straight away from your other account once linked.
       are locked. **Post list** posts every reserve, each item with who
       reserved it, in up to 8 lines. Anyone in the crew can click either,
       whenever they like; nothing is posted by itself.
+    - **Remove** on a line, or Alt-click anywhere on it, takes that reserve
+      off.
     - **Lock** stops adding, removing or importing reserves for the whole
       crew. **Lock** and **Unlock** announce the change in raid or party
       chat. These posts, **Announce** and **Post list** show how long ago
@@ -1185,7 +1193,7 @@ characters in, or straight away from your other account once linked.
     wants.
   - **Drops & rolls:** the **Next:** line at the top of the list says
     what to click. The first button row is the drop and its roll, the
-    second is who gets it. **Last loot > Add all** puts everything from the last corpse on the list in one click (safe to click again: a copy already added from that loot is not added twice and one you removed stays out; anything whose boss it can't tell is left for you to add). **Remove drop** takes a drop added by mistake off the list for the whole crew; History then says how many were removed, and **Show** there lets you **Reopen** one. **Timer** (30 seconds to 5 minutes, 3 minutes unless you change it, yours only: crew mates set their own) sets how long a roll takes rolls, and the roll announcement says it. **Last loot** lists the rare and better items from
+    second is who gets it. **Last loot > Add all** puts everything from the last corpse on the list in one click (safe to click again: a copy already added from that loot is not added twice and one you removed stays out; anything whose boss it can't tell is left for you to add). **Remove drop** takes a drop added by mistake off the list for the whole crew; History then says how many were removed, and **Show** there lets you **Reopen** one. **Timer** (30 seconds to 5 minutes, 3 minutes unless you change it, yours only: crew mates set their own) sets how long players can roll, and the roll announcement says it. **Last loot** lists the rare and better items from
     the last corpse you looted; pick one (or a boss and item) and click
     **Add drop**, once per copy. A single waiting drop is selected by
     itself; with several, click **Select** or anywhere on the drop's
@@ -1193,7 +1201,7 @@ characters in, or straight away from your other account once linked.
     roll rules in raid or party chat, then watches chat until the
     Timer runs out: `/roll 100` is main spec, `/roll 99` is off spec, main spec
     beats off spec, a player's first roll counts. On a reserved item only
-    the players who soft reserved it can roll. **Announce** repeats the
+    the players who soft reserved it can roll. **Remind** repeats the
     request. A tie turns the button into **Reroll**, which announces a
     new round for the tied players. When the Timer's time
     is up no more rolls are taken, but the ones made stay until you
@@ -1206,7 +1214,7 @@ characters in, or straight away from your other account once linked.
     so. If a crew mate already added the same drop, Add drop tells you
     once; click it again if a second one really dropped.
   - **History:** every drop and result for the last ten raids, with a
-    search box and who saved each result. **Delete** on a line takes that drop out of History for good, after asking: for the raid plan you hold your whole crew gets it (a crew mate on an older version still sees it as "Deleted" and can reopen it), for an older raid it is deleted on this PC only. Player names on the Loot page are in class colour when the class is known. For the raid that is running, **Reopen** on a line takes its saved result off again for the whole crew (it asks first, stop any running roll before): the drop goes back to **Drops & rolls** to roll or give again, and chat tells your crew who reopened it and what the result was. It doesn't take the item back, and an ended raid can't be reopened. **Select** on a line with no result jumps to that drop. A crew mate who was offline
+    search box and who saved each result. **Delete** on a line takes that drop out of History for good, after asking: for the raid plan you hold your whole crew gets it (a crew mate on an older version still sees it as "Deleted" and can reopen it), for an older raid it is deleted on this PC only. Player names on the Loot page are in class colour when the class is known. For the raid that is running, **Reopen** on a line takes its saved result off again for the whole crew (it asks first, stop any running roll before): the drop goes back to **Drops & rolls** to roll or give again, and each crew mate gets a note in their own chat window saying who reopened it and what the result was (nothing is posted in raid or party chat). It doesn't take the item back, and an ended raid can't be reopened. **Select** on a line with no result jumps to that drop. A crew mate who was offline
     catches up by themselves when they come back; **Sync with crew**
     compares lists right away if one looks behind.
   - **Import / Export:** paste soft reserves from a sheet, one per line
