@@ -320,12 +320,19 @@ end
 
 -- Remember a full name seen anywhere ("Kick-Puncherr" or "Kick Puncherr"):
 -- the raid, /who, a saved conversation, or typed by you. True when it's new.
-function ns.RaidNoteFull(name)
+-- typed: you typed it just now to whisper them, so it also replaces the
+-- last name an older whisper gave (the name shown is who gets the whisper).
+function ns.RaidNoteFull(name, typed)
     if type(name) ~= "string" or IsSecret(name) or #name > 60 or name:find("[|\t\r\n]") then return false end
     local k = Key(name)
     local last = name:match("^[^%-%s]+[%-%s]+([^%-%s]+)$")
     if not k or not last or #last > 24 or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return false end
     local f = Pretty(name) .. " " .. last:sub(1, 1):upper() .. last:sub(2)
+    if typed then
+        local box = Store()
+        local row = box and Row(box, k)
+        if row then row.f = f end
+    end
     local info = KnownOf(k)
     if info and info.f == f then return false end
     info = info or {}

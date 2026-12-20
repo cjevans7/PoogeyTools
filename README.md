@@ -961,8 +961,8 @@ characters in, or straight away from your other account once linked.
     New ones show a green "2 new" under the name and the tab shows a
     count, like **Whispers (2)**. Names are in class colour when the
     class is known (group members and players with a Find people post).
-    Type a name in the box above the list and press Enter to start a
-    conversation with anyone. The buttons over the reply box send the
+    Type a first and last name (the game needs both) in the box above the
+    list and press Enter to start a conversation with anyone. The buttons over the reply box send the
     **Ad**, **Offer a spot** or **Ask to join** in one click (Shift-click
     puts it in the box to edit first, right-click changes the wording). When
     they don't all fit, the last button is **More**: pick a message and it
@@ -998,8 +998,8 @@ characters in, or straight away from your other account once linked.
     from the plan each time you post; **Reset** drops it. It lasts for
     this raid plan. **Post ad** posts in the channel you pick beside it;
     **Also post in** in that list adds up to two more channels to the same
-    click. **Whisper it to** sends the message on that tab to the name you
-    type, once.
+    click. The **To** box sends the message on that tab to the player you
+    type (first and last name), once.
   - **Add their group** in Whispers is for one player who speaks for
     several: type each name (first and last, so invites reach them),
     pick role and class, and **Add**. Each goes on the raid plan as

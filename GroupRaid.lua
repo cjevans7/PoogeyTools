@@ -129,6 +129,23 @@ end
 ---------------------------------------------------------------------------
 local function IsMe(name) return name ~= nil and Key(name) == Key(UnitName("player")) end
 
+-- A name typed in a whisper box: "Kick" or "Kick Puncherr". Returns the
+-- first name (what the addon goes by), or nil after saying why. A typed
+-- last name is remembered: the game only finds a player by both.
+local function TypedName(text)
+    text = strtrim(text or "")
+    local first = text:match("^[^%s%-]+")
+    if not first or #first > 24 or text:find("[,;|]") then ns.Print("type the player's first and last name.") return nil end
+    if IsMe(first) then ns.Print("that's you.") return nil end
+    local last = text:match("^[^%s%-]+[%s%-]+([^%s%-]+)")
+    if last and #last <= 24 and not (ns.IsTestPlayer and ns.IsTestPlayer(first)) then
+        local full = Pretty(first) .. " " .. last
+        if ns.API.NoteName then ns.API.NoteName(full) end
+        if ns.RaidNoteFull then ns.RaidNoteFull(full, true) end
+    end
+    return first
+end
+
 local function Invite(name)
     if not name or IsMe(name) or not Guard("inv " .. name) then return end
     if ns.IsTestPlayer and ns.IsTestPlayer(name) then ns.Print(Pretty(name) .. " is a test player: no invite.") return end
@@ -806,23 +823,23 @@ local function BuildTalk()
     scroll:SetScrollChild(v.list)
     ns.Skin.Scroll(scroll)
     -- Start a conversation with anyone: type a name, press Enter.
-    v.to = Edit(v, 202, 24)
+    v.to = Edit(v, 202, 50)
     v.to:SetPoint("TOPLEFT", 10, -4)
     v.to.hint = v.to:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     v.to.hint:SetPoint("LEFT", 4, 0)
-    v.to.hint:SetText("Whisper someone: name")
+    v.to.hint:SetText("Whisper someone: First Last")
     v.to:HookScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     v.to:HookScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
     v.to:SetScript("OnEnterPressed", ns.Safe(function(self)
-        local name = strtrim(self:GetText() or ""):match("^[^%s%-]+")
+        local text = strtrim(self:GetText() or "")
         self:SetText("")
         self:ClearFocus()
-        if not name or #name > 24 or name:find("[,;|]") then return end
-        if IsMe(name) then ns.Print("that's you.") return end
+        local name = text ~= "" and TypedName(text) or nil
+        if not name then return end
         ns.GroupRaidOpenTalk(name)
         v.reply:SetFocus()
     end))
-    Tip(v.to, { "Whisper someone", "Type a player's name and press Enter to open a conversation with them here. "
+    Tip(v.to, { "Whisper someone", "Type a player's first and last name (the game needs both) and press Enter to open a conversation with them here. "
         .. "Nothing is sent until you type a message or click one of the message buttons." })
     v.empty = Label(v)
     v.empty:SetPoint("TOPLEFT", 8, -36)
@@ -2786,17 +2803,16 @@ local function BuildRoster()
         msg.reset:SetPoint("LEFT", msg.cancel, "RIGHT", 3, 0)
 
         -- Row 2: whisper the message on this tab to one player.
-        msg.to = Edit(msg, 126, 24)
+        msg.to = Edit(msg, 126, 50)
         msg.to:SetPoint("BOTTOMLEFT", 12, 6)
         msg.to.hint = msg.to:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         msg.to.hint:SetPoint("LEFT", 4, 0)
-        msg.to.hint:SetText("Whisper it to: name")
+        msg.to.hint:SetText("To: First Last")
         msg.to:HookScript("OnEditFocusGained", function(self) self.hint:Hide() end)
         msg.to:HookScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
         local function SendTo()
-            local name = strtrim(msg.to:GetText() or ""):match("^[^%s%-]+")
-            if not name or #name > 24 or name:find("[,;|]") then ns.Print("type the player's name first.") return end
-            if IsMe(name) then ns.Print("that's you.") return end
+            local name = TypedName(msg.to:GetText())
+            if not name then return end
             local text = msg.shown or ""
             if msg.kind ~= "ad" and ns.GroupFillText then text = ns.GroupFillText(text, name) end
             if Whisper(Pretty(name), text, msg.kind) then
@@ -2806,7 +2822,7 @@ local function BuildRoster()
             end
         end
         msg.to:SetScript("OnEnterPressed", ns.Safe(function() SendTo() Acted() end))
-        Tip(msg.to, "Type a player's name, then press Enter or click Whisper to send them the message on this tab, once.")
+        Tip(msg.to, "Type a player's first and last name (the game needs both), then press Enter or click Whisper to send them the message on this tab, once.")
         msg.send = Button(msg, "Whisper", 76, SendTo, function()
             return { "Whisper it", "Sends the message on this tab to the name in the box, once. The saved words go out, "
                 .. "not ones you're still editing. The conversation then shows on the Whispers page." }
