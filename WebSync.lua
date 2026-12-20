@@ -440,6 +440,36 @@ local function Use(r, fresh)
         .. (linked == 1 and "" or "s") .. ". Your crew gets it in game as usual. Run Raid Sync after you /reload to send changes back.")
 end
 
+-- For Raid Builder's "Start a raid plan" list: { label, "web:<id>" } per
+-- upcoming site raid, soonest first. Ones not on raid day are greyed.
+function ns.WebChoices()
+    local out, now = {}, time()
+    for _, r in ipairs(Upcoming()) do
+        local info = ns.RaidInfo and ns.RaidInfo(r.key)
+        local n = Counts(r)
+        local label = "Website: " .. (info and info.short or RaidName(r)) .. " "
+            .. date("%a %I:%M %p", r.start):gsub(" 0(%d)", " %1") .. " (" .. n.yes .. ")"
+        if r.start > now + USE_BEFORE or r.start < now - USE_AFTER then label = "|cff888888" .. label .. "|r" end
+        out[#out + 1] = { label, "web:" .. r.id }
+    end
+    return out
+end
+
+-- Take the site raid with this id as your plan (from that list).
+function ns.WebUseId(id, fresh)
+    for _, r in ipairs(Upcoming()) do
+        if r.id == id then return Use(r, fresh) end
+    end
+    ns.Print("that website raid is gone. Run Raid Sync and /reload for the latest.")
+end
+
+-- "from the website, synced 2h ago" for the raid strip, when your plan is a site raid.
+function ns.WebPlanNote()
+    local w = Web()
+    if not w or not site or not PickedRaid(w) then return nil end
+    return "from the website, synced " .. Ago(site.now)
+end
+
 local function ShowRaid(r, i)
     local n = Counts(r)
     ns.Print(i .. ". " .. RaidName(r) .. ", " .. When(r.start) .. (r.leader ~= "" and (", led by " .. r.leader) or "")

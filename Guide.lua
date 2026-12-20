@@ -179,7 +179,7 @@ local SECTIONS = {
             "*Award* only writes down the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*.",
             "Try the screens with made-up players: `/poogey raid test`, then `/poogey raid test off`. Loot has its own practice, `/poogey loot test`.",
             "*Raid website* (forever.poogeyspalace.com/raids): double-click *RaidSync.bat* in the addon folder after you /reload or log out. It sends who you whispered and your marks, and brings the website's raids in on your next /reload.",
-            "`/poogey web` lists the website's raids. On raid day, `/poogey web use 1` makes one your raid plan, with its roster and *Came with* links.",
+            "On raid day, *Start a raid plan* lists the website's raids first: pick one to bring in its time, roster and *Came with* links. `/poogey web` lists them in chat.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },

@@ -1275,11 +1275,14 @@ talk to a website, so a small helper carries things back and forth:
   the password. To sign in again, run `RaidSync.bat -Reset` from a command prompt.
 - With automatic updates set up, the **Play WoW** shortcut also syncs before
   the game starts and once more after you quit.
-- In game, the website's raids show after your next login or `/reload`.
-  `/poogey web` lists them, `/poogey web 1` shows one in chat, and on raid
-  day `/poogey web use 1` makes it your raid plan (raid, time, soft
-  reserves, slots, who's coming and **Came with** links). If you already
-  have a plan with people on it, add `new` to replace it.
+- In game, the website's raids show after your next login or `/reload`, at
+  the top of Raid Builder's **Start a raid plan** list (grey until raid
+  day). On raid day, pick one, or type `/poogey web use 1`, to make it your
+  raid plan (raid, time, soft
+  reserves, slots, who's coming and **Came with** links); the raid strip
+  then says "website" after the raid name. `/poogey web` lists them in chat and
+  `/poogey web 1` shows one. If you already have a plan with people on it,
+  `/poogey web use 1 new` replaces it.
 - Nothing installs. Double-clicked, it closes by itself; from Play WoW it
   waits hidden until you quit the game. It only reads your saved files and
   writes `PoogeyWebData.lua` in the addon folder. What it did is in

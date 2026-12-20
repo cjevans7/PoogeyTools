@@ -591,14 +591,22 @@ local function BuildHead()
     end
     head.start = Button(head, "Start a raid plan", 126, function(self)
         local options = {}
-        for i, r in ipairs(ns.RAID_LIST or {}) do
-            options[i] = { r.name .. " (" .. r.size .. ")", r.key }
+        -- Raids from the raid website first (Raid Sync, WebSync.lua).
+        for _, o in ipairs(ns.WebChoices and ns.WebChoices() or {}) do options[#options + 1] = o end
+        for _, r in ipairs(ns.RAID_LIST or {}) do
+            options[#options + 1] = { r.name .. " (" .. r.size .. ")", r.key }
         end
         ns.Skin.Choose(self, options, function(key)
-            if not ns.RaidPlan() then ns.RaidPlanSet({ raid = key }) end
+            local webId = type(key) == "string" and key:match("^web:(.+)$")
+            if webId then
+                if ns.WebUseId then ns.WebUseId(webId) end
+            elseif not ns.RaidPlan() then
+                ns.RaidPlanSet({ raid = key })
+            end
             Acted()
         end)
-    end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon." }, nil, 22)
+    end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon.",
+        "Website: raids from the raid website (after Raid Sync). On raid day, picking one brings in its time, roster and Came with links." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.
@@ -798,7 +806,8 @@ end
 
 local function DrawStrip(p, prog)
     local r = ns.RaidInfo(p.raid)
-    strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r")
+    local webNote = ns.WebPlanNote and ns.WebPlanNote()
+    strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r" .. (webNote and " |cff888888website|r" or ""))
     strip.when:SetText((p.start and ("Starts " .. ns.RaidTimeText(p.start)) or "No start time")
         .. ", led by " .. ns.RaidNameColored(prog.lead or p.by or "?"))
     local have = math.min(prog.inGroup, r.size)
