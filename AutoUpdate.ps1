@@ -291,7 +291,9 @@ try {
         # Raid Sync set up on this PC? Sync with the raid website now, and
         # again once the game closes (it waits in the background, hidden).
         $raidSync = Join-Path $addon 'RaidSync.ps1'
+        # (Not when Raid Sync already runs by itself: its task covers it.)
         if ((Test-Path -LiteralPath $raidSync) -and
+            -not (Get-ScheduledTask -TaskName 'Poogey Raid Sync' -ErrorAction SilentlyContinue) -and
             (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt')) -and
             (Select-String -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt') -Pattern '^token=' -Quiet)) {
             try {

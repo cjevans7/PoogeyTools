@@ -23,7 +23,7 @@ local RIGHT_W = 236
 local SIDE_W = RIGHT_W + 24   -- space for the plan scrollbar in short windows
 
 local STATUS_COLOR = { coming = "ffd100", maybe = "aaaaaa", declined = "ff5050", ingroup = "40ff40" }
-local STATUS_WORD = { coming = "Coming", maybe = "Maybe", declined = "Declined", ingroup = "In the raid" }
+local STATUS_WORD = { coming = "Coming", maybe = "Maybe", declined = "Can't", ingroup = "In the raid" }
 local ROLE_LETTER = { tank = "|cff4da6ffT|r", heal = "|cff40ff40H|r", dps = "|cffff6060D|r" }
 local GROUP_COLORS = { { 0.95, 0.6, 0.2 }, { 0.4, 0.7, 1 }, { 0.8, 0.45, 1 }, { 0.3, 0.9, 0.7 }, { 1, 0.45, 0.6 } }
 
@@ -606,7 +606,7 @@ local function BuildHead()
             Acted()
         end)
     end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon.",
-        "Website: raids from the raid website (after Raid Sync). On raid day, picking one brings in its time, roster and Came with links." }, nil, 22)
+        "Website: raids from the raid website (after Raid Sync). From the day before, picking one brings in its time, roster and Came with links, and keeps them updated from the website." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.
@@ -746,7 +746,7 @@ local function BuildStrip()
         local prog = p and ns.RaidPlanProgress()
         if not prog then return nil end
         local lines = { prog.raidName .. " (" .. prog.size .. ")", prog.inGroup .. " in your group (you included), "
-            .. prog.coming .. " more coming, " .. prog.maybe .. " maybe, " .. prog.declined .. " declined.",
+            .. prog.coming .. " more coming, " .. prog.maybe .. " maybe, " .. prog.declined .. " can't.",
             "Led by " .. ns.RaidNameColored(prog.lead or p.by or "?") .. "." }
         if type(p.note) == "string" and p.note ~= "" then lines[#lines + 1] = "Note: " .. p.note end
         lines[#lines + 1] = "|cff999999The bar is bright for who's in and pale for who's coming. Change the raid, time and note on Setup.|r"
@@ -966,8 +966,8 @@ local function BuildTalk()
     v.invite:SetPoint("TOPRIGHT", 0, -2)
     v.marks = {}
     local prev = v.invite
-    for _, m in ipairs({ { "declined", "Declined" }, { "maybe", "Maybe" }, { "coming", "Coming" } }) do
-        local b = Button(right, m[2], m[1] == "declined" and 70 or 62, function()
+    for _, m in ipairs({ { "declined", "Can't" }, { "maybe", "Maybe" }, { "coming", "Coming" } }) do
+        local b = Button(right, m[2], 62, function()
             if not ns.RaidPlan() then ns.Print("start a raid plan first.") return end
             ns.RaidMark(selected, m[1])
         end, "Mark them " .. m[2]:lower() .. " on the raid plan, for your whole crew.", nil, BIG)
@@ -2163,7 +2163,7 @@ do
             n == 0 and "|cff888888Drag here to take someone out of a group|r" or "", nil, true)
         if declined and #declined > 0 then
             declinedBox = declinedBox or Panel(content)
-            y = y - 4 - DrawList(declinedBox, y, declined, "|cffff5050Declined|r |cff888888" .. #declined .. "|r", "", true, true)
+            y = y - 4 - DrawList(declinedBox, y, declined, "|cffff5050Can't|r |cff888888" .. #declined .. "|r", "", true, true)
         elseif declinedBox then
             declinedBox:Hide()
         end
@@ -2293,6 +2293,14 @@ local function BuildRoster()
     v.empty:SetWidth(300)
     if v.empty.SetWordWrap then v.empty:SetWordWrap(true) end
     v.empty:SetTextColor(0.6, 0.6, 0.6)
+    -- No plan yet and the website has a raid tonight: one click takes it.
+    v.webUse = Button(content, "Use it", 62, function()
+        local id = ns.WebTonight and ns.WebTonight()
+        if id and ns.WebUseId then ns.WebUseId(id) end
+    end, { "Use the website's raid", "Starts the raid plan from the website raid shown above: raid, time, soft reserves, "
+        .. "and everyone marked Coming, Maybe or Can't there. It keeps taking the website's answers at each login. Your crew gets it like any plan." }, nil, 24)
+    v.webUse:SetPoint("TOPLEFT", v.empty, "BOTTOMLEFT", 0, -6)
+    v.webUse:Hide()
 
     -- Add someone by hand (whispered in normal chat, met in town...).
     -- A first and last name keeps both: the plan goes by the first.
@@ -2314,18 +2322,18 @@ local function BuildRoster()
         -- "Kel tank": a role or status isn't a last name.
         local last = (text:match("^%S+%s+(%S+)$") or ""):lower()
         local word = last == "tank" or last == "heal" or last == "heals" or last == "healer" or last == "dps"
-            or last == "coming" or last == "maybe" or last == "declined" or last == "invite"
+            or last == "coming" or last == "maybe" or last == "declined" or last == "cant" or last == "invite"
             or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[last:upper()] ~= nil)
         if ns.RaidNoteFull and not word then ns.RaidNoteFull(text) end
         v.add:SetText("")
     end
     v.add:SetScript("OnEnterPressed", ns.Safe(function() AddByName("coming") Acted() end))
-    Tip(v.add, { "Add by name", "Type a player's name and press Enter to mark them Coming, or click Coming, Maybe or Declined. "
+    Tip(v.add, { "Add by name", "Type a player's name and press Enter to mark them Coming, or click Coming, Maybe or Can't. "
         .. "Your whole crew sees it. Nothing is sent to the player." })
     v.addRow = { v.add }
     local prev = v.add
-    for _, m in ipairs({ { "coming", "Coming" }, { "maybe", "Maybe" }, { "declined", "Declined" } }) do
-        local b = Button(v, m[2], m[1] == "declined" and 70 or 62, function() AddByName(m[1]) end,
+    for _, m in ipairs({ { "coming", "Coming" }, { "maybe", "Maybe" }, { "declined", "Can't" } }) do
+        local b = Button(v, m[2], 62, function() AddByName(m[1]) end,
             "Mark the typed name " .. m[2] .. " for the whole crew.", nil, 24)
         b:SetPoint("LEFT", prev, "RIGHT", 6, 0)
         prev = b
@@ -2929,7 +2937,7 @@ local function DrawRoster(p)
     if #groups.declined > 0 and not gridOn then
         local names = {}
         for _, e in ipairs(groups.declined) do names[#names + 1] = e.name end
-        heading("|cffff5050Declined|r (" .. #names .. "): " .. table.concat(names, ", ") .. (v.showDeclined and "" or "  |cff888888Show|r"),
+        heading("|cffff5050Can't|r (" .. #names .. "): " .. table.concat(names, ", ") .. (v.showDeclined and "" or "  |cff888888Show|r"),
             function() v.showDeclined = not v.showDeclined end)
         if v.showDeclined then
             for _, e in ipairs(groups.declined) do items[#items + 1] = { entry = e } end
@@ -2992,7 +3000,10 @@ local function DrawRoster(p)
     v.content:SetWidth(math.max(v.scroll:GetWidth(), 1))
     v.content:SetHeight(math.max(n * ROW_H, gridH, 1))
     v.empty:SetShown(n == 0 and not gridOn)
-    v.empty:SetText(p and "Nobody on the plan yet. Mark players Coming or Maybe from Whispers, the box below, "
+    local webId, webLine
+    if not p and ns.WebTonight then webId, webLine = ns.WebTonight() end
+    v.webUse:SetShown(webId ~= nil and n == 0 and not gridOn)
+    v.empty:SetText(webLine and (webLine .. ". Click Use it to start the plan from it, or Start a raid plan above for another.") or p and "Nobody on the plan yet. Mark players Coming or Maybe from Whispers, the box below, "
         .. "or right-click a row. Anyone who says yes to a crew whisper counts as coming." or
         "No raid plan. Click Start a raid plan above. Saved friends and group members with the addon can share it.")
     if not p then linkFrom = nil end

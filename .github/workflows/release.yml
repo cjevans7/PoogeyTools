@@ -2,7 +2,7 @@
 # Bump "## Version:" in PoogeyTools.toc, write what changed in
 # RELEASE_NOTES.md, merge to main: this builds PoogeyTools-<version>.zip
 # (same files as package.ps1: the .toc, every .lua it lists, Bindings.xml,
-# README.md, migrate-from-altledger.ps1, RaidSync.ps1/.bat) plus release.json for WowUp, tags
+# README.md, migrate-from-altledger.ps1, RaidSync.ps1/.bat/.vbs) plus release.json for WowUp, tags
 # v<version> and publishes the release. If that version is already
 # released, it does nothing.
 name: Release
@@ -46,7 +46,7 @@ jobs:
           mkdir -p out/PoogeyTools
           lua=$(tr -d '\r' < PoogeyTools.toc | grep -E '^[[:space:]]*[^#[:space:]].*\.lua[[:space:]]*$' | xargs)
           [ -n "$lua" ] || { echo "No .lua files listed in the .toc"; exit 1; }
-          files="PoogeyTools.toc Bindings.xml README.md migrate-from-altledger.ps1 RaidSync.ps1 RaidSync.bat $lua"
+          files="PoogeyTools.toc Bindings.xml README.md migrate-from-altledger.ps1 RaidSync.ps1 RaidSync.bat RaidSync.vbs $lua"
           for f in $files; do
             # Made on each PC by PCSync.ps1 (gitignored): the zip gets an empty one.
             if [ "$f" = PCSyncData.lua ]; then
@@ -67,7 +67,7 @@ jobs:
           # Not in release.json: WowUp users of Poogey Tools must keep
           # getting PoogeyTools; friends download this zip by hand.
           mkdir -p out/PoogeyRaid
-          cp PoogeyRaid/PoogeyRaid.toc PoogeyRaid/README.md RaidSync.ps1 RaidSync.bat out/PoogeyRaid/
+          cp PoogeyRaid/PoogeyRaid.toc PoogeyRaid/README.md RaidSync.ps1 RaidSync.bat RaidSync.vbs out/PoogeyRaid/
           # Every .lua its .toc lists: PoogeyRaid/<file> if it has its own,
           # otherwise the same file as Poogey Tools' (one source for both).
           for f in $(grep -E '^[^#[:space:]].*\.lua[[:space:]]*$' PoogeyRaid/PoogeyRaid.toc | tr -d '\r' | sed 's/[[:space:]]*$//'); do

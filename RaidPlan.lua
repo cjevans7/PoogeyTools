@@ -643,6 +643,7 @@ end
 function ns.RaidPlanEnd()
     local p = ns.RaidPlan()
     if not p then return false end
+    if ns.WebPlanEnded then pcall(ns.WebPlanEnded, p.id) end
     if ns.RaidGuest(p) then
         -- Local exit. Never queue or snapshot an end for someone else's plan.
         -- Retain the run for pending loot updates and ignore later edits to

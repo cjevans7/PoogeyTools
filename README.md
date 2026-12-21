@@ -946,7 +946,7 @@ characters in, or straight away from your other account once linked.
     mate asked them and what they said), **Whispers** (everyone the
     crew talked to, with a scrolling list of names. Click one for the whole conversation, crew message
     buttons, and a box to whisper them) and **Setup** (the raid groups as
-    boxes, with **No group yet** and **Declined** under them; right-click
+    boxes, with **No group yet** and **Can't** under them; right-click
     a player for status and **Came with...**; the plan and Messages cards
     on the right). You're always on it, and whoever started the plan counts
     as coming until someone marks them otherwise. Scroll down for all
@@ -1025,7 +1025,7 @@ characters in, or straight away from your other account once linked.
     from the plan** or `clear` keeps that earlier yes from putting them
     straight back. Mark them Coming again to restore their place.
   - The box at the bottom of Setup adds someone by name: type it and press
-    Enter for Coming, or click **Coming**, **Maybe** or **Declined**. After
+    Enter for Coming, or click **Coming**, **Maybe** or **Can't**. After
     an invite, **Invite** on their slot says **Sent** for half a minute.
   - **Starts**, **HR** and **Note** on Setup save when you press Enter or
     leave the box; Escape keeps the old words. An empty Starts means no time.
@@ -1077,7 +1077,7 @@ characters in, or straight away from your other account once linked.
     a slot for their role; **Invite** shows on someone coming who isn't in
     your group; click, Ctrl-click, Alt-click and right-click work as on
     the other raid lists. The dot on a slot is green in the raid, amber in
-    the raid but in another group, gold coming, grey maybe. **Declined**
+    the raid but in another group, gold coming, grey maybe. **Can't**
     sits under the groups (red dot). Archived players are off the plan
     (unless already in your group); restore them from Whispers > Archived. **Invite
     all** invites everyone marked Coming who isn't in your group yet, one
@@ -1266,25 +1266,39 @@ plans raids together (shared password; you pick your name). The game can't
 talk to a website, so a small helper carries things back and forth:
 
 - **RaidSync.bat** in the PoogeyTools (or PoogeyRaid) folder. Double-click it
-  after you `/reload` or log out. It sends who you asked for the raid with
-  the Group tab's buttons and their answer (yes or no, never the words), your **Coming / Maybe / No** marks and
+  once to set it up; after that it can run by itself (below).
+  Each sync sends who you asked for the raid with
+  the Group tab's buttons and their answer (yes or no, never the words), your **Coming / Maybe / Can't** marks and
   **Came with** links, and brings the website's upcoming raids into the
-  game. It shows one line ("sent 6 updates, got 3 raids") and closes.
+  game. By hand it shows one line ("sent 6 updates, got 3 raids") and closes.
 - The first time, it asks your name and the raid planner password. It keeps
   only a sign-in from the website in `%LOCALAPPDATA%\PoogeyRaidSync`, never
   the password. To sign in again, run `RaidSync.bat -Reset` from a command prompt.
-- With automatic updates set up, the **Play WoW** shortcut also syncs before
-  the game starts and once more after you quit.
+- Then it offers to **sync by itself**: say yes and a hidden Windows task
+  runs it every 3 minutes and when you sign in to Windows. It only sends
+  when the game has saved something new (at a `/reload` or logout) and only
+  rewrites the raids file when the website changed. So in game: `/reload`
+  sends your changes, and a `/reload` a few minutes later brings the crew's.
+  `RaidSync.bat -Install` turns it on later, `RaidSync.bat -Uninstall` off.
+- Without that, the **Play WoW** shortcut (automatic updates) syncs before
+  the game starts and once more after you quit, or double-click it yourself.
 - In game, the website's raids show after your next login or `/reload`, at
-  the top of Raid Builder's **Start a raid plan** list (grey until raid
-  day). On raid day, pick one, or type `/poogey web use 1`, to make it your
+  the top of Raid Builder's **Start a raid plan** list (grey until the day
+  before). With no plan, **Setup** shows tonight's website raid with a
+  **Use it** button. Pick it, or type `/poogey web use 1`, to make it your
   raid plan (raid, time, soft
-  reserves, slots, who's coming and **Came with** links); the raid strip
-  then says "website" after the raid name. `/poogey web` lists them in chat and
+  reserves, slots, who's **Coming**, **Maybe** or **Can't**, and **Came with**
+  links); the raid strip then says "website" after the raid name. While that
+  raid is on (until 6 hours after its start), each login and every 2 hours
+  the plan takes the website's newer answers and stays alive, even if it ran
+  out overnight (marks made only in game since your last sync are lost
+  then). A crew mate's newer mark in game wins over the website's, and a
+  time, note or slots you change in game stay until the website changes
+  them. If you end the plan, it stays ended. `/poogey web` lists them in chat and
   `/poogey web 1` shows one. If you already have a plan with people on it,
   `/poogey web use 1 new` replaces it.
-- Nothing installs. Double-clicked, it closes by itself; from Play WoW it
-  waits hidden until you quit the game. It only reads your saved files and
+- Double-clicked, it closes by itself; from Play WoW it waits hidden until
+  you quit the game. It only reads your saved files and
   writes `PoogeyWebData.lua` in the addon folder. What it did is in
   `%LOCALAPPDATA%\PoogeyRaidSync\RaidSync.log`.
 
@@ -1501,7 +1515,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
 | `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
-| `/poogey web [number \| use number [new]]` | Raids from the raid planner website (after Raid Sync): list them, show one, or make one your raid plan on raid day. Poogey Raid: `/praid web`. |
+| `/poogey web [number \| use number [new]]` | Raids from the raid planner website (after Raid Sync): list them, show one, or make one your raid plan (from the day before). Poogey Raid: `/praid web`. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <first last>` (use their last name too: the server only finds players by full name), `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
@@ -1529,10 +1543,10 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
-- Raid Sync moves data only when you run it, and the game only sees new
-  website raids after a `/reload` or login. `/poogey web use` works only
-  within 12 hours of the raid (an in-game plan lasts 12 hours). It runs on
-  Windows only.
+- Raid Sync moves data only when it runs (by itself every 3 minutes, or when
+  you double-click it), and the game only sees new website raids and
+  answers after a `/reload` or login. `/poogey web use` works from a day
+  before the raid until 6 hours after its start. It runs on Windows only.
 - Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
   that has them. A crew mate on an older build sees it as any Shaman, and
   while anyone in the crew is on an older build a spec ask can turn back

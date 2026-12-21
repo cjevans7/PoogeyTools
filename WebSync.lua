@@ -16,7 +16,8 @@
 -- Saved (ns.db.web, every field optional): { seen = the site time of the
 -- data last announced, pick = { raid = site raid id, plan = in-game plan id },
 -- importAt = time() of the last "web use", groups = { [in-game link id] =
--- site group id } from that import, queue = { [playerKey] = { n, s, k, by,
+-- site group id } from that import, echo / echoL = { [playerKey] = at } of
+-- marks and links the site itself set (not sent back up), queue = { [playerKey] = { n, s, k, by,
 -- at, raid } } your raid whisper results not yet older than QUEUE_KEEP }.
 -- ns.db.webOut: the upload text (rebuilt at every logout).
 
@@ -24,15 +25,24 @@ local _, ns = ...
 
 local QUEUE_MAX = 300
 local QUEUE_KEEP = 24 * 60 * 60
-local USE_BEFORE = 12 * 60 * 60     -- "web use" only this close to the start (the in-game plan lasts 12 h)
-local USE_AFTER = 12 * 60 * 60
+local USE_BEFORE = 24 * 60 * 60     -- "web use" from a day before the start
+local USE_AFTER = 6 * 60 * 60       -- ...until 6 hours after it
+local RESTAMP = 8 * 60 * 60         -- marks older than this are set again (crew sync drops marks after 12 h)
+local REFRESH_EVERY = 2 * 60 * 60
 local OUT_MAX = 30000               -- bytes of webOut
 local MAX_RAIDS, MAX_CANDS, MAX_NOTES = 10, 60, 10
 
 local RAID_KEYS = { bd = true, hyjal = true, ony = true }
 local SITE_STATUS = { idea = true, asked = true, yes = true, maybe = true, no = true, invited = true, inraid = true }
--- Site status -> in-game plan mark (idea / asked aren't marks).
+-- Site status -> in-game plan mark (idea / asked aren't marks). The site's
+-- newer words come in a 12th field (added|asked|coming|maybe|cant) and win.
 local TO_MARK = { yes = "coming", invited = "coming", inraid = "coming", maybe = "maybe", no = "declined" }
+local WORD_MARK = { coming = "coming", maybe = "maybe", cant = "declined" }
+local WORDS = { added = true, asked = true, coming = true, maybe = true, cant = true }
+local function MarkOf(c)
+    if c.word then return WORD_MARK[c.word] end
+    return TO_MARK[c.status]
+end
 -- In-game plan mark -> site status.
 local FROM_MARK = { coming = "yes", maybe = "maybe", declined = "no", none = "none" }
 -- Crew log status (your own whispers) -> site status.
@@ -42,6 +52,7 @@ local RAID_KINDS = { offer = true, join = true, ask = true }   -- Group tab butt
 local ROLES = { tank = true, heal = true, dps = true }
 local ME = "@me"
 
+local Refresh         -- defined further down (login + every 2 hours)
 local site            -- the parsed data file: { now, raids = { ... } }, or nil
 
 local function IsSecret(v) return ns.API and ns.API.IsSecret and ns.API.IsSecret(v) or false end
@@ -124,7 +135,7 @@ local function Parse(text)
                     role = ROLES[f[5]] and f[5] or nil, status = f[6], addedBy = Text(f[7], 24),
                     claimBy = f[8] ~= "-" and Text(f[8], 24) or nil, claimUntil = tonumber(f[9]) or 0,
                     group = (f[10] and f[10] ~= "-" and f[10] ~= "") and Text(f[10], 40) or nil,
-                    at = tonumber(f[11]) or 0 }
+                    at = tonumber(f[11]) or 0, word = WORDS[f[12]] and f[12] or nil }
             end
         elseif kind == "N" then
             local r = byId[Text(f[2], 40)]
@@ -156,9 +167,10 @@ end
 local function Counts(r)
     local n = { yes = 0, maybe = 0, no = 0, other = 0 }
     for _, c in ipairs(r.cands) do
-        if TO_MARK[c.status] == "coming" then n.yes = n.yes + 1
-        elseif c.status == "maybe" then n.maybe = n.maybe + 1
-        elseif c.status == "no" then n.no = n.no + 1
+        local m = MarkOf(c)
+        if m == "coming" then n.yes = n.yes + 1
+        elseif m == "maybe" then n.maybe = n.maybe + 1
+        elseif m == "declined" then n.no = n.no + 1
         else n.other = n.other + 1 end
     end
     return n
@@ -196,7 +208,7 @@ local function PickedRaid(w)
 end
 
 -- The site raid a whisper right now is for: your plan's, else the only site
--- raid starting within 12 hours. nil = it isn't for a website raid.
+-- raid starting within a day. nil = it isn't for a website raid.
 local function RaidNow(w)
     local id = PickedRaid(w)
     if id or not site then return id end
@@ -284,6 +296,7 @@ local function BuildOut()
         for pk, row in pairs(type(st.roster) == "table" and st.roster or {}) do
             local e = type(row) == "table" and row[ME]
             if type(e) == "table" and type(e.at) == "number" and e.at > cut + 5 and FROM_MARK[e.st]
+                and not (type(w.echo) == "table" and w.echo[pk] == e.at)
                 and ValidName(e.n) and not (ns.IsTestPlayer and ns.IsTestPlayer(pk)) then
                 Add(table.concat({ "M", Field(raid), Field(e.n), FROM_MARK[e.st], ROLES[e.role] and e.role or "-",
                     Field(e.by or Me()), tostring(e.at), SeenAt(raid, e.n) }, "^"))
@@ -292,6 +305,7 @@ local function BuildOut()
         for pk, row in pairs(type(st.links) == "table" and st.links or {}) do
             local e = type(row) == "table" and row[ME]
             if type(e) == "table" and type(e.at) == "number" and e.at > cut + 5 and ValidName(e.n)
+                and not (type(w.echoL) == "table" and w.echoL[pk] == e.at)
                 and not (ns.IsTestPlayer and ns.IsTestPlayer(pk)) then
                 local g = type(w.groups) == "table" and w.groups[e.g] or e.g
                 Add(table.concat({ "L", Field(raid), Field(e.n), Field(g), Field(Me()), tostring(e.at), SeenAt(raid, e.n) }, "^"))
@@ -321,6 +335,10 @@ ns.On("PLAYER_LOGIN", function()
     site = Parse(text)
     local w = Web()
     if not site or not w then return end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(8, ns.Safe(Refresh))
+        if C_Timer.NewTicker then C_Timer.NewTicker(REFRESH_EVERY, ns.Safe(Refresh)) end
+    end
     if (tonumber(w.seen) or 0) >= site.now then return end
     w.seen = site.now
     local list = Upcoming()
@@ -357,13 +375,127 @@ local function HasMarks(st)
     return false
 end
 
+-- Brings site raid r into the in-game plan (made or kept): raid, time, note,
+-- soft reserves and slots, then each player's site status where it's newer
+-- than the plan's, and "came with" groups. Marks set here are remembered in
+-- w.echo so they aren't sent back to the site as your own changes. Returns
+-- marked, linked, or nil and a reason. keep = a refresh of a plan that's
+-- still there: only raid details the website changed since they were last
+-- applied are set, so time, note or slots changed in game stay.
+local function SlotsText(sl)
+    return type(sl) == "table" and ((sl.tank or 0) .. "/" .. (sl.heal or 0) .. "/" .. (sl.dps or 0)) or ""
+end
+local function Apply(r, keep)
+    local w = Web()
+    local note = r.note ~= "" and r.note or nil
+    local fields = { raid = r.key, start = r.start, note = note, sr = r.sr, slots = r.slots }
+    local last = type(w.applied) == "table" and w.applied or nil
+    if keep and last then
+        fields = {}
+        if last.start ~= r.start then fields.start = r.start end
+        if last.note ~= (r.note or "") and note then fields.note = note end
+        if last.sr ~= r.sr then fields.sr = r.sr end
+        if last.slots ~= SlotsText(r.slots) and r.slots then fields.slots = r.slots end
+    end
+    local plan, err
+    local live = keep and ns.RaidPlan()
+    if keep and not next(fields) and live and time() - (tonumber(live.at) or 0) < 6 * 60 * 60 then
+        -- Nothing new and the plan isn't getting old: don't send it out again
+        -- (an old copy stamped "now" would undo a crew mate's newer change).
+        plan = live
+    else
+        plan, err = ns.RaidPlanSet(fields)    -- {} just keeps the plan alive
+    end
+    if not plan and fields.slots then
+        -- Slots the game won't take: keep the raid size's own numbers.
+        fields.slots = nil
+        plan, err = ns.RaidPlanSet(fields)
+    end
+    if not plan then return nil, err end
+    w.applied = { start = r.start, note = r.note or "", sr = r.sr, slots = SlotsText(r.slots) }
+    local st = ns.CrewStore()
+    if type(w.echo) ~= "table" then w.echo = {} end
+    if type(w.echoL) ~= "table" then w.echoL = {} end
+    local now = time()
+    -- One redraw at the end instead of one per player.
+    local redraw = ns.RaidPlanChanged
+    ns.RaidPlanChanged = nil
+    local marked, groups = 0, {}
+    local ok, e2 = pcall(function()
+        for _, c in ipairs(r.cands) do
+            local mark = MarkOf(c)
+            local pk = Key(c.name)
+            if pk and not (ns.IsTestPlayer and ns.IsTestPlayer(c.name)) then
+                local old = NewestMark(st, pk)
+                local row = type(st) == "table" and type(st.roster) == "table" and st.roster[pk]
+                local mine = type(row) == "table" and row[ME]
+                -- A crew mate's newer in-game mark wins over the site's. A
+                -- mark that's the same but getting old is set again, so the
+                -- crew keeps getting it through raid night.
+                local stale = old and old.st == mark and type(mine) == "table" and mine.st == mark
+                    and now - (tonumber(mine.at) or now) > RESTAMP
+                if mark and (stale or not (old and (old.at >= c.at or old.st == mark))) then
+                    -- Setting it again keeps the role you gave them in game.
+                    if ns.RaidMark(c.name, mark, stale and mine.role or c.role) then
+                        -- Setting an old mark again isn't news.
+                        if not stale then marked = marked + 1 end
+                        local e = st.roster[pk] and st.roster[pk][ME]
+                        if type(e) == "table" then w.echo[pk] = e.at end
+                    end
+                end
+                if c.group then
+                    groups[c.group] = groups[c.group] or {}
+                    table.insert(groups[c.group], c.name)
+                end
+            end
+        end
+    end)
+    local linked, gmap = 0, type(w.groups) == "table" and w.groups or {}
+    if ok and ns.RaidLink then
+        ok, e2 = pcall(function()
+            for siteGroup, names in pairs(groups) do
+                -- Only when they aren't already together in game.
+                local first, apart = nil, false
+                for _, n in ipairs(names) do
+                    local lrow = type(st.links) == "table" and st.links[Key(n)]
+                    local g
+                    for _, e in pairs(type(lrow) == "table" and lrow or {}) do
+                        if type(e) == "table" and type(e.at) == "number" and (not g or e.at > g.at) then g = e end
+                    end
+                    g = g and g.g ~= "" and g.g or nil
+                    if first == nil then first = g or false elseif g ~= first or not g then apart = true end
+                end
+                if #names >= 2 and (apart or not first) and ns.RaidLink(unpack(names)) then
+                    linked = linked + 1
+                    for _, n in ipairs(names) do
+                        local e = st.links[Key(n)] and st.links[Key(n)][ME]
+                        if type(e) == "table" then
+                            w.echoL[Key(n)] = e.at
+                            -- Which in-game group is which site group, so a player
+                            -- linked to it later joins the same group there.
+                            if type(e.g) == "string" and e.g ~= "" then gmap[e.g] = siteGroup end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+    ns.RaidPlanChanged = redraw
+    if redraw then pcall(redraw) end
+    if not ok and ns.ReportError then ns.ReportError(e2) end
+    local cur = ns.RaidPlan()
+    w.pick = cur and { raid = r.id, plan = cur.id } or nil
+    w.groups = gmap
+    return marked, linked
+end
+
 local function Use(r, fresh)
     local w = Web()
     if not w then return end
     local now = time()
     ns.Print("website raid: " .. RaidName(r) .. ", " .. When(r.start) .. (r.leader ~= "" and (", led by " .. r.leader) or "") .. ".")
     if r.start > now + USE_BEFORE or r.start < now - USE_AFTER then
-        ns.Print("that raid isn't within 12 hours. Take it into the game on raid day: an in-game plan only lasts 12 hours.")
+        ns.Print("that raid is more than a day away. Take it into the game on the day before or the day of the raid.")
         return
     end
     if not (ns.RaidPlanSet and ns.RaidMark and ns.CrewStore) then
@@ -382,66 +514,81 @@ local function Use(r, fresh)
         return
     end
     if p and fresh then ns.RaidPlanEnd() end
-    local plan, err = ns.RaidPlanSet({ raid = r.key, start = r.start, note = r.note ~= "" and r.note or nil,
-        sr = r.sr, slots = r.slots })
-    if not plan and r.slots then
-        -- Slots the game won't take: keep the raid size's own numbers.
-        plan, err = ns.RaidPlanSet({ raid = r.key, start = r.start, note = r.note ~= "" and r.note or nil, sr = r.sr })
-    end
-    if not plan then
-        ns.Print("couldn't set the plan: " .. tostring(err))
+    w.groups, w.echo, w.echoL, w.applied = {}, {}, {}, nil
+    local marked, linked = Apply(r)
+    w.importAt = time()
+    if not marked then
+        ns.Print("couldn't set the plan: " .. tostring(linked))
         return
     end
-    st = ns.CrewStore()
-    -- One redraw at the end instead of one per player.
-    local redraw = ns.RaidPlanChanged
-    ns.RaidPlanChanged = nil
-    local marked, groups = 0, {}
-    local ok, e2 = pcall(function()
-        for _, c in ipairs(r.cands) do
-            local mark = TO_MARK[c.status]
-            local pk = Key(c.name)
-            if pk and not (ns.IsTestPlayer and ns.IsTestPlayer(c.name)) then
-                local old = NewestMark(st, pk)
-                -- A crew mate's newer in-game mark wins over the site's.
-                if mark and not (old and (old.at >= c.at or old.st == mark)) then
-                    if ns.RaidMark(c.name, mark, c.role) then marked = marked + 1 end
-                end
-                if c.group then
-                    groups[c.group] = groups[c.group] or {}
-                    table.insert(groups[c.group], c.name)
-                end
-            end
-        end
-    end)
-    local linked, gmap = 0, {}
-    if ok and ns.RaidLink then
-        ok, e2 = pcall(function()
-            for siteGroup, names in pairs(groups) do
-                if #names >= 2 and ns.RaidLink(unpack(names)) then
-                    linked = linked + 1
-                    -- Remember which in-game group is which site group, so a
-                    -- player linked to it later joins the same group there.
-                    local row = type(st) == "table" and type(st.links) == "table" and st.links[Key(names[1])]
-                    local mine = type(row) == "table" and row[ME]
-                    if type(mine) == "table" and type(mine.g) == "string" and mine.g ~= "" then gmap[mine.g] = siteGroup end
-                end
-            end
-        end)
-    end
-    ns.RaidPlanChanged = redraw
-    if redraw then pcall(redraw) end
-    if not ok and ns.ReportError then ns.ReportError(e2) end
-    local cur = ns.RaidPlan()
-    w.pick = cur and { raid = r.id, plan = cur.id } or nil
-    w.importAt = time()
-    w.groups = gmap
     ns.Print("plan set from the website: " .. marked .. " marked, " .. linked .. " came-with group"
-        .. (linked == 1 and "" or "s") .. ". Your crew gets it in game as usual. Run Raid Sync after you /reload to send changes back.")
+        .. (linked == 1 and "" or "s") .. ". It updates from the website at each login while the raid is on.")
+end
+
+-- At login and every 2 hours: a plan you took from the website takes the
+-- site's newer statuses, and stays alive until 6 hours after the start. If
+-- the plan ran out while you were offline, the site raid you picked comes
+-- back, unless you've started another plan since.
+Refresh = function()
+    local w = Web()
+    if not w or not site or type(w.pick) ~= "table" or not (ns.RaidPlanSet and ns.RaidMark and ns.CrewStore) then return end
+    local r
+    for _, x in ipairs(site.raids) do
+        if x.id == w.pick.raid then r = x end
+    end
+    local now = time()
+    if not r or r.ended or r.start < now - USE_AFTER then
+        w.pick, w.groups, w.echo, w.echoL, w.applied = nil, nil, nil, nil, nil
+        return
+    end
+    local p = ns.RaidPlan()
+    if p and p.id ~= w.pick.plan then return end            -- you've moved on to another plan
+    if p and ns.RaidGuest and ns.RaidGuest(p) then return end
+    if not p then
+        -- An ended plan is still in the store (one that ran out isn't): you
+        -- ended it, so it stays ended.
+        local st = ns.CrewStore()
+        if type(st) == "table" and type(st.plan) == "table" then
+            w.pick, w.groups, w.echo, w.echoL, w.applied = nil, nil, nil, nil, nil
+            return
+        end
+        if r.start > now + USE_BEFORE then return end
+        w.applied = nil                                      -- a new plan takes everything
+    end
+    local marked = Apply(r, p ~= nil)
+    if marked and marked > 0 then
+        ns.Print("raid plan updated from the website: " .. marked .. " player" .. (marked == 1 and "" or "s") .. ".")
+    end
+end
+
+-- RaidPlan.lua calls this when you end your plan: a website plan you ended
+-- stays ended, even after the ended plan has gone from the store.
+function ns.WebPlanEnded(id)
+    local w = Web()
+    if w and type(w.pick) == "table" and w.pick.plan == id then
+        w.pick, w.groups, w.echo, w.echoL, w.applied = nil, nil, nil, nil, nil
+    end
+end
+
+-- Tonight's website raid for Raid Builder's "Use it" button: the soonest
+-- site raid you can take now, when you have no plan. nil otherwise.
+function ns.WebTonight()
+    if not site or (ns.RaidPlan and ns.RaidPlan()) then return nil end
+    local now = time()
+    for _, r in ipairs(Upcoming()) do
+        if r.start <= now + USE_BEFORE and r.start >= now - USE_AFTER then
+            local n = Counts(r)
+            local info = ns.RaidInfo and ns.RaidInfo(r.key)
+            local day = date("%Y%m%d", r.start) == date("%Y%m%d", now) and "Tonight" or date("%a", r.start)
+            return r.id, day .. " from the website: " .. (info and info.short or RaidName(r)) .. " "
+                .. date("%I:%M %p", r.start):gsub("^0", "") .. ", " .. n.yes .. " coming (synced " .. Ago(site.now) .. ")"
+        end
+    end
+    return nil
 end
 
 -- For Raid Builder's "Start a raid plan" list: { label, "web:<id>" } per
--- upcoming site raid, soonest first. Ones not on raid day are greyed.
+-- upcoming site raid, soonest first. Ones more than a day away are greyed.
 function ns.WebChoices()
     local out, now = {}, time()
     for _, r in ipairs(Upcoming()) do
@@ -476,7 +623,7 @@ local function ShowRaid(r, i)
         .. ": " .. n.yes .. " coming, " .. n.maybe .. " maybe, " .. n.no .. " no, " .. n.other .. " still asking.")
     local byRole = { tank = {}, heal = {}, dps = {}, other = {} }
     for _, c in ipairs(r.cands) do
-        if TO_MARK[c.status] == "coming" then
+        if MarkOf(c) == "coming" then
             local list = byRole[c.role or "other"] or byRole.other
             list[#list + 1] = (ns.ClassColored and c.class) and ns.ClassColored(c.name, c.class) or c.name
         end

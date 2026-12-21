@@ -29,7 +29,7 @@ $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matche
 # Bindings.xml (the game loads it by name, it isn't in the .toc), README and
 # the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1', 'RaidSync.ps1', 'RaidSync.bat') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1', 'RaidSync.ps1', 'RaidSync.bat', 'RaidSync.vbs') + $luaFiles
 
 # PCSyncData.lua is made on each PC by PCSync.ps1 and holds that PC's other
 # PCs' data: never ship it. The zip gets an empty one instead.
@@ -58,6 +58,7 @@ foreach ($f in (Get-Content $raidTocPath | Where-Object { $_ -match '^\s*[^#\s].
 # The Raid Sync helper ships in both zips.
 $raidFiles += ,@('RaidSync.ps1', 'PoogeyRaid/RaidSync.ps1')
 $raidFiles += ,@('RaidSync.bat', 'PoogeyRaid/RaidSync.bat')
+$raidFiles += ,@('RaidSync.vbs', 'PoogeyRaid/RaidSync.vbs')
 $tracked = @($files | Where-Object { $_ -ne $stubName -and $_ -ne $webStubName }) +
     @($raidFiles | Where-Object { $_[1] -ne 'PoogeyRaid/PoogeyWebData.lua' } | ForEach-Object { $_[0] })
 
