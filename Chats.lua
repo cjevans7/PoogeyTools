@@ -1,7 +1,7 @@
 -- PoogeyTools: Conversations
 -- A chat-client style window: everyone you're whispering with on the left
 -- (tinted by their Trade status), the whole conversation on the right, a
--- reply box, and the Trade buttons (Invite/Trade, Got you, Ask; Cru,
+-- reply box, and the Trade buttons (Trade, Got you, Ask; Cru,
 -- Mats+tip, Tip, Thanks, Poor). Your party chat is its own entry at the top.
 --   * Opens when you clock in (/poogey in), from a click on a name (on
 --     that person), or /poogey chats [name].
@@ -637,7 +637,7 @@ end
 -- (ns.TradeAction), so the tooltips always match.
 -- Keep actions in fixed slots, with the group channel and finish actions marked.
 local BUTTONS = {
-    { key = "inv", w = 50, text = "Invite" },
+    { key = "inv", w = 50, text = "Trade" },
     { key = "gotyou", w = 54, text = "Got you" },
     { key = "ask", w = 38, text = "Ask" },
     { key = "cru", w = 38, text = "Cru", alt = "cruAny", gap = 8 },
@@ -895,7 +895,7 @@ local function DrawBoard()
                 local k = (b.key == "ask" and p.party) and "inv" or b.key
                 local ok, label = false, nil
                 if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
-                b:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
+                b:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Trade" or "Got you"))
                 if ok then b:Enable() else b:Disable() end
             end
             row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
@@ -1738,7 +1738,7 @@ local function Build()
         -- Got you and Ask on every post, in the same spot on each row
         -- (Ctrl-click or right-click the row to invite; a plain click opens
         -- them with every button). Someone who joined your group gets
-        -- Invite/Trade where Ask would be.
+        -- Trade where Ask would be.
         row.acts = {}
         local prevA
         for _, a in ipairs({ { "ask", "Ask", 50 }, { "gotyou", "Got you", 56 } }) do
@@ -1761,7 +1761,7 @@ local function Build()
                     local k = (ab.key == "ask" and p.party) and "inv" or ab.key
                     local ok, label = false, nil
                     if ns.TradeAction then ok, label = ns.TradeAction(k, p.name) end
-                    ab:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Invite" or "Got you"))
+                    ab:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Trade" or "Got you"))
                     if ok then ab:Enable() else ab:Disable() end
                 end
             end)
@@ -1922,7 +1922,7 @@ local function Build()
                 end
                 GameTooltip:AddLine("Click to open the conversation (the reply box gets your keys; Escape gives them back).",
                     0.5, 0.8, 1, true)
-                GameTooltip:AddLine("Right-click for everything else: Invite, Ask, Crusader price, Enchanting link, "
+                GameTooltip:AddLine("Right-click for everything else: Trade, Invite, Enchanting link, "
                     .. "Pick recipes to send..., Thanks, Poor, Remove...", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link.", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine(p.post and "Alt-click to take this post off the Board."
@@ -1976,9 +1976,13 @@ local function Build()
             if not selected or selected == PARTY then return nil end
             local key = ButtonAction(self)
             local ok, _, tip = ns.TradeAction(key, selected)
+            if ok and key == "inv" and not ns.API.InGroupWith(selected) and not ns.API.InCombat() then
+                return "Open a trade with " .. selected .. ". Stand near them: your click targets them first. "
+                    .. "(If only their first name is known, target them yourself.) Ctrl-click their name to invite."
+            end
             if ok then return tip end
             local why = {
-                inv = "They're in your group but not close enough, or can't be invited right now.",
+                inv = "They're offline.",
                 gotyou = "Their request is done.",
                 ask = "Their request is done, or no Ask message is set (Settings).",
                 cru = "No Crusader message set (Settings).",
@@ -1992,6 +1996,10 @@ local function Build()
             }
             return "Not right now. " .. (why[def.key] or "")
         end)
+        -- Trade with someone outside your group: the click targets them too.
+        if def.key == "inv" and ns.TradeClickAttach then
+            ns.TradeClickAttach(b, function() return selected ~= PARTY and selected or nil end)
+        end
         win.buttons[#win.buttons + 1] = b
     end
 

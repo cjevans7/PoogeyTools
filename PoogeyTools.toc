@@ -25,6 +25,7 @@ Brb.lua
 TradeMats.lua
 RecipeBasket.lua
 Chats.lua
+TradeClick.lua
 TradeDemand.lua
 Sales.lua
 Ledger.lua

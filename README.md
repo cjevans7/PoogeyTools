@@ -217,8 +217,11 @@ characters in, or straight away from your other account once linked.
     out closes it, so it is your main trade window. **Your group** (bottom
     right, while grouped) lists your party with their status and a
     **Trade** button each. The middle shows the conversation with times
-    and their Board post in grey. The buttons **Invite**/**Trade**, **Got you**,
+    and their Board post in grey. The buttons **Trade**, **Got you**,
     **Ask**, **Cru**, **Mats+tip** and **Tip** stay in fixed spots.
+    **Trade** works on anyone standing near you, in your group or not: for
+    someone outside it, your click also targets them, once their
+    full name is known (otherwise target them first). Not in combat.
     **Shout** shows its destination underneath, Party or Raid.
     **Thanks** and **Poor** finish a customer. Hover for details, including
     whether finishing will also post a shout-out. Type a reply and press Enter. /commands
@@ -295,7 +298,7 @@ characters in, or straight away from your other account once linked.
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
   - **Right-click** any name (the list, a Board post, Your group, the
-    chat) for what the buttons above the chat don't cover: Trade or Invite,
+    chat) for what the buttons above the chat don't cover: Trade, Invite,
     Send recipes (right away), Pick recipes to send... (the Recipe sender),
     Enchanting link, Thanks, Poor, Reopen (a finished request), Block
     (Board posts), Remove, and Remove from group when you lead. Only what
@@ -360,8 +363,9 @@ characters in, or straight away from your other account once linked.
     to invite them; **Shift-click** the row to whisper them your Enchanting link (the one they click to browse all your recipes); right-click > **Send recipes** whispers the recipes they
     asked for straight away, in one whisper; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
-    menu. Trading (the Trade button or menu item, on finished rows too)
-    needs them in your group or targeted, and close by; if not, chat says
+    menu. Trading (on finished rows too) needs them close by. The **Trade**
+    button above the chat targets someone outside your group for you; the
+    menu item needs them in your group or targeted. If it can't, chat says
     why. Open your Enchanting window
     once on each character first so the addon can grab your Enchanting
     link and the recipe links (recipe links are shared across the
@@ -497,7 +501,7 @@ characters in, or straight away from your other account once linked.
     later change the game's "cast on key down" option, `/reload` once). It puts the star on you, so customers can spot
     you. It only works in a group, and in a raid it needs leader or assist.
     To remind you, chat says when to press it: when you invite someone
-    (Invite button, Ctrl-click, `/invite` or the right-click menu) and they
+    (Ctrl-click, `/invite` or the right-click menu) and they
     accept within 2 minutes (or you're already in a group), and, while
     you're working, when any group forms (unless auto-decline turned their
     invite down). Once per group. Turn the reminder off on the Settings tab.
@@ -1550,6 +1554,9 @@ has new ones; it never deletes anything from BugSack.
 - Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
   that has them. A crew mate on an older build sees it as any Shaman, and
   while anyone in the crew is on an older build a spec ask can turn back
+- Trade with someone outside your group finds them by their full name and
+  only when they're near you. If they aren't found, your target is cleared.
+  Trade doesn't work in combat.
   into any Shaman for everyone.
 - Raid loot: if a roll starts too soon after another post, it still
   takes rolls. Wait four seconds between posts and click **Remind**
@@ -1755,8 +1762,8 @@ has new ones; it never deletes anything from BugSack.
   It skips whispers with "no" or "don't" in them, but it can't read
   meaning: "can I inv you?" still gets an invite.
   If the game ever refuses an addon invite, you'll see its "addon blocked"
-  message once and auto-invite stays off until you /reload; the Invite
-  button keeps working.
+  message once and auto-invite stays off until you /reload; Ctrl-click
+  a name still invites.
 - Join requests are read one at a time, the way the game's popup shows
   them: if several people ask at once, the next one reaches Requests after
   you answer the popup in front of it.

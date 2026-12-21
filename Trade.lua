@@ -325,21 +325,24 @@ end
 -- straight after it. The invite hook below marks the star as wanted and
 -- it goes on at your next click in the world.
 local function Invite(name)
-    local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
-    if fn then fn(name) end
+    ns.API.Invite(name)   -- adds their last name when it's known
 end
 
 -- Opens a trade with a buyer. Only ever called from a row or button click.
 -- The game needs a unit, so they must be your target or in your group.
-local function TradeWith(name)
+-- unit: given when the caller already knows it (TradeClick.lua).
+local function TradeWith(name, unit)
     if TradeFrame and TradeFrame:IsShown() then
         ns.Print("you're already in a trade: finish or cancel it first.")
         return
     end
-    local unit = ns.API.UnitForName(name)
+    if ns.API.InCombat() then
+        ns.Print("you can't open a trade in combat.")
+        return
+    end
+    unit = unit or ns.API.UnitForName(name)
     if not unit then
-        ns.Print(name .. " isn't in your group or targeted: invite them (Ctrl-click the row) "
-            .. "or target them, then try again.")
+        ns.Print("to trade with " .. name .. ", stand next to them, target them, then click Trade.")
         return
     end
     if ns.API.InTradeRange(unit) == false then
@@ -612,7 +615,7 @@ end
 ---------------------------------------------------------------------------
 -- You asked for these to happen without a click. Each is limited to once
 -- per player per minute, and auto-invite stops for the session if the game
--- ever blocks it (the Invite button still works then).
+-- ever blocks it (Ctrl-click still invites then).
 local AUTO_GAP = 60
 local INVITE_LINE = "|cffffff00(invited you to a group: declined)|r"
 local autoInvitedAt = {}     -- name -> GetTime() of the last auto-invite try
@@ -685,7 +688,7 @@ local function OnBlocked(_, addon, func)
     if func:find("InviteUnit", 1, true) and not inviteBlocked then
         inviteBlocked = true
         ns.Print("the game blocked an automatic invite, so auto-invite is off until you /reload. "
-            .. "Use the Invite buttons instead.")
+            .. "Ctrl-click a name to invite them instead.")
     end
 end
 ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
@@ -1290,7 +1293,7 @@ end)
 -- click), so the star is set by a hidden secure button that only the
 -- game runs: press the key binding, or a macro with
 -- /click PoogeyToolsStarButton. When a group forms while you're working,
--- or after you invite someone (button, Ctrl-click, /invite, right-click
+-- or after you invite someone (Ctrl-click, /invite, right-click
 -- menu), one chat line reminds you to press it (Setup switch, on by
 -- default). Never a loop: once per group.
 -- do ... end: keeps these out of the file's top level (Lua 5.1's 200-locals
@@ -1826,25 +1829,30 @@ end
 end -- do (Recipe sender hooks)
 
 local ACTIONS = {
-    -- Invite, or Trade once they're in your group. Decided again at click
-    -- time, so a label that hasn't caught up can't do the wrong thing.
+    -- Trade, in your group or not. (The key is from when this button was
+    -- Invite for people outside the group.)
     inv = {
-        label = function(e) return ns.API.InGroupWith(e.name) and "|cff4dccffTrade|r" or "Invite" end,
+        label = function() return "|cff4dccffTrade|r" end,
         ok = function(e, kind) return kind ~= "party" or e.online end,
-        run = function(e)
-            if ns.API.InGroupWith(e.name) then TradeWith(e.name) else Invite(e.name) end
-        end,
+        run = function(e) TradeWith(e.name) end,
         tip = function(e)
             if ns.API.InGroupWith(e.name) then
                 return "Open a trade with " .. e.name .. " (they must be close by)."
             end
-            return "Invite " .. e.name .. " to your group. (Ctrl-click the row does the same.)"
+            return "Open a trade with " .. e.name .. ". Stand next to them and target them first."
         end,
     },
     -- Ask: your ask message, for vague posts like "LF enchanter" (sending
     -- it moves a Board post onto Requests) and open requests.
     ask = {
         label = function() return "Ask" end,
+    -- Right-click menu only: Ctrl-click a name does the same.
+    invite = {
+        label = function() return "Invite" end,
+        ok = function(e, kind) return kind ~= "party" and not ns.API.InGroupWith(e.name) end,
+        run = function(e) Invite(e.name) end,
+        tip = function(e) return "Invite " .. e.name .. " to your group. (Ctrl-click their name does the same.)" end,
+    },
         ok = function(e, kind)
             return kind ~= "party" and strtrim(S().ask or "") ~= "" and (kind == "board" or e.status ~= "done")
         end,
@@ -2260,7 +2268,7 @@ end
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
 -- Mats+tip, Tip), so the menu only lists the rest.
-local MENU_ORDER = { "inv", "recipes", "findRecipe", "link", "thanks", "poor", "shout", "done", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "poor", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.
@@ -2617,8 +2625,8 @@ end
 -- Conversations' group box: the same members in the same fixed spots, and
 -- its Trade button (a click only).
 function ns.TradeGroupList() return SortedParty() end
-function ns.TradeWithPlayer(name)
-    if type(name) == "string" and name ~= "" then TradeWith(name) end
+function ns.TradeWithPlayer(name, unit)
+    if type(name) == "string" and name ~= "" then TradeWith(name, unit) end
 end
 
 -- Conversations: the Board's Ctrl- and Shift-click shortcuts, for a click

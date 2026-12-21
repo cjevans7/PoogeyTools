@@ -103,7 +103,7 @@ local SECTIONS = {
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (under the list): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
-            "*Invite* or *Trade*, then use the whisper buttons. *Shout* goes to Party or Raid. *Thanks* and *Poor* finish the customer.",
+            "*Trade* opens a trade with them, in your group or not (stand close). Then use the whisper buttons. *Shout* goes to Party or Raid. *Thanks* and *Poor* finish the customer.",
             "*Compact* keeps two Board posts and hides the right side. *Full* restores the *Recipe sender*, trade history and group tools.",
         },
         more = {
