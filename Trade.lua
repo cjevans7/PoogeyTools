@@ -413,7 +413,11 @@ end
 -- Enchant tags (TradeAds.lua ns.EnchantsIn): recipe names, saved on the
 -- request as req.wants. Old saves have none; anything odd is ignored.
 local function Wants(t)
-    return type(t) == "table" and type(t.wants) == "table" and t.wants or nil
+    local w = type(t) == "table" and type(t.wants) == "table" and t.wants or nil
+    if w and ns.EnchantNameNow then
+        for i, n in ipairs(w) do w[i] = ns.EnchantNameNow(n) end
+    end
+    return w
 end
 
 local function MergeWants(req, names)
@@ -1842,10 +1846,6 @@ local ACTIONS = {
             return "Open a trade with " .. e.name .. ". Stand next to them and target them first."
         end,
     },
-    -- Ask: your ask message, for vague posts like "LF enchanter" (sending
-    -- it moves a Board post onto Requests) and open requests.
-    ask = {
-        label = function() return "Ask" end,
     -- Right-click menu only: Ctrl-click a name does the same.
     invite = {
         label = function() return "Invite" end,
@@ -1853,6 +1853,10 @@ local ACTIONS = {
         run = function(e) Invite(e.name) end,
         tip = function(e) return "Invite " .. e.name .. " to your group. (Ctrl-click their name does the same.)" end,
     },
+    -- Ask: your ask message, for vague posts like "LF enchanter" (sending
+    -- it moves a Board post onto Requests) and open requests.
+    ask = {
+        label = function() return "Ask" end,
         ok = function(e, kind)
             return kind ~= "party" and strtrim(S().ask or "") ~= "" and (kind == "board" or e.status ~= "done")
         end,

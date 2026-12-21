@@ -630,11 +630,16 @@ local function SlotEnchants(itemLink, offered, wants, got)
                 name = name, status = status, parts = parts, asked = asked[name] or false,
                 given = (got and got[name]) and true or nil,
                 label = ns.EnchantLabel and ns.EnchantLabel(name) or name,
+                skill = ns.EnchantSkillNeeded and ns.EnchantSkillNeeded(name) or 0,
             }
         end
     end
+    -- Asked for, then ones there are mats for, best recipes first: only
+    -- POPUP_ROWS fit, and bracers alone have some 30 recipes.
     table.sort(list, function(a, b)
         if a.asked ~= b.asked then return a.asked end
+        if (a.status == "short") ~= (b.status == "short") then return b.status == "short" end
+        if a.skill ~= b.skill then return a.skill > b.skill end
         local ra, rb = RANK[a.status] or 9, RANK[b.status] or 9
         if ra ~= rb then return ra < rb end
         return a.label < b.label
@@ -1323,7 +1328,9 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
 end)
 
 -- A recipe name you know (or have mats for) that matches `text`, which
--- may be the recipe name itself or just its effect ("Crusader").
+-- may be the recipe name itself or just its effect ("Crusader"). A bare
+-- effect only counts for the kind of item enchanted (given.itemID): "Spell
+-- Power" on a necklace isn't the weapon one.
 local function KnownRecipe(text)
     if type(text) ~= "string" or text == "" then return nil end
     local known = ns.CurrentChar().enchants
@@ -1331,9 +1338,11 @@ local function KnownRecipe(text)
     local mats = Mats()
     if known[text] or mats[text] then return text end
     local suffix = " - " .. text
+    local slots = given.itemID and EQUIP_SLOT[api.ItemEquipLoc(given.itemID) or ""]
     for _, src in ipairs({ known, mats }) do
         for name in pairs(src) do
-            if type(name) == "string" then
+            local slot = type(name) == "string" and name:match("^Enchant (.-) %- ")
+            if type(name) == "string" and (not slots or not slot or slots[slot]) then
                 if name:sub(-#suffix) == suffix then return name end
                 if ns.EnchantLabel and ns.EnchantLabel(name) == text then return name end
             end

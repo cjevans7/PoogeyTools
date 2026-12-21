@@ -80,7 +80,7 @@ local SECTIONS = {
             "*Your ad*: press *Edit ad*. `{loc}` becomes where you are, `{enchants}` your ticked enchants. Shift-click *Post ad* posts early.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks. *Shout* above the chat posts the shout-out again any time. It picks one of up to five lines at random: word them, or switch it off, in *Settings*.",
-            "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot.",
+            "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot. No number or \"superior\" said? It's the best one you know (gloves: the usual +10).",
             "Regulars get a gold star from their 2nd visit and your regulars thank-you.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",
             "Drag the game's trade window or Enchanting window by its top edge to move it. `/poogey resetwindows` puts them back.",

@@ -74,6 +74,24 @@ for _, d in ipairs(ns.RECIPE_DATA or {}) do
 end
 ns.RECIPE_DATA = nil   -- the copy above is all that's needed
 
+-- Every "Enchant ..." recipe name there is (TradeAds.lua reads asks with it).
+local enchantNames
+function ns.AllEnchantNames()
+    if not enchantNames then
+        enchantNames = {}
+        for _, e in ipairs(recipes) do
+            if e.name:find("^Enchant ") then enchantNames[#enchantNames + 1] = e.name end
+        end
+    end
+    return enchantNames
+end
+
+-- The Enchanting skill a recipe needs (0 = not in the list).
+function ns.EnchantSkillNeeded(name)
+    local e = type(name) == "string" and byKey[Norm(name)]
+    return e and e.skill or 0
+end
+
 local function EnchantingName() return api.SpellName(7411) or "Enchanting" end
 
 local function Settings() return ns.db.settings end

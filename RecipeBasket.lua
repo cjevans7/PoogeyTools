@@ -416,12 +416,12 @@ local function SetTarget(name)
         local found, slots = ns.EnchantsIn and ns.EnchantsIn(w) or {}, {}
         for _, r in ipairs(found) do
             Guess(r)
-            slots[Slot(r)] = true
+            if not ns.EnchantKnown or ns.EnchantKnown(r) ~= false then slots[Slot(r)] = true end
         end
         -- A looser look over every recipe in the Book (typos, split words,
         -- recipes outside the popular list). One you have is only added when
         -- the tags above found nothing in that line; one you don't have is
-        -- noted, unless the tags already picked an enchant for that slot.
+        -- noted, unless the tags picked one you have for that slot.
         for _, a in ipairs(ns.RecipesAskedFor and ns.RecipesAskedFor(w) or {}) do
             if a.have == true then
                 if #found == 0 then Guess(a.name) end

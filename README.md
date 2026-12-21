@@ -422,6 +422,11 @@ characters in, or straight away from your other account once linked.
     matched exactly. Shorthand like "+15 agi", "+9 str", "+100 hp" works.
     Slot names are interchangeable, here and in the recipe search: wrist or
     bracer, hands or gloves, back or cape or cloak, neck or necklace.
+    The slot they name decides ("spell power to neck" is the necklace one;
+    "spell power" alone is the weapon one). A tier word ("superior") or a
+    number ("9 agi") picks that recipe; with neither it's the best one you
+    know, except agility and strength on gloves, which mean the usual +10.
+    One effect can cover several slots ("7 str to gloves and bracer").
     For one known enchant, the chat header can say **Ready** or **Missing mats**
     based on your bags. The mats helper also checks what the buyer offers.
     Tag colours:
@@ -447,7 +452,9 @@ characters in, or straight away from your other account once linked.
     casts or trades. Turn it off on the Settings tab.
   - **Enchant popup:** in any trade (working or not), when the other player
     puts an item in the **Will not be traded** slot, a popup lists every enchant you know for that item's slot (boots,
-    bracer, weapon...). Ones they asked for come first with a yellow `*`.
+    bracer, weapon...). Ones they asked for come first with a yellow `*`,
+    then the best recipes (highest skill needed), with ones nobody has
+    mats for last. It shows up to 8.
     **Green** = you have the mats, **blue** = needs the mats they put in
     (accept, then trade again), **red** = missing mats, **yellow** = mats
     unknown (open Enchanting once). Your Enchanting window must be open
@@ -1547,6 +1554,9 @@ has new ones; it never deletes anything from BugSack.
 
 ## Known limits
 
+- Trade with someone outside your group finds them by their full name and
+  only when they're near you. If they aren't found, your target is cleared.
+  Trade doesn't work in combat.
 - Raid Sync moves data only when it runs (by itself every 3 minutes, or when
   you double-click it), and the game only sees new website raids and
   answers after a `/reload` or login. `/poogey web use` works from a day
@@ -1554,9 +1564,6 @@ has new ones; it never deletes anything from BugSack.
 - Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
   that has them. A crew mate on an older build sees it as any Shaman, and
   while anyone in the crew is on an older build a spec ask can turn back
-- Trade with someone outside your group finds them by their full name and
-  only when they're near you. If they aren't found, your target is cleared.
-  Trade doesn't work in combat.
   into any Shaman for everyone.
 - Raid loot: if a roll starts too soon after another post, it still
   takes rolls. Wait four seconds between posts and click **Remind**

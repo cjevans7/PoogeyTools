@@ -400,8 +400,9 @@ local function Week(key)
                 if type(p.e) == "table" then
                     for r, f in pairs(p.e) do
                         if type(r) == "string" and type(f) == "string" then
-                            local me = m.e[r] or {}
-                            m.e[r] = me
+                            local now = ns.EnchantNameNow and ns.EnchantNameNow(r) or r
+                            local me = m.e[now] or {}
+                            m.e[now] = me
                             me.w = me.w or f:find("w", 1, true) ~= nil
                             -- Each account records its own trades: add them up.
                             me.g = (me.g or 0) + GiveCount(p, r, f)

@@ -29,15 +29,15 @@ local DEMAND_CAP = 100       -- halve all demand counts once one passes this
 --           counted together with a slot word.
 ---------------------------------------------------------------------------
 local CATALOGUE = {
-    { "Weapon - Crusader", "Crusader", { { "crusader" } } },
+    { "Weapon - Crusader", "Crusader", { { "crusader" }, { "crus" } } },
     { "Chest - Greater Stats", "+4 Stats Chest", { { "chest", "stats" }, { "4", "stats" } } },
     { "Boots - Minor Speed", "Minor Speed", { { "minor speed" }, { "minor", "speed" }, { "run speed" },
-        { "boots", "speed" }, { "boot", "speed" } }, generic = "Enchant Boots - Speed" },
+        { "boots", "speed" }, { "boot", "speed" }, { "8", "speed" } }, generic = "Enchant Boots - Speed" },
     { "Weapon - Fiery Weapon", "Fiery", { { "fiery" } } },
     { "Weapon - Spell Power", "Spell Power", { { "spell power" }, { "spellpower" } } },
     { "Weapon - Healing Power", "Healing Power", { { "weapon", "healing" } } },
     { "Weapon - Lifestealing", "Lifesteal", { { "lifesteal" }, { "lifestealing" } } },
-    { "Bracer - Superior Healing", "Bracer Healing", { { "bracer", "healing" }, { "bracers", "healing" } } },
+    { "Bracer - Healing Power", "Bracer Healing", { { "bracer", "healing" }, { "bracers", "healing" } } },
     { "Gloves - Riding Skill", "Riding Gloves", { { "riding" } } },
     { "2H Weapon - Agility", "2H Agility", { { "2h", "agi" }, { "2h", "agility" }, { "25", "agi" }, { "25", "agility" } } },
     { "Weapon - Mighty Intellect", "Mighty Int", { { "mighty int" }, { "mighty intellect" } } },
@@ -78,6 +78,10 @@ for i, e in ipairs(CATALOGUE) do
     e.name, e.label, e.keys, e.order = "Enchant " .. e[1], e[2], e[3], i
     byName[e.name] = e
 end
+
+-- Tags saved under a name this client doesn't have -> the real recipe.
+local OLD_NAMES = { ["Enchant Bracer - Superior Healing"] = "Enchant Bracer - Healing Power" }
+function ns.EnchantNameNow(name) return OLD_NAMES[name] or name end
 
 local function S() return ns.TradeSettings() end
 
@@ -198,9 +202,10 @@ end)
 ns.On("TRADE_SKILL_UPDATE", ScanTradeSkill)
 ns.On("TRADE_SKILL_LIST_UPDATE", ScanTradeSkill)
 
+local NONE = {}   -- never written to
 local function KnownEnchants()
     local e = ns.CurrentChar().enchants
-    return type(e) == "table" and e or {}
+    return type(e) == "table" and e or NONE
 end
 
 -- Entry for any known recipe: the catalogue one, or for enchants not in the
@@ -245,11 +250,13 @@ end
 -- alone ("main hand", "off hand" are weapons). Text is lowercase.
 local BACK = "%f[%w]back%f[%W]"
 local SLOT_SYNONYMS = {
-    { "%f[%w]two[%s%-]*hand%a*", "2h" }, { "%f[%w]2[%s%-]*hand%a*", "2h" },
+    { "%f[%w]off[%s%-]*hands?%f[%W]", "off-hand" },
+    { "%f[%w]two[%s%-]*hand%a*", "2h" }, { "%f[%w]2[%s%-]*hand%a*", "2h" }, { "%f[%w]2h[dr]%f[%W]", "2h" },
     { "%f[%w]wrists?%f[%W]", "bracer" }, { "%f[%w]bracers%f[%W]", "bracer" },
+    { "%f[%w]brace%f[%W]", "bracer" }, { "%f[%w]wirsts?%f[%W]", "bracer" },
     { "%f[%w]hands%f[%W]", "gloves" }, { "%f[%w]glove%f[%W]", "gloves" },
     { BACK, "cloak" }, { "%f[%w]capes?%f[%W]", "cloak" }, { "%f[%w]cloaks%f[%W]", "cloak" },
-    { "%f[%w]neck%f[%W]", "necklace" }, { "%f[%w]necklaces%f[%W]", "necklace" },
+    { "%f[%w]necks?%f[%W]", "necklace" }, { "%f[%w]necklaces%f[%W]", "necklace" },
     { "%f[%w]amulets?%f[%W]", "necklace" },
     { "%f[%w]boot%f[%W]", "boots" },
 }
@@ -299,15 +306,20 @@ end
 -- one with the same words ("Chest - Stats" vs "+4 Stats Chest").
 -- Slot words. A key starting with a bare number ("15 agi") is shorthand,
 -- and only counts when no other slot is named ("+15 agi gloves" is the
--- gloves enchant, not the weapon one).
+-- gloves enchant, not the weapon one). The same goes for "spell power",
+-- which necklaces, bracers and two-handers have too.
+local SHARED_KEYS = { ["spell power"] = true, spellpower = true }
 local SLOT_WORDS = {
     weapon = { "weapon" }, ["2h weapon"] = { "2h" }, boots = { "boots", "boot" },
     bracer = { "bracer", "bracers" }, gloves = { "gloves", "glove" },
     chest = { "chest" }, cloak = { "cloak" }, shield = { "shield" },
-    necklace = { "necklace" },
+    necklace = { "necklace" }, ["off-hand"] = { "off-hand" },
 }
 local function OtherSlotNamed(text, e)
     local own = (e.name:match("^Enchant (.-) %- ") or ""):lower()
+    for _, w in ipairs(SLOT_WORDS[own] or {}) do
+        if HasWord(text, w) then return false end
+    end
     for slot, words in pairs(SLOT_WORDS) do
         if slot ~= own then
             for _, w in ipairs(words) do
@@ -333,9 +345,7 @@ local function Resolve(e, key)
     return e
 end
 
--- resolve: apply Resolve (Board/Request tags and Demand asks); the ad's
--- own demand ranking leaves it off, so it keeps ranking what the ad lists.
-local function MatchText(text, entries, resolve)
+local function MatchText(text, entries)
     local slotText = Canon(text, true)
     text = Canon(text)
     local hits, popularHit = {}, false
@@ -343,7 +353,7 @@ local function MatchText(text, entries, resolve)
         if e.extra and popularHit then break end
         for _, key in ipairs(e.keys) do
             local all = #key > 0
-            if all and key[1]:find("^%d+$") and OtherSlotNamed(slotText, e) then all = false end
+            if all and (SHARED_KEYS[key[1]] or key[1]:find("^%d+$")) and OtherSlotNamed(slotText, e) then all = false end
             for _, word in ipairs(key) do
                 if not HasWord(text, word) then all = false; break end
             end
@@ -371,7 +381,7 @@ local function MatchText(text, entries, resolve)
         for j, o in ipairs(hits) do
             if i ~= j and Within(h.key, o.key) then covered = true; break end
         end
-        if not covered then out[#out + 1] = resolve and Resolve(h.e, h.key) or h.e end
+        if not covered then out[#out + 1] = Resolve(h.e, h.key) end
     end
     return out
 end
@@ -380,9 +390,14 @@ end
 function ns.AdNoteDemand(plain)
     if type(plain) ~= "string" then return end
     local demand, top = Demand(), 0
-    for _, e in ipairs(MatchText(plain, AllEntries())) do
-        demand[e.label] = (tonumber(demand[e.label]) or 0) + 1
-        top = math.max(top, demand[e.label])
+    -- The same reading as the tags. "Boots - Speed" counts for the ad's
+    -- Minor Speed entry, which is what the ad lists.
+    local listed = {}
+    for _, e in ipairs(CATALOGUE) do if e.generic then listed[e.generic] = e end end
+    for _, name in ipairs(ns.EnchantsIn(plain)) do
+        local label = (listed[name] or Entry(name)).label
+        demand[label] = (tonumber(demand[label]) or 0) + 1
+        top = math.max(top, demand[label])
     end
     if top > DEMAND_CAP then
         for label, n in pairs(demand) do
@@ -523,14 +538,339 @@ function ns.EnchantSearchWords(name)
     return table.concat(parts, " ")
 end
 
+-- Second result: { [index] = true } for clauses that start a new sentence.
 local function Clauses(text)
     local s = " " .. text .. " "
-    s = s:gsub(" and ", ","):gsub(" also ", ","):gsub("[;/&]", ",")
-    local list = {}
+    s = s:gsub("|", " "):gsub("[%.!%?]+%s", " ,| "):gsub(" and ", " , "):gsub(" also ", " , "):gsub("[;/&]", ",")
+    local list, fresh, new = {}, {}, false
     for part in s:gmatch("[^,]+") do
-        if part:find("%w") then list[#list + 1] = part end
+        if part:find("|", 1, true) then new = true; part = part:gsub("|", " ") end
+        if part:find("%w") then
+            list[#list + 1] = part
+            fresh[#list] = new or nil
+            new = false
+        end
     end
-    return list
+    return list, fresh
+end
+
+---------------------------------------------------------------------------
+-- Slot + effect asks ("9 agi wrist", "spell power to neck", "superior str
+-- bracer"), for every recipe there is. Reads each clause as slots, effects,
+-- tier words and numbers, pairs them up, then picks the recipe:
+--   the tier they named, else the number they named, else the best one this
+--   character knows, else the best there is (its tag shows red).
+---------------------------------------------------------------------------
+local AskReader, EffectKey      -- see below
+do
+    local BASE = 3              -- tier of a plain name ("Agility")
+    local TIER = { inferior = 0, minor = 1, lesser = 2, advanced = 4, greater = 5, superior = 6,
+        excellent = 6, major = 7, mighty = 8, adv = 4, sup = 6 }
+    -- What people type -> the word used here. Recipe names go through the
+    -- same table, so both sides always agree.
+    local WORD = { agi = "agility", agil = "agility", str = "strength", stam = "stamina", sta = "stamina",
+        int = "intellect", intel = "intellect", intell = "intellect", intelligence = "intellect",
+        spi = "spirit", spir = "spirit", sp = "spellpower", def = "deflection", defense = "deflection", defence = "deflection", deflect = "deflection",
+        armor = "deflection", resist = "resistance", resists = "resistance", resistances = "resistance",
+        res = "resistance", herb = "herbalism", herbs = "herbalism", hp = "health", stat = "stats",
+        movement = "speed", movespeed = "speed", ms = "speed", nature = "natural", crit = "critical",
+        lifesteal = "lifestealing" }
+    -- Words in recipe names that say nothing by themselves.
+    local QUIET = { power = true, skill = true, strike = true, regeneration = true, regen = true,
+        weapon = true, damage = true, dmg = true }
+    local SLOT = { weapon = "weapon", weapons = "weapon", wep = "weapon", weap = "weapon", wpn = "weapon",
+        oneh = "weapon", twoh = "2h weapon", boots = "boots", bracer = "bracer", gloves = "gloves",
+        chest = "chest", cloak = "cloak", shield = "shield", necklace = "necklace", offhand = "off-hand" }
+    local JOIN = { to = true, on = true, my = true, ["for"] = true, the = true, a = true }
+    -- Allowed between a number or tier and its effect ("minor move speed").
+    local PASS = { move = true, run = true, all = true, of = true }
+    -- A number followed by one of these is a price or a count.
+    local UNIT = { g = true, gold = true, s = true, silver = true, c = true, k = true, x = true, min = true, mins = true }
+    -- Numbers per tier, for recipes whose effect text isn't saved here.
+    local NUMBER = { bracer = { [9] = 6, [7] = 5, [5] = BASE }, gloves = { [15] = 6, [10] = 5, [7] = BASE },
+        boots = { [7] = 5, [5] = BASE }, chest = { [10] = 7, [8] = 6, [6] = 5 },
+        stats = { [4] = 5, [3] = BASE, [2] = 2, [1] = 1 } }
+    -- "Agi gloves" means the usual +10, not the dear +15.
+    local USUAL = { ["gloves|agility"] = 5, ["gloves|strength"] = 5 }
+    -- Said without a slot, these are usually about potions and the like.
+    local VAGUE = { mana = true, health = true, resistance = true, protection = true, absorption = true }
+    local POTIONS = { "potion", "potions", "pot", "pots", "elixir", "elixirs", "flask", "flasks", "oil", "scroll", "juju" }
+
+    local function Tokens(text)
+        text = Canon(text, true):gsub("%f[%w]off%-hand%f[%W]", "offhand"):gsub("%f[%w]2h%f[%W]", "twoh")
+            :gsub("%f[%w]1h%f[%W]", "oneh"):gsub("%f[%w]one[%s%-]*hand%a*", "oneh")
+            :gsub("%f[%w]1[%s%-]*hand%a*", "oneh"):gsub("%f[%w]mp5%f[%W]", "mana")
+            :gsub("spell[%s%-]*power", "spellpower"):gsub("spell[%s%-]*damage", "spellpower")
+            :gsub("spell[%s%-]*dmg", "spellpower"):gsub("'", "")
+            :gsub("(%d)(%a)", "%1 %2"):gsub("(%a)(%d)", "%1 %2")
+        local out = {}
+        for w in text:gmatch("%w+") do
+            -- "holypower" is "holy power".
+            if w ~= "spellpower" then w = w:match("^(%a+)power$") or w end
+            out[#out + 1] = WORD[w] or w
+        end
+        return out
+    end
+
+    -- "Enchant Bracer - Greater Spellpower" -> { slot = "bracer",
+    -- tier = 5, words = { "spellpower" }, key = "spellpower" }
+    local read = {}
+    local function Read(name)
+        local r = read[name]
+        if r ~= nil then return r end
+        r = false
+        local slot, effect = name:match("^Enchant (.-) %- (.+)$")
+        if slot then
+            r = { name = name, slot = slot:lower(), effect = effect:lower(), tier = BASE, words = {} }
+            for i, w in ipairs(Tokens(r.effect)) do
+                if i == 1 and TIER[w] then r.tier = TIER[w]
+                elseif not QUIET[w] then r.words[#r.words + 1] = w end
+            end
+            table.sort(r.words)
+            r.key = table.concat(r.words, " ")
+            if r.key == "" then r = false end
+        end
+        read[name] = r
+        return r
+    end
+    function EffectKey(name)
+        local r = Read(name)
+        return r and r.key or nil
+    end
+
+    -- Every recipe: the full list (RecipeBook.lua) plus what this character
+    -- knows. Rebuilt when that grows or on another character.
+    local index
+    local function Index()
+        local known, n = KnownEnchants(), 0
+        for _ in pairs(known) do n = n + 1 end
+        if index and index.known == known and index.n == n then return index end
+        index = { known = known, n = n, bySlot = {}, vocab = {}, pair = {}, byEffect = {} }
+        local seen = {}
+        local function Take(name)
+            local r = type(name) == "string" and not seen[name] and Read(name)
+            if not r then return end
+            seen[name] = true
+            index.bySlot[r.slot] = index.bySlot[r.slot] or {}
+            table.insert(index.bySlot[r.slot], r)
+            for _, w in ipairs(r.words) do
+                index.vocab[w] = true
+                for _, o in ipairs(r.words) do if o ~= w then index.pair[w .. " " .. o] = true end end
+            end
+            if r.tier ~= BASE and not VAGUE[r.words[#r.words]] then
+                -- "mighty healing" is as good as "mighty healing power".
+                for _, e in ipairs({ r.effect, (r.effect:gsub(" power$", "")) }) do
+                    local l = index.byEffect[e] or {}
+                    index.byEffect[e] = l
+                    if l[#l] ~= r then l[#l + 1] = r end
+                end
+            end
+        end
+        for name in pairs(known) do Take(name) end
+        for _, name in ipairs(ns.AllEnchantNames and ns.AllEnchantNames() or {}) do Take(name) end
+        return index
+    end
+
+    local function HasNumber(r, num)
+        local eff = ns.db and type(ns.db.enchantEffects) == "table" and ns.db.enchantEffects[r.name]
+        if type(eff) == "string" then
+            for d in eff:gmatch("%d+") do if tonumber(d) == num then return true end end
+            return false
+        end
+        local t = r.key == "stats" and NUMBER.stats or NUMBER[r.slot]
+        return t ~= nil and t[num] == r.tier
+    end
+
+    -- One recipe out of several for the same slot and effect.
+    local function Choose(list, eff, ix)
+        local function Best(test)
+            local best, bestKnown
+            for _, r in ipairs(list) do
+                if test(r) then
+                    local k = ix.known[r.name] == true
+                    if not best or (k and not bestKnown) or (k == bestKnown and r.tier > best.tier) then
+                        best, bestKnown = r, k
+                    end
+                end
+            end
+            return best
+        end
+        local hit = eff.tier and Best(function(r) return r.tier == eff.tier end)
+        if hit then return hit end
+        if eff.num then
+            hit = Best(function(r) return HasNumber(r, eff.num) end)
+            if hit then return hit end
+            if eff.num > 110 then return nil end     -- no enchant: "499 frost sp"
+        end
+        local usual = USUAL[list[1].slot .. "|" .. list[1].key]
+        hit = usual and Best(function(r) return r.tier == usual end)
+        if hit and (ix.known[hit.name] or not Best(function(r) return ix.known[r.name] == true end)) then return hit end
+        return Best(function() return true end)
+    end
+
+    -- The recipes for one effect on one slot, added to `out`.
+    local function Pair(slot, eff, ix, out, sibling)
+        local groups, any = {}, false
+        for _, r in ipairs(ix.bySlot[slot] or {}) do
+            local all = true
+            for _, w in ipairs(r.words) do if not eff.words[w] then all = false; break end end
+            if all then
+                groups[r.key] = groups[r.key] or {}
+                table.insert(groups[r.key], r)
+                any = any or not eff.num or HasNumber(r, eff.num)
+            end
+        end
+        -- A two-hander takes the weapon recipes too: "crusader on my 2h",
+        -- "15 agi to 2h", and "greater impact to weapon" is the 2H one.
+        local other = (slot == "2h weapon" and "weapon") or (slot == "weapon" and "2h weapon")
+        if not any and other and not sibling then
+            for _, r in ipairs(ix.bySlot[other] or {}) do
+                local all = not eff.num or HasNumber(r, eff.num) or next(groups) == nil
+                for _, w in ipairs(r.words) do if not eff.words[w] then all = false end end
+                if all then return Pair(other, eff, ix, out, true) end
+            end
+        end
+        for key, list in pairs(groups) do
+            -- "Fire resistance" isn't also plain Resistance.
+            local covered = false
+            for key2, o in pairs(groups) do
+                if key2 ~= key and #o[1].words > #list[1].words then covered = true end
+            end
+            local r = not covered and Choose(list, eff, ix)
+            if r then out[#out + 1] = r.name end
+        end
+    end
+
+    -- A clause's slots and effects, in order.
+    local function Parse(part, ix)
+        local t = Tokens(part)
+        local slots, effs = {}, {}
+        local cur, last, tier, num
+        local function IsEffect(w) return w ~= nil and ix.vocab[w] == true end
+        for i, w in ipairs(t) do
+            local slot = SLOT[w]
+            if w == "back" then
+                -- Only a cloak right next to an effect ("agi to back"),
+                -- never "brb back" or "back in 5".
+                local p, a, b = i - 1, t[i + 1], t[i + 2]
+                while p > 0 and JOIN[t[p]] do p = p - 1 end
+                if (IsEffect(t[p]) and (a == nil or p < i - 1)) or IsEffect(a) or ((TIER[a or ""] or tonumber(a)) and IsEffect(b)) then
+                    slot = "cloak"
+                end
+            end
+            if slot then
+                local prev = slots[#slots]
+                if prev and prev.i == i - 1 and (slot == "weapon" and prev.slot:find("weapon", 1, true)) then
+                    prev.i = i                      -- "2h weapon"
+                elseif prev and prev.i == i - 1 and slot == "2h weapon" and prev.slot == "weapon" then
+                    prev.slot, prev.i = slot, i     -- "weapon 2h"
+                else
+                    slots[#slots + 1] = { slot = slot, i = i }
+                end
+                cur = nil
+            elseif TIER[w] then
+                tier, cur = TIER[w], nil
+            elseif tonumber(w) then
+                local nxt = t[i + 1]
+                if not UNIT[nxt or ""] then
+                    if cur and not cur.num and not (IsEffect(nxt) or TIER[nxt or ""]) then
+                        cur.num = tonumber(w)       -- "stam 9"
+                    else
+                        num = tonumber(w)
+                    end
+                end
+                cur = nil
+            elseif IsEffect(w) then
+                if cur and (cur.words[w] or ix.pair[last .. " " .. w]) then
+                    cur.words[w] = true             -- "fire resistance"
+                else
+                    cur = { words = { [w] = true }, tier = tier, num = num, i = i }
+                    effs[#effs + 1] = cur
+                    tier, num = nil, nil
+                end
+                last = w
+            elseif not QUIET[w] then
+                cur = nil
+                -- "2 enchants, stats to chest": that 2 wasn't about stats.
+                if not JOIN[w] and not PASS[w] then tier, num = nil, nil end
+            end
+        end
+        -- A name typed out in full ("Enchant Bracer - Strength") is that one.
+        if part:find("enchant [%w ]-%s*%-%s*%w") then
+            for _, e in ipairs(effs) do e.tier = e.tier or BASE end
+        end
+        return slots, effs, #t
+    end
+
+    local function PairUp(slots, effs, ix, out)
+        if #effs == 1 or #slots == 1 then
+            for _, s in ipairs(slots) do
+                for _, e in ipairs(effs) do Pair(s.slot, e, ix, out) end
+            end
+        elseif #effs == #slots then
+            for i, s in ipairs(slots) do Pair(s.slot, effs[i], ix, out) end
+        elseif #slots > 0 then
+            -- Uneven: effects go with the slot after them when the clause
+            -- starts with an effect ("9 str bracer ..."), else the one before.
+            local after = #effs > 0 and effs[1].i < slots[1].i
+            for _, e in ipairs(effs) do
+                local pick
+                for _, s in ipairs(slots) do
+                    if after and s.i > e.i then pick = s; break end
+                    if not after and s.i < e.i then pick = s end
+                end
+                pick = pick or slots[#slots]
+                Pair(pick.slot, e, ix, out)
+            end
+        end
+    end
+
+    -- "Superior deflection" with no slot: fine when only one recipe is
+    -- called that.
+    local function Unslotted(part, ix, out)
+        for _, w in ipairs(POTIONS) do if HasWord(part, w) then return end end
+        for effect, l in pairs(ix.byEffect) do
+            if #l == 1 and HasWord(part, effect) then out[#out + 1] = l[1].name end
+        end
+    end
+
+    -- A reader for one message: call it clause by clause. Remembers just
+    -- enough for "7 str to gloves and bracer" and "neck and bracer def".
+    function AskReader()
+        local ix = Index()
+        local lastEff, waiting
+        return function(part, fresh)
+            if fresh then lastEff, waiting = nil, nil end
+            local out = {}
+            local slots, effs, n = Parse(part, ix)
+            if #slots > 0 and #effs == 0 then
+                if n > 4 then lastEff, waiting = nil, nil return out end
+                if lastEff then
+                    PairUp(slots, { lastEff }, ix, out)
+                else
+                    waiting = waiting or {}
+                    for _, s in ipairs(slots) do waiting[#waiting + 1] = s end
+                end
+                return out
+            end
+            if #effs > 0 then
+                if waiting then PairUp(waiting, { effs[1] }, ix, out) end
+                waiting = nil
+                lastEff = effs[#effs]
+                PairUp(slots, effs, ix, out)
+                if #slots == 0 and #out == 0 then Unslotted(part, ix, out) end
+            end
+            return out
+        end
+    end
+
+    -- Any "Enchant ..." recipe by its lowercased name, or nil.
+    function ns.EnchantByLowerName(lower)
+        local slot = type(lower) == "string" and lower:match("^enchant (.-) %- ")
+        for _, r in ipairs(slot and Index().bySlot[slot] or {}) do
+            if r.name:lower() == lower then return r.name end
+        end
+    end
 end
 
 -- `plain` is lowercased with colour codes and link codes removed (the
@@ -557,6 +897,7 @@ function ns.EnchantsIn(plain)
                 if type(name) == "string" and name:lower() == n then proper = name; break end
             end
         end
+        proper = proper or ns.EnchantByLowerName(n)   -- one you don't know (red tag)
         if proper then Add(proper) end
     end
     -- 2. and 3. Words, with links taken out so their words don't count twice.
@@ -568,12 +909,13 @@ function ns.EnchantsIn(plain)
     local aliases = {}
     for key, v in pairs(Aliases()) do
         if type(key) == "string" and type(v) == "table" and type(v.r) == "string" then
-            aliases[#aliases + 1] = { key, v.r }
+            aliases[#aliases + 1] = { key, ns.EnchantNameNow(v.r) }
         end
     end
     local function Slot(r) return r:match("^Enchant (.-) %- ") or r end
     local entries, any = AllEntries(), false
-    local function Match(part)
+    local ReadAsk = AskReader()
+    local function Match(part, whole, fresh)
         local hit, slots = false, {}
         -- Slot words made the same once per clause, for the learned names
         -- (MatchText does its own, keeping "back" out of the slot check).
@@ -585,16 +927,31 @@ function ns.EnchantsIn(plain)
                 hit = true
             end
         end
-        for _, e in ipairs(MatchText(part, entries, true)) do
-            if not slots[Slot(e.name)] then Add(e.name) end
+        -- Slot + effect asks, then the catalogue's words for the rest
+        -- ("crusader"), leaving out effects already read: "spell power to
+        -- neck" isn't also the weapon one.
+        local done, bySlot = {}, {}
+        for _, name in ipairs(whole and {} or ReadAsk(part, fresh)) do
+            local key = EffectKey(name) or name
+            done[key] = true
+            bySlot[Slot(name)] = (bySlot[Slot(name)] or "") .. " " .. key
+            if not slots[Slot(name)] then Add(name) end
+            hit = true
+        end
+        for _, e in ipairs(MatchText(part, entries)) do
+            local key = EffectKey(e.name) or e.name
+            -- (Fire resistance on a cloak isn't also plain resistance.)
+            local covered = done[key] or (bySlot[Slot(e.name)] or ""):find(key, 1, true)
+            if not slots[Slot(e.name)] and not covered then Add(e.name) end
             hit = true
         end
         return hit
     end
-    for _, clause in ipairs(Clauses(text)) do
-        if Match(clause) then any = true end
+    local clauses, fresh = Clauses(text)
+    for i, clause in ipairs(clauses) do
+        if Match(clause, false, fresh[i]) then any = true end
     end
-    if not any then Match(text) end
+    if not any then Match(text, true) end
     return names
 end
 
