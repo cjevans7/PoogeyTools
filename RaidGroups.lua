@@ -386,7 +386,7 @@ function ns.RaidArrange()
     return moved, left
 end
 
--- One player, right after you dragged them to a planned group on Setup:
+-- One player, right after you dragged them to a planned group on Raid groups:
 -- if they're in the raid and you may move people, their real group
 -- follows (a free place, the player they were dropped on, or someone in
 -- that group who is planned elsewhere). Only from that drag, one move per
@@ -448,7 +448,7 @@ end
 function ns.RaidArrangeText(moved, left, again)
     if moved == 0 and left == 0 then return "the raid already matches the planned groups." end
     if left > 0 then return "moved " .. moved .. ", " .. left .. " still out of place: " .. again .. " again in a moment." end
-    return "moved " .. moved .. ". Check Setup in a moment: everyone in the raid should have a green dot."
+    return "moved " .. moved .. ". Check Raid groups in a moment: everyone in the raid should have a green dot."
 end
 
 ---------------------------------------------------------------------------

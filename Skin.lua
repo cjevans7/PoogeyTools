@@ -92,7 +92,7 @@ function Skin.Frame(frame)
     Call("Frame", frame)
     if not API() then return end
     Solid(frame)
-    if frame.TitleText then frame.TitleText:SetTextColor(Skin.Color("text")) end
+    if type(frame.TitleText) == "table" then frame.TitleText:SetTextColor(Skin.Color("text")) end
 end
 function Skin.Button(button) Call("Button", button) end
 function Skin.Close(button) Call("CloseButton", button) end

@@ -320,7 +320,7 @@ local function BuildInputs()
     ui.sr = f
     ui.srPlayer = Button(f, 4, 0, 104, "Player", "Who the reserve is for: yourself, a group member or a player marked Coming.", Who)
     ns.Skin.ChoiceButton(ui.srPlayer)
-    ui.reserve = Button(f, 111, 0, 66, "Reserve", Tips("reserve", "Soft reserve the item above for this player. How many each player gets is set on Setup."), function()
+    ui.reserve = Button(f, 111, 0, 66, "Reserve", Tips("reserve", "Soft reserve the item above for this player. How many each player gets is set on Raid groups."), function()
         Reserve(false)
     end)
     ui.hard = Button(f, 180, 0, 90, "Hard reserve", Tips("hard", "Keep the item above for this player only: nobody rolls on it. Doesn't count against their soft reserves."), function()
@@ -330,13 +330,13 @@ local function BuildInputs()
     local whole = kit.label(f)
     whole:SetPoint("TOPLEFT", 286, -5)
     whole:SetText("|cffaaaaaaWhole raid|r")
-    Button(f, 352, 0, 74, "Announce", "Post one line in raid or party chat. While reserves are open it says so and how to whisper one to you (and starts taking !sr whispers here). While they are locked it says they are locked. In an MS>OS raid it posts the roll rules instead. The HR text from Setup is added when it fits. Anyone in the crew can click it, whenever they like. Never posts in practice.", function()
+    Button(f, 352, 0, 74, "Announce", "Post one line in raid or party chat. While reserves are open it says so and how to whisper one to you (and starts taking !sr whispers here). While they are locked it says they are locked. In an MS>OS raid it posts the roll rules instead. The HR text from Raid groups is added when it fits. Anyone in the crew can click it, whenever they like. Never posts in practice.", function()
         Say(L.Tell(run))
     end)
     ui.collect = Button(f, 429, 0, 76, "Take !sr", Tips("collect", "While this is on, a whisper to you that says !sr and an item (its name or part of it, a link, or its number) from someone in your group or marked Coming adds their reserve. One item per whisper. Nothing is whispered back: chat tells you what was added, and a name that fits several items or none is not added. Click again to stop."), function()
         if L.Demo() then ns.Print("Practice ignores all whispers."); return end
         if L.Locked(run) then ns.Print("Reserves are locked. Click Unlock first."); return end
-        if L.Limit(plan) == 0 then ns.Print("This raid rolls MS>OS, with no soft reserves. Pick 1 SR, 2 SR or 3 SR on Setup to use them."); return end
+        if L.Limit(plan) == 0 then ns.Print("This raid rolls MS>OS, with no soft reserves. Pick 1 SR, 2 SR or 3 SR on Raid groups to use them."); return end
         L.Collect(run, not L.Open(run))
     end)
     ui.post = Button(f, 508, 0, 66, "Post list", Tips("post", "Post every reserve in raid or party chat: each item with who reserved it, in as few lines as fit (8 at most). Anyone in the crew can click it. Never posts in practice."), function()
@@ -476,7 +476,7 @@ function ns.BuildRaidLoot(parent, helpers)
     ui:SetPoint("BOTTOMRIGHT", 0, 0)
     ui.tabs = {}
     local x = 4
-    for _, t in ipairs({ { "sr", "Reserves", 76, "Who reserved what. How many soft reserves each player gets is set on Setup. Anyone in your crew can change them." },
+    for _, t in ipairs({ { "sr", "Reserves", 76, "Who reserved what. How many soft reserves each player gets is set on Raid groups. Anyone in your crew can change them." },
         { "drops", "Drops & rolls", 100, "Add what dropped, watch the rolls and save who got it. Anyone in your crew can." },
         { "history", "History", 64, "Every drop and its result for the last ten raids, ended plans included." },
         { "csv", "Import / Export", 104, "Paste soft reserves from a sheet, or copy them out." } }) do
@@ -586,7 +586,7 @@ local function Reserves()
     ui.lock:SetText(L.Locked(run) and "Unlock" or "Lock")
     ui.srPlayer:SetText(Picked(player))
     local locked = L.Locked(run) and "reserves are locked. Click Unlock first."
-    local off = limit == 0 and "this raid is MS>OS, with no soft reserves. Choose 1 SR, 2 SR or 3 SR on Setup."
+    local off = limit == 0 and "this raid is MS>OS, with no soft reserves. Choose 1 SR, 2 SR or 3 SR on Raid groups."
     local rolling = L.Active(run) and "a roll is running. Stop it on Drops & rolls first."
     Able("reserve", rolling or locked or off)
     Able("hard", rolling or locked)
@@ -600,14 +600,14 @@ local function Reserves()
     local state = (L.Locked(run) and ("|cffff7777Locked" .. (k.by and (" by " .. C(k.by)) or "") .. "|r: no changes until someone clicks Unlock"))
         or (L.Open(run) and "|cff40ff40Open: taking !sr whispers here|r") or "Open"
     if limit == 0 then
-        Row(state .. "   |cffffd100MS>OS|r: no soft reserves (Setup sets that). Hard reserve still works.")
+        Row(state .. "   |cffffd100MS>OS|r: no soft reserves (Raid groups sets that). Hard reserve still works.")
     else
         Row(state .. "   " .. limit .. " each   " .. #missing .. " still to pick")
     end
-    -- The hard reserves typed on Setup are plain words: shown as a
+    -- The hard reserves typed on Raid groups are plain words: shown as a
     -- reminder, since they can't be matched to items.
     local _, hr = L.Rules(plan)
-    if hr ~= "" then Row("|cffffa050HR on Setup:|r " .. hr .. "   |cff888888Hard reserve it for a player here to keep it off the rolls.|r") end
+    if hr ~= "" then Row("|cffffa050HR on Raid groups:|r " .. hr .. "   |cff888888Hard reserve it for a player here to keep it off the rolls.|r") end
     for _, q in ipairs(L.Requests(run)) do
         Row(q.label, q.page == 1 and "Reply" or ("Next " .. q.page),
             function() Say(L.Reply(q)) end, "Whisper one page of soft reserves to " .. q.sender .. ". Click again for each remaining page. Requests expire after ten minutes.", q)
@@ -882,9 +882,9 @@ function ns.RefreshRaidLoot()
     if L.Demo() then status = "|cffffd100Practice|r   " .. (ns.LOOT_CMD or "/poogey loot") .. " test off to leave"
     elseif L.RaidTest() then status = "Raid test is on. Practice rolls with " .. (ns.LOOT_CMD or "/poogey loot") .. " test"
     elseif plan then
-        local rules, hr, set = L.Rules(plan)   -- what Setup picked for this raid
+        local rules, hr, set = L.Rules(plan)   -- what Raid groups picked for this raid
         status = ns.RaidInfo(plan.raid).short .. "   |cffffd100" .. rules .. "|r"
-            .. (not set and " (nothing picked on Setup yet)" or "")
+            .. (not set and " (nothing picked on Raid groups yet)" or "")
         -- What is going on right now comes before the HR words: the line is cut at its right end.
         if a and page ~= "drops" then status = status .. "   Rolling on drop " .. a.i end
         if L.Open(run) then status = status .. "   |cff40ff40Taking !sr whispers|r" end

@@ -27,6 +27,7 @@ local EXPIRE = 20 * 60          -- seconds a post stays on the feed
 local CONTACT_TIME = 10 * 60    -- how long a whisper from this tab counts as "talking to them"
 local SEND_GUARD = 10           -- seconds: a double-click doesn't whisper twice
 local ROW_H = 22
+local SIDE_ROW_H = 56           -- the posts beside the whispers: a name line and two lines of words
 local MAX_CHIPS = 4             -- group member buttons next to the tiles
 
 local DEFAULT_OFFER = "Hey! Need a {role} for {dungeon}, want an invite?"
@@ -666,7 +667,7 @@ local function Invite(p)
     if ns.API.Invite(p.name) then
         Contact(p.name, false)
         SetStatus(p, "invited")
-        if ns.RaidInviteSent then ns.RaidInviteSent(p.name) end   -- Setup's slot says Sent
+        if ns.RaidInviteSent then ns.RaidInviteSent(p.name) end   -- the slot on Raid groups says Sent
         if ns.CrewNoteSent then ns.CrewNoteSent(p.name, "offer", "invited") end
     end
     Changed()
@@ -946,6 +947,34 @@ local function Visible(comp)
     return list, archived, why
 end
 
+-- Nothing may move under the mouse: while it's over a list (hold = true)
+-- everyone keeps their row. Someone who dropped off leaves an empty row
+-- (false in the returned list) and new ones wait at the bottom; the normal
+-- order comes back once the mouse leaves. state: a table kept by the caller.
+function ns.HoldOrder(state, list, keyOf, hold)
+    if not hold or not state.keys then
+        local keys = {}
+        for i, e in ipairs(list) do keys[i] = keyOf(e) end
+        state.keys = keys
+        return list
+    end
+    local byKey, used, out = {}, {}, {}
+    for _, e in ipairs(list) do byKey[keyOf(e)] = e end
+    for i, k in ipairs(state.keys) do
+        out[i] = byKey[k] or false
+        used[k] = true
+    end
+    for _, e in ipairs(list) do
+        local k = keyOf(e)
+        if not used[k] then
+            used[k] = true
+            out[#out + 1] = e
+            state.keys[#state.keys + 1] = k
+        end
+    end
+    return out
+end
+
 local STATUS_TEXT = {
     whispered = "|cffffd100Whispered|r",
     asked = "|cffffd100Asked exp|r",
@@ -1181,6 +1210,7 @@ local function MakeRow(parent, i)
     row.msg:SetPoint("LEFT", row.asked, "RIGHT", 4, 0)
     row.msg:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
     row.msg:SetTextColor(0.8, 0.8, 0.8)
+    row.index = i
 
     row:SetScript("OnClick", ns.Safe(function(self, mouse)
         local p = posts[self.post or ""]
@@ -1205,6 +1235,38 @@ local function MakeRow(parent, i)
     row:SetScript("OnEnter", RowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return row
+end
+
+-- One line with columns (the full list), or a name line over two lines of
+-- words (the narrow list beside the whispers).
+local function LayoutRow(row, side)
+    if row.side == side then return end
+    row.side = side
+    local h = side and SIDE_ROW_H or ROW_H
+    row:SetHeight(h - (side and 2 or 0))
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -(row.index - 1) * h)
+    row:SetPoint("TOPRIGHT", 0, -(row.index - 1) * h)
+    for _, w in ipairs({ row.roles, row.dungeon, row.status, row.asked }) do w:SetShown(not side) end
+    row.name:ClearAllPoints()
+    row.msg:ClearAllPoints()
+    row.whisper:ClearAllPoints()
+    if row.msg.SetWordWrap then row.msg:SetWordWrap(side) end
+    if row.msg.SetMaxLines then row.msg:SetMaxLines(side and 2 or 1) end
+    row.msg:SetJustifyV(side and "TOP" or "MIDDLE")
+    if side then
+        row.whisper:SetPoint("TOPRIGHT", -3, -2)
+        row.name:SetPoint("TOPLEFT", 6, -5)
+        row.name:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
+        row.msg:SetPoint("TOPLEFT", 6, -24)
+        row.msg:SetPoint("BOTTOMRIGHT", -6, 2)
+    else
+        row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
+        row.name:SetPoint("LEFT", 4, 0)
+        row.msg:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
+        -- DrawRows sets these widths and anchors again.
+        row.nameW, row.groupsOn, row.nameOn, row.narrow, row.askedOn = nil, nil, nil, nil, nil
+    end
 end
 
 -- The auto-invite switch (Settings > Raid crew, through
@@ -1239,7 +1301,7 @@ local function Build(parent)
         ns.RefreshGroupPanel()
     end))
 
-    -- Top line: size, dungeon, your role ... Setup, Clear.
+    -- Top line: size, dungeon, your role ... Clear.
     panel.preset = Button(panel, "Dungeon", 92, function(self)
         local _, cur = Preset()
         local options = {}
@@ -1440,6 +1502,20 @@ local function Build(parent)
     panel.fix:SetPoint("TOPLEFT", panel.empty, "BOTTOMLEFT", 0, -8)
     panel.fix:Hide()
 
+    -- Beside the whispers (a wide window) only these two and the list show.
+    panel.sideBg = panel:CreateTexture(nil, "BACKGROUND")
+    panel.sideBg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    panel.sideBg:SetVertexColor(1, 1, 1, 0.03)
+    panel.sideBg:SetAllPoints()
+    panel.sideTitle = Label(panel, ns.Skin.HEAD)
+    panel.sideTitle:SetPoint("TOPLEFT", 6, -7)
+    panel.seeAll = Button(panel, "See all", 64, function()
+        if ns.GroupRaidOpenFind then ns.GroupRaidOpenFind() end
+    end, { "See all posts", "Opens the full list: players or groups, filter by role, choose a dungeon, search the Group Finder again. "
+        .. "This short list leaves out anyone your crew already asked." })
+    panel.seeAll:SetPoint("TOPRIGHT", -4, -4)
+    panel.sideTitle:SetPoint("RIGHT", panel.seeAll, "LEFT", -6, 0)
+
     -- GroupRaid.lua: the raid header (view switch, raid strip) and the
     -- Whispers and Roster views.
     if ns.GroupRaidAttach then ns.GroupRaidAttach(outer, panel) end
@@ -1448,9 +1524,24 @@ end
 -- While a raid plan is on, the raid strip replaces the size button, the
 -- For box and the slot tiles: the filters and the list move up.
 local laidOut
-local function Layout(planOn)
-    if laidOut == planOn then return end
-    laidOut = planOn
+local function Layout(planOn, side)
+    local how = side and "side" or planOn
+    if laidOut == how then return end
+    laidOut = how
+    for _, w in ipairs({ panel.sideBg, panel.sideTitle, panel.seeAll }) do w:SetShown(side) end
+    for _, w in ipairs({ panel.me, panel.clear, panel.refresh, panel.count }) do w:SetShown(not side) end
+    if side then
+        for _, w in ipairs({ panel.preset, panel.forLabel, panel.box, panel.only, panel.only.text, panel.archived }) do w:Hide() end
+        for _, list in ipairs({ panel.tiles, panel.chips, panel.showBtns, panel.roleBtns }) do
+            for _, w in pairs(list) do w:Hide() end
+        end
+        panel.more:SetText("")
+        panel.scroll:ClearAllPoints()
+        panel.scroll:SetPoint("TOPLEFT", 4, -30)
+        panel.scroll:SetPoint("BOTTOMRIGHT", -24, 2)
+        return
+    end
+    for _, b in pairs(panel.showBtns) do b:Show() end
     panel.me:ClearAllPoints()
     if planOn then
         panel.me:SetPoint("TOPLEFT", 4, 0)
@@ -1560,15 +1651,21 @@ local function EmptyReason(why)
     return "Every post here is one you hid with Hide. They stay hidden until you /reload or new ones come in."
 end
 
-local function DrawRows(list, why)
+-- all: rows from ns.HoldOrder; a false one is an empty row. skipped: how
+-- many posts the short list left out because your crew already asked them.
+local function DrawRows(all, why, side, skipped)
     local content = panel.content
     content:SetWidth(math.max(panel.scroll:GetWidth(), 1))
+    local list = {}   -- the real posts, for the column widths
+    for _, p in ipairs(all) do
+        if p then list[#list + 1] = p end
+    end
     local n = #list
     -- "Kel asked 4m ago" takes a column only while someone on the list was
     -- asked; otherwise the post's own words get the room.
     local asked, askedOn = {}, false
-    for i = 1, n do
-        asked[i] = ns.GroupAskedText and ns.GroupAskedText(list[i].name) or ""
+    for i = 1, side and 0 or #all do
+        asked[i] = all[i] and ns.GroupAskedText and ns.GroupAskedText(all[i].name) or ""
         if asked[i] ~= "" then askedOn = true end
     end
     -- Who's in each group takes a wider column, only while one is listed.
@@ -1583,19 +1680,22 @@ local function DrawRows(list, why)
     local narrow = groupsOn and panel:GetWidth() < 760
     local nameOn = not (narrow and same)
     local nameW = panel:GetWidth() >= 760 and 128 or 92   -- first and last name; cut with ... when narrow
-    for i = 1, n do
+    for i = 1, #all do
         local row = panel.rows[i]
         if not row then
             row = MakeRow(content, i)
             ns.Skin.Fonts(row, 2)
             panel.rows[i] = row
         end
-        local p = list[i]
-        if row.nameW ~= nameW then
+        local p = all[i]
+        LayoutRow(row, side)
+        row.post = p and p.key or nil
+        row:SetShown(p and true or false)
+        if p then
+        if not side and row.nameW ~= nameW then
             row.nameW = nameW
             row.name:SetWidth(nameW)
         end
-        row.post = p.key
         if p.fits then
             row.bg:SetVertexColor(0.2, 0.8, 0.2, 0.16)
         elseif i % 2 == 0 then
@@ -1616,7 +1716,10 @@ local function DrawRows(list, why)
         local tag = SOURCE_TAG[p.src or ""] or ""
         local crewRecent = ns.CrewRecent and ns.CrewRecent(p.name) and true or false
         row.asked:SetText(asked[i] or "")
-        if row.groupsOn ~= groupsOn or row.nameOn ~= nameOn or row.narrow ~= narrow then
+        if side then
+            -- Name, role and age share the top line.
+            row.name:SetText(ns.RaidNameColored(p.name) .. "  " .. (row.roles:GetText() or "") .. "  " .. (row.status:GetText() or ""))
+        elseif row.groupsOn ~= groupsOn or row.nameOn ~= nameOn or row.narrow ~= narrow then
             row.groupsOn, row.nameOn, row.narrow = groupsOn, nameOn, narrow
             row.roles:SetWidth(groupsOn and 116 or 58)
             row.dungeon:SetWidth(narrow and 60 or 84)
@@ -1624,30 +1727,32 @@ local function DrawRows(list, why)
             row.dungeon:SetShown(nameOn)
             row.status:SetPoint("LEFT", nameOn and row.dungeon or row.roles, "RIGHT", 4, 0)
         end
-        if row.askedOn ~= askedOn then
+        if not side and row.askedOn ~= askedOn then
             row.askedOn = askedOn
             row.asked:SetShown(askedOn)
             row.msg:SetPoint("LEFT", askedOn and row.asked or row.status, "RIGHT", 4, 0)
         end
         if p.exp == "exp" then tag = tag .. "|cff40ff40[exp]|r " elseif p.exp == "new" then tag = tag .. "|cffffd100[new]|r " end
         row.msg:SetText(tag .. (p.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-        row.invite:SetShown(p.kind == "lfg" and not inGroup)
+        row.invite:SetShown(not side and p.kind == "lfg" and not inGroup)
         row.whisper:SetShown(not inGroup)
         local warned = crewConfirm[p.key] and GetTime() - crewConfirm[p.key] < 5
         row.whisper:SetText(warned and "|cffffa000Send anyway?|r" or (crewRecent and "|cffffa000Whisper|r" or "Whisper"))
         if ns.RaidArchived and ns.RaidArchived(p.name) then row.bg:SetVertexColor(0.5, 0.5, 0.5, 0.12) end
-        row:Show()
+        end
     end
-    for i = n + 1, #panel.rows do
+    for i = #all + 1, #panel.rows do
         panel.rows[i]:Hide()
         panel.rows[i].post = nil
     end
-    content:SetHeight(math.max(n * ROW_H, 1))
+    content:SetHeight(math.max(#all * (side and SIDE_ROW_H or ROW_H), 1))
     panel.fix:Hide()
-    if n == 0 then
+    if #all == 0 then
         local any = next(posts) ~= nil
         local text, label, run, tip
-        if any then text, label, run, tip = EmptyReason(why or { dungeon = 0, role = 0, kind = 0, arch = 0, any = 0 }) end
+        if skipped > 0 and why.dungeon + why.role + why.kind + why.arch == 0 then
+            text = "Everyone who posted was asked already or is in your group."
+        elseif any then text, label, run, tip = EmptyReason(why or { dungeon = 0, role = 0, kind = 0, arch = 0, any = 0 }) end
         if label then
             panel.fix:SetText(label)
             panel.fix.run, panel.fix.tip = run, { label, tip }
@@ -1674,12 +1779,15 @@ function ns.RefreshGroupPanel()
     if ns.GroupRaidRefresh then ns.GroupRaidRefresh() end
     if not panel:IsShown() then return end
     local planOn = ns.RaidPlan and ns.RaidPlan() ~= nil or false
-    Layout(planOn)
-    Expire()
+    local side = panel.side and true or false   -- beside the whispers (GroupRaid.lua decides)
+    Layout(planOn, side)
+    local hold = panel.scroll:IsVisible() and panel.scroll:IsMouseOver() and true or false
+    if panel.heldSide ~= side then panel.heldSide, panel.held = side, {} end
+    if not hold then Expire() end
     local s = S()
     -- Redraws when something changed, or every 20s so ages tick.
     local sig = table.concat({ dirty, math.floor(time() / 20), tostring(s.preset), tostring(s.dungeon), tostring(planOn),
-        tostring(showArchived), math.floor(GetTime() / 5),
+        tostring(showArchived), math.floor(GetTime() / 5), tostring(side), tostring(hold),
         tostring(s.show), tostring(s.role), tostring(s.myRole), tostring(s.allDungeons),
         math.floor(panel:GetWidth() + 0.5) }, "|")
     if sig == drawnSig then return end
@@ -1689,8 +1797,8 @@ function ns.RefreshGroupPanel()
     panel.preset:SetText(p.name)
     if not panel.box:HasFocus() then panel.box:SetText(DungeonBoxText()) end
     panel.only:SetChecked(not s.allDungeons)
-    panel.only:SetShown(not planOn and TargetDungeon() ~= nil)
-    panel.only.text:SetShown(not planOn and TargetDungeon() ~= nil)
+    panel.only:SetShown(not side and not planOn and TargetDungeon() ~= nil)
+    panel.only.text:SetShown(not side and not planOn and TargetDungeon() ~= nil)
     local r, guessed = MyRole()
     panel.me:SetText("Me: |cff" .. ROLE_COLOR[r] .. (r == "heal" and "Heal" or (r == "tank" and "Tank" or "DPS"))
         .. "|r" .. (guessed and "?" or ""))
@@ -1700,15 +1808,29 @@ function ns.RefreshGroupPanel()
     for key, b in pairs(panel.roleBtns) do ns.Skin.SetSelected(b, roleKey == key) end
 
     local comp = Composition()
-    if not planOn then DrawTiles(comp) end
+    if not planOn and not side then DrawTiles(comp) end
     local list, archived, why = Visible(comp)
-    panel.archived:SetShown(archived > 0)
+    local skipped = 0
+    if side then
+        -- Asked already, or in your group: they're not looking any more.
+        local open = {}
+        for _, post in ipairs(list) do
+            if ns.API.InGroupWith(post.name) or (ns.GroupAskedText and ns.GroupAskedText(post.name) ~= "") then
+                skipped = skipped + 1
+            else
+                open[#open + 1] = post
+            end
+        end
+        list = open
+        panel.sideTitle:SetText((({ lfm = "Groups looking", both = "Newest posts" })[s.show or "lfg"] or "Looking for a raid") .. " |cff888888" .. #list .. "|r")
+    end
+    panel.archived:SetShown(not side and archived > 0)
     panel.archived:SetText((showArchived and "Hide" or "Archived") .. " (" .. archived .. ")")
     local total = 0
     for _ in pairs(posts) do total = total + 1 end
     panel.count:SetText(#list .. " shown" .. (total > #list and (" of " .. total) or ""))
-    panel.count:SetShown(archived == 0 or panel:GetWidth() >= 730)
-    DrawRows(list, why)
+    panel.count:SetShown(not side and (archived == 0 or panel:GetWidth() >= 730))
+    DrawRows(ns.HoldOrder(panel.held, list, function(post) return post.key end, hold), why, side, skipped)
 end
 
 -- Poogey Raid loads this file too: its /praid has its own "group" (the
@@ -1812,6 +1934,13 @@ end
 -- Fill {role} {dungeon}... in a crew wording for this player (GroupRaid.lua's chips).
 function ns.GroupFillText(text, name)
     return Fill(tostring(text or ""), PostFor(name), name)
+end
+
+-- What this player posted and when, or nil (shown over an empty conversation).
+function ns.GroupPostOf(name)
+    local p = PostFor(name)
+    if p and type(p.text) == "string" and p.text ~= "" then return p.text, p.time end
+    return nil
 end
 
 -- The class token ("WARRIOR") seen on this player's post, or nil (for

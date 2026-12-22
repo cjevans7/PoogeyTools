@@ -341,7 +341,7 @@ function ns.RaidNoteFull(name, typed)
     return true
 end
 
--- Your own note on a player (Setup's right-click menu): kept with the
+-- Your own note on a player (right-click menu of the raid screens): kept with the
 -- known list for two weeks, on this PC only, never sent to anyone.
 function ns.RaidPlayerNote(name)
     local info = KnownOf(Key(name))
@@ -477,7 +477,7 @@ local function WhoDone(found)
     whoName = nil
     if ns.API.WhoEnd then ns.API.WhoEnd() end
     if not found then
-        ns.Print("/who found no " .. name .. ": they may be offline. Right-click them on Setup and pick Set class.")
+        ns.Print("/who found no " .. name .. ": they may be offline. Right-click them on Raid groups and pick Set class.")
     end
 end
 

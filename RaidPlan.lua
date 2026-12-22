@@ -2152,7 +2152,7 @@ function ns.RaidCommand(arg)
         end
         local n = ns.RaidFillNames()
         ns.Print(n .. " full name" .. (n == 1 and "" or "s") .. " filled in from your group and saved conversations. One missing? "
-            .. cmd .. " name <first> <last>, or right-click them on Setup and pick Look up (/who).")
+            .. cmd .. " name <first> <last>, or right-click them on Raid groups and pick Look up (/who).")
     elseif verb == "setclass" or verb == "lookup" or verb == "who" then
         -- class Kick warrior: set it by hand. lookup Kick: one /who for them.
         local who, word = rest:match("^(%S+)%s*(%S*)")
