@@ -31,6 +31,13 @@ for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANC
 if /i not "%BRANCH%"=="live" echo Note: this folder is on the "%BRANCH%" branch, not "live". Updating that branch anyway.
 
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "OLD=%%h"
+rem Raid Sync and PC sync write these two on each PC; the game reports an error
+rem when one is missing, so add an empty one. A file that is there is kept.
+set "ADDED="
+if not exist "PoogeyWebData.lua" set "ADDED=1"
+if not exist "PoogeyWebData.lua" >"PoogeyWebData.lua" echo -- Empty until Raid Sync writes the raid website's data here.
+if not exist "PCSyncData.lua" set "ADDED=1"
+if not exist "PCSyncData.lua" >"PCSyncData.lua" echo local _, ns = ...; ns.pcSyncInbox = {}
 git pull --ff-only
 if errorlevel 1 goto pullfailed
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "NEW=%%h"
@@ -42,6 +49,7 @@ git --no-pager log --oneline --no-decorate %OLD%..%NEW%
 echo.
 git diff --quiet %OLD% %NEW% -- PoogeyTools.toc Bindings.xml
 if errorlevel 1 goto restart
+if defined ADDED goto restart
 echo Done. In game, type /reload to load the new version.
 goto end
 
@@ -51,12 +59,18 @@ echo so fully QUIT and restart WoW this time. A /reload isn't enough.
 goto end
 
 :uptodate
+if defined ADDED goto addedonly
 echo Already up to date. Nothing to do.
+goto end
+
+:addedonly
+echo The code was already up to date, but a file the game looks for was missing.
+echo An empty one is there now: fully QUIT and restart WoW once.
 goto end
 
 :pullfailed
 echo.
-echo The update did not go through, and nothing was changed.
+echo The update did not go through, and the code was not changed.
 echo Git's message above says why: often files in this folder were edited by
 echo hand, or there's no internet. Ask Claude to sort it out, then try again.
 goto end

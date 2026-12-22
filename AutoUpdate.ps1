@@ -5,7 +5,8 @@
 # It only ever touches this addon folder, through git. It never reads or
 # writes WTF or SavedVariables, and it never forces anything: if the update
 # can't go through cleanly (files edited by hand, local commits, no internet)
-# it changes nothing and writes why in AutoUpdate.log.
+# it leaves the code alone and writes why in AutoUpdate.log. It also adds an
+# empty PoogeyWebData.lua / PCSyncData.lua when missing (Add-MissingDataFiles).
 #
 # While WoW is running it still updates the addon's code (a /reload picks it
 # up), but it waits with an update that adds or removes files, because the
@@ -114,8 +115,30 @@ function Test-GameRunning {
     return $false
 }
 
+# The .toc lists two files that are made on each PC and never come from git:
+# Raid Sync and PC sync write them. Without them the game reports an "Error
+# loading" at every login, so a PC that uses neither gets empty ones (the
+# release zip ships empty ones too). CreateNew never replaces a file that is there.
+function Add-MissingDataFiles {
+    $stubs = @{
+        'PoogeyWebData.lua' = "-- Empty until Raid Sync writes the raid website's data here.`n"
+        'PCSyncData.lua'    = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+    }
+    foreach ($name in $stubs.Keys) {
+        $path = Join-Path $addon $name
+        if (Test-Path -LiteralPath $path) { continue }
+        try {
+            $bytes = [Text.Encoding]::ASCII.GetBytes($stubs[$name])
+            $fs = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
+            try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
+            Write-Log "Added an empty $name (quit and restart WoW once if it is open: the game only looks for new files at start-up)."
+        } catch { Write-LogOnce ("Could not add an empty ${name}: " + $_.Exception.Message) }
+    }
+}
+
 # One update. Everything it does goes to the log.
 function Invoke-Update([int]$fetchSeconds) {
+    Add-MissingDataFiles
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         Write-LogOnce 'Not updating: Git for Windows is not installed (winget install --id Git.Git -e).'
         return

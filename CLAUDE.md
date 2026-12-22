@@ -205,7 +205,7 @@ it describes changes.
 | `RaidSync.ps1`, `RaidSync.bat`, `RaidSync.vbs` | the Raid Sync helper: reads `webOut` from SavedVariables, talks to forever.poogeyspalace.com, writes `PoogeyWebData.lua`; settings in `%LOCALAPPDATA%\PoogeyRaidSync`. `-Install` adds a hidden scheduled task (every 3 min, `-Auto`: sends only a newly saved file, rewrites the data file only when the raids changed). Only reads WTF |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
-| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min, "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
+| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min (and adds an empty `PoogeyWebData.lua` / `PCSyncData.lua` if missing, as the .bat does, so the game doesn't report a load error), "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
 | `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
 | `Options.lua` | Interface Options entry and `/poogey config`: both just open the Settings tab |
 | `Settings.lua` | Settings tab: every switch and message on one page under headings; its Trade ad view hosts the ad editor |
