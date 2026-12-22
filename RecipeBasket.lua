@@ -256,12 +256,20 @@ end
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
+-- How many matches it lists. Inside Conversations it stays put and hangs
+-- below the window while a list is open, so low on the screen it's fewer.
+local function MaxRows()
+    local top = host and f:GetTop()
+    if not top then return RESULT_ROWS end
+    return math.max(2, math.min(RESULT_ROWS, math.floor((top - 190 - math.ceil(#items / 2) * 20) / ROW_H)))
+end
+
 -- People for the "To:" list matching what's typed (any part of the name,
 -- any case), exact matches first; the last row is always the typed name
 -- as-is, for someone who isn't on your lists.
 local function People(typed)
     local list = ns.TradePeople and ns.TradePeople() or {}
-    local low = typed:lower()
+    local low, maxRows = typed:lower(), MaxRows()
     local exact, rest = {}, {}
     for _, p in ipairs(list) do
         local n = p.name:lower()
@@ -279,13 +287,13 @@ local function People(typed)
             table.insert(exact, 1, row)
             low = PARTY_T   -- no "as typed" row for it
         elseif low == "" then
-            table.insert(exact, math.min(#exact + 1, RESULT_ROWS), row)
+            table.insert(exact, math.min(#exact + 1, maxRows), row)
         end
     end
     local out = {}
-    for i = 1, math.min(#exact, RESULT_ROWS) do out[i] = exact[i] end
+    for i = 1, math.min(#exact, maxRows) do out[i] = exact[i] end
     if typed ~= "" and not (exact[1] and (exact[1].name:lower() == low or Short(exact[1].name):lower() == low)) then
-        out[math.min(#out + 1, RESULT_ROWS)] = { name = typed, typed = true }
+        out[math.min(#out + 1, maxRows)] = { name = typed, typed = true }
     end
     return out
 end
@@ -555,6 +563,7 @@ local function Build()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) if not host then self:StartMoving() end end)
     f:SetScript("OnDragStop", ns.Safe(function(self)
+        if host then return end   -- in Conversations it never moved
         self:StopMovingOrSizing()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
         local s, x, y = Settings(), self:GetLeft(), self:GetTop()
@@ -809,7 +818,10 @@ local function Build()
     -- Stacks what's in use from the top, with no gaps for what isn't, and
     -- makes the window just tall enough.
     Layout = function()
-        local y = -30
+        -- Inside Conversations the Recipes tab already names it.
+        local y = host and -8 or -30
+        f.title:SetShown(not host)
+        local maxRows = MaxRows()
         local function At(obj, x, h, right)
             obj:ClearAllPoints()
             obj:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
@@ -819,7 +831,8 @@ local function Build()
         end
         local function List()
             local shown = 0
-            for _, b in ipairs(f.rows) do
+            for i, b in ipairs(f.rows) do
+                if i > maxRows then b:Hide() end
                 if b:IsShown() then
                     At(b, 4, ROW_H, -4)
                     shown = shown + 1
@@ -833,7 +846,7 @@ local function Build()
             if shown > 0 then y = y - 2 end
             -- People: always room for a full list, so the window doesn't
             -- jump on every key you type in To:.
-            if picking then y = y - (RESULT_ROWS - shown) * ROW_H end
+            if picking then y = y - (maxRows - shown) * ROW_H end
         end
 
         -- To:
@@ -1121,7 +1134,7 @@ function ns.RecipeSenderSync(from)
 end
 
 -- Chats.lua: the Recipe sender lives inside the Conversations window while
--- that's open, in the frame `area` (top-right corner), for whoever is
+-- that's open, in the frame `area` (its Recipes tab), for whoever is
 -- picked there. It can't be dragged or closed there; Release puts it back
 -- to normal when Conversations closes (and the Trade board brings it back
 -- if you had it open). `name` (optional) becomes who it's for.
@@ -1134,6 +1147,7 @@ function ns.RecipeSenderEmbed(area, name)
     f:SetParent(area)
     f:SetFrameStrata(area:GetFrameStrata())
     f:SetFrameLevel(area:GetFrameLevel() + 5)
+    f:SetClampedToScreen(false)   -- or it would slide up over the tabs while a list is open
     if f.close then f.close:Hide() end
     ns.OpenRecipeBasket(name, area, true)
 end
@@ -1145,6 +1159,7 @@ function ns.RecipeSenderRelease()
     f:Hide()
     f:SetParent(UIParent)
     f:SetFrameStrata("FULLSCREEN")
+    f:SetClampedToScreen(true)
     if f.close then f.close:Show() end
     f.anchor, f.from = nil, nil
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
@@ -1185,9 +1200,3 @@ ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forg
     for _, a in ipairs(list) do ns.Print("  \"" .. a[1] .. "\" = " .. Label(a[2])) end
 end)
 
--- Chats.lua: the sender's bottom edge while it sits in `area` (so the
--- "Your group" box below it can stop short of it), else nil.
-function ns.RecipeSenderBottom(area)
-    if not f or host ~= area or not f:IsShown() then return nil end
-    return f:GetBottom()
-end

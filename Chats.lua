@@ -27,8 +27,10 @@ local LIST_W = 268
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
-local BOARD_ROWS, BOARD_ROW_H = 5, 36  -- the Board, always on under the people list
-local BOARD_H = 20 + BOARD_ROWS * BOARD_ROW_H
+-- The Board, always on: tall rows with the whole post at the top right
+-- (Full), two slim rows under the people list (Compact).
+local BOARD_ROWS, BOARD_ROW_H, BOARD_SLIM_H = 12, 58, 36
+local PANEL_H, TAB_H = 250, 22 -- Recipes / Trades / Group, under the Board (Full)
 
 local win                      -- the window, made on first use
 local mini                     -- the minimized bar (ns.MinimizeChats), made on first use
@@ -635,18 +637,20 @@ end
 
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
--- Keep actions in fixed slots, with the group channel and finish actions marked.
+-- Fixed slots that never move: four big steps over the chat, and the canned
+-- whispers over the reply box (Poor on its own at the far right).
 local BUTTONS = {
-    { key = "inv", w = 50, text = "Trade" },
-    { key = "gotyou", w = 54, text = "Got you" },
-    { key = "ask", w = 38, text = "Ask" },
-    { key = "cru", w = 38, text = "Cru", alt = "cruAny", gap = 8 },
-    { key = "price", w = 56, text = "Mats+tip" },
-    { key = "tip", w = 34, text = "Tip" },
-    { key = "shout", w = 42, text = "Shout" },   -- party chat, not a whisper
-    { key = "thanks", w = 50, text = "Thanks" },
-    { key = "poor", w = 42, text = "Poor", gap = 6 },   -- apart from Thanks: opposite whispers
+    { key = "gotyou", text = "Got you", step = true },
+    { key = "inv", text = "Trade", step = true, color = "4dccff" },
+    { key = "shout", text = "Shout", step = true, color = "ffbd59" },   -- party chat, not a whisper
+    { key = "thanks", text = "Thanks", step = true, color = "70ef94" },
+    { key = "ask", w = 44, text = "Ask" },
+    { key = "cru", w = 104, text = "Crusader price", alt = "cruAny" },
+    { key = "price", w = 80, text = "Mats + tip" },
+    { key = "tip", w = 96, text = "Tip reminder" },
+    { key = "poor", w = 50, text = "Poor", color = "ff8a80", right = true },   -- apart: it also finishes them
 }
+local STEP_GAP = 4
 
 -- Which action a button runs right now (Cru: either Crusader action;
 -- the rest: their own action).
@@ -655,29 +659,45 @@ local function ButtonAction(b)
     return b.def.key
 end
 
+-- The step that usually comes next with them (only lit up, never moved).
+local function NextStep(name)
+    local key = ns.TradeStageOf and ns.TradeStageOf(name)
+    if key == "board" then return ns.API.InGroupWith(name) and "inv" or "gotyou" end
+    if key == "new" then return "gotyou" end
+    if key == "done" or key == "enchanted" then return "thanks" end
+    return key and "inv" or nil
+end
+
 local function DrawButtons()
     local person = selected and selected ~= PARTY and ns.TradeAction
+    local nextKey = person and NextStep(selected)
     for _, b in ipairs(win.buttons) do
         b:SetShown(person and true or false)
         if person then
-            local key = ButtonAction(b)
-            local ok, label = ns.TradeAction(key, selected)
-            if b.def.key == "cru" or b.def.key == "price" or b.def.key == "tip" or b.def.key == "shout" or b.def.key == "poor"
-                    or b.def.key == "thanks" then
-                label = b.def.text   -- short, to fit
+            local def = b.def
+            local ok = ns.TradeAction(ButtonAction(b), selected)
+            local label = def.text
+            if def.key == "shout" and ns.API.InGroup() then   -- where it goes
+                label = label .. (ns.API.InRaid() and ": raid" or ": party")
             end
-            label = label or b.def.text
-            if b.def.key ~= "inv" or not ok then
-                label = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            end
-            if ok and b.def.key == "thanks" then label = "|cff70ef94Thanks|r" end
-            if ok and b.def.key == "shout" then label = "|cffffbd59Shout|r" end
-            b:SetText(label)
+            b:SetText(ok and def.color and ("|cff" .. def.color .. label .. "|r") or label)
             if ok then b:Enable() else b:Disable() end
+            if b.lit then
+                local on = ok and nextKey == def.key or false
+                b.lit:SetShown(on)
+                b.litEdge:SetShown(on)
+            end
         end
     end
-    win.channel:SetText(ns.API.InRaid() and "|cffffbd59Raid|r" or "|cffffbd59Party|r")
-    win.hints:SetShown(person and true or false)
+end
+
+-- The four steps share the width of the chat.
+local function SizeSteps()
+    local w = win.right:GetWidth() or 0
+    if w < 100 then return end
+    for _, b in ipairs(win.buttons) do
+        if b.def.step then b:SetWidth(math.floor((w - 3 * STEP_GAP) / 4)) end
+    end
 end
 
 local function DrawHeader()
@@ -852,8 +872,13 @@ local function DrawList()
     end
 end
 
--- The Board, always on screen under the people list: the newest posts, one
--- line each. It doesn't redraw while the mouse is over it, so a new post
+-- How many Board rows there's room for.
+local function BoardFit()
+    if win.compact then return 2 end
+    return math.max(1, math.min(BOARD_ROWS, math.floor(((win.board:GetHeight() or 0) - 22) / BOARD_ROW_H)))
+end
+
+-- The Board, always on screen: the newest posts. It doesn't redraw while the mouse is over it, so a new post
 -- can't slide a row out from under your click.
 local function DrawBoard()
     local box = win.board
@@ -882,8 +907,9 @@ local function DrawBoard()
     local working = ns.GphState and ns.GphState()
     box.empty:SetText(#posts > 0 and "" or (working and "No posts yet: buyers in trade chat show up here."
         or "Clock in to watch trade chat."))
+    local fit = BoardFit()
     for i, row in ipairs(box.rows) do
-        local p = (not win.compact or i <= 2) and posts[i] or nil
+        local p = i <= fit and posts[i] or nil
         row.post = p
         if p then
             local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
@@ -906,34 +932,28 @@ local function DrawBoard()
     end
 end
 
--- "Your group", under the Recipe sender: who's in your group, in the same
--- fixed spots as on the Trade board (so nobody moves under your mouse),
--- with a Trade button each. Its rows are made in Build.
-local GROUP_ROWS = 5
+-- The Group tab: who's in your group, in the same fixed spots (so nobody
+-- moves under your mouse), with a Trade button each. Its rows are made in
+-- Build.
+local GROUP_ROWS = 7
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local function DrawGroup()
     local box = win.group
     if not box then return end
     -- While you aim at it, nobody who left closes up the gap under your mouse.
     local okM, over = pcall(box.IsMouseOver, box)
-    ns.chatsGroupHeld = box:IsShown() and okM and over or nil
+    ns.chatsGroupHeld = box:IsVisible() and okM and over or nil
     local okL, list = pcall(function() return ns.TradeGroupList and ns.TradeGroupList() or {} end)
     if not okL or type(list) ~= "table" then list = {} end
     ns.chatsGroupHeld = nil
-    -- It stops short of the Recipe sender above it (that grows with the
-    -- basket): as many rows as fit, the rest as "+N more".
-    local top = ns.RecipeSenderBottom and ns.RecipeSenderBottom(win.basketArea)
-    local bottom = win.basketArea:GetBottom()
-    local avail = (top and bottom) and (top - bottom - 6) or box.maxH
-    local fit = math.min(GROUP_ROWS, math.floor((avail - 38) / 28))
-    if #list == 0 or fit < 1 then box:Hide() return end
-    box:SetHeight(math.min(box.maxH, 38 + fit * 28))
-    box:Show()
-    box.head:SetText("Your group (" .. (#list + 1) .. ")")
-    box.ready:SetShown(ns.TradeReady and (ns.TradeReady()) and true or false)   -- 4+ in the group, a message set
-    local room = fit
+    local grouped = #list > 0
+    box.head:SetText(grouped and ("Your group (" .. (#list + 1) .. ")") or "Your group")
+    box.empty:SetShown(not grouped)
+    box.leave:SetShown(grouped)
+    box.book:SetShown(grouped)
+    box.ready:SetShown(grouped and ns.TradeReady and (ns.TradeReady()) and true or false)   -- 4+ in the group, a message set
     for i, row in ipairs(box.rows) do
-        local m = i <= room and list[i] or nil
+        local m = list[i] or nil
         row.entry = m
         if m then
             local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
@@ -965,11 +985,10 @@ local function DrawGroup()
             row:Hide()
         end
     end
-    box.more:SetText(#list > room and ("+" .. (#list - room) .. " more in your raid") or "")
+    box.more:SetText(#list > GROUP_ROWS and ("+" .. (#list - GROUP_ROWS) .. " more in your raid") or "")
 end
 
--- "Trades": the right column between the Recipe sender and Your group,
--- for whoever is picked: each trade with them (what you got, what you
+-- The Trades tab, for whoever is picked: each trade with them (what you got, what you
 -- gave) and the recipes you sent, newest last, with a total on top. From
 -- Ledger.lua; before it has any, from the Requests' "trade completed" notes.
 local function Plain(text)
@@ -1047,18 +1066,13 @@ local JOB_GAP = 10 * 60
 local function DrawHistory()
     local h = win.hist
     if not h then return end
-    local area = win.basketArea
-    local aTop, aBottom = area:GetTop(), area:GetBottom()
-    if not selected or selected == PARTY or not (aTop and aBottom) then h:Hide() return end
-    local top = (ns.RecipeSenderBottom and ns.RecipeSenderBottom(area)) or aTop
-    local bottom = (win.group and win.group:IsShown() and win.group:GetTop()) or aBottom
-    local height = top - bottom - 12
-    if height < 60 then h:Hide() return end
-    h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", area, "TOPLEFT", 0, top - aTop - 6)
-    h:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, top - aTop - 6)
-    h:SetHeight(height)
-    h:Show()
+    if not selected or selected == PARTY then
+        h.head:SetText("Trades")
+        h.total:SetText("|cff888888Pick someone to see your trades with them.|r")
+        h.who, h.sig, h.rows, h.offset = nil, nil, {}, 0
+        LayoutHistory()
+        return
+    end
     local entries, total, gotGold = {}, nil, 0
     if ns.LedgerFor then entries, total, gotGold = ns.LedgerFor(selected) end
     gotGold = tonumber(gotGold) or 0
@@ -1260,6 +1274,53 @@ local function DrawHistory()
     LayoutHistory()
 end
 
+-- The tabs under the Board: one of them shows, the rest are hidden.
+local TABS = { "recipes", "trades", "group" }
+local function CurrentTab()
+    local t = Settings().chatsTab
+    return (t == "trades" or t == "group") and t or "recipes"
+end
+
+local function DrawTabs()
+    local tab = CurrentTab()
+    for _, key in ipairs(TABS) do
+        ns.Skin.SetSelected(win.tabs[key], key == tab)
+        win.tabFrames[key]:SetShown(key == tab)
+    end
+    -- How many are in your group; green while Heads-up is on offer there.
+    local n = #GroupNames()
+    local label = n > 0 and ("Group " .. (n + 1)) or "Group"
+    if n > 0 and ns.TradeReady and (ns.TradeReady()) then label = "|cff40ff40" .. label .. "|r" end
+    win.tabs.group:SetText(label)
+    if tab == "group" then DrawGroup() elseif tab == "trades" then DrawHistory() end
+    -- Keeps Trade.lua's list of who's in your group fresh (To: and the
+    -- right-click menu use it) while its tab is hidden.
+    if tab ~= "group" and ns.TradeGroupList then ns.TradeGroupList() end
+end
+
+-- Puts the Recipe sender in its tab, for whoever is picked. While another
+-- tab shows it's only hidden with its parent, so it still follows who you pick.
+local function EmbedSender()
+    if win:IsShown() and not win.compact and ns.RecipeSenderEmbed then
+        ns.RecipeSenderEmbed(win.senderHost, selected)
+    end
+end
+
+-- Shows one of the tabs (a tab click, or Trade.lua before it opens the
+-- Recipe sender on someone).
+function ns.ChatsShowTab(key)
+    if not ns.db then return end
+    Settings().chatsTab = key ~= "recipes" and key or nil
+    if not win or not win:IsShown() or win.compact then return end
+    DrawTabs()
+    if CurrentTab() ~= "recipes" then return end
+    if ns.RecipeSenderWith and ns.RecipeSenderWith(win.senderHost) then
+        ns.OpenRecipeBasket(nil, win.senderHost, true)   -- drawn afresh, still for whoever To: says
+    else
+        EmbedSender()
+    end
+end
+
 Refresh = function()
     if not win or not win:IsShown() or not ns.db then return end
     if selected and selected ~= PARTY then
@@ -1273,8 +1334,7 @@ Refresh = function()
     DrawButtons()
     DrawMessages()
     if not win.compact then
-        DrawGroup()
-        DrawHistory()
+        DrawTabs()
     end
     DrawBoard()
     -- Toolbar and the working timer in the title.
@@ -1282,17 +1342,17 @@ Refresh = function()
     win.work:SetText(st and "Clock out" or "Clock in")
     local invite, decline, blocked
     if ns.TradeAutoState then invite, decline, blocked = ns.TradeAutoState() end
-    local auto = "Auto-invite " .. (blocked and "|cffff9955blocked|r" or invite and "on" or "off")
-        .. "    Auto-decline " .. (decline and "on" or "off")
-    if not st then
-        auto = "On clock-in: " .. auto:gsub("Auto%-", "")
-    elseif not st.running then
-        auto = "|cffffd100On break|r    Invite and decline paused"
-    end
+    -- One short line; its tooltip has all of it.
+    local auto
+    if not st then auto = "|cff888888Off the clock|r"
+    elseif not st.running then auto = "|cffffd100On break|r"
+    elseif blocked then auto = "|cffff9955Auto-invite blocked|r"
+    elseif invite and decline then auto = "|cff70ef94Auto on|r"
+    elseif invite then auto = "|cff70ef94Auto-invite on|r"
+    elseif decline then auto = "|cff70ef94Auto-decline on|r"
+    else auto = "|cff888888Auto off|r" end
+    if not st and ns.CrewTalkSharing and ns.CrewTalkSharing() then auto = auto .. "   |cffffbd59Crew text on|r" end
     win.auto:SetText(auto)
-    local sharing = ns.CrewTalkSharing and ns.CrewTalkSharing()
-    win.privacy:SetText("History " .. (Keeping() and "on" or "off") .. "    Crew text "
-        .. (sharing and (st and "paused" or "on") or "off"))
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
     if win.TitleText then
@@ -1306,8 +1366,8 @@ end
 local function Select(key, focus)
     if key ~= selected then shownSig = nil end
     selected = key
-    if key and ns.RecipeSenderWith and ns.RecipeSenderWith(win.basketArea) and ns.OpenRecipeBasket then   -- Party: sends to party chat
-        ns.OpenRecipeBasket(key, win.basketArea, true)
+    if key and ns.RecipeSenderWith and ns.RecipeSenderWith(win.senderHost) and ns.OpenRecipeBasket then   -- Party: sends to party chat
+        ns.OpenRecipeBasket(key, win.senderHost, true)
     end
     Refresh()
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end
@@ -1502,6 +1562,51 @@ local function SavePos(self)
     Settings().chatsWindow = { point, relPoint, x, y }
 end
 
+-- Where the Board sits and how its rows look: at the top of the right
+-- column with the whole post (Full), or slim under the people list (Compact).
+local function LayoutBoard(compact)
+    local board = win.board
+    board:ClearAllPoints()
+    if compact then
+        board:SetPoint("TOPLEFT", win.listArea, "BOTTOMLEFT", 0, -16)
+        board:SetSize(LIST_W, 20 + 2 * BOARD_SLIM_H)
+    else
+        board:SetPoint("TOPLEFT", win.basketArea, "TOPLEFT", 0, 0)
+        board:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMRIGHT", 0, PANEL_H + TAB_H + 10)
+    end
+    local h = compact and BOARD_SLIM_H or BOARD_ROW_H
+    for i, row in ipairs(board.rows) do
+        row:ClearAllPoints()
+        row:SetHeight(h)
+        row:SetPoint("TOPLEFT", 0, -20 - (i - 1) * h)
+        row:SetPoint("TOPRIGHT", 0, -20 - (i - 1) * h)
+        local prev
+        for _, b in ipairs(row.acts) do
+            b:ClearAllPoints()
+            if prev then b:SetPoint("RIGHT", prev, "LEFT", -3, 0)
+            elseif compact then b:SetPoint("RIGHT", -3, 0)
+            else b:SetPoint("TOPRIGHT", -3, -4) end
+            prev = b
+        end
+        for _, fs in ipairs({ row.name, row.age, row.text }) do fs:ClearAllPoints() end
+        row.age:SetPoint("TOPRIGHT", prev, "TOPLEFT", -4, compact and 6 or -5)
+        row.name:SetPoint("TOPLEFT", 6, compact and -3 or -8)
+        row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
+        if compact then
+            row.text:SetPoint("BOTTOMLEFT", 6, 3)
+            row.text:SetPoint("RIGHT", prev, "LEFT", -4, 0)
+            row.text:SetHeight(14)
+        else
+            row.text:SetPoint("TOPLEFT", 6, -29)
+            row.text:SetPoint("TOPRIGHT", -6, -29)
+            row.text:SetHeight(26)   -- two lines; the tooltip has a longer post
+        end
+        if row.text.SetWordWrap then row.text:SetWordWrap(not compact) end
+        if row.text.SetMaxLines then row.text:SetMaxLines(compact and 1 or 2) end
+    end
+    board.drawn = nil
+end
+
 -- Full and compact share one window and selection, with separate saved sizes.
 function ns.ChatsSetCompact(compact)
     if not ns.db then return end
@@ -1509,25 +1614,22 @@ function ns.ChatsSetCompact(compact)
     if not win or win.compact == compact then return end
     win.compact = compact
     win.mode:SetText(compact and "Full" or "Compact")
-    if compact then
-        if ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
-        win.group:Hide()
-        win.hist:Hide()
-    end
+    if compact and ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
     win.basketArea:SetShown(not compact)
+    win.panel:SetShown(not compact)
+    -- Held by the window, not the list (that shifts for the Archive's search box).
     win.right:ClearAllPoints()
-    win.right:SetPoint("TOPLEFT", win.listArea, "TOPRIGHT", 8, 24)
+    win.right:SetPoint("TOPLEFT", win, "TOPLEFT", 16 + LIST_W, -54)
     win.right:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", compact and -16 or -320, 8)
-    local boardHeight = compact and (20 + 2 * BOARD_ROW_H) or BOARD_H
-    win.board.drawn = nil
-    win.board:SetHeight(boardHeight)
-    win.listArea:SetPoint("BOTTOMLEFT", 8, 24 + boardHeight)
+    win.listArea:SetPoint("BOTTOMLEFT", 8, compact and (44 + 2 * BOARD_SLIM_H) or 24)   -- room for "N more" under it
+    LayoutBoard(compact)
     if compact then
         ns.Skin.ResizeMode(win, 760, 420, "chatsCompactSize", 760, 480)
     else
         ns.Skin.ResizeMode(win, 1060, 540, "chatsSize", 1060, 600)
-        if win:IsShown() and ns.RecipeSenderEmbed then ns.RecipeSenderEmbed(win.basketArea, selected) end
+        EmbedSender()
     end
+    SizeSteps()
     Refresh()
 end
 
@@ -1565,8 +1667,7 @@ local function Build()
     Tip(win.minBtn, "Minimize", "Shrinks Conversations to a small, faint bar so you can play. You stay clocked in "
         .. "and whispers keep coming in; the bar shows unread and new Board posts. Click the bar to bring it back.")
 
-    -- The Recipe sender lives in this column while the window is open
-    -- (RecipeBasket.lua, ns.RecipeSenderEmbed).
+    -- The right column: the Board, then the tabs (win.panel, below).
     win.basketArea = CreateFrame("Frame", nil, win)
     win.basketArea:SetPoint("TOPRIGHT", -10, -54)
     win.basketArea:SetPoint("BOTTOMRIGHT", -10, 8)
@@ -1605,8 +1706,8 @@ local function Build()
     win.adEdit:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
 
     win.mode = TopBtn("Compact", 76, function() ns.ChatsSetCompact(not win.compact) end, function()
-        return win.compact and "Full view restores the Recipe sender, trades and group tools."
-            or "Compact view hides the right column and keeps two Board posts. Your chat and work stay open."
+        return win.compact and "Full view brings back the whole Board posts and the Recipes, Trades and Group tabs."
+            or "Compact view hides the right column and keeps two Board posts under the list. Your chat and work stay open."
     end)
     win.mode:SetPoint("RIGHT", win.adEdit, "LEFT", -4, 0)
     local status = CreateFrame("Frame", nil, win)
@@ -1614,20 +1715,23 @@ local function Build()
     status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
     status:EnableMouse(true)
     win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    win.auto:SetPoint("TOPLEFT")
-    win.auto:SetPoint("TOPRIGHT")
-    win.privacy = status:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    win.privacy:SetPoint("BOTTOMLEFT")
-    win.privacy:SetPoint("BOTTOMRIGHT")
-    for _, line in ipairs({ win.auto, win.privacy }) do
-        line:SetJustifyH("CENTER")
-        if line.SetWordWrap then line:SetWordWrap(false) end
-    end
+    win.auto:SetPoint("LEFT")
+    win.auto:SetPoint("RIGHT", -8, 0)
+    win.auto:SetJustifyH("RIGHT")
+    if win.auto.SetWordWrap then win.auto:SetWordWrap(false) end
+    ns.Skin.Font(win.auto)
     Tip(status, "Trade and privacy", function()
-        return "Trade invites run only while working. Break pauses both. Change them in Settings > Automatic.\n"
-            .. "History saves Conversations per character. Trade requests are separate.\n"
-            .. "Crew text shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
-            .. "Post after an enchant in your group: " .. (ns.TradeSettings().shoutOnTrade == false and "off" or "on")
+        local function OnOff(v) return v and "|cff40ff40on|r" or "|cffaaaaaaoff|r" end
+        local st = ns.GphState and ns.GphState()
+        local invite, decline, blocked
+        if ns.TradeAutoState then invite, decline, blocked = ns.TradeAutoState() end
+        return "Auto-invite: " .. (blocked and "|cffff9955blocked by the game|r" or OnOff(invite))
+            .. "\nAuto-decline: " .. OnOff(decline)
+            .. "\nBoth run only while you're clocked in; a Break pauses them. Change them in Settings > Automatic.\n\n"
+            .. "History: " .. OnOff(Keeping()) .. ". Saves Conversations per character. Trade requests are separate.\n"
+            .. "Crew text: " .. (ns.CrewTalkSharing and ns.CrewTalkSharing() and (st and "paused while you're clocked in" or OnOff(true)) or OnOff(false))
+            .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
+            .. "Post after an enchant in your group: " .. OnOff(ns.TradeSettings().shoutOnTrade ~= false)
             .. ". Change shout-outs in Settings > Your messages."
     end)
 
@@ -1689,7 +1793,7 @@ local function Build()
 
     win.listArea = CreateFrame("Frame", nil, win)
     win.listArea:SetPoint("TOPLEFT", 8, -78)
-    win.listArea:SetPoint("BOTTOMLEFT", 8, 8 + BOARD_H + 16)   -- the Board sits under it
+    win.listArea:SetPoint("BOTTOMLEFT", 8, 24)
     win.listArea:SetWidth(LIST_W)
     win.listArea:EnableMouseWheel(true)
     win.listArea:SetScript("OnMouseWheel", ns.Safe(function(_, delta)
@@ -1702,11 +1806,13 @@ local function Build()
     win.more = win.listArea:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- above the solid background
     win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
 
-    -- The Board, always under the people list (DrawBoard fills it).
+    -- The Board (LayoutBoard places it, DrawBoard fills it).
     local board = CreateFrame("Frame", nil, win)
     win.board = board
-    board:SetPoint("TOPLEFT", win.listArea, "BOTTOMLEFT", 0, -16)
-    board:SetSize(LIST_W, BOARD_H)
+    board:SetScript("OnSizeChanged", ns.Safe(function()
+        board.drawn = nil
+        if win:IsShown() then DrawBoard() end
+    end))
     board:EnableMouse(true)
     local boardBg = ns.Skin.DarkBg(board)
     boardBg:SetVertexColor(0.08, 0.08, 0.10, 1)
@@ -1728,9 +1834,6 @@ local function Build()
     board.rows = {}
     for i = 1, BOARD_ROWS do
         local row = CreateFrame("Button", nil, board)
-        row:SetHeight(BOARD_ROW_H)
-        row:SetPoint("TOPLEFT", 0, -20 - (i - 1) * BOARD_ROW_H)
-        row:SetPoint("TOPRIGHT", 0, -20 - (i - 1) * BOARD_ROW_H)
         row.bg = row:CreateTexture(nil, "BACKGROUND")
         row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
         row.bg:SetAllPoints()
@@ -1740,7 +1843,6 @@ local function Build()
         -- them with every button). Someone who joined your group gets
         -- Trade where Ask would be.
         row.acts = {}
-        local prevA
         for _, a in ipairs({ { "ask", "Ask", 50 }, { "gotyou", "Got you", 56 } }) do
             local key0 = a[1]
             local b = Btn(row, a[2], a[3], 22, function()
@@ -1765,8 +1867,6 @@ local function Build()
                     if ok then ab:Enable() else ab:Disable() end
                 end
             end)
-            if prevA then b:SetPoint("RIGHT", prevA, "LEFT", -3, 0) else b:SetPoint("RIGHT", -3, 0) end
-            prevA = b
             b.key = key0
             if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
             Tip(b, nil, function()
@@ -1781,18 +1881,14 @@ local function Build()
             row.acts[#row.acts + 1] = b
         end
         row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        row.name:SetPoint("TOPLEFT", 4, -3)
         row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.age:SetPoint("TOPRIGHT", prevA, "TOPLEFT", -4, 6)
-        row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.text:SetPoint("BOTTOMLEFT", 4, 3)
-        row.text:SetPoint("RIGHT", prevA, "LEFT", -4, 0)
         for _, fs in ipairs({ row.name, row.text, row.age }) do
             fs:SetJustifyH("LEFT")
             if fs.SetWordWrap then fs:SetWordWrap(false) end
             ns.Skin.Font(fs)
         end
+        if row.text.SetJustifyV then row.text:SetJustifyV("TOP") end
         if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         row:SetScript("OnClick", ns.Safe(function(self, button)
             local p = self.post
@@ -1937,9 +2033,8 @@ local function Build()
 
     -- Right: header, buttons, the chat, the reply box.
     local right = CreateFrame("Frame", nil, win)
-    right:SetPoint("TOPLEFT", win.listArea, "TOPRIGHT", 8, 24)
-    right:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMLEFT", -10, 0)
-    win.right = right
+    win.right = right   -- ChatsSetCompact places it
+    right:SetScript("OnSizeChanged", ns.Safe(function() if win.buttons then SizeSteps() end end))
     win.title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     win.title:SetPoint("TOPLEFT", 2, 0)
     win.title:SetPoint("TOPRIGHT", -2, 0)
@@ -1962,15 +2057,38 @@ local function Build()
     win.restore:Hide()
     Tip(win.restore, "Restore", "Bring them back from the Archive into your main list.")
 
-    -- Buttons in fixed slots near the top (they never move).
+    -- The steps over the chat, the canned whispers over the reply box, all
+    -- in fixed slots (they never move).
     win.buttons = {}
-    local prevB
+    local prevStep, prevSay
     for _, def in ipairs(BUTTONS) do
-        local b = Btn(right, def.text, def.w, 24, function(self) RunButton(self) end)
+        local b = Btn(right, def.text, def.w or 110, def.step and 32 or 24, function(self) RunButton(self) end)
         b.def = def
         b:SetScript("PreClick", function(self, button) self.lastButton = button end)
-        if prevB then b:SetPoint("LEFT", prevB, "RIGHT", def.gap or 4, 0) else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
-        prevB = b
+        if def.step then
+            if prevStep then b:SetPoint("LEFT", prevStep, "RIGHT", STEP_GAP, 0)
+            else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
+            prevStep = b
+            -- The usual next step gets a gold wash and edge (DrawButtons).
+            b.lit = b:CreateTexture(nil, "ARTWORK", nil, 7)
+            b.lit:SetTexture("Interface\\Buttons\\WHITE8x8")
+            b.lit:SetVertexColor(1, 0.78, 0.2, 0.28)
+            b.lit:SetPoint("TOPLEFT", 1, -1)
+            b.lit:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.lit:Hide()
+            b.litEdge = b:CreateTexture(nil, "OVERLAY")
+            b.litEdge:SetTexture("Interface\\Buttons\\WHITE8x8")
+            b.litEdge:SetVertexColor(1, 0.82, 0, 1)
+            b.litEdge:SetHeight(2)
+            b.litEdge:SetPoint("BOTTOMLEFT", 1, 1)
+            b.litEdge:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.litEdge:Hide()
+        elseif def.right then
+            b:SetPoint("BOTTOMRIGHT", 0, 31)
+        else
+            if prevSay then b:SetPoint("LEFT", prevSay, "RIGHT", 4, 0) else b:SetPoint("BOTTOMLEFT", 0, 31) end
+            prevSay = b
+        end
         if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
         Tip(b, nil, function(self)
             if not selected or selected == PARTY then return nil end
@@ -2003,22 +2121,6 @@ local function Build()
         win.buttons[#win.buttons + 1] = b
     end
 
-    -- The channel stays visible even when Shout is disabled.
-    win.hints = CreateFrame("Frame", nil, right)
-    win.hints:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -1)
-    win.hints:SetSize(440, 14)
-    local shortcuts = win.hints:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    shortcuts:SetPoint("LEFT")
-    shortcuts:SetText("|cffb5becbNames: Ctrl-click invites, right-click for more|r")
-    shortcuts:SetWidth(282)
-    shortcuts:SetJustifyH("LEFT")
-    if shortcuts.SetWordWrap then shortcuts:SetWordWrap(false) end
-    win.channel = win.hints:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    win.channel:SetPoint("TOP", win.buttons[7], "BOTTOM", 0, -2)
-    local finish = win.hints:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    finish:SetPoint("TOP", win.buttons[8], "BOTTOMRIGHT", 2, -2)
-    finish:SetText("Finish")
-
     -- Reply box at the bottom.
     win.to = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     win.to:SetPoint("BOTTOMLEFT", 2, 7)
@@ -2046,8 +2148,8 @@ local function Build()
     local bg = right:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
     bg:SetVertexColor(0.08, 0.08, 0.10, 1)
-    bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -19)
-    bg:SetPoint("BOTTOMRIGHT", 0, 30)
+    bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -6)
+    bg:SetPoint("BOTTOMRIGHT", 0, 60)
     local smf = CreateFrame("ScrollingMessageFrame", nil, right)
     win.smf = smf
     smf:SetPoint("TOPLEFT", bg, "TOPLEFT", 6, -4)
@@ -2115,9 +2217,7 @@ local function Build()
         shownSig = nil
         Prune()
         -- The Recipe sender moves in, for whoever is picked here.
-        if not win.compact and ns.RecipeSenderEmbed then
-            ns.RecipeSenderEmbed(win.basketArea, selected)
-        end
+        EmbedSender()
         Refresh()
         if ns.GphRefreshWindow then ns.GphRefreshWindow() end   -- the floating timer steps aside
     end))
@@ -2144,8 +2244,8 @@ local function Build()
     -- Solid backgrounds, made after skinning (the skin strips the window's
     -- own textures) and on frames of their own, under everything else, so
     -- the game world never shows through.
-    local function Solid(r, g, b, place)
-        local fr = CreateFrame("Frame", nil, win)
+    local function Solid(r, g, b, place, parent)
+        local fr = CreateFrame("Frame", nil, parent or win)
         fr:SetFrameLevel(win:GetFrameLevel())
         place(fr)
         local t = fr:CreateTexture(nil, "BACKGROUND")
@@ -2165,17 +2265,37 @@ local function Build()
     end)
     win.smf:SetFrameLevel(win.chatBg:GetFrameLevel() + 1)
 
-    -- "Your group" at the bottom of the right column (filled by DrawGroup).
-    local ROW = 26
-    local box = Solid(0.09, 0.09, 0.11, function(fr)
+    -- Under the Board: the tabs and what they show. The Recipe sender sits
+    -- in win.senderHost (RecipeBasket.lua, ns.RecipeSenderEmbed).
+    win.panel = Solid(0.09, 0.09, 0.11, function(fr)
         fr:SetFrameLevel(win:GetFrameLevel() + 2)
         fr:SetPoint("BOTTOMLEFT", win.basketArea, "BOTTOMLEFT", 0, 0)
         fr:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMRIGHT", 0, 0)
-        fr:SetHeight(38 + GROUP_ROWS * (ROW + 2))
+        fr:SetHeight(PANEL_H)
     end)
-    win.group = box
-    box.maxH = 38 + GROUP_ROWS * (ROW + 2)
+    win.tabs = {}
+    local prevTab
+    for _, d in ipairs({
+        { "recipes", "Recipes", 78, "The Recipe sender: search part of a name, then Send whispers the links to whoever is picked." },
+        { "trades", "Trades", 72, "Every trade with whoever is picked: what you got, what you gave, and the recipes you sent." },
+        { "group", "Group", 78, "Who's in your group, with a Trade button each, plus Heads-up, Book and Leave. "
+            .. "Green: your group is big enough for a Heads-up." },
+    }) do
+        local b = Btn(win.panel, d[2], d[3], TAB_H, function() ns.ChatsShowTab(d[1]) end)
+        if prevTab then b:SetPoint("LEFT", prevTab, "RIGHT", 3, 0) else b:SetPoint("BOTTOMLEFT", win.panel, "TOPLEFT", 0, 3) end
+        prevTab = b
+        Tip(b, d[2], d[4])
+        win.tabs[d[1]] = b
+    end
+    win.senderHost = CreateFrame("Frame", nil, win.panel)
+    win.senderHost:SetAllPoints(win.panel)
+
+    -- The Group tab (filled by DrawGroup).
+    local ROW = 26
+    local box = CreateFrame("Frame", nil, win.panel)
+    box:SetAllPoints(win.panel)
     box:Hide()
+    win.group = box
     box.head = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     box.head:SetPoint("TOPLEFT", 6, -5)
     ns.Skin.Font(box.head)
@@ -2216,6 +2336,10 @@ local function Build()
     end)
     box.more = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     box.more:SetPoint("BOTTOMLEFT", 6, 4)
+    box.empty = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.empty:SetPoint("TOPLEFT", 6, -26)
+    box.empty:SetText("You're not in a group.")
+    ns.Skin.Font(box.empty)
     box.rows = {}
     for i = 1, GROUP_ROWS do
         local row = CreateFrame("Button", nil, box)
@@ -2275,16 +2399,12 @@ local function Build()
         box.rows[i] = row
     end
 
-    -- "Trades" between the Recipe sender and Your group (DrawHistory places
-    -- and fills it).
-    local hist = Solid(0.09, 0.09, 0.11, function(fr)
-        fr:SetFrameLevel(win:GetFrameLevel() + 2)
-        fr:SetPoint("TOPLEFT", win.basketArea, "TOPLEFT", 0, -200)
-        fr:SetPoint("TOPRIGHT", win.basketArea, "TOPRIGHT", 0, -200)
-        fr:SetHeight(100)
-    end)
+    -- The Trades tab (filled by DrawHistory).
+    local hist = CreateFrame("Frame", nil, win.panel)
+    hist:SetAllPoints(win.panel)
     win.hist = hist
     hist:Hide()
+    win.tabFrames = { recipes = win.senderHost, trades = hist, group = box }
     hist.head = hist:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     hist.head:SetPoint("TOPLEFT", 6, -5)
     hist.total = hist:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2473,6 +2593,7 @@ function ns.ShowChats()
         Place(_G.PoogeyToolsFrame)
         win:Show()
     end
+    if win.Raise then win:Raise() end   -- never left behind another window
 end
 
 function ns.HideChats()
@@ -2516,6 +2637,9 @@ local function FindPerson(typed)
     if n == 1 then return same end
     return typed:sub(1, 1):upper() .. typed:sub(2)
 end
+
+-- /poogey trade Name, /ptrade Name (Trade.lua).
+function ns.OpenConversationTyped(typed) ns.OpenConversation(FindPerson(typed), false) end
 
 ns.AddCommand("chats", "[name|min] open the Conversations window (on a player, if you name one); min shrinks it to a small bar or brings it back", function(arg)
     arg = strtrim(arg or "")

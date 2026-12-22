@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612210558
+ns.BUILD = 202612220605
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -433,7 +433,7 @@ local defaultCommand
 -- tab or button already does. They all still work; /poogey help all lists
 -- them.
 local HIDDEN = {
-    ty = true, disenchant = true, kb = true, trade = true, work = true, brb = true, gph = true, show = true,
+    ty = true, disenchant = true, kb = true, work = true, brb = true, gph = true, show = true,
     debug = true, errors = true, tradelog = true, windows = true, version = true,
     adforget = true, aliases = true, cdclear = true, cdbox = true, rescan = true, pcsync = true, delete = true,
     unlink = true, sync = true, resetwindows = true, star = true, watch = true, unwatch = true, unblock = true,
@@ -507,7 +507,7 @@ SLASH_POOGEYTOOLS3 = "/alts"   -- old AltLedger command, kept as a shortcut
 SlashCmdList["POOGEYTOOLS"] = function(msg)
     msg = strtrim(msg or "")
     local cmd, rest = msg:match("^(%S*)%s*(.-)$")
-    cmd = (cmd or ""):lower()
+    cmd = (cmd or ""):lower():gsub("^/+", "")   -- "/pt /trade" works like "/pt trade"
     if cmd == "" then cmd = defaultCommand or "help" end
     local entry = commands[cmd]
     if entry then

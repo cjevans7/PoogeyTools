@@ -161,15 +161,15 @@ characters in, or straight away from your other account once linked.
     `/poogey trade` opens it too. There is no Trade tab: the settings are on
     the **Settings** tab and the ad editor is its **Trade ad** view (the
     **Settings** and **Edit ad** buttons in Conversations open them).
-  - **Compact** hides the Recipe sender, trade history and group tools, leaving
-    two quick-reply Board posts. **See all** still opens the full list.
-    **Full** restores the right side and five posts. Each layout remembers
+  - **Compact** hides the right side (Recipes, Trades and Group), leaving
+    two quick-reply Board posts under the list. **See all** still opens the full list.
+    **Full** restores the right side with the whole posts. Each layout remembers
     its size. **Pick recipes to send...** and `/poogey recipe` bring back Full.
-  - The top bar shows what will happen on clock-in, when Trade's automatic
-    invites and declines are paused, and if the game blocked auto-invites.
-    **History** shows the account's Conversations setting. **Crew text**
-    shows the recruiting text setting, paused while clocked in. Hover for details.
-  - **Board** (the box under the Conversations list) lists posts from any chat channel you're in (Trade,
+  - The top bar has one short status: **Auto on** (or just Auto-invite or
+    Auto-decline), **On break**, **Off the clock**, or a warning if the game
+    blocked auto-invites. **Crew text on** shows while recruiting whispers are
+    being shared. Hover it for all of it, whisper history included.
+  - **Board** (top right of Conversations) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
     after 15 minutes. While you're clocked in, anyone
@@ -214,26 +214,29 @@ characters in, or straight away from your other account once linked.
     thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Break**, **Post ad**, and on the right
     **Compact** or **Full**, **Edit ad** and **Settings**. Clocking in opens this window and clocking
-    out closes it, so it is your main trade window. **Your group** (bottom
-    right, while grouped) lists your party with their status and a
+    out closes it, so it is your main trade window. The **Group** tab
+    (bottom right) lists your party with their status and a
     **Trade** button each. The middle shows the conversation with times
-    and their Board post in grey. The buttons **Trade**, **Got you**,
-    **Ask**, **Cru**, **Mats+tip** and **Tip** stay in fixed spots.
+    and their Board post in grey. Four big buttons over it are the steps of
+    a sale: **Got you**, **Trade**, **Shout** and **Thanks**. The one that
+    usually comes next is lit gold; none of them ever move. Over the reply
+    box are your other whispers: **Ask**, **Crusader price**, **Mats + tip**
+    and **Tip reminder**, with **Poor** apart at the right.
     **Trade** works on anyone standing near you, in your group or not: for
     someone outside it, your click also targets them, once their
     full name is known (otherwise target them first). Not in combat.
-    **Shout** shows its destination underneath, Party or Raid.
+    **Shout** says where it goes: party or raid.
     **Thanks** and **Poor** finish a customer. Hover for details, including
     whether finishing will also post a shout-out. Type a reply and press Enter. /commands
     work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
     except ones the game blocks for addons (casting, targeting, using items).
-    In Full view, check **To** in the **Recipe sender** on the right.
+    In Full view, check **To** on the **Recipes** tab on the right.
     Selecting a conversation sets the recipient. **Party** sends to your group
-    (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown under the list: the newest
-    posts, each with its own **Got you** and **Ask** button (someone who
+    (or **Your party** in its To: list; raid chat in a raid). The **Board** is always shown at the top right: the newest
+    posts, up to two lines of each (as many as fit), with their own **Got you** and **Ask** button (someone who
     joined your group gets **Trade** instead of Ask; Ctrl-click or
     right-click a post to invite them). A
-    **Trades with ...** box on the right lists your trades with whoever you
+    **Trades** tab under the Board lists your trades with whoever you
     picked, one block per job: trades less than 10 minutes apart (mats, the
     enchant, the tip) count as one. Each block starts with the time, the
     gold and how many mats came in, then each enchant with the item it went
@@ -298,13 +301,13 @@ characters in, or straight away from your other account once linked.
     item ("crusader or fiery") counts as one job. The enchant popup and mats
     panel mark what you already gave them with **(done)**.
   - **Right-click** any name (the list, a Board post, Your group, the
-    chat) for what the buttons above the chat don't cover: Trade, Invite,
+    chat) for what the buttons around the chat don't cover: Trade, Invite,
     Send recipes (right away), Pick recipes to send... (the Recipe sender),
     Enchanting link, Thanks, Poor, Reopen (a finished request), Block
     (Board posts), Remove, and Remove from group when you lead. Only what
     applies to that person is listed; hover an item to see exactly what it
     does. Escape or a click anywhere else closes the menu.
-  - **Poor** (button above the chat, or the right-click menu) is for buyers who didn't tip: it whispers your
+  - **Poor** (button over the reply box, or the right-click menu) is for buyers who didn't tip: it whispers your
     no-tip message ("All good, broke days happen to the best of us. GL!" by
     default; change it on the Settings tab, or blank it to hide it) instead
     of the thank-you, then takes them off Requests. It still shows after a
@@ -371,7 +374,7 @@ characters in, or straight away from your other account once linked.
     link and the recipe links (recipe links are shared across the
     account); they refresh every time you open it. A recipe with no link
     saved yet is sent as its mats in plain text.
-  - **Recipe sender** (built into the right side of Conversations): a panel
+  - **Recipe sender** (the **Recipes** tab in Conversations): a panel
     for sending recipes to anyone. Search and stack
     the recipes first, then pick who gets them in **To:**: type part of a
     name and pick from people on Requests, the Board and in your party, or
@@ -534,8 +537,8 @@ characters in, or straight away from your other account once linked.
     or decline in the game's own popup; nothing is answered for you.
   - A sound plays for new posts and whispers, and the tab and floating
     window show how many are new.
-  - **Your group** (bottom right of Conversations, while you're in a
-    group): everyone in your group with class icon, name, level, their
+  - **Your group** (the **Group** tab in Conversations; the tab shows how
+    many you are, green when Heads-up is on offer): everyone in your group with class icon, name, level, their
     Requests status and a **Trade** button each; offline members are greyed
     out. Click a name to open their chat, right-click for the menu (Remove
     from group when you lead, asks first). Members keep their spot in the
@@ -1247,7 +1250,7 @@ characters in, or straight away from your other account once linked.
   line shows the settings for history, automatic crew membership and sharing
   recruiting text.
   - **Your messages:** what each button whispers, one row per button in the
-    order they sit in Conversations (Got you, Ask, Mats + tip, Cru, Tip,
+    this order (Got you, Ask, Mats + tip, Crusader price, Tip,
     Thanks, Thanks for regulars, Poor, Heads-up, Shout-out). Hover a name for what it
     does and what a blank box means. Press Enter (or click away) to save;
     Escape puts back what was saved.
@@ -1506,7 +1509,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey in` | Clock in and open Conversations, your trade window |
 | `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out (same as the Clock in button) |
-| `/poogey trade` | Open Conversations, your trade window (same as `/poogey chats`) |
+| `/ptrade [name]` (or `/poogey trade`) | Bring up Conversations, your trade window (on that player, if you name one). Never closes it |
 | `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
@@ -1755,6 +1758,8 @@ has new ones; it never deletes anything from BugSack.
   changes, so if another window pushes the trade window aside, the popup
   catches up at the next change. Beside Conversations it jumps back
   next to it when you let go after moving or resizing that window.
+- On the **Recipes** tab, a long search list or a full basket hangs a bit below
+  the Conversations window while it's open. Low on the screen it lists fewer matches.
 - Mats counts are your bags only, not the bank. An item the game hasn't
   loaded yet may be counted by name (marked `*`) and can read 0. Mats and
   the helper's suggestions rely on English recipe names too.

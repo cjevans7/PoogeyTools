@@ -1521,7 +1521,7 @@ local function SendReady()
     return true
 end
 
--- For Conversations' "Your group" box (Chats.lua): the heads-up button.
+-- For Conversations' Group tab (Chats.lua): the heads-up button.
 -- ns.TradeReady() -> shown, tooltip; ns.TradeSendReady() posts it (a click).
 function ns.TradeReady()
     local last = ""
@@ -1545,7 +1545,7 @@ local function ReadyRoster()
     end
     if readyNudged or not Working() or ReadyMessage() == "" then return end
     readyNudged = true
-    ns.Print("your group has " .. n .. " now: press |cff40ff40Heads-up|r in Conversations' Your group box "
+    ns.Print("your group has " .. n .. " now: press |cff40ff40Heads-up|r on Conversations' Group tab "
         .. "(or /poogey ready) to tell them to get their mats ready.")
 end
 ns.On("GROUP_ROSTER_UPDATE", ReadyRoster)
@@ -1824,6 +1824,7 @@ function OpenRecipePicker(name, from)
     if type(name) ~= "string" or name == "" or ns.API.IsSecret(name) then return end
     if ns.ChatsSetCompact and ns.ChatsShown and ns.ChatsShown() then
         ns.ChatsSetCompact(false)
+        if ns.ChatsShowTab then ns.ChatsShowTab("recipes") end
     end
     if ns.OpenRecipeBasket then
         GameTooltip:Hide()
@@ -2271,7 +2272,7 @@ end
 
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
--- Mats+tip, Tip), so the menu only lists the rest.
+-- Mats + tip, Tip reminder), so the menu only lists the rest.
 local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "poor", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
@@ -2773,9 +2774,19 @@ ns.AddCommand("out", "clock out and close Conversations", function()
     end
     if ns.HideChats then ns.HideChats() end
 end)
-ns.AddCommand("trade", "same as /poogey chats", function()
+-- Always brings it up (never closes it): from the bar, or from behind
+-- another window. /ptrade does the same without a subcommand.
+local function TradeCommand(arg)
+    arg = strtrim(arg or "")
     ns.ShowTrade()
-end)
+    if arg ~= "" and ns.OpenConversationTyped then ns.OpenConversationTyped(arg) end
+end
+ns.AddCommand("trade", "[name] bring up Conversations, your trade window (on a player, if you name one); /ptrade does the same", TradeCommand)
+SLASH_POOGEYTOOLSTRADE1 = "/ptrade"
+SlashCmdList["POOGEYTOOLSTRADE"] = function(msg)
+    local ok, err, stack = ns.Call(TradeCommand, msg)
+    if not ok then ns.ReportError(err, stack) end
+end
 ns.AddCommand("ready", "post your party heads-up (get your mats ready) to party chat", function()
     if SendReady() then ns.Print("heads-up sent to your group.") end
 end)
@@ -2803,6 +2814,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
 end)
 ns.AddCommand("recipe", "[name] open Conversations on a player (or your target), with the Recipe sender", function(arg)
     if ns.ChatsSetCompact then ns.ChatsSetCompact(false) end
+    if ns.ChatsShowTab then ns.ChatsShowTab("recipes") end
     local name = strtrim(arg or "")
     if name == "" and UnitExists and UnitExists("target") and UnitIsPlayer("target")
         and not UnitIsUnit("target", "player") then

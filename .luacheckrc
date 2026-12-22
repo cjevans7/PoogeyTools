@@ -13,6 +13,7 @@ exclude_files = { ".claude/**", ".git/**" }
 globals = {
     "PoogeyToolsDB",
     "SLASH_POOGEYTOOLS1", "SLASH_POOGEYTOOLS2", "SLASH_POOGEYTOOLS3",
+    "SLASH_POOGEYTOOLSTRADE1",
     "SlashCmdList",
     "StaticPopupDialogs",
     "UISpecialFrames",

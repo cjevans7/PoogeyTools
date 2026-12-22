@@ -298,9 +298,9 @@ local function Build(parent)
     Note("What each button whispers. Press Enter to save. Hover a name for details.")
     Row("Got you", "Whispered straight away when you click Got you. Blank: Got you only opens a whisper to them.", "reply")
     Row("Ask", "Whispered when you click Ask, to find out what enchant they want. Blank = Ask sends nothing.", "ask")
-    Row("Mats + tip", "Your price line, whispered by Mats+tip when they ask what it costs. Blank = none.", "price")
-    Row("Cru", "Your Crusader price, whispered by Cru or /poogey cru. Blank = none.", "crusader")
-    Row("Tip", "A friendly tip nudge, whispered by Tip in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
+    Row("Mats + tip", "Your price line, whispered by Mats + tip when they ask what it costs. Blank = none.", "price")
+    Row("Crusader price", "Whispered by Crusader price in Conversations, Cru elsewhere, or /poogey cru. Blank = none.", "crusader")
+    Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Thanks (regulars)", "Whispered instead of Thanks from a customer's 2nd visit. {n} becomes their visit number. Blank = use Thanks.", "regThanks")
     Row("Poor", "Your no-tip line, whispered by Poor instead of the thank-you. Blank = none, and hides Poor.", "noTip")
@@ -443,7 +443,7 @@ local function Build(parent)
     Heading("Conversations")
     Check("Compact Conversations", function() return G().chatsCompact == true end,
         function(v) if ns.ChatsSetCompact then ns.ChatsSetCompact(v) end end,
-        "Hide the Recipe sender, trades and group tools. Show two Board posts. Press Full in Conversations to restore them.")
+        "Hides the right side (Recipes, Trades and Group) and keeps two Board posts under the list. Press Full in Conversations to bring it back.")
     Note("History covers this account. Turning it off erases only this character's saved Conversations and Archive.")
     Check("Keep whisper history on this account",
         function() return ns.ChatsKeeping and ns.ChatsKeeping() or false end,
