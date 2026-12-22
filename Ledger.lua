@@ -226,20 +226,6 @@ local function Gold(c)
 end
 ns.LedgerGold = Gold
 
--- One side as text: "4g 50s, 2x Large Brilliant Shard, enchant Crusader".
-local function Side(side, sign)
-    if type(side) ~= "table" then return nil end
-    local bits = {}
-    if Num(side.gold) > 0 then bits[#bits + 1] = (sign or "") .. Gold(Num(side.gold)) end
-    for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
-        if type(it) == "string" then bits[#bits + 1] = it end
-    end
-    if type(side.enchant) == "string" then
-        bits[#bits + 1] = "enchant " .. side.enchant .. (type(side.on) == "string" and (" on " .. side.on) or "")
-    end
-    return #bits > 0 and table.concat(bits, ", ") or nil, bits
-end
-
 -- Is this the same person, however the name came: "Name", "Name-Last",
 -- "Name Last" (any case)? Two different last names are two people; a name
 -- without one matches on the first name alone.
@@ -269,54 +255,24 @@ function ns.LedgerForget(name)
     end
 end
 
--- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
--- one-line total ("2 trades · +9g · 5 items · 2 enchants"), or nil.
+-- For the Trades tab (Chats.lua): everything with `name`, oldest first, each
+-- { t = time, recipes = "Crusader, ..." } or { t = time, raw = the entry }.
 function ns.LedgerFor(name)
+    local out = {}
     local led = Ledger(false)
-    if not led or type(name) ~= "string" then return {}, nil end
-    local list = {}
+    if not led or type(name) ~= "string" then return out end
     for key, l in pairs(led) do
         if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
             for _, e in ipairs(l) do
-                if type(e) == "table" then list[#list + 1] = e end
+                if type(e) == "table" then
+                    out[#out + 1] = e.recipes and { t = Num(e.t), recipes = tostring(e.recipes) }
+                        or { t = Num(e.t), raw = e }
+                end
             end
         end
     end
-    if #list == 0 then return {}, nil end
-    table.sort(list, function(a, b) return Num(a.t) < Num(b.t) end)
-    local out, trades, gotGold, gaveGold, enchants, items, recipes = {}, 0, 0, 0, 0, 0, 0
-    for _, e in ipairs(list) do
-        if type(e) == "table" then
-            if e.recipes then
-                recipes = recipes + 1
-                out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes), recipes = tostring(e.recipes) }
-            else
-                trades = trades + 1
-                local got, gotList = Side(e.got, "|cff40ff40+|r")   -- money in: green +
-                local gave, gaveList = Side(e.gave, "|cffff5050-|r")   -- money out: red -
-                if type(e.got) == "table" then
-                    gotGold = gotGold + Num(e.got.gold)
-                    items = items + (type(e.got.items) == "table" and #e.got.items or 0)
-                end
-                if type(e.gave) == "table" then
-                    gaveGold = gaveGold + Num(e.gave.gold)
-                    if e.gave.enchant then enchants = enchants + 1 end
-                end
-                out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
-                    .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave,
-                    gotList = gotList, gaveList = gaveList, raw = e }
-            end
-        end
-    end
-    -- One short line: "2 trades · +3g · 5 items · 1 enchant · 1 recipe".
-    local bits, Plural = {}, function(n, word) return n .. " " .. word .. (n > 1 and "s" or "") end
-    if trades > 0 then bits[#bits + 1] = Plural(trades, "trade") end
-    if gotGold > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(gotGold) end
-    if gaveGold > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gaveGold) end
-    if items > 0 then bits[#bits + 1] = Plural(items, "item") end
-    if enchants > 0 then bits[#bits + 1] = Plural(enchants, "enchant") end
-    if recipes > 0 then bits[#bits + 1] = Plural(recipes, "recipe") .. " sent" end
-    return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
+    table.sort(out, function(a, b) return a.t < b.t end)
+    return out
 end
 
 -- For the party shout-out (Trade.lua): the enchants you put on `name`'s

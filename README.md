@@ -237,22 +237,23 @@ characters in, or straight away from your other account once linked.
     joined your group gets **Trade** instead of Ask; Ctrl-click or
     right-click a post to invite them). A
     **Trades** tab under the Board lists your trades with whoever you
-    picked, one block per job: trades less than 10 minutes apart (mats, the
-    enchant, the tip) count as one. Each block starts with the time, the
-    gold and how many mats came in, then each enchant with the item it went
-    on in smaller text under it, then the mats one per line (**Got**), then
-    **Used on enchants**: what the enchants you cast during those trades
-    cost, from that recipe's reagents (only once your Enchanting window has
-    been opened on this PC, so the addon knows them; enchants it couldn't
-    tie to a cast don't count). Right under **Got**, in yellow, **Left
-    over**: their mats your enchants didn't use and you didn't hand back
-    (also "6 of theirs left over" in the block's top line), or "All their
-    mats used: nothing left over". It's only worked out when every enchant
-    in that job recorded its mats; otherwise it says it can't tell. Under
-    Used, **Beyond what they brought** lists mats the enchants needed past
-    what they gave you (yours); a thin line
-    separates jobs, and recipes you sent are a small grey note. Above it, a
-    one-line total (trades, gold, items, enchants). Kept per character (the
+    picked, one card per job, newest first: trades less than 10 minutes
+    apart (mats, the enchant, the tip) count as one. A card shows when it
+    was and the gold (**+5g** you got, **-1g** you paid), each enchant with
+    the item it went on, then what **They gave**, each mat once with its
+    icon. The word beside **They gave** is the short answer: **all used**,
+    **3 left over** (theirs: not used by your enchants, not handed back) or
+    **nothing left over** (you gave the spares back). A mat only gets a note
+    of its own when it matters: **2 left over**, **1 of yours** (the
+    enchant needed more than they gave) or **2 given back**. Mats that were
+    all yours are under **Your mats** (or theirs from more than 10 minutes
+    earlier: that's another card), other things you handed over under
+    **You gave**, and recipes you sent are a small grey note. Hover any item
+    for its tooltip and the numbers. What was used comes from the recipes
+    you cast (only once your Enchanting window has been opened on this PC,
+    so the addon knows them); when an enchant didn't record its mats it says
+    it can't tell what's left. With several paid jobs the gold **in all** is
+    at the top. Scroll with the mouse wheel. Kept per character (the
     last 24 trades each; past a year, the last 5).
     It shows that exact person only: two customers who share a first name stay apart.
     While you're clocked in, Escape minimizes the window to its small bar
