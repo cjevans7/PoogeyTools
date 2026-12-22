@@ -21,6 +21,8 @@
 --     hand, swaps the last person's guesses for the new person's, and
 --     clears the "sent" marks, so a half-sent stack can go to the next
 --     buyer (a fully sent basket has already emptied itself).
+--   * Shows what each recipe's mats cost to buy, and the whole basket's
+--     (ns.EnchantCost, TradeMats.lua). Only you see that: it's never sent.
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -61,6 +63,62 @@ end
 
 local function Has(r)
     for _, it in ipairs(items) do if it.r == r then return it end end
+end
+
+-- Mats prices. Short, to fit a basket row: "34g", "3g 40s", "40s", "35c".
+local function Coins(c)
+    local G, S = "|cffffd700g|r", "|cffc7c7cfs|r"
+    if c < 100 then return math.max(1, math.floor(c + 0.5)) .. "|cffeda55fc|r" end
+    if c >= 100000 then return math.floor(c / 10000 + 0.5) .. G end
+    local s = math.floor(c / 100 + 0.5)
+    local g = math.floor(s / 100)
+    s = s % 100
+    if g == 0 then return s .. S end
+    return g .. G .. (s > 0 and (" " .. s .. S) or "")
+end
+
+-- A cost as shown: "+" when some of it has no price; nil when none has.
+local function CostText(cost)
+    if not cost or cost.total <= 0 then return nil end
+    return Coins(cost.total) .. ((cost.missing > 0 or cost.unknown > 0) and "+" or "")
+end
+
+local function CostOf(recipes)
+    return ns.EnchantCost and #recipes > 0 and ns.EnchantCost(recipes) or nil
+end
+
+local function AllRecipes()
+    local out = {}
+    for i, it in ipairs(items) do out[i] = it.r end
+    return out
+end
+
+-- The tooltip's lines for a cost: every mat, then where the prices are from.
+local function CostLines(cost)
+    if not cost then return "" end
+    if #cost.lines == 0 then
+        return "\n|cff999999Mats not known yet: open your Enchanting window once.|r"
+    end
+    local t = "\n\n|cffffd100Mats to buy:|r " .. (CostText(cost) or "|cff999999no price|r")
+    for _, l in ipairs(cost.lines) do
+        t = t .. "\n  " .. l.n .. "x " .. l.name .. "  "
+            .. (l.cost and Coins(l.cost) or "|cffff9933no price|r")
+            .. (l.from == "vendor" and " |cff999999(vendor)|r" or "")
+            .. (l.from == "auc" and " |cff999999(Auctionator)|r" or "")
+            .. (l.listed and (" |cffff9933(only " .. l.listed .. " for sale)|r") or "")
+    end
+    if cost.unknown > 0 then
+        t = t .. "\n|cffff9933" .. cost.unknown .. " more with mats not known yet: open your Enchanting window once.|r"
+    end
+    if cost.journal then
+        t = t .. "\n" .. (cost.stale and "|cffff9933" or "|cff999999") .. "Prices: Crafter's Journal scan"
+            .. (cost.age and (", " .. ns.TimeAgo(time() - cost.age)) or "") .. (cost.stale and " (old: scan again)" or "") .. "|r"
+    end
+    if cost.auc then t = t .. "\n|cff999999Prices: Auctionator's last scan.|r" end
+    if cost.total <= 0 then
+        t = t .. "\n|cff999999Prices need an auction house scan with Crafter's Journal or Auctionator.|r"
+    end
+    return t .. "\n|cff999999Doesn't count mats in your bags or theirs.|r"
 end
 
 local function Unsent()
@@ -242,6 +300,8 @@ local function Send()
     if #rest == 0 then
         -- Picking them again won't put back what they just got.
         lastTo, lastSent = target, {}
+        local cost = CostText(CostOf(AllRecipes()))
+        if cost then text = text .. " Mats" .. (#items > 1 and (" for all " .. #items) or "") .. ": " .. cost .. "." end
         for _, it in ipairs(items) do lastSent[it.r] = true end
         items = {}
         -- ...and forgets who it was for: To: is empty for the next one.
@@ -306,6 +366,7 @@ local function FillPeople()
     for i, b in ipairs(f.rows) do
         local p = list[i]
         b.recipe, b.person = nil, p
+        b.cost:SetText("")
         if p then
             local text
             if p.party then
@@ -336,6 +397,7 @@ local function FillResults()
     for i, b in ipairs(f.rows) do
         local r = names[i]
         b.recipe, b.person = r, nil
+        b.cost:SetText(r and CostText(CostOf({ r })) or "")
         if r then
             local mark = Has(r) and "  |cff40ff40(in basket)|r" or ""
             b.text:SetText((i == 1 and "|cffffd100" or "|cffffffff") .. Label(r) .. "|r  |cff999999"
@@ -363,7 +425,8 @@ function Draw()
             end
             c.text:SetText(Label(it.r))
             c.text:SetTextColor(r, g, b)
-            c.mark:SetText(it.sent and "|cff40ff40sent|r" or "|cffff5050x|r")
+            local cost = not it.sent and CostText(CostOf({ it.r }))
+            c.mark:SetText(it.sent and "|cff40ff40sent|r" or ((cost and (cost .. "  ") or "") .. "|cffff5050x|r"))
             c:Show()
         else
             c:Hide()
@@ -686,6 +749,17 @@ local function Build()
     end)
     f.clear = clear
     Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept until they're all sent, even after /reload.")
+    -- The header shows the whole basket's mats cost; hover it for the list.
+    local headHit = CreateFrame("Frame", nil, f)
+    f.headHit = headHit
+    headHit:SetPoint("TOPLEFT", f.basketHead, "TOPLEFT")
+    headHit:SetPoint("BOTTOMLEFT", f.basketHead, "BOTTOMLEFT")
+    headHit:EnableMouse(true)
+    Tip(headHit, function()
+        if #items == 0 then return nil end
+        return "What the mats for the whole basket cost to buy. Only you see this. Bought together, the cheapest ones "
+            .. "run out sooner, so it can be more than the recipes added up." .. CostLines(CostOf(AllRecipes()))
+    end)
     f.empty = Small("Empty: search below, or Shift-click a recipe.", true)
     f.chips = {}
     for i = 1, MAX_ITEMS do
@@ -715,7 +789,7 @@ local function Build()
                 t = t .. "\n|cffff9933No link saved: goes as its mats in plain text.|r"
             end
             if it.guess then t = t .. "\n|cff999999Spotted in what they wrote.|r" end
-            return t .. "\nClick to take it out of the basket (sends nothing)."
+            return t .. "\nClick to take it out of the basket (sends nothing)." .. CostLines(CostOf({ it.r }))
         end)
         c:Hide()
         f.chips[i] = c
@@ -767,7 +841,10 @@ local function Build()
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", 6, 0)
-        b.text:SetPoint("RIGHT", -6, 0)
+        b.cost = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.cost:SetPoint("RIGHT", -6, 0)
+        ns.Skin.Font(b.cost)
+        b.text:SetPoint("RIGHT", b.cost, "LEFT", -4, 0)
         b.text:SetJustifyH("LEFT")
         if b.text.SetWordWrap then b.text:SetWordWrap(false) end
         ns.Skin.Font(b.text)
@@ -787,7 +864,7 @@ local function Build()
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
-            return self.recipe .. "\nClick to add it to the basket (sends nothing yet)."
+            return self.recipe .. "\nClick to add it to the basket (sends nothing yet)." .. CostLines(CostOf({ self.recipe }))
         end)
         b:Hide()
         f.rows[i] = b
@@ -858,7 +935,12 @@ local function Build()
 
         -- Basket
         y = y - 4
-        f.basketHead:SetText(#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
+        local cost = CostText(CostOf(AllRecipes()))
+        f.basketHead:SetText((#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
+            .. (cost and ("   |cffffffffMats " .. cost .. "|r") or ""))
+        -- Only as wide as its text: the rest stays background you can drag.
+        f.headHit:SetWidth(math.max(f.basketHead:GetStringWidth() or 0, 1))
+        f.headHit:SetShown(#items > 0)
         f.clear:ClearAllPoints()
         f.clear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y + 1)
         if #items > 0 then f.clear:Enable() else f.clear:Disable() end
@@ -909,6 +991,13 @@ local function Build()
     end)
     f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
 end
+
+-- New mats or prices: redraws it if it's on screen (not while you're
+-- picking a person, so the list can't change under a click).
+function ns.RecipeSenderRefresh()
+    if f and f:IsShown() and not picking then Draw() end
+end
+ns.On("AUCTION_HOUSE_CLOSED", ns.RecipeSenderRefresh)   -- maybe after a scan
 
 -- Shift-clicking a recipe in your Enchanting book while the search box has
 -- the cursor adds it (QuickChat.lua tells us about the click).

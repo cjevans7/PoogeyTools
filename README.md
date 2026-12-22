@@ -417,6 +417,12 @@ characters in, or straight away from your other account once linked.
     posts with those words are tagged by themselves. Taking a wrong guess
     out forgets the name behind it. `/poogey aliases` lists the learned
     names; `/poogey aliases clear` forgets them (or `clear <name>` one).
+    **Mats cost:** every recipe in the search list and the basket shows what
+    its mats cost to buy (as of the last scan), and the basket's header shows the total.
+    Hover one for each mat's price and how old the scan is. Prices come from
+    the Crafter's Journal addon's auction house scan (or a vendor, when
+    that's cheaper), else from Auctionator's. "12g+" means a mat has no price
+    or a recipe's mats aren't known yet, so it costs more than that. Only you see it; it's never put in a whisper.
   - **Enchant tags:** rows show what the player asked for, e.g.
     `Crusader, Boots Stam +1` (hover for the full list). Tags come from
     their Board post and from every whisper they send you (never from yours),
@@ -1723,6 +1729,12 @@ has new ones; it never deletes anything from BugSack.
   as its mats in plain text (`/poogey debug` > mats line shows which
   link calls exist). Send recipes sends one whisper; recipes that don't
   fit in it are named in chat so you can send them from the Recipe sender.
+- Mats costs in the Recipe sender need the Crafter's Journal or Auctionator
+  addon and an auction house scan, and your Enchanting window opened once.
+  They don't count mats you or the buyer already have. Crafter's Journal has
+  no official way for other addons to read its prices, so an update of it can
+  make them go missing (then Auctionator's are used; `/poogey debug` > mats
+  line says what was found).
 - Number search in the Recipe sender reads each recipe's effect text from your
   Enchanting window, or from its saved recipe link when the window gives
   none (the first search of a session does that). Common enchants

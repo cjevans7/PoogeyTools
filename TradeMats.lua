@@ -54,6 +54,7 @@ local function Refresh()
         if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- no-op when hidden
         UpdatePanel()
         UpdatePopup()
+        if ns.RecipeSenderRefresh then ns.RecipeSenderRefresh() end   -- mats costs
     end))
 end
 
@@ -1405,6 +1406,120 @@ function ns.EnchantReagents(recipe)
     return #out > 0 and out or nil
 end
 
+---------------------------------------------------------------------------
+-- What an enchant's mats cost to buy (the Recipe sender shows it, to you
+-- only). Prices come from the Crafter's Journal addon's last auction house
+-- scan, else Auctionator's. Crafter's Journal has no official way to ask,
+-- so this reads its internals: everything is checked and pcall'd, and if
+-- it changes the price just falls back or goes missing.
+---------------------------------------------------------------------------
+do
+    local function Price(v)
+        v = not api.IsSecret(v) and tonumber(v) or nil
+        if v and v > 0 and v < math.huge then return v end
+        return nil
+    end
+
+    -- Its scan for your auction house. Looked up once per frame: a redraw
+    -- prices up to 16 recipes.
+    local seenAt, journal, scan, age, stale
+    local function Journal()
+        if seenAt == GetTime() then return end
+        seenAt = GetTime()
+        journal, scan, age, stale = _G["CraftersJournal"], nil, nil, nil
+        if type(journal) ~= "table" then journal = nil; return end
+        if type(journal.ScanFreshness) ~= "function" then return end
+        local ok, s, a, old = pcall(journal.ScanFreshness, journal)
+        if ok and type(s) == "table" and type(s.items) == "table" then
+            scan, age, stale = s, tonumber(a), old == true
+        end
+    end
+
+    -- Copper for n of an item, where from ("vendor", "journal", "auc"), and
+    -- how many are for sale when that's fewer than n.
+    local function BuyCost(id, n)
+        Journal()
+        local calc = journal and journal.Calc
+        if type(calc) == "table" and type(calc.AutoCost) == "function" then
+            -- The cheaper of a vendor and the auction house, climbing from
+            -- the cheapest listing up.
+            local ok, cost, from = pcall(calc.AutoCost, id, n, scan, 0)
+            cost = ok and Price(cost)
+            if cost and from == "vendor" then return cost, "vendor" end
+            if cost then
+                local e = scan and scan.items[id]
+                local listed = type(e) == "table" and Price(e.quantity)
+                return cost, "journal", listed and listed < n and listed or nil
+            end
+        end
+        local each = scan and type(scan.items[id]) == "table" and Price(scan.items[id].minUnit)
+        if each then return each * n, "journal" end
+        each = ns.AHPrice and Price(ns.AHPrice(nil, id))
+        if each then return each * n, "auc" end
+        return nil
+    end
+
+    -- A mat saved without its item id: the same mat in another recipe has it.
+    local function IdFor(name)
+        for _, list in pairs(Mats()) do
+            if type(list) == "table" then
+                for _, r in ipairs(list) do
+                    if type(r) == "table" and r.name == name and tonumber(r.id) then return tonumber(r.id) end
+                end
+            end
+        end
+        return nil
+    end
+
+    -- For a list of recipes, one cast each, with shared mats bought
+    -- together: { total = copper (0 when nothing has a price), missing =
+    -- mats without a price, unknown = recipes whose mats aren't saved,
+    -- lines = { { name, n, cost, from, listed } }, journal/auc = true when
+    -- a price came from there, age (seconds) and stale of the journal's scan }.
+    function ns.EnchantCost(recipes)
+        local out = { total = 0, missing = 0, unknown = 0, lines = {} }
+        if not ns.db then return out end
+        local byMat = {}
+        for _, recipe in ipairs(recipes) do
+            local list = MatsFor(recipe)
+            if not list then out.unknown = out.unknown + 1 end
+            for _, r in ipairs(list or {}) do
+                if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+                    local id = tonumber(r.id) or IdFor(r.name)
+                    local key = id or r.name
+                    local line = byMat[key]
+                    if not line then
+                        line = { name = r.name, id = id, n = 0 }
+                        byMat[key] = line
+                        out.lines[#out.lines + 1] = line
+                    end
+                    line.n = line.n + (tonumber(r.count) or 1)
+                end
+            end
+        end
+        for _, line in ipairs(out.lines) do
+            if line.id then line.cost, line.from, line.listed = BuyCost(line.id, line.n) end
+            if line.cost then
+                out.total = out.total + line.cost
+                if line.from ~= "vendor" then out[line.from] = true end
+            else
+                out.missing = out.missing + 1
+            end
+        end
+        if out.journal then out.age, out.stale = age, stale end
+        return out
+    end
+
+    -- For /poogey debug.
+    function ns.EnchantCostDebug()
+        Journal()
+        if not journal then return "Crafter's Journal: not loaded" end
+        local calc = journal.Calc
+        return "Crafter's Journal: " .. (scan and ("scan " .. math.floor((age or 0) / 60) .. " min old") or "no scan found")
+            .. ((type(calc) == "table" and type(calc.AutoCost) == "function") and "" or ", its calculator is missing")
+    end
+end
+
 -- /poogey debug line.
 function ns.MatsDebugInfo()
     local n = 0
@@ -1430,4 +1545,5 @@ function ns.MatsDebugInfo()
         .. ", tradeskill " .. Scan(api.TradeSkillReagents)
         .. "; C_TradeSkillUI GetRecipeSchematic=" .. Has("GetRecipeSchematic")
         .. " GetRecipeNumReagents=" .. Has("GetRecipeNumReagents")
+        .. "; " .. ns.EnchantCostDebug()
 end
