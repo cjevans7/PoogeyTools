@@ -593,8 +593,15 @@ local function Build()
     -- Solid (not see-through), with a thin edge, so it reads cleanly on
     -- top of the Enchanting book or anything else you drag it over.
     local winBg = ns.Skin.DarkBg(f)
-    if winBg then winBg:SetVertexColor(ns.Skin.Color("window")) end
-    f.edges = ns.Skin.Edge(f, "popEdge")
+    winBg:SetVertexColor(ns.Skin.Color("window"))
+    -- Docked in Conversations it blends into the tab panel (dark, its thin
+    -- line, no bottom line); on its own it stands out over other windows.
+    local edges = ns.Skin.Edge(f, "popEdge")
+    f.Docked = function(docked)
+        winBg:SetVertexColor(ns.Skin.Color(docked and "panel" or "window"))
+        for _, t in ipairs(edges) do t:SetVertexColor(ns.Skin.Color(docked and "edge" or "popEdge")) end
+        edges[2]:SetShown(not docked)
+    end
     f:Hide()
     -- Not closed by Escape: it stays until you close it (X or Recipes).
     -- Escape in its boxes just lets go of the keyboard.
@@ -1137,7 +1144,7 @@ function ns.RecipeSenderEmbed(area, name)
     f:SetFrameLevel(area:GetFrameLevel() + 5)
     f:SetClampedToScreen(false)   -- or it would slide up over the tabs while a list is open
     if f.close then f.close:Hide() end
-    for _, t in ipairs(f.edges) do t:Hide() end   -- the tab panel has its own
+    f.Docked(true)
     ns.OpenRecipeBasket(name, area, true)
 end
 
@@ -1150,7 +1157,7 @@ function ns.RecipeSenderRelease()
     f:SetFrameStrata("FULLSCREEN")
     f:SetClampedToScreen(true)
     if f.close then f.close:Show() end
-    for _, t in ipairs(f.edges) do t:Show() end
+    f.Docked(false)
     f.anchor, f.from = nil, nil
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
 end
