@@ -1,13 +1,14 @@
 -- PoogeyTools: the raid crew screens on the Raid Builder tab (also ships in Poogey Raid)
 -- Adds, on top of the Raid Builder tab's Find people list (Group.lua):
---   * a header: view switch Setup | Find people | Whispers | Loot, and the crew
+--   * a header: Whispers | Loot, then the smaller Find people | Raid groups, and the crew
 --     line (green = connected, amber "Name +" = in your group with the addon
 --     but not in your saved crew: click to add);
 --   * the raid strip while a plan is on (raid, time, leader, count, role
 --     counters, whose turn to post the ad, Post ad);
---   * Whispers: everyone the crew talked to, one merged conversation per
---     player, crew message chips and a reply box;
---   * Setup ("roster" in the code): the raid groups, who's coming / maybe / in the raid / declined, came-with,
+--   * Whispers (what it opens on): everyone the crew talked to with their
+--     answer, one merged conversation per player, crew message chips, a reply
+--     box, Copy names, and in a wide window the LFG posts beside it;
+--   * Raid groups ("roster" in the code): the raid groups, who's coming / maybe / in the raid / declined, came-with,
 --     the plan card and the shared messages card;
 --   * Loot: reserves, drops, rolls and history (RaidLoot.lua, RaidLootUI.lua).
 -- Data comes from Crew.lua, CrewTalk.lua and RaidPlan.lua. Every whisper,
@@ -29,11 +30,13 @@ local GROUP_COLORS = { { 0.95, 0.6, 0.2 }, { 0.4, 0.7, 1 }, { 0.8, 0.45, 1 }, { 
 
 local outer, find
 local head, strip, talkView, rosterView, lootView
-local view, firstView = "find", false
+local view, firstView = "talk", false
+local POSTS_W = 330        -- the posts beside Whispers...
+local WIDE = 1000          -- ...from this window width on
 local selected            -- the player open in Whispers
 local drafts = {}         -- unsent replies stay with their recipient
 local linkFrom            -- "Came with...": waiting for the second player
-local EditShared          -- (kind) open Ad / Offer / Ask to join for editing on Roster; set in BuildRoster
+local EditShared          -- (kind) open Ad / Offer / Ask to join for editing on Raid groups; set in BuildRoster
 local lastClick = {}
 local sentAt = {}         -- player key -> GetTime() an invite went out (the slot says Sent for a while)
 local dirty, drawnSig = 0, nil
@@ -243,7 +246,7 @@ local function Archive(name)
     lastClick.archive = GetTime()
     local on = not ns.RaidArchived(name)
     ns.RaidArchive(Short(name), on)
-    -- Archiving the conversation you have open closes it: the next one opens.
+    -- Archiving the conversation you have open closes it.
     if on and selected and Key(selected) == Key(name) then selected = nil end
 end
 
@@ -403,10 +406,10 @@ local function OpenMenu(name, owner, extra)
     end
     Line()
     if planOn then
-        Add("Came with...", "Then click the player they came with on Setup. Both get the same coloured bar.", function()
+        Add("Came with...", "Then click the player they came with on Raid groups. Both get the same coloured bar.", function()
             linkFrom = who
             view = "roster"
-            ns.Print("click the player " .. who .. " came with on Setup (right-click cancels).")
+            ns.Print("click the player " .. who .. " came with on Raid groups (right-click cancels).")
         end)
         if e and e.with then
             Add("Unlink", "They didn't come with " .. table.concat(e.with, ", ") .. " after all.", function() ns.RaidUnlink(who) end)
@@ -429,11 +432,11 @@ local function OpenMenu(name, owner, extra)
         local ok, why = ns.RaidLookupClass(who)
         ns.Print(ok and ("looking up " .. who .. " with /who...") or why)
     end)
-    Add("Note...", "Write a short note on them. It shows on their row on Setup, on this PC only.", function()
+    Add("Note...", "Write a short note on them. It shows on their row on Raid groups, on this PC only.", function()
         if StaticPopup_Show then StaticPopup_Show("POOGEYTOOLS_RAID_NOTE", who, nil, who) end
     end, ns.RaidPlayerNote and ns.RaidPlayerNote(who) ~= nil)
     Line()
-    -- On Setup the slot has its own Invite button (and Ctrl-click): no line for it here.
+    -- On Raid groups the slot has its own Invite button (and Ctrl-click): no line for it here.
     if not extra and not e and not ns.API.InGroupWith(name) then
         Add("Invite", "Invite them to your group (one click, one invite).", function() Invite(who) end)
     end
@@ -441,7 +444,7 @@ local function OpenMenu(name, owner, extra)
     Add(archived and "Restore" or "Archive", archived and "Bring them back to everyone's lists."
         or "Hide them from your whole crew's lists. A whisper from them brings them back.", function() Archive(who) end)
     if status then
-        Add("Remove from the plan", e.inGroup and "Clears their mark and the role you set, for your whole crew. They stay on Setup while they're in your group."
+        Add("Remove from the plan", e.inGroup and "Clears their mark and the role you set, for your whole crew. They stay on Raid groups while they're in your group."
             or "Takes them off the plan, for your whole crew.",
             function() ns.RaidMark(who, nil) end)
     end
@@ -577,15 +580,16 @@ local function BuildHead()
     head:SetHeight(HEAD_H)
     head.tabs = {}
     local x = 4
-    for _, t in ipairs({ { "roster", "Setup", "The raid plan: what you need, the raid groups and who is coming, the ad and the whisper wording." },
-        { "find", "Find people", "Posts from LookingForGroup and other channels, and whispers that look like LFG." },
-        { "talk", "Whispers", "Everyone who whispered you about the raid and every player your crew talked to. "
+    for _, t in ipairs({ { "talk", "Whispers", 96, "Everyone you or your crew asked, and everyone who whispered you about the raid. "
             .. "A green number means whispers you haven't opened yet." },
-        { "loot", "Loot", "Reserves, drops and rolls for the raid plan, and who got what in past raids." } }) do
+        { "loot", "Loot", 60, "Reserves, drops and rolls for the raid plan, and who got what in past raids." },
+        { "find", "Find people", 84, "All posts from LookingForGroup and other channels, and whispers that look like LFG. "
+            .. "Also for 5-player dungeon groups. In a wide window the newest posts show beside Whispers too." },
+        { "roster", "Raid groups", 84, "The raid plan: the raid groups, Move raid and Invite all, what you need, the ad and the whisper wording." } }) do
         if t[1] ~= "loot" or ns.BuildRaidLoot then
-            local b = Button(head, t[2], 84, function() SetView(t[1]) end, t[3])
+            local b = Button(head, t[2], t[3], function() SetView(t[1]) end, t[4])
             b:SetPoint("TOPLEFT", x, -2)
-            x = x + 86
+            x = x + t[3] + (t[1] == "loot" and 14 or 2)
             head.tabs[t[1]] = b
         end
     end
@@ -749,7 +753,7 @@ local function BuildStrip()
             .. prog.coming .. " more coming, " .. prog.maybe .. " maybe, " .. prog.declined .. " can't.",
             "Led by " .. ns.RaidNameColored(prog.lead or p.by or "?") .. "." }
         if type(p.note) == "string" and p.note ~= "" then lines[#lines + 1] = "Note: " .. p.note end
-        lines[#lines + 1] = "|cff999999The bar is bright for who's in and pale for who's coming. Change the raid, time and note on Setup.|r"
+        lines[#lines + 1] = "|cff999999The bar is bright for who's in and pale for who's coming. Change the raid, time and note on Raid groups.|r"
         return lines
     end)
     strip.rolesHit = CreateFrame("Frame", nil, strip)
@@ -757,8 +761,8 @@ local function BuildStrip()
     strip.rolesHit:SetSize(204, 34)
     strip.rolesHit:EnableMouse(true)
     Tip(strip.rolesHit, { "Roles", "In your group plus everyone marked coming, against what the crew wants "
-        .. "(type new numbers under Want on Setup, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
-        "Amber means short, green means full. Click a role letter on Setup to correct it for the crew." })
+        .. "(type new numbers under Want on Raid groups, or " .. (ns.RAID_CMD or "/poogey raid") .. " slots 3 5 12).",
+        "Amber means short, green means full. Click a role letter on Raid groups to correct it for the crew." })
     strip.post = Button(strip, "Post ad", 110, function(self)
         -- Words still in the Starts, HR or Note box count for this post.
         if rosterView and rosterView.plan then
@@ -794,7 +798,7 @@ local function BuildStrip()
             lines[#lines + 1] = "|cffffa000" .. (info.by or "A crew mate") .. " posted it " .. Age(info.at) .. ". The first click only warns.|r"
         end
         lines[#lines + 1] = ns.RaidGuest(ns.RaidPlan()) and "Posts the suggested ad once. Only saved crew can edit it."
-            or "Posts once per click. Change the words on Setup."
+            or "Posts once per click. Change the words on Raid groups."
         lines[#lines + 1] = "|cff999999The grey line by the button says when the ad was last posted, and by whom.|r"
         return lines
     end, nil, BIG)
@@ -871,13 +875,13 @@ local function BuildTalk()
     listBg:SetVertexColor(1, 1, 1, 0.03)
     listBg:SetPoint("TOPLEFT", 0, 0)
     listBg:SetPoint("BOTTOMLEFT", 0, 0)
-    listBg:SetWidth(220)
+    v.listBg = listBg
     local scroll = CreateFrame("ScrollFrame", "PoogeyToolsRaidPeopleScroll", v, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 0, -28)
-    scroll:SetPoint("BOTTOMLEFT", 0, 30)
-    scroll:SetWidth(196)
+    scroll:SetPoint("TOPLEFT", 0, -52)
+    scroll:SetPoint("BOTTOMLEFT", 0, 34)
+    v.scroll, v.held, v.show = scroll, {}, "all"
     v.list = CreateFrame("Frame", nil, scroll)
-    v.list:SetSize(196, 1)
+    v.list:SetSize(1, 1)
     scroll:SetScrollChild(v.list)
     ns.Skin.Scroll(scroll)
     -- Start a conversation with anyone: type a name, press Enter.
@@ -900,19 +904,34 @@ local function BuildTalk()
     Tip(v.to, { "Whisper someone", "Type a player's first and last name (the game needs both) and press Enter to open a conversation with them here. "
         .. "Nothing is sent until you type a message or click one of the message buttons." })
     v.empty = Label(v)
-    v.empty:SetPoint("TOPLEFT", 8, -36)
+    v.empty:SetPoint("TOPLEFT", 8, -60)
     v.empty:SetWidth(182)
     if v.empty.SetWordWrap then v.empty:SetWordWrap(true) end
     v.empty:SetTextColor(0.6, 0.6, 0.6)
-    v.archBtn = Button(v, "", 210, function() v.showArch = not v.showArch end,
-        "Players your crew archived (Alt-click). Click to show them; Alt-click one to bring it back.")
-    v.archBtn:SetPoint("BOTTOMLEFT", 5, 4)
+    v.filters = {}
+    local fx = 5
+    for _, f in ipairs({ { "all", "Everyone", 68, "Everyone you or your crew asked, and everyone who whispered you." },
+        { "yes", "Coming", 82, "Only players who are coming or already in the raid." },
+        { "wait", "Waiting", 60, "Only players with no answer yet: nobody wrote back, or nobody marked them Coming, Maybe or Can't." } }) do
+        local b = Button(v, f[2], f[3], function() v.show, v.held = f[1], {} end, f[4])
+        b:SetPoint("TOPLEFT", fx, -28)
+        fx = fx + f[3] + 2
+        v.filters[f[1]] = b
+    end
+    v.copy = Button(v, "Copy names", 130, function() ns.RaidCopyNames() end, { "Copy names",
+        "Everyone who is coming or in the raid, as a list to paste into Discord or anywhere else. "
+            .. "Gold means there are names you haven't copied yet." }, nil, BIG)
+    v.copy:SetPoint("BOTTOMLEFT", 4, 4)
+    v.archBtn = Button(v, "", 80, function() v.showArch, v.held = not v.showArch, {} end,
+        "Players your crew archived (Alt-click). Click to show them; Alt-click one to bring it back.", nil, BIG)
+    v.archBtn:SetPoint("LEFT", v.copy, "RIGHT", 4, 0)
+    v.pick = Label(v, "GameFontDisable")
 
     -- Right: header, conversation, chips, reply.
     local right = CreateFrame("Frame", nil, v)
-    right:SetPoint("TOPLEFT", 226, 0)
-    right:SetPoint("BOTTOMRIGHT", -4, 0)
     v.right = right
+    v.pick:SetPoint("CENTER", right)
+    v.pick:SetText("Click someone on the left to read and reply.")
     v.title = Label(right, "GameFontNormal")
     -- Role and class under the name: read from their whispers when they
     -- say, otherwise yours to pick.
@@ -1024,7 +1043,7 @@ local function BuildTalk()
             local m = self.msg
             if not m or not selected then return end
             if mouse == "RightButton" then
-                -- Change the wording: raid messages on Roster, crew messages right here.
+                -- Change the wording: raid messages on Raid groups, crew messages right here.
                 if m.kind then
                     EditShared(m.kind)
                 else
@@ -1216,7 +1235,7 @@ local function BuildTalk()
             "Marks them Coming on the raid plan with that role, for your whole crew, and notes they came with the player "
                 .. "you're talking to (who is marked Coming too, if not on the plan yet). One click, one player. Nothing is whispered and nobody is invited." })
         grp.add:SetPoint("LEFT", grp.classBtn, "RIGHT", 6, 0)
-        grp.close = Button(grp, "Close", 60, function() grp:Hide() end, "Close this. Everyone you added stays on the plan (right-click them on Setup to take one off).")
+        grp.close = Button(grp, "Close", 60, function() grp:Hide() end, "Close this. Everyone you added stays on the plan (right-click them on Raid groups to take one off).")
         grp.close:SetPoint("BOTTOMRIGHT", -8, 6)
         grp.done = Label(grp)
         grp.done:SetPoint("BOTTOMLEFT", 8, 10)
@@ -1278,22 +1297,65 @@ local function People()
     return out
 end
 
+local PERSON_H = 41
+
+-- The newest line with this player, yours or a crew mate's: text, "i"/"o", time.
+local function LastLine(name)
+    local best
+    local test = ns.RaidTestChats and ns.RaidTestChats[Key(name)]
+    for _, lines in ipairs({ ns.RaidInboxLines and ns.RaidInboxLines(name) or {}, ns.CrewTalk and ns.CrewTalk(name) or {},
+        test and test.lines or {} }) do
+        local l = lines[#lines]
+        if l and (not best or l.at >= best.at) then best = l end
+    end
+    if not best then return nil end
+    return (best.text or ""):gsub("|", "||"), best.dir, best.at
+end
+
+-- What they said, for the right side of their row: word, colour, and which
+-- filter they're under ("yes", "no" or "wait"). Marks on the plan come first.
+local function Answer(p, mark, dir)
+    if mark and STATUS_WORD[mark.status] then
+        local st = mark.status
+        return STATUS_WORD[st], STATUS_COLOR[st], (st == "coming" or st == "ingroup") and "yes" or "no"
+    end
+    -- With a plan on, only the plan says who's coming: someone taken off it
+    -- (or who left the raid) isn't, whatever they once answered.
+    if not (ns.RaidPlan and ns.RaidPlan()) then
+        if ns.API.InGroupWith(p.name) then return STATUS_WORD.ingroup, STATUS_COLOR.ingroup, "yes" end
+        if p.status == "said yes" then return "Coming", STATUS_COLOR.coming, "yes" end
+    end
+    if p.status == "said no" then return "Can't", STATUS_COLOR.declined, "no" end
+    if p.status == "invited" then return "Invited", STATUS_COLOR.coming, "wait" end
+    if dir == "i" or p.status == "answered" or p.status == "said yes" or p.status == "joined" then
+        return (p.by or p.status) and "Wrote back" or "Whispered you", "66ccff", "wait"
+    end
+    return p.fresh and "" or "No answer", "999999", "wait"
+end
+
 local function PersonRow(i)
     local v = talkView
     local b = CreateFrame("Button", nil, v.list)
-    b:SetSize(192, 34)
-    b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 35)
+    b:SetHeight(PERSON_H - 1)
+    b:SetPoint("TOPLEFT", 2, -2 - (i - 1) * PERSON_H)
+    b:SetPoint("RIGHT", v.list, "RIGHT", -2, 0)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
     b.bg:SetAllPoints()
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.name = Label(b, "GameFontHighlight")
-    b.name:SetPoint("TOPLEFT", 4, -4)
+    b.name:SetPoint("TOPLEFT", 4, -5)
+    b.answer = Label(b)
+    b.answer:SetPoint("TOPRIGHT", -4, -6)
+    b.answer:SetJustifyH("RIGHT")
+    b.name:SetPoint("RIGHT", b.answer, "LEFT", -4, 0)
     b.sub = Label(b)
-    b.sub:SetPoint("BOTTOMLEFT", 4, 4)
-    b.name:SetWidth(184)
-    b.sub:SetWidth(184)
+    b.sub:SetPoint("BOTTOMLEFT", 4, 5)
+    b.asked = Label(b)
+    b.asked:SetPoint("BOTTOMRIGHT", -4, 5)
+    b.asked:SetJustifyH("RIGHT")
+    b.sub:SetPoint("RIGHT", b.asked, "LEFT", -6, 0)
     b:SetScript("OnClick", ns.Safe(function(self, mouse)
         if not self.who then return end
         if mouse == "RightButton" then OpenMenu(self.who, self) return end
@@ -1311,6 +1373,7 @@ local function PersonRow(i)
         if not self.who then return nil end
         local lines = { ns.RaidNameColored(self.who) }
         for _, l in ipairs(ns.CrewLines and ns.CrewLines(self.who) or {}) do lines[#lines + 1] = l end
+        if self.last then lines[#lines + 1] = "Last: \"" .. self.last .. "\"" end
         lines[#lines + 1] = "|cff999999Click: open. Ctrl-click: invite. Alt-click: archive. Right-click for more.|r"
         return lines
     end)
@@ -1318,24 +1381,215 @@ local function PersonRow(i)
     return b
 end
 
+local function TalkHover()
+    return view == "talk" and talkView.scroll:IsVisible() and talkView.scroll:IsMouseOver() and true or false
+end
+
+---------------------------------------------------------------------------
+-- Copy names: everyone coming, selected in a box to copy with Ctrl+C (an
+-- addon can't put text on the clipboard itself).
+---------------------------------------------------------------------------
+do
+    local box
+    local KEEP_NAMES = 12 * 3600   -- with no raid plan, a copied name is new again after this
+
+    -- The names copied for this raid plan: key -> when. A new plan starts empty.
+    local function Copied()
+        local st = ns.CrewStore and ns.CrewStore()
+        if type(st) ~= "table" then return {} end
+        local p = ns.RaidPlan and ns.RaidPlan()
+        local id = p and tostring(p.id) or "none"
+        local c = st.copied
+        if type(c) ~= "table" or c.id ~= id or type(c.names) ~= "table" then
+            c = { id = id, names = {} }
+            st.copied = c
+        end
+        if not p then
+            for k, at in pairs(c.names) do
+                if type(at) ~= "number" or time() - at > KEEP_NAMES then c.names[k] = nil end
+            end
+        end
+        return c.names
+    end
+
+    -- Everyone coming or in the raid (not you, not archived), by name, and
+    -- how many of them you haven't copied yet.
+    function ns.RaidNamesToCopy()
+        local out, fresh, copied, seen = {}, 0, Copied(), {}
+        local function add(name, role, class)
+            local k = Key(name)
+            if not k or seen[k] or IsMe(name) or (ns.RaidArchived and ns.RaidArchived(name)) then return end
+            seen[k] = true
+            local new = not copied[k]
+            if new then fresh = fresh + 1 end
+            out[#out + 1] = { key = k, name = ns.RaidFullName(name), new = new,
+                role = role or (ns.RaidInboxRole and (ns.RaidInboxRole(name))) or nil, class = class or ns.RaidClassOf(name) }
+        end
+        if ns.RaidPlan and ns.RaidPlan() then
+            for _, e in ipairs(ns.RaidRoster()) do
+                if e.status == "coming" or e.status == "ingroup" then add(e.name, e.role, e.class) end
+            end
+        else
+            for _, p in ipairs(People()) do
+                if p.status == "said yes" or ns.API.InGroupWith(p.name) then add(p.name) end
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out, fresh
+    end
+
+    local function Fill()
+        local list, fresh = ns.RaidNamesToCopy()
+        if box.newOnly and fresh == 0 then box.newOnly = false end
+        local lines, keys = {}, {}
+        for _, e in ipairs(list) do
+            if e.new or not box.newOnly then
+                local extra = {}
+                if box.detail then
+                    if e.role then extra[1] = ({ tank = "Tank", heal = "Healer", dps = "DPS" })[e.role] end
+                    for _, c in ipairs(ns.RAID_CLASSES or {}) do
+                        if c.token == e.class then extra[#extra + 1] = c.name end
+                    end
+                end
+                lines[#lines + 1] = e.name .. (#extra > 0 and (" - " .. table.concat(extra, " ")) or "")
+                keys[#keys + 1] = e.key
+            end
+        end
+        box.keys, box.text = keys, table.concat(lines, "\n")
+        box.onlyNew:SetText("New (" .. fresh .. ")")
+        box.onlyNew:SetEnabled(fresh > 0)
+        box.everyone:SetText("Everyone (" .. #list .. ")")
+        ns.Skin.SetSelected(box.onlyNew, box.newOnly)
+        ns.Skin.SetSelected(box.everyone, not box.newOnly)
+        ns.Skin.SetSelected(box.plain, not box.detail)
+        ns.Skin.SetSelected(box.full, box.detail)
+        box.done:SetEnabled(#keys > 0)
+        box.hint:SetText(#keys > 0 and "Already selected. Press Ctrl+C, then paste it where you want."
+            or "Nobody is coming yet. Mark someone Coming first.")
+        box.edit:SetText(box.text)
+        box.edit:SetFocus()
+        box.edit:HighlightText()
+    end
+
+    local function BuildBox()
+        box = CreateFrame("Frame", "PoogeyToolsCopyNames", UIParent)
+        box:SetSize(340, 380)
+        box:SetFrameStrata("FULLSCREEN_DIALOG")   -- the main window is DIALOG: this goes over it
+        box:SetClampedToScreen(true)
+        box:EnableMouse(true)
+        local solid = box:CreateTexture(nil, "BACKGROUND")
+        solid:SetTexture("Interface\\Buttons\\WHITE8x8")
+        solid:SetVertexColor(0.04, 0.04, 0.06, 1)
+        solid:SetAllPoints()
+        local edge = box:CreateTexture(nil, "BACKGROUND", nil, -8)
+        edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+        edge:SetVertexColor(1, 0.82, 0, 0.55)
+        edge:SetPoint("TOPLEFT", -1, 1)
+        edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        box.title = Label(box, "GameFontNormal")
+        box.title:SetPoint("TOPLEFT", 12, -10)
+        box.title:SetText("Copy names")
+        box.hint = Label(box)
+        box.hint:SetPoint("TOPLEFT", 12, -28)
+        box.hint:SetPoint("RIGHT", -12, 0)
+        box.onlyNew = Button(box, "New", 100, function() box.newOnly = true Fill() end, "Only the names you haven't copied yet for this raid.")
+        box.onlyNew:SetPoint("TOPLEFT", 12, -48)
+        box.everyone = Button(box, "Everyone", 110, function() box.newOnly = false Fill() end, "Everyone who is coming or in the raid.")
+        box.everyone:SetPoint("LEFT", box.onlyNew, "RIGHT", 4, 0)
+        box.plain = Button(box, "Names only", 100, function() box.detail = false Fill() end, "One name on each line.")
+        box.plain:SetPoint("TOPLEFT", 12, -72)
+        box.full = Button(box, "With role and class", 140, function() box.detail = true Fill() end,
+            "Adds their role and class after the name, when the addon knows them.")
+        box.full:SetPoint("LEFT", box.plain, "RIGHT", 4, 0)
+        local scroll = CreateFrame("ScrollFrame", "PoogeyToolsCopyNamesScroll", box, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 14, -100)
+        scroll:SetPoint("BOTTOMRIGHT", -32, 44)
+        ns.Skin.Scroll(scroll)
+        local edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject(ChatFontNormal)
+        edit:SetWidth(290)
+        edit:SetScript("OnEscapePressed", function() box:Hide() end)
+        edit:SetScript("OnTextChanged", function(self, user)   -- a stray key must not change the list
+            if user then
+                self:SetText(box.text or "")
+                self:HighlightText()
+            end
+        end)
+        edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+        scroll:SetScrollChild(edit)
+        box.edit = edit
+        box.done = Button(box, "Done, copied", 120, function()
+            local copied = Copied()
+            for _, k in ipairs(box.keys or {}) do copied[k] = time() end
+            box:Hide()
+        end, "Closes this and remembers these names as copied, so next time New shows only who said yes since.", nil, BIG)
+        box.done:SetPoint("BOTTOMRIGHT", -10, 10)
+        box.close = Button(box, "Close", 70, function() box:Hide() end, "Close without marking anyone as copied.", nil, BIG)
+        box.close:SetPoint("RIGHT", box.done, "LEFT", -4, 0)
+        box:Hide()
+        if UISpecialFrames then table.insert(UISpecialFrames, "PoogeyToolsCopyNames") end
+    end
+
+    function ns.RaidCopyNames()
+        if not box then BuildBox() end
+        if box:IsShown() then box:Hide() return end
+        box:ClearAllPoints()
+        box:SetPoint("CENTER", outer or UIParent, "CENTER")
+        box.newOnly = true
+        box:Show()
+        if box.Raise then box:Raise() end
+        Fill()
+    end
+
+    function ns.RaidCopyNamesHide() if box then box:Hide() end end
+end
+
 local function DrawTalk()
     local v = talkView
     -- Looking at a conversation reads it (the tab's count follows on the next tick).
     if selected and ns.RaidInboxSeen and ns.RaidInboxSeen(selected) then Changed() end
+    -- A wider list when there's room: the last words fit beside who asked.
+    local listW = (v:GetWidth() or 0) >= 700 and 300 or 220
+    if v.listW ~= listW then
+        v.listW = listW
+        v.listBg:SetWidth(listW)
+        v.scroll:SetWidth(listW - 24)
+        v.list:SetWidth(listW - 24)
+        v.to:SetWidth(listW - 18)
+        v.empty:SetWidth(listW - 38)
+        v.right:ClearAllPoints()
+        v.right:SetPoint("TOPLEFT", listW + 6, 0)
+        v.right:SetPoint("BOTTOMRIGHT", -4, 0)
+    end
     local all = People()
+    local roster = ns.RaidRoster and ns.RaidRoster() or {}
+    local markOf = {}
+    for _, e in ipairs(roster) do markOf[Key(e.name) or ""] = e end
+    -- On the plan with no whispers here: still on the list. Raid members you
+    -- never whispered only show under Coming, or a full raid buries the rest.
+    local talked = {}
+    for _, p in ipairs(all) do talked[Key(p.name)] = true end
+    for _, e in ipairs(roster) do
+        if not talked[Key(e.name) or ""] and not e.me and not IsMe(e.name) and (e.status ~= "ingroup" or v.show == "yes") then
+            all[#all + 1] = { name = e.name, at = e.at, by = e.by }
+        end
+    end
     local list, arch = {}, 0
     local found = false
     for _, p in ipairs(all) do
         local a = ns.RaidArchived and ns.RaidArchived(p.name)
         if a then arch = arch + 1 end
         local open = selected and Key(p.name) == Key(selected)
+        p.last, p.dir = LastLine(p.name)
+        p.word, p.color, p.kind = Answer(p, markOf[Key(p.name)], p.dir)
         -- The conversation you have open is always in the list, archived or not.
-        if not a or v.showArch or open then list[#list + 1] = p end
+        if open or ((not a or v.showArch) and (v.show == "all" or v.show == p.kind)) then list[#list + 1] = p end
         if open then found = true end
     end
     -- A conversation you just opened by name has no lines yet: show it on top.
     if selected and not found then table.insert(list, 1, { name = selected, at = nil, fresh = true }) end
-    local roster = ns.RaidRoster and ns.RaidRoster() or {}
     local roleBy = {}
     for _, e in ipairs(roster) do
         if e.role and Key(e.name) then roleBy[Key(e.name)] = e.role end
@@ -1351,38 +1605,50 @@ local function DrawTalk()
         if off == role then off = nil end
         return ROLE_LETTER[role] .. (off and ("|cff999999/" .. ({ tank = "t", heal = "h", dps = "d" })[off] .. "|r") or ""), role, off
     end
+    -- Rows stay put while the mouse is over them (Group.lua's ns.HoldOrder).
+    list = ns.HoldOrder(v.held, list, function(p) return Key(p.name) end, TalkHover())
     local n = #list
-    v.list:SetHeight(math.max(1, n * 35 + 2))
+    v.list:SetHeight(math.max(1, n * PERSON_H + 2))
     for i = 1, n do
         local b = v.people[i] or PersonRow(i)
         local p = list[i]
-        b.who = p.name
-        local new = tonumber(p.new) or 0
-        local prole = RoleText(p.name)
-        b.name:SetText(ns.RaidNameColored(p.name) .. (prole and (" " .. prole) or ""))   -- unread shows as the green "2 new" underneath
-        local archived = ns.RaidArchived and ns.RaidArchived(p.name)
-        b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
-            .. "|cff999999" .. (archived and "archived, " or "") .. (p.by and (p.by .. ", ") or "") .. Age(p.at)
-            .. (p.status and p.status ~= "whispered" and (": " .. p.status) or "") .. "|r"))
-        if selected and Key(selected) == Key(p.name) then
-            b.bg:SetVertexColor(0.45, 0.5, 1, 0.25)
-        else
-            b.bg:SetVertexColor(1, 1, 1, i % 2 == 0 and 0.03 or 0)
+        b:SetShown(p and true or false)
+        b.who = p and p.name or nil
+        if p then
+            local new = tonumber(p.new) or 0
+            local prole = RoleText(p.name)
+            if p.fresh then p.word, p.color = Answer(p, markOf[Key(p.name)]) end
+            b.name:SetText(ns.RaidNameColored(p.name) .. (prole and (" " .. prole) or ""))
+            b.answer:SetText("|cff" .. p.color .. p.word .. "|r")
+            b.last = p.last
+            local archived = ns.RaidArchived and ns.RaidArchived(p.name)
+            local fromYou = p.dir == "o" and "" or "|cffffffff"
+            b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
+                .. (archived and "|cff999999archived|r " or "")
+                .. (p.last and (fromYou ~= "" and (fromYou .. p.last .. "|r") or ("|cff999999" .. p.last .. "|r")) or "")))
+            b.asked:SetText(p.fresh and "" or ("|cff999999" .. (p.by or "") .. (p.by and p.at and ", " or "") .. Age(p.at) .. "|r"))
+            if selected and Key(selected) == Key(p.name) then
+                b.bg:SetVertexColor(0.45, 0.5, 1, 0.25)
+            else
+                b.bg:SetVertexColor(1, 1, 1, i % 2 == 0 and 0.03 or 0)
+            end
         end
-        b:Show()
     end
     for i = n + 1, #v.people do v.people[i]:Hide() v.people[i].who = nil end
+    for k, b in pairs(v.filters) do ns.Skin.SetSelected(b, v.show == k) end
+    local names, fresh = ns.RaidNamesToCopy()
+    v.filters.yes:SetText("Coming (" .. #names .. ")")
+    v.copy:SetText(fresh > 0 and ("|cffffd100Copy names (" .. fresh .. " new)|r") or "Copy names")
     v.empty:SetShown(#list == 0)
-    v.empty:SetText(arch > 0 and ("No open conversations. " .. arch .. " archived: click Archived below to see them.")
+    v.empty:SetText(#all > arch and "Nobody under this filter. Click Everyone to see the rest."
+        or arch > 0 and ("No open conversations. " .. arch .. " archived: click Archived below to see them.")
         or "Nobody yet. Players who whisper you while a raid plan is on show up here. Type a name above to start one.")
     v.archBtn:SetShown(arch > 0)
-    v.archBtn:SetText((v.showArch and "Hide archived" or "Archived") .. " (" .. arch .. ")")
+    v.archBtn:SetText((v.showArch and "Hide" or "Archived") .. " (" .. arch .. ")")
 
-    if not selected and list[1] then
-        SelectTalk(list[1].name)
-        if ns.CrewTalkFetch then ns.CrewTalkFetch(selected) end
-    end
+    -- Nothing opens by itself: opening a conversation marks it read.
     v.right:SetShown(selected ~= nil)
+    v.pick:SetShown(selected == nil and #list > 0)
     if not selected then return end
     local testTalk = ns.IsTestPlayer and ns.IsTestPlayer(selected)
     v.grpBtn:SetShown(not testTalk)
@@ -1433,6 +1699,8 @@ local function DrawTalk()
     if test then v.pill:SetPoint("LEFT", v.right, "TOPLEFT", 4, -42) else v.pill:SetPoint("LEFT", v.classBtn, "RIGHT", 8, 0) end
     v.pill:SetPoint("RIGHT", v.right, "TOPRIGHT", -4, -42)
     v.invite:SetShown(not ns.API.InGroupWith(selected))
+    local sent = sentAt[Key(selected) or ""]
+    v.invite:SetText(sent and GetTime() - sent < 30 and "Sent" or "Invite")
     local planOn = ns.RaidPlan() ~= nil
     for st, b in pairs(v.marks) do
         b:SetShown(planOn)
@@ -1458,7 +1726,7 @@ local function DrawTalk()
         end)
         lines = merged
     end
-    local sig = selected .. #lines .. (lines[#lines] and lines[#lines].at or 0)
+    local sig = selected .. (ns.GroupPostOf and ns.GroupPostOf(selected) or "") .. #lines .. (lines[#lines] and lines[#lines].at or 0)
     if chat then
         for _, line in ipairs(chat.lines) do lines[#lines + 1] = line end
         sig = sig .. ":" .. chat.turns
@@ -1484,6 +1752,9 @@ local function DrawTalk()
         if test then
             Add("|cff00ffffPractice only. Type below for a simulated reply. Nothing goes to this player or your crew.|r")
         elseif #lines == 0 then
+            local post, at = nil, nil
+            if ns.GroupPostOf then post, at = ns.GroupPostOf(selected) end
+            if post then Add("|cff888888Posted at " .. date("%H:%M", at) .. ":|r " .. post:gsub("|", "||"), 0.9, 0.9, 0.9) end
             Add("|cff888888No whispers with " .. selected .. " here yet. Type below, or click a message button, "
                 .. "to whisper them.|r")
         end
@@ -2534,7 +2805,7 @@ local function BuildRoster()
         lines[#lines + 1] = c.pure and ("|cff888888The game doesn't show anyone's spec, so any " .. c.name
                 .. " in the raid counts for a spec.|r")
             or ("|cff888888The game doesn't show anyone's spec, so a spec counts as here when a "
-                .. c.name .. " in the raid has the role it plays set on Setup.|r")
+                .. c.name .. " in the raid has the role it plays set on Raid groups.|r")
         local info = ns.RaidAdInfo and ns.RaidAdInfo()
         if info and info.mine then
             lines[#lines + 1] = "|cffffa000You post your own version of the ad: classes show in it only where you put {lf}.|r"
@@ -3177,7 +3448,11 @@ function ns.GroupRaidAttach(o, f)
     end
     for _, fr in ipairs({ head, strip, talkView, rosterView }) do ns.Skin.Fonts(fr, 3) end
     ns.Skin.Font(strip.count, 18)
-    outer:SetScript("OnHide", HideMenu)
+    outer:SetScript("OnHide", function()
+        HideMenu()
+        ns.RaidCopyNamesHide()
+        talkView.held, find.held = {}, {}   -- opened again under the mouse: no old gaps
+    end)
 end
 
 -- Open a player's conversation in Whispers.
@@ -3189,6 +3464,9 @@ function ns.GroupRaidOpenTalk(name)
     if ns.ShowTab then pcall(ns.ShowTab, "group") end
     if ns.RefreshGroupPanel then ns.RefreshGroupPanel() end
 end
+
+-- "See all" on the posts beside Whispers.
+function ns.GroupRaidOpenFind() SetView("find") end
 
 function ns.OpenRaidLoot()
     if not ns.BuildRaidLoot then return end
@@ -3233,20 +3511,29 @@ function ns.GroupRaidRefresh()
     if not outer then return end
     local p = ns.RaidPlan and ns.RaidPlan()
     local planOn = p ~= nil
-    -- The first time it opens with a raid plan on, start on Setup.
+    local wide = (outer:GetWidth() or 0) >= WIDE
+    -- It opens on Whispers. With no raid plan, nobody asked yet and no room
+    -- for the posts beside it, that's empty: start on Find people then.
     if not firstView then
         firstView = true
-        if planOn and view == "find" then view = "roster" end   -- unless a command already chose a view
+        if view == "talk" and not selected and not planOn and not wide and #People() == 0 then view = "find" end
     end
+    local beside = view == "talk" and wide   -- the posts sit to the right of the conversation
+    find.side = beside
     local top = HEAD_H + (planOn and STRIP_H or 0)
     local sig = table.concat({ dirty, view, tostring(planOn), math.floor(GetTime() / 5),
-        ns.CrewTalkList and #ns.CrewTalkList() or 0, math.floor(outer:GetWidth()), math.floor(outer:GetHeight()) }, "|")
+        ns.CrewTalkList and #ns.CrewTalkList() or 0, math.floor(outer:GetWidth()), math.floor(outer:GetHeight()),
+        tostring(TalkHover()) }, "|")
     for _, fr in ipairs({ find, talkView, rosterView }) do
         fr:ClearAllPoints()
         fr:SetPoint("TOPLEFT", 0, -top)
         fr:SetPoint("BOTTOMRIGHT", 0, 0)
     end
-    find:SetShown(view == "find")
+    if beside then
+        talkView:SetPoint("BOTTOMRIGHT", -(POSTS_W + 4), 0)
+        find:SetPoint("TOPLEFT", outer, "TOPRIGHT", -POSTS_W, -top)
+    end
+    find:SetShown(view == "find" or beside)
     talkView:SetShown(view == "talk")
     rosterView:SetShown(view == "roster")
     strip:SetShown(planOn and view ~= "loot")

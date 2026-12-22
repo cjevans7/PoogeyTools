@@ -373,7 +373,7 @@ end
 function L.Limit(p)
     return p and Number(p.sr, 3) or 0
 end
--- The loot rules Setup picks for the plan, in short: "2 SR each" or
+-- The loot rules Raid groups picks for the plan, in short: "2 SR each" or
 -- "MS>OS", and the hard reserves typed there ("" when none). The HR text
 -- is the crew's own words, so it is only ever shown, never matched.
 function L.Rules(p)
@@ -883,7 +883,7 @@ local function AddPick(list, name, id, hard, limit)
         end
         if r.name == name and not r.hard then used = used + 1 end
     end
-    if not hard and used >= limit then return nil, name .. " has no reserves left. The number each is set on Setup." end
+    if not hard and used >= limit then return nil, name .. " has no reserves left. The number each is set on Raid groups." end
     if #list >= MAX_PICKS then return nil, "The reserve list is full (" .. MAX_PICKS .. ")." end
     list[#list + 1] = { name = name, item = id, hard = hard }
     return true
@@ -1546,7 +1546,7 @@ function L.Tell(run)
         msg = "Reserves are locked: " .. soft .. " in from " .. players .. " player" .. (players == 1 and "" or "s") .. ". No more changes."
     else
         if L.Active(run) then return nil, "Stop the roll first." end
-        if limit == 0 then return nil, "Pick 1 SR, 2 SR, 3 SR or MS>OS on Setup first." end
+        if limit == 0 then return nil, "Pick 1 SR, 2 SR, 3 SR or MS>OS on Raid groups first." end
         if not L.Open(run) then L.Collect(run, true) end
         if not L.Open(run) then return nil, "Couldn't start taking !sr whispers." end
         msg = "Soft reserves are open, " .. limit .. " each. Whisper " .. (Me() or "me")
@@ -1557,7 +1557,7 @@ function L.Tell(run)
     -- Say whom to whisper: a lookup typed in raid chat reaches nobody.
     local hint = " To look up, whisper " .. (Me() or "me") .. ": !srs, !mysr or !srs Name."
     local fits = #msg + #hint <= 250
-    -- The hard reserves typed on Setup, when the line still has room.
+    -- The hard reserves typed on Raid groups, when the line still has room.
     local room = hr == "" or #msg + #hr + 6 + (fits and #hint or 0) <= 250
     if hr ~= "" and room then msg = msg .. " HR: " .. hr .. "." end
     if fits then msg = msg .. hint end
