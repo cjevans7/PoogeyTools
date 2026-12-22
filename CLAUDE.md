@@ -82,6 +82,7 @@ it describes changes.
   Share things through `ns`, never new globals. The only globals are
   `PoogeyToolsDB`, the `SLASH_POOGEYTOOLS*` / `SlashCmdList` entries, the
   `BINDING_HEADER_`/`BINDING_NAME_POOGEYTOOLS*` strings for `Bindings.xml`,
+  the `PoogeyToolsHead*` heading fonts (Skin.lua; the game needs them named),
   and named frames that Blizzard templates require.
 - `Bindings.xml` (key bindings) is loaded by the game by name, not via the
   .toc; `package.ps1` lists it explicitly. Its bindings call the slash
@@ -158,6 +159,9 @@ it describes changes.
 ### UI
 - Follow `UI.lua` / `Trade.lua` patterns. Skin new widgets through `ns.Skin.*`
   (it no-ops without atrocityEssentials, so both looks must work).
+- Colours come from `ns.Skin.Color(kind)` (window, panel, control, edge, text)
+  and headings use `ns.Skin.HEAD` / `HEAD_SMALL` / `HEAD_LARGE`: near-black,
+  solid, neutral. Yellow, green and red are only for things that mean something.
 - Resizable/movable windows remember size and position in settings.
 - Every button gets a tooltip that says exactly what it does.
 - Refresh through the existing `ns.Refresh*` functions instead of rebuilding

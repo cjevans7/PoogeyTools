@@ -39,7 +39,7 @@ local SECTIONS = {
         more = {
             "Drag the title to move a window, drag the bottom-right corner to resize it, press Escape to close it.",
             "Two WoW accounts? Link them once (see *Other PCs & accounts*) and both see every character.",
-            "With atrocityEssentials installed the windows use its look; without it, the normal Blizzard look.",
+            "Windows are near-black like atrocityUI. With atrocityEssentials installed, the buttons and font match it too.",
         },
     },
     {
@@ -376,9 +376,9 @@ local dashes = {}      -- the "-" in front of bullet lines
 local drawnSig
 
 local FONTS = {
-    title = "GameFontNormalLarge",
+    title = ns.Skin.HEAD_LARGE,
     summary = "GameFontHighlight",
-    head = "GameFontNormal",
+    head = ns.Skin.HEAD,
     bullet = "GameFontHighlight",
     cmd = "GameFontHighlight",
 }

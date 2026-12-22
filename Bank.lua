@@ -605,7 +605,7 @@ local function Build(parent)
     end
 
     -- Search box.
-    local label = Text(panel, "GameFontNormalSmall")
+    local label = Text(panel, ns.Skin.HEAD_SMALL)
     label:SetPoint("TOPLEFT", 8, -40)
     label:SetText("Search:")
     local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -637,7 +637,7 @@ local function Build(parent)
     for c, col in ipairs(COLUMNS) do
         local h = CreateFrame("Frame", nil, panel)
         h:SetSize(math.max(col[3], 10), 14)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         h.text:SetText(col[2])
         if col[4] then h.text:SetJustifyH("RIGHT") end
@@ -648,7 +648,7 @@ local function Build(parent)
     for c, col in ipairs(SPACE_COLUMNS) do
         local h = CreateFrame("Frame", nil, panel)
         h:SetSize(math.max(col[3], 10), 14)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         h.text:SetText(col[2])
         if col[4] then h.text:SetJustifyH("RIGHT") end

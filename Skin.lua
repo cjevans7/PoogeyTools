@@ -10,6 +10,55 @@ local _, ns = ...
 local Skin = {}
 ns.Skin = Skin
 
+-- The addon's own colours, in one place: near-black neutral panels and
+-- off-white text, so our windows sit next to an atrocityUI setup. Yellow,
+-- green and red are kept for things that mean something.
+local THEME = {
+    window  = { 0.039, 0.039, 0.047 },   -- behind everything in a window
+    panel   = { 0.020, 0.020, 0.024 },   -- lists, chat and boxes inside it
+    control = { 0.075, 0.075, 0.082 },   -- tiles, menus and pickers
+    edge    = { 0.125, 0.125, 0.137 },   -- 1px line around a panel
+    popEdge = { 0.200, 0.200, 0.220 },   -- the same around menus on top of a window
+    text    = { 0.914, 0.922, 0.945 },
+}
+
+-- r, g, b, a for SetVertexColor / SetBackdropColor / SetTextColor.
+function Skin.Color(kind, alpha)
+    local c = THEME[kind] or THEME.window
+    return c[1], c[2], c[3], alpha or 1
+end
+
+-- Heading fonts: the game's own, in off-white instead of yellow. These are
+-- font names, for CreateFontString; the plain game fonts if they can't be made.
+local function HeadFont(name, base)
+    if not CreateFont or not _G[base] then return base end
+    local ok = pcall(function()
+        local font = _G[name] or CreateFont(name)
+        font:SetFontObject(_G[base])
+        font:SetTextColor(Skin.Color("text"))
+    end)
+    return ok and _G[name] and name or base
+end
+Skin.HEAD = HeadFont("PoogeyToolsHead", "GameFontNormal")
+Skin.HEAD_SMALL = HeadFont("PoogeyToolsHeadSmall", "GameFontNormalSmall")
+Skin.HEAD_LARGE = HeadFont("PoogeyToolsHeadLarge", "GameFontNormalLarge")
+
+-- A 1px line around a frame. Returns the four sides.
+function Skin.Edge(frame, kind)
+    local sides = {}
+    for i, s in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+            { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = frame:CreateTexture(nil, "BORDER")
+        t:SetTexture("Interface\\Buttons\\WHITE8x8")
+        t:SetVertexColor(Skin.Color(kind or "edge"))
+        t:SetPoint(s[1])
+        t:SetPoint(s[2])
+        if i <= 2 then t:SetHeight(1) else t:SetWidth(1) end
+        sides[i] = t
+    end
+    return sides
+end
+
 local function API()
     local ae = _G.atrocityEssentials
     return ae and ae.NS and ae.NS.Skins
@@ -27,7 +76,24 @@ local function Call(fnName, ...)
     if not ok and ns.ReportError then ns.ReportError("skin " .. fnName .. ": " .. tostring(err)) end
 end
 
-function Skin.Frame(frame) Call("Frame", frame) end
+-- Their window fill is see-through; ours stays solid. Made after skinning,
+-- which strips the frame's own textures. The 1px gap leaves their border.
+local function Solid(frame)
+    if frame.poogeySolid then return end
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    t:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t:SetVertexColor(Skin.Color("window"))
+    t:SetPoint("TOPLEFT", 1, -1)
+    t:SetPoint("BOTTOMRIGHT", -1, 1)
+    frame.poogeySolid = t
+end
+
+function Skin.Frame(frame)
+    Call("Frame", frame)
+    if not API() then return end
+    Solid(frame)
+    if frame.TitleText then frame.TitleText:SetTextColor(Skin.Color("text")) end
+end
 function Skin.Button(button) Call("Button", button) end
 function Skin.Close(button) Call("CloseButton", button) end
 function Skin.Check(check) Call("CheckBox", check) end
@@ -41,6 +107,7 @@ function Skin.Panel(frame)
     if not API() then return end
     if frame.SetBackdrop then pcall(frame.SetBackdrop, frame, nil) end
     Call("Template", frame, "Window")
+    Solid(frame)
 end
 
 -- UIPanelScrollFrameTemplate scroll bars live at <name>ScrollBar.
@@ -91,8 +158,8 @@ function Skin.MakeResizable(frame, minW, minH, sizeKey, onDone)
     return grip
 end
 
--- Selected state for tab-style buttons. Skinned: an accent wash and the
--- button stays clickable. Unskinned: the old disabled look.
+-- Selected state for tab-style buttons. Skinned: a light wash with an accent
+-- line under it, and the button stays clickable. Unskinned: the old disabled look.
 function Skin.SetSelected(button, selected)
     local S = API()
     if not S then
@@ -107,12 +174,19 @@ function Skin.SetSelected(button, selected)
         local anchor = (S.GetBackdrop and S.GetBackdrop(button)) or button
         tex:SetPoint("TOPLEFT", anchor, "TOPLEFT", 1, -1)
         tex:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -1, 1)
+        tex:SetVertexColor(1, 1, 1, 0.12)
         button.poogeySel = tex
+        local line = button:CreateTexture(nil, "OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8x8")
+        line:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", 1, 1)
+        line:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -1, 1)
+        line:SetHeight(2)
+        button.poogeySelLine = line
     end
     local brand = (S.palette and S.palette.brand) or { 0.451, 0.506, 1.0 }
-    local alpha = (S.palette and S.palette.selectedA) or 0.35
-    tex:SetVertexColor(brand[1], brand[2], brand[3], alpha)
+    button.poogeySelLine:SetVertexColor(brand[1], brand[2], brand[3], 1)
     tex:SetShown(selected)
+    button.poogeySelLine:SetShown(selected)
 end
 
 -- Shared sizes, so every tab's tiles and list rows match.
@@ -131,7 +205,7 @@ function Skin.Tile(parent, label, accent)
     t.bg = t:CreateTexture(nil, "BACKGROUND")
     t.bg:SetAllPoints()
     t.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t.bg:SetVertexColor(1, 1, 1, 0.06)
+    t.bg:SetVertexColor(Skin.Color("control"))
     t.line = t:CreateTexture(nil, "BORDER")
     t.line:SetTexture("Interface\\Buttons\\WHITE8x8")
     t.line:SetVertexColor(a[1], a[2], a[3], 0.7)
@@ -203,7 +277,8 @@ local function MakePicker()
     box:EnableMouse(true)
     box:EnableMouseWheel(true)
     box:SetScript("OnMouseWheel", ns.Safe(function(_, delta) DrawChoices(p.offset - delta) end))
-    Skin.DarkBg(box):SetVertexColor(0.05, 0.05, 0.07, 1)
+    Skin.DarkBg(box):SetVertexColor(Skin.Color("control"))
+    Skin.Edge(box, "popEdge")
     local function Button(x, y, width, label, tip, click)
         local b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
         b:SetSize(width, 22)
@@ -278,7 +353,7 @@ end
 function Skin.DarkBg(frame)
     local bg = frame:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    bg:SetVertexColor(Skin.Color("window"))
     bg:SetAllPoints()
     return bg
 end

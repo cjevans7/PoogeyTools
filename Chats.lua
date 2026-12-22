@@ -824,7 +824,7 @@ local function DrawList()
             end
             row.bar:SetVertexColor(r, g, b, 1)
             local sel = p.key == selected
-            row.bg:SetVertexColor(r, g, b, sel and 0.32 or 0.10)
+            row.bg:SetVertexColor(r, g, b, sel and 0.32 or 0.14)
             row.edge:SetShown(sel)
             row:Show()
         end
@@ -892,7 +892,7 @@ local function DrawBoard()
             local p = row.post
             if p and row:IsShown() then
                 shown[#shown + 1] = p.name
-                row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
+                row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.18 or (i % 2 == 0 and 0.06 or 0))
             end
         end
         if ns.TradeBoardMarkSeen then ns.TradeBoardMarkSeen(shown) end
@@ -924,7 +924,7 @@ local function DrawBoard()
                 b:SetText(label or (k == "ask" and "Ask" or k == "inv" and "Trade" or "Got you"))
                 if ok then b:Enable() else b:Disable() end
             end
-            row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.14 or (i % 2 == 0 and 0.04 or 0))
+            row.bg:SetVertexColor(1, 1, 1, p.name == selected and 0.18 or (i % 2 == 0 and 0.06 or 0))
             row:Show()
         else
             row:Hide()
@@ -972,13 +972,13 @@ local function DrawGroup()
             if key and key ~= "board" then
                 row.stage:SetText(stage or "")
                 row.stage:SetTextColor(r or 1, g or 1, b or 1)
-                row.bg:SetVertexColor(r or 0.2, g or 0.2, b or 0.25, 0.22)
+                row.bg:SetVertexColor(r or 1, g or 1, b or 1, 0.22)
             else
                 row.stage:SetText(m.online and "" or "Offline")
                 row.stage:SetTextColor(0.6, 0.6, 0.6)
-                row.bg:SetVertexColor(0.2, 0.2, 0.25, 0.5)
+                row.bg:SetVertexColor(1, 1, 1, 0.06)
             end
-            if m.name == selected then row.bg:SetVertexColor(0.3, 0.45, 0.7, 0.5) end
+            if m.name == selected then row.bg:SetVertexColor(1, 1, 1, 0.18) end
             if m.online then row.trade:Enable() else row.trade:Disable() end
             row:Show()
         else
@@ -1650,7 +1650,7 @@ local function Build()
     -- inside the frame edge and title bar).
     local solid = win:CreateTexture(nil, "BACKGROUND", nil, 7)
     solid:SetTexture("Interface\\Buttons\\WHITE8x8")
-    solid:SetVertexColor(0.05, 0.05, 0.07, 1)
+    solid:SetVertexColor(ns.Skin.Color("window"))
     solid:SetPoint("TOPLEFT", 3, -22)
     solid:SetPoint("BOTTOMRIGHT", -3, 3)
     table.insert(UISpecialFrames, "PoogeyToolsChatsFrame")
@@ -1802,8 +1802,9 @@ local function Build()
     end))
     win.listArea:SetScript("OnSizeChanged", ns.Safe(function() if win:IsShown() then DrawList() end end))
     local listBg = ns.Skin.DarkBg(win.listArea)
-    listBg:SetVertexColor(0.08, 0.08, 0.10, 1)
-    win.more = win.listArea:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- above the solid background
+    listBg:SetVertexColor(ns.Skin.Color("panel"))
+    ns.Skin.Edge(win.listArea)
+    win.more = win.listArea:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)   -- above the solid background
     win.more:SetPoint("TOP", win.listArea, "BOTTOM", 0, -2)
 
     -- The Board (LayoutBoard places it, DrawBoard fills it).
@@ -1815,9 +1816,10 @@ local function Build()
     end))
     board:EnableMouse(true)
     local boardBg = ns.Skin.DarkBg(board)
-    boardBg:SetVertexColor(0.08, 0.08, 0.10, 1)
+    boardBg:SetVertexColor(ns.Skin.Color("panel"))
+    ns.Skin.Edge(board)
     board:SetScript("OnLeave", ns.Safe(function() DrawBoard() end))   -- catch up once you're done aiming
-    board.head = board:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    board.head = board:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     board.head:SetPoint("TOPLEFT", 4, -3)
     ns.Skin.Font(board.head)
     board.all = Btn(board, "See all", 56, 16, function()
@@ -1880,7 +1882,7 @@ local function Build()
             end)
             row.acts[#row.acts + 1] = b
         end
-        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name = row:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
         row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         for _, fs in ipairs({ row.name, row.text, row.age }) do
@@ -1964,7 +1966,7 @@ local function Build()
         row.edge:SetHeight(1)
         row.edge:SetPoint("BOTTOMLEFT")
         row.edge:SetPoint("BOTTOMRIGHT")
-        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name = row:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
         row.name:SetPoint("TOPLEFT", 8, -3)
         row.name:SetJustifyH("LEFT")
         row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2035,7 +2037,7 @@ local function Build()
     local right = CreateFrame("Frame", nil, win)
     win.right = right   -- ChatsSetCompact places it
     right:SetScript("OnSizeChanged", ns.Safe(function() if win.buttons then SizeSteps() end end))
-    win.title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    win.title = right:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_LARGE)
     win.title:SetPoint("TOPLEFT", 2, 0)
     win.title:SetPoint("TOPRIGHT", -2, 0)
     win.title:SetJustifyH("LEFT")
@@ -2122,7 +2124,7 @@ local function Build()
     end
 
     -- Reply box at the bottom.
-    win.to = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    win.to = right:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     win.to:SetPoint("BOTTOMLEFT", 2, 7)
     ns.Skin.Font(win.to)
     win.sendBtn = Btn(right, "Send", 54, 22, Send)
@@ -2147,7 +2149,7 @@ local function Build()
     -- The conversation.
     local bg = right:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetVertexColor(0.08, 0.08, 0.10, 1)
+    bg:SetVertexColor(ns.Skin.Color("panel"))
     bg:SetPoint("TOPLEFT", win.buttons[1], "BOTTOMLEFT", 0, -6)
     bg:SetPoint("BOTTOMRIGHT", 0, 60)
     local smf = CreateFrame("ScrollingMessageFrame", nil, right)
@@ -2244,21 +2246,22 @@ local function Build()
     -- Solid backgrounds, made after skinning (the skin strips the window's
     -- own textures) and on frames of their own, under everything else, so
     -- the game world never shows through.
-    local function Solid(r, g, b, place, parent)
-        local fr = CreateFrame("Frame", nil, parent or win)
+    local function Solid(kind, place)
+        local fr = CreateFrame("Frame", nil, win)
         fr:SetFrameLevel(win:GetFrameLevel())
         place(fr)
         local t = fr:CreateTexture(nil, "BACKGROUND")
         t:SetTexture("Interface\\Buttons\\WHITE8x8")
-        t:SetVertexColor(r, g, b, 1)
+        t:SetVertexColor(ns.Skin.Color(kind))
         t:SetAllPoints()
+        if kind == "panel" then ns.Skin.Edge(fr) end
         return fr
     end
-    Solid(0.05, 0.05, 0.07, function(fr)
+    Solid("window", function(fr)
         fr:SetPoint("TOPLEFT", 3, -22)
         fr:SetPoint("BOTTOMRIGHT", -3, 3)
     end)
-    win.chatBg = Solid(0.09, 0.09, 0.11, function(fr)
+    win.chatBg = Solid("panel", function(fr)
         fr:SetFrameLevel(win:GetFrameLevel() + 1)
         fr:SetPoint("TOPLEFT", win.smf, "TOPLEFT", -6, 4)
         fr:SetPoint("BOTTOMRIGHT", win.smf, "BOTTOMRIGHT", 6, -4)
@@ -2267,7 +2270,7 @@ local function Build()
 
     -- Under the Board: the tabs and what they show. The Recipe sender sits
     -- in win.senderHost (RecipeBasket.lua, ns.RecipeSenderEmbed).
-    win.panel = Solid(0.09, 0.09, 0.11, function(fr)
+    win.panel = Solid("panel", function(fr)
         fr:SetFrameLevel(win:GetFrameLevel() + 2)
         fr:SetPoint("BOTTOMLEFT", win.basketArea, "BOTTOMLEFT", 0, 0)
         fr:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMRIGHT", 0, 0)
@@ -2296,7 +2299,7 @@ local function Build()
     box:SetAllPoints(win.panel)
     box:Hide()
     win.group = box
-    box.head = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    box.head = box:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     box.head:SetPoint("TOPLEFT", 6, -5)
     ns.Skin.Font(box.head)
     -- Group buttons in the header: Leave, Book (your Enchanting link to
@@ -2405,7 +2408,7 @@ local function Build()
     win.hist = hist
     hist:Hide()
     win.tabFrames = { recipes = win.senderHost, trades = hist, group = box }
-    hist.head = hist:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    hist.head = hist:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     hist.head:SetPoint("TOPLEFT", 6, -5)
     hist.total = hist:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hist.total:SetPoint("TOPLEFT", hist.head, "BOTTOMLEFT", 0, -3)
@@ -2480,7 +2483,7 @@ end
 
 local function MiniText()
     if not mini then return end
-    local bits = { "|cffffd100Conversations|r" }
+    local bits = { "Conversations" }
     local t = ns.TradeTitle and ns.TradeTitle()
     if t then bits[#bits + 1] = t end
     local n = ns.ChatsUnread and ns.ChatsUnread() or 0
@@ -2508,7 +2511,7 @@ local function BuildMini()
     if mini.SetBackdrop then
         mini:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
             edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-        mini:SetBackdropColor(0.05, 0.05, 0.07, 0.85)
+        mini:SetBackdropColor(ns.Skin.Color("window"))
     end
     mini.text = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     mini.text:SetPoint("CENTER")

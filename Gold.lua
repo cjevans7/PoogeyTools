@@ -268,7 +268,7 @@ local function Build(parent)
     -- Solid dark background, so the game world doesn't show through.
     panel.bg = panel:CreateTexture(nil, "BACKGROUND")
     panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    panel.bg:SetVertexColor(ns.Skin.Color("window"))
     panel.bg:SetAllPoints()
 
     panel.tiles = {}
@@ -279,7 +279,7 @@ local function Build(parent)
         local h = CreateFrame("Frame", nil, panel)
         h:SetSize(col[3], 14)
         h:EnableMouse(true)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         h.text:SetText(col[2])
         if col[4] then h.text:SetJustifyH("RIGHT") end
@@ -305,13 +305,13 @@ local function Build(parent)
     foot:EnableMouse(true)
     foot.line = foot:CreateTexture(nil, "BORDER")
     foot.line:SetTexture("Interface\\Buttons\\WHITE8x8")
-    foot.line:SetVertexColor(1, 0.82, 0, 0.35)
+    foot.line:SetVertexColor(ns.Skin.Color("popEdge"))
     foot.line:SetHeight(1)
     foot.line:SetPoint("TOPLEFT")
     foot.line:SetPoint("TOPRIGHT")
     foot.cells = {}
     for c = 1, #COLUMNS do
-        local fs = Text(foot, "GameFontNormal")
+        local fs = Text(foot, ns.Skin.HEAD)
         if COLUMNS[c][4] then fs:SetJustifyH("RIGHT") end
         foot.cells[c] = fs
     end

@@ -593,25 +593,13 @@ local function Build()
     -- Solid (not see-through), with a thin edge, so it reads cleanly on
     -- top of the Enchanting book or anything else you drag it over.
     local winBg = ns.Skin.DarkBg(f)
-    if winBg then winBg:SetVertexColor(0.05, 0.05, 0.07, 1) end
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
-            { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local t = f:CreateTexture(nil, "BORDER")
-        t:SetTexture("Interface\\Buttons\\WHITE8x8")
-        t:SetVertexColor(0.32, 0.32, 0.38, 1)
-        t:SetPoint(side[1])
-        t:SetPoint(side[2])
-        if side[1] == "TOPLEFT" and side[2] == "BOTTOMLEFT" or side[2] == "BOTTOMRIGHT" and side[1] == "TOPRIGHT" then
-            t:SetWidth(1)
-        else
-            t:SetHeight(1)
-        end
-    end
+    if winBg then winBg:SetVertexColor(ns.Skin.Color("window")) end
+    f.edges = ns.Skin.Edge(f, "popEdge")
     f:Hide()
     -- Not closed by Escape: it stays until you close it (X or Recipes).
     -- Escape in its boxes just lets go of the keyboard.
 
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", PAD, -8)
     f.title:SetPoint("TOPRIGHT", -26, -8)
     f.title:SetJustifyH("LEFT")
@@ -681,7 +669,7 @@ local function Build()
 
     -- The basket: a header like the Trade board's, with Clear on its right,
     -- then the recipes in two columns.
-    f.basketHead = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.basketHead = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.basketHead:SetJustifyH("LEFT")
     ns.Skin.Font(f.basketHead)
     local clear = Btn("Clear", 56, function()
@@ -1149,6 +1137,7 @@ function ns.RecipeSenderEmbed(area, name)
     f:SetFrameLevel(area:GetFrameLevel() + 5)
     f:SetClampedToScreen(false)   -- or it would slide up over the tabs while a list is open
     if f.close then f.close:Hide() end
+    for _, t in ipairs(f.edges) do t:Hide() end   -- the tab panel has its own
     ns.OpenRecipeBasket(name, area, true)
 end
 
@@ -1161,6 +1150,7 @@ function ns.RecipeSenderRelease()
     f:SetFrameStrata("FULLSCREEN")
     f:SetClampedToScreen(true)
     if f.close then f.close:Show() end
+    for _, t in ipairs(f.edges) do t:Show() end
     f.anchor, f.from = nil, nil
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
 end

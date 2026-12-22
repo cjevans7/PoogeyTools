@@ -266,7 +266,7 @@ do
             if ShiftKey(p.to, -1) >= ShiftKey(WeekKey(), -MAX_BACK) then bar.prev:Enable() else bar.prev:Disable() end
             -- One week picked with < >: "Week of 11/25" in gold.
             if p.single and p.value ~= "week" and p.value ~= "last" then
-                bar.label:SetText("|cffffd100Week of " .. P.KeyDate(p.from) .. "|r")
+                bar.label:SetText("Week of " .. P.KeyDate(p.from))
             else
                 bar.label:SetText("|cffaaaaaa" .. P.Label(p) .. "|r")
             end
@@ -1365,7 +1365,7 @@ local function Build(parent)
     -- Solid dark background, so the game world doesn't show through.
     panel.bg = panel:CreateTexture(nil, "BACKGROUND")
     panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
+    panel.bg:SetVertexColor(ns.Skin.Color("window"))
     panel.bg:SetAllPoints()
 
     -- Top line: recording switch, chart options, reset.
@@ -1427,7 +1427,7 @@ local function Build(parent)
         h:SetSize(col[2], 14)
         h:SetPoint("TOPLEFT", x, -84)
         h:EnableMouse(true)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         if col[3] then h.text:SetJustifyH("RIGHT") end
         h.sortKey = col[5]

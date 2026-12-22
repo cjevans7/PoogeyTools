@@ -299,7 +299,7 @@ local function CreateWindow()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        win:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
+        win:SetBackdropColor(ns.Skin.Color("window"))
     end
     ns.Skin.Panel(win)
     local pos = ns.db.settings.errorsWindow
@@ -313,7 +313,7 @@ local function CreateWindow()
     win:Hide()
     table.insert(UISpecialFrames, "PoogeyToolsErrorsFrame")
 
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local title = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     title:SetPoint("TOPLEFT", 12, -10)
     title:SetText("Poogey Tools Lua errors")
     win.status = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

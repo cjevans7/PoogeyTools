@@ -33,7 +33,7 @@ characters in, or straight away from your other account once linked.
   **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
   switch between them, and remembers which one you used last.
-  A gold line marks the current tab. Its views sit to the right of the
+  A coloured line marks the current tab. Its views sit to the right of the
   divider. Hover a tab or tile for details. In a long choice list, scroll
   or use **Prev** and **Next**. Click outside to close the list. Drag the title to move,
   the bottom-right corner to resize (both remembered); Escape closes it.
@@ -1318,9 +1318,11 @@ talk to a website, so a small helper carries things back and forth:
 
 ## Look
 
-If atrocityEssentials is installed, Poogey Tools uses its skinning (flat dark
-windows, its font and accent colour) so it matches the rest of an atrocityUI
-setup. Without it, the standard Blizzard look is used.
+The windows are near-black and solid, with thin edges and white headings, to
+sit next to an atrocityUI setup. Yellow, green and red are kept for things that
+mean something (waiting, new, on break). If atrocityEssentials is installed,
+Poogey Tools also uses its flat buttons, font and accent colour; without it,
+buttons and window borders keep the standard Blizzard look.
 
 ## Two WoW accounts
 

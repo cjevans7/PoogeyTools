@@ -1195,7 +1195,7 @@ do
         headBox:SetSize(WEEKS * WEEK_W, 14)
         headBox:EnableMouse(true)
         Tip(headBox, SumTip)
-        box.head = Text(headBox, "GameFontNormalSmall")
+        box.head = Text(headBox, ns.Skin.HEAD_SMALL)
         box.head:SetPoint("LEFT", 0, 0)
         box.head:SetText("Weekly totals")
         box.sum = Text(headBox)
@@ -1348,10 +1348,10 @@ do
             box.sum:SetText("|cff888888Nothing worked in the last 8 weeks.|r")
             return
         end
-        local parts = { "|cffffd100This week:|r " .. Short(weeks[1].g) .. " so far" }
-        if shown >= 2 then parts[#parts + 1] = "|cffffd100Last week:|r " .. Short(weeks[2].g) end
+        local parts = { "This week: " .. Short(weeks[1].g) .. " so far" }
+        if shown >= 2 then parts[#parts + 1] = "Last week: " .. Short(weeks[2].g) end
         -- With one finished week the average is just last week again.
-        if n > 1 then parts[#parts + 1] = "|cffffd100Average week:|r " .. Short(sum / n) end
+        if n > 1 then parts[#parts + 1] = "Average week: " .. Short(sum / n) end
         box.sum:SetText(table.concat(parts, "     "))
     end
 end
@@ -1394,7 +1394,7 @@ local function BuildList(cols, emptyText, scrollName, top)
         box.heads[c] = h
         h:SetSize(col[2], 14)
         h:SetPoint("TOPLEFT", x, 0)
-        local fs = Text(h, "GameFontNormalSmall")
+        local fs = Text(h, ns.Skin.HEAD_SMALL)
         fs:SetPoint("LEFT", 0, 0)
         fs:SetText(col[1])
         h.fs = fs
@@ -1534,7 +1534,7 @@ local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
     panel.bg = panel:CreateTexture(nil, "BACKGROUND")
     panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.98)
+    panel.bg:SetVertexColor(ns.Skin.Color("window"))
     panel.bg:SetAllPoints()
 
     -- Top line: views, Gold / hour (Best times only), Record, Reset.
@@ -1712,7 +1712,7 @@ local function DrawGrid(grid, rows)
         if b.v <= 0 then break end
         parts[#parts + 1] = "|cffffffff" .. DAY_NAMES[b.r] .. " " .. HourName(b.h) .. "|r " .. RateText(b.v) .. "/h"
     end
-    local label = "|cffffd100Best " .. unit .. " per hour:|r "
+    local label = "|cffffffffBest " .. unit .. " per hour:|r "
     if #parts > 0 then
         panel.best:SetText(label .. table.concat(parts, "   "))
     else
@@ -1952,7 +1952,7 @@ local function DrawTips()
     -- Asked only shows when there are asks to show.
     FinishList(box, #list, { [5] = not asked })
     -- Summary: average, no-pay share, best enchant with 3+ jobs.
-    local poor = all.poor >= 1 and ("   |cffffd100Poor:|r |cffff6060" .. math.floor(all.poor) .. "|r") or ""
+    local poor = all.poor >= 1 and ("   Poor: |cffff6060" .. math.floor(all.poor) .. "|r") or ""
     if all.n == 0 then
         panel.tipLine:SetText("|cff888888Nothing paid in these weeks.|r" .. poor)
         return
@@ -1961,10 +1961,10 @@ local function DrawTips()
     for _, o in ipairs(list) do
         if o.svc == "ench" and o.n >= 3 and (not best or o.avg > best.avg) then best = o end
     end
-    local parts = { "|cffffd100Average:|r " .. Short(all.g / all.n) .. " a job",
-        "|cffffd100No pay:|r " .. math.floor(all.z / all.n * 100 + 0.5) .. "%" }
+    local parts = { "Average: " .. Short(all.g / all.n) .. " a job",
+        "No pay: " .. math.floor(all.z / all.n * 100 + 0.5) .. "%" }
     if best then
-        parts[#parts + 1] = "|cffffd100Best payer:|r " .. best.label .. " (" .. Short(best.avg) .. ")"
+        parts[#parts + 1] = "Best payer: " .. best.label .. " (" .. Short(best.avg) .. ")"
     end
     panel.tipLine:SetText(table.concat(parts, "   ") .. poor)
 end

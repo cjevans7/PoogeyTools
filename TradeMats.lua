@@ -406,9 +406,9 @@ local function CreatePanel()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        f:SetBackdropColor(0, 0, 0, 0.85)
+        f:SetBackdropColor(ns.Skin.Color("window"))
     end
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", 10, -10)
     f.title:SetPoint("TOPRIGHT", -10, -10)
     f.title:SetJustifyH("LEFT")
@@ -890,9 +890,9 @@ local function CreatePopup()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        f:SetBackdropColor(0, 0, 0, 0.85)
+        f:SetBackdropColor(ns.Skin.Color("window"))
     end
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", 10, -10)
     f.title:SetPoint("TOPRIGHT", -26, -10)
     f.title:SetJustifyH("LEFT")

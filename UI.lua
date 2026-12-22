@@ -37,7 +37,7 @@ local function Render(columns, rows, emptyText)
         local fs = headerCells[c]
         if not fs then
             -- On the backdrop frame, so the dark background doesn't cover them.
-            fs = area:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            fs = area:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
             ns.Skin.Font(fs)
             fs:SetJustifyH("LEFT")
             headerCells[c] = fs
@@ -149,7 +149,7 @@ local function BuildRepAll()
         end)
         for _, faction in ipairs(list) do
             nFactions = nFactions + 1
-            table.insert(rows, { "   |cffffd100" .. faction .. "|r", span = true })
+            table.insert(rows, { "   " .. faction, span = true })
             for _, e in ipairs(chars) do
                 local rep = e.c.reps and e.c.reps[faction]
                 if rep then
@@ -180,7 +180,7 @@ local function BuildRep()
     local rows, exalted = {}, 0
     local chars = ns.SortedChars()
     for _, faction in ipairs(factions) do
-        table.insert(rows, { "|cffffd100" .. faction .. "|r", span = true })
+        table.insert(rows, { faction, span = true })
         for _, e in ipairs(chars) do
             local rep = e.c.reps and e.c.reps[faction]
             local text
@@ -358,7 +358,7 @@ function ns.RefreshUI()
         local btn = tabButtons[t[1]]
         btn:SetText(TabLabel(t[1], t[2]))
         ns.Skin.SetSelected(btn, t[1] == activeTab)
-        btn.activeLine:SetShown(t[1] == activeTab)
+        btn.activeLine:SetShown(t[1] == activeTab and not ns.Skin.Active())   -- the skin draws its own
         if t[1] == activeTab then frame.viewDivider:SetShown(t.views ~= nil) end
     end
     local view = CurrentView()
@@ -440,7 +440,7 @@ local function CreateWindow()
     local upd = CreateFrame("Button", nil, frame)
     upd:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -4)
     upd:SetHeight(16)
-    upd.text = upd:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    upd.text = upd:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
     upd.text:SetPoint("LEFT")
     upd.text:SetText("|cffffd100Update!|r")
     upd:SetScript("OnClick", function()
@@ -594,7 +594,7 @@ local function CreateWindow()
     end
     frame.viewDivider = frame:CreateTexture(nil, "OVERLAY")
     frame.viewDivider:SetTexture("Interface\\Buttons\\WHITE8x8")
-    frame.viewDivider:SetVertexColor(1, 1, 1, 0.35)
+    frame.viewDivider:SetVertexColor(1, 1, 1, 0.2)
     frame.viewDivider:SetSize(1, 18)
     frame.viewDivider:SetPoint("TOPLEFT", tabX + 10, -32)
     for _, b in pairs(viewButtons) do ns.Skin.Button(b) end

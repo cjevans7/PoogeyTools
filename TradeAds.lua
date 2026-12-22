@@ -1260,7 +1260,7 @@ function ns.CreateAdEditor(parent)
     f.boxes = {}
 
     local function Label(text, x, y, font)
-        local fs = f:CreateFontString(nil, "OVERLAY", font or "GameFontNormalSmall")
+        local fs = f:CreateFontString(nil, "OVERLAY", font or ns.Skin.HEAD_SMALL)
         fs:SetPoint("TOPLEFT", x, y)
         fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y)
         fs:SetJustifyH("LEFT")
@@ -1318,7 +1318,7 @@ function ns.CreateAdEditor(parent)
             tile = true, tileSize = 16, edgeSize = 12,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        frame:SetBackdropColor(0, 0, 0, 0.6)
+        frame:SetBackdropColor(ns.Skin.Color("panel"))
     end
     ns.Skin.Panel(frame)
     local ad = CreateFrame("EditBox", nil, frame)

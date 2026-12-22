@@ -629,7 +629,7 @@ local function Build(parent)
     end
 
     -- Search box.
-    local label = Text(panel, "GameFontNormalSmall")
+    local label = Text(panel, ns.Skin.HEAD_SMALL)
     label:SetPoint("TOPLEFT", 8, -40)
     label:SetText("Search:")
     local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -685,7 +685,7 @@ local function Build(parent)
         { "Where to get it", "Trainer, vendor, reputation, drop or quest, with who and where when known. A blue AH in front: the formula can be traded, so it can be on the auction house (with its price from your last Auctionator scan). An orange BoP: it binds when picked up. Hover a row for more." } }) do
         local f = CreateFrame("Frame", nil, panel)
         f:SetSize(10, 14)
-        f.text = Text(f, "GameFontNormalSmall")
+        f.text = Text(f, ns.Skin.HEAD_SMALL)
         f.text:SetAllPoints()
         f.text:SetText(h[1])
         if i == 2 then f.text:SetJustifyH("RIGHT") end

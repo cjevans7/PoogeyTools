@@ -712,7 +712,7 @@ local function MakeButton()
     b:RegisterForClicks(KeyDown() and "AnyDown" or "AnyUp")
     b:SetText("Disenchant next")
     local fs = b.GetFontString and b:GetFontString()
-    if fs then pcall(fs.SetFontObject, fs, "GameFontNormalLarge") end
+    if fs then pcall(fs.SetFontObject, fs, ns.Skin.HEAD_LARGE) end
     b:SetScript("PreClick", ns.Safe(PreClick))
     b:SetScript("PostClick", ns.Safe(function()
         mouseDownAt = 0
@@ -752,7 +752,7 @@ local function CreateWindow()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        win:SetBackdropColor(0.05, 0.05, 0.07, 0.92)
+        win:SetBackdropColor(ns.Skin.Color("window"))
     end
     local pos = ns.db.settings.deWindow
     if type(pos) == "table" and pos[1] then
@@ -763,7 +763,7 @@ local function CreateWindow()
     win:Hide()
     table.insert(UISpecialFrames, "PoogeyToolsDisenchantFrame")
 
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local title = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     title:SetPoint("TOPLEFT", 12, -10)
     title:SetText("Disenchant")
     win.status = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -874,14 +874,14 @@ local function CreateWindow()
 
     -- Column heads and the list.
     local function ColHead(text, x, w, justify)
-        local fs = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local fs = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
         fs:SetPoint("TOPRIGHT", win, "TOPRIGHT", x, -164)
         fs:SetWidth(w)
         fs:SetJustifyH(justify)
         fs:SetText(text)
         return fs
     end
-    local nameHead = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local nameHead = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
     nameHead:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -164)
     nameHead:SetText("Item (top one goes next; left-click to skip)")
     ColHead("Mats est.", -36, 76, "RIGHT")
@@ -902,7 +902,7 @@ local function CreateWindow()
     win.empty:SetJustifyH("LEFT")
 
     -- Mats received this run.
-    local matsHead = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local matsHead = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
     matsHead:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -186 - NUM_ROWS * ROW_H)
     matsHead:SetText("Mats received this run")
     win.mats = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

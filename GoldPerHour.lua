@@ -88,7 +88,7 @@ local function CreateWindow()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        win:SetBackdropColor(0.05, 0.05, 0.07, 0.92)   -- solid, like every tab
+        win:SetBackdropColor(ns.Skin.Color("window"))   -- solid, like every tab
     end
 
     local pos = ns.db.settings.gphWindow
@@ -98,7 +98,7 @@ local function CreateWindow()
         win:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
     end
 
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local title = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     title:SetPoint("TOPLEFT", 10, -9)
     title:SetText("Working trade")
 
