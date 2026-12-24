@@ -203,7 +203,14 @@ characters in, or straight away from your other account once linked.
   - The top bar has one short status: **Auto on** (or just Auto-invite or
     Auto-decline), **On break**, **Off the clock**, or a warning if the game
     blocked auto-invites. **Crew text on** shows while recruiting whispers are
-    being shared. Hover it for all of it, whisper history included.
+    being shared (in Compact it takes the place of **Off the clock**). Hover
+    it for all of it, whisper history included.
+  - Next to **Post ad** are three icons with a number: how many **Frayed
+    Abomination Stitching**, **Stratholme Holy Water** and **Blood of Heroes**
+    this character has left in its bags. They bind when picked up, so nobody
+    can trade you more. Red 0 means you're out, 99+ means a hundred or more.
+    Hover one for the exact number and how many were in your bank the last
+    time you opened it.
   - **Board** (top right of Conversations) lists posts from any chat channel you're in (Trade,
     LFG, World...) and /say or /yell that contain your watch words, one line
     per player, newest first. Hover for the full message. Posts are forgotten
@@ -247,7 +254,8 @@ characters in, or straight away from your other account once linked.
     someone already archived twice to forget them for good, chat and trades
     list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
-    **Clock in**/**Clock out**, **Break**, **Post ad**, and on the right
+    **Clock in**/**Clock out**, **Break**, **Post ad**, your bind-on-pickup
+    enchanting materials (above), and on the right
     **Compact** or **Full**, **Edit ad** and **Settings**. Clocking in opens this window and clocking
     out closes it, so it is your main trade window. The **Group** tab
     (bottom right) lists your party with their status and a

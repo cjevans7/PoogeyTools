@@ -1585,8 +1585,12 @@ Refresh = function()
     elseif invite then auto = "|cff70ef94Auto-invite on|r"
     elseif decline then auto = "|cff70ef94Auto-decline on|r"
     else auto = "|cff888888Auto off|r" end
-    if not st and ns.CrewTalkSharing and ns.CrewTalkSharing() then auto = auto .. "   |cffffbd59Crew text on|r" end
+    if not st and ns.CrewTalkSharing and ns.CrewTalkSharing() then
+        -- Compact has no room for both; the Clock in button says the other half.
+        auto = (win.compact and "" or auto .. "   ") .. "|cffffbd59Crew text on|r"
+    end
     win.auto:SetText(auto)
+    if win.DrawParts then win.DrawParts() end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
     if win.TitleText then
@@ -1944,8 +1948,74 @@ local function Build()
             or "Compact view hides the right column and keeps two Board posts under the list. Your chat and work stay open."
     end)
     win.mode:SetPoint("RIGHT", win.adEdit, "LEFT", -4, 0)
+
+    -- How many of the enchanting materials that bind to you are left in your
+    -- bags (nobody can trade you more). The bank is only in the tooltip: you
+    -- can't enchant from it. win.DrawParts runs with every Refresh.
+    local parts = {}
+    for i, d in ipairs({
+        { 12735, "Frayed Abomination Stitching" },
+        { 13180, "Stratholme Holy Water" },
+        { 12938, "Blood of Heroes" },
+    }) do
+        local f = CreateFrame("Frame", nil, win)
+        f.id, f.item = d[1], d[2]
+        f:SetSize(40, 22)
+        f:SetPoint("TOPLEFT", 244 + (i - 1) * 42, -27)
+        f:EnableMouse(true)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetSize(16, 16)
+        f.icon:SetPoint("LEFT")
+        f.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        f.num = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        f.num:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
+        f.num:SetJustifyH("LEFT")
+        if f.num.SetWordWrap then f.num:SetWordWrap(false) end
+        ns.Skin.Font(f.num)
+        parts[i] = f
+    end
+    -- In your bags right now, or as last saved; nil when neither can be read.
+    local function InBags(id)
+        if ns.API.ItemCount then
+            local ok, n = pcall(ns.API.ItemCount, id)
+            if ok and not ns.API.IsSecret(n) and type(n) == "number" then return n end
+        end
+        local e = ns.InvOf and ns.InvOf(ns.CharKey())
+        if e and type(e.bags) == "table" then return tonumber(e.bags[id]) or 0 end
+        return nil
+    end
+    function win.DrawParts()
+        for _, f in ipairs(parts) do
+            if not f.hasIcon and ns.BankItemInfo then
+                local icon = ns.BankItemInfo(f.id).icon
+                if icon then
+                    f.icon:SetTexture(icon)
+                    f.hasIcon = true
+                end
+            end
+            local n = InBags(f.id)
+            f.num:SetText(not n and "|cff888888?|r" or n == 0 and "|cffff3b300|r" or n > 99 and "99+" or tostring(n))
+        end
+    end
+    for _, f in ipairs(parts) do
+        Tip(f, nil, function(self)
+            local n = InBags(self.id)
+            local e = ns.InvOf and ns.InvOf(ns.CharKey())
+            local bank
+            if e and type(e.bank) == "table" then
+                bank = "In your bank: " .. (tonumber(e.bank[self.id]) or 0)
+                    .. " (seen " .. ns.TimeAgo(tonumber(e.bankAt)) .. ")"
+            else
+                bank = "In your bank: open your bank once to count it"
+            end
+            return "|cffffd100" .. (ns.BankItemInfo and ns.BankItemInfo(self.id).name or self.item) .. "|r"
+                .. "\nIn your bags: " .. (n or "can't be read right now") .. "\n" .. bank
+                .. "\n\nBinds when picked up, so only what this character carries can go into an enchant."
+        end)
+    end
+
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 248, -24)
+    status:SetPoint("TOPLEFT", 372, -24)
     status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
     status:EnableMouse(true)
     win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

@@ -28,7 +28,9 @@ Main areas (one line each; README has the detail):
   Layout since Dec 22 ("Tidy", his pick): people list left; four step
   buttons, chat and canned whispers in the middle; Board top right with
   Recipes / Trades / Group tabs under it (`settings.chatsTab`). Compact hides
-  the right column and puts two slim Board posts under the list. The Board collects buyers from chat.
+  the right column and puts two slim Board posts under the list.
+  The toolbar counts three bind-on-pickup enchanting mats in the bags (Dec 24;
+  the item list is `parts` in `Build`, Chats.lua). The Board collects buyers from chat.
   Conversations is a whisper client
   with Trade buttons, canned whispers, the recipe sender, the mats helper
   next to the trade window, a ledger of every trade, Regulars, Break

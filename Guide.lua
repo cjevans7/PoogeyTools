@@ -101,7 +101,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in*, *Break* and *Post ad* are at the top. Hover *Auto on* beside them to see what runs by itself.",
+            "*Clock in*, *Break* and *Post ad* are at the top. The numbers beside them are the stitchings, holy water and Blood of Heroes left in your bags; hover one for your bank.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
@@ -109,6 +109,7 @@ local SECTIONS = {
             "Under the Board: *Recipes* (search and send), *Trades* (your history with them) and *Group*. *Compact* hides the right side, *Full* brings it back.",
         },
         more = {
+            "Hover *Auto on* at the top to see what runs by itself.",
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* removes them. Right-click for the rest: send recipes, Enchanting link, Reopen, Block, Remove.",
             "The *_* button by the X shrinks the window to a small bar that shows new whispers and posts. Click the bar to bring it back.",
             "Escape closes the window. While you're clocked in it shrinks to the bar instead; its X closes it.",
