@@ -862,21 +862,26 @@ characters in, or straight away from your other account once linked.
     AddOns > Poogey Tools > **Disenchant next item** and just tap it. The key
     only works while the window is open.
   - **Protected items** (tagged **(Shift)**, listed under the others): epics,
-    enchanted gear, and items worth more than the mats they should give
-    (untick **Protect value** to drop that last one; it only applies when the
-    mats have real auction prices). They never go on a plain click or a key
-    press: hold Shift and click the button with the mouse. While Shift is
-    held the button names the item it would take.
+    enchanted gear, blue or better gear this character has worn, and items
+    worth more than the mats they should give (or worth 1g or more on the AH
+    when the mats have no auction price to compare). Untick **Protect value**
+    to drop the ones about price. Protected items never go on a plain click or
+    a key press: hold Shift and click the button with the mouse. While Shift
+    is held the button names the item it would take. The top tiles leave them
+    out and show them as a grey **+2**.
   - The lower tiles add up the run: items done, what the **mats** you got are
     worth (AH price, else vendor) and your **profit** or loss. Hover them for
     the full list. **New run** prints the totals in chat and starts again.
   - Items in an equipment set are left out automatically: the game's own
     sets, ItemRack and Outfitter. Hover "left out" to see which.
   - Left-click a row to skip that item for now (until New run or a reload;
-    left-click again to put it back). Right-click a row to never disenchant
+    left-click again to put it back). Shift + left-click a row to do that item
+    next, protected or not (a protected one still needs Shift on the button).
+    Right-click a row to never disenchant
     that item: every copy of it, on all your characters (Show ignored to undo).
     An item the game refuses (skill too low, or the same refusal twice) is
-    skipped and greyed; left-click it to try again.
+    skipped and greyed; left-click it to try again. One the game says can't
+    be disenchanted at all goes on the never list by itself.
   - In the **Mats est.** column a green star means the mats are worth more
     than the item, red means sell the item instead. A grey ? means some mats
     had no AH price, so there's no fair comparison yet.
@@ -1739,6 +1744,8 @@ has new ones; it never deletes anything from BugSack.
   can't be disenchanted at all and the tooltip can't tell. Mat names show in
   English until the game has loaded that mat. Auctionator's own "Disenchant"
   tooltip line, if you turned it on, is separate.
+- Disenchanting: gear you've worn is only known since the Dec 24, 2026 update, so
+  right-click older swap gear to never disenchant it, or put it on once.
 - Disenchanting: only your bags are scanned (not the bank). The run is kept
   in memory, so a `/reload` starts a new one. Only disenchants made with the
   button count toward the items side; the mats count from any disenchant.

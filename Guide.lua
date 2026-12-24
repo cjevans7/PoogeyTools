@@ -201,13 +201,13 @@ local SECTIONS = {
         steps = {
             "Type `/poogey de`. The window lists every green and blue armor or weapon in your bags.",
             "Click *Disenchant next* (or press its key) for the top item. Click again for the next.",
-            "Rows tagged *(Shift)* are protected: epics, enchanted gear, items worth more than their mats. Hold Shift and click with the mouse for those.",
+            "Rows tagged *(Shift)* are protected: epics, enchanted gear, blue gear you've worn, items worth more than their mats. Hold Shift and click with the mouse for those.",
             "The bottom tiles add up the run: items done, what the mats are worth, and your profit.",
             "Click *New run* to print the totals and start again from zero.",
         },
         more = {
             "The game allows one disenchant per click or key press. The key only works while the window is open.",
-            "Left-click a row to skip that item for now. Right-click to never disenchant it, on any character.",
+            "Left-click a row to skip that item for now. Shift + left-click to do it next. Right-click to never disenchant it, on any character.",
             "Items in an equipment set are left out.",
             "Prices come from your last Auctionator scan; without it you get vendor prices.",
             "Hover any green or blue item anywhere to see what it disenchants into. Turn that off under *Settings* > Windows.",

@@ -10,10 +10,11 @@
 --
 -- Prices: Auctionator's last scan when it's loaded (its public API), else
 -- the vendor price. Items in an equipment set (the game's own, ItemRack or
--- Outfitter) are left out automatically. Epics, enchanted gear and items worth
--- more than their mats need Shift + a mouse click. Left-click a row to skip it
--- for now; right-click a row to never
--- disenchant that item (saved in ns.db.deIgnore, account-wide, not synced).
+-- Outfitter) are left out automatically. Epics, enchanted gear, blue gear this
+-- character has worn (chars[key].deWorn, not synced) and items worth more than
+-- their mats need Shift + a mouse click. Left-click a row to skip it for now;
+-- Shift + left-click to do it next; right-click to never disenchant that item
+-- (saved in ns.db.deIgnore, account-wide, not synced).
 -- The run itself lives in memory only: /reload starts a new one.
 
 local _, ns = ...
@@ -26,16 +27,24 @@ local NUM_ROWS = 10
 local ROW_H = ns.Skin.ROW_H
 local WIN_W, WIN_H = 432, 486
 local STALL = 2                         -- seconds a click has to start its cast (or show the game's refusal)
+local ANSWER = 0.5                      -- seconds a click waits for the game's answer before another one counts
+local GONE = 1.5                        -- seconds a finished item may still show in the bag
+local SELL_FLOOR = 10000                -- 1g: worth protecting when its mats have no AH price
 local LOOT_WINDOW = 4                   -- seconds after a disenchant in which loot counts as its mats
 
 local win, button
 local queue, leftOut = {}, {}           -- last scan of the bags
 local pending                           -- the item the last click aimed at
 local lastDE = 0                        -- GetTime() of the last finished disenchant
-local skipped = {}                      -- "bag:slot:link" -> reason (this session)
+local lootAt = 0                        -- GetTime() a loot window was last counted
+local picked                            -- key of the row you asked to do next (this session)
+local finished = {}                     -- key -> GetTime() its disenchant finished
+-- Keys are the item's own GUID, so they survive a bag sort ("bag:slot:link"
+-- when the client can't say).
+local skipped = {}                      -- key -> reason (this session)
 local run = { items = {}, mats = {}, matOrder = {} }
 local hinted = {}                       -- chat hints shown once per session
-local misses = {}                       -- "bag:slot:link" -> { msg, n }: clicks the game refused (this session)
+local misses = {}                       -- key -> { msg, n }: clicks the game refused (this session)
 local mouseDownAt = 0                   -- GetTime() the mouse last pressed the button (never a key press)
 
 local EPIC = 4
@@ -425,7 +434,28 @@ local function Disenchantable(d, quality)
 end
 
 local function SkipKey(bag, slot, link)
-    return bag .. ":" .. slot .. ":" .. tostring(link)
+    return api.BagItemGUID(bag, slot) or (bag .. ":" .. slot .. ":" .. tostring(link))
+end
+
+-- Blue or better gear this character has had on: { [item id] = true }.
+local function WornIDs()
+    local c = ns.CurrentChar()
+    if type(c.deWorn) ~= "table" then c.deWorn = {} end
+    return c.deWorn
+end
+
+local loggedIn                          -- the character record may not exist before login
+local function RecordWorn()
+    if not loggedIn then return end
+    local worn = WornIDs()
+    for slot = 1, 18 do
+        local id = slot ~= 4 and api.WornItemID(slot)   -- 4 is the shirt
+        if id and not worn[id] then
+            -- Not loaded yet: note it anyway (Scan only guards blue and better).
+            local q = api.ItemDetails(id).quality
+            if not q or q >= 3 then worn[id] = true end
+        end
+    end
 end
 
 -- Does the item carry an enchant? (The second number of its link.)
@@ -438,9 +468,15 @@ end
 -- Why an item needs Shift + a mouse click (nil: a plain click or key takes it).
 -- Worth more than its mats only counts when both numbers can be trusted: real
 -- AH prices for the mats, and an AH worth only on an item known to be unbound.
+-- When the mats have no AH price to compare with, 1g or more on the AH counts.
 local function GuardReason(e)
     if e.quality == EPIC then return "epic" end
     if Enchanted(e.link) then return "enchanted" end
+    if e.worn then return "you've worn it" end
+    if ns.db.settings.deGuardValue ~= false and e.worthFrom == "AH" and e.bound == false
+            and (e.worth or 0) >= SELL_FLOOR and (not e.est or (e.estPartial and e.est < e.worth)) then
+        return "worth selling, its mats have no AH price"
+    end
     if ns.db.settings.deGuardValue ~= false and e.est and e.worth and not e.estPartial
             and e.worth > e.est and (e.worthFrom == "vendor" or e.bound == false) then
         return "worth more than its mats"
@@ -451,7 +487,8 @@ end
 local function Scan()
     queue, leftOut = {}, {}
     local sets = SetItemIDs()
-    local ignore = Ignored()
+    local ignore, worn = Ignored(), WornIDs()
+    local now, pickedHere = GetTime(), false
     for bag = 0, 4 do
         for slot = 1, api.BagSlots(bag) do
             local it = api.BagItem(bag, slot)
@@ -464,7 +501,8 @@ local function Scan()
                     else
                         local e = { bag = bag, slot = slot, link = it.link, id = it.id, name = d.name or it.link,
                             quality = quality, icon = d.icon, bound = it.bound, locked = it.locked,
-                            vendor = d.sellPrice, ah = AHPrice(it.link, it.id) }
+                            vendor = d.sellPrice, ah = AHPrice(it.link, it.id),
+                            loading = d.name == nil, worn = worn[it.id] and quality >= 3 }
                         -- Expected mats value: our outcome table, else Auctionator's guess.
                         e.outcomes = DEOutcomes(it.link, d, quality)
                         e.est = (e.outcomes and e.outcomes.ev) or DEPrice(it.link)
@@ -479,7 +517,11 @@ local function Scan()
                             e.state = "ignored"
                         elseif skipped[key] then
                             e.state, e.reason = "skipped", skipped[key]
+                        elseif key == picked then
+                            pickedHere = true
                         end
+                        -- Just disenchanted, but the bag hasn't caught up yet.
+                        if finished[key] and now - finished[key] < GONE then e.locked = true end
                         e.key = key
                         queue[#queue + 1] = e
                     end
@@ -487,15 +529,39 @@ local function Scan()
             end
         end
     end
+    if not pickedHere then picked = nil end   -- done, gone, skipped or ignored
+end
+
+-- Can't be taken yet: busy, or the game hasn't loaded its details (so we
+-- can't tell whether it should be protected).
+local function Waiting(e)
+    return e.locked or e.loading
+end
+
+local function AnyWaiting()
+    for _, e in ipairs(queue) do
+        if not e.state and Waiting(e) then return true end
+    end
+    return false
 end
 
 -- The item the button will disenchant: not ignored, skipped or busy.
 -- A plain click or key takes the first unguarded one. Shift + a mouse click
 -- takes the first guarded one (epic, enchanted, worth more than its mats),
 -- so those never go by accident and never block the items behind them.
+-- A row you picked goes before all others; if it's protected, a plain click
+-- does nothing rather than take some other item.
 local function Head(shift)
+    if picked then
+        for _, e in ipairs(queue) do
+            if e.key == picked and not e.state then
+                if Waiting(e) or (e.guard and not shift) then return nil end
+                return e
+            end
+        end
+    end
     for _, e in ipairs(queue) do
-        if not e.state and not e.locked and ((shift and e.guard) or (not shift and not e.guard)) then return e end
+        if not e.state and not Waiting(e) and ((shift and e.guard) or (not shift and not e.guard)) then return e end
     end
 end
 
@@ -527,6 +593,9 @@ local function PreClick(self)
         pending = nil
     end
     self:SetAttribute("type", nil)
+    -- One click at a time: until the game has answered the last one, tapping
+    -- fast must not swap the item its answer belongs to.
+    if pending and not pending.started and not pending.answered and GetTime() - pending.at < ANSWER then return end
     -- Only with the list on screen: a stray key press must never destroy gear.
     if not win or not win:IsShown() then
         Hint("closed", "open the disenchant window first (/poogey de): the key only works while the list is showing.")
@@ -550,10 +619,13 @@ local function PreClick(self)
     local e = Head(shift)
     if not e then
         local guarded = Head(true)
-        if not shift and guarded then
+        if not shift and guarded and guarded.key == picked then
+            Hint("picked:" .. guarded.key, "the item you picked is protected (" .. guarded.guard .. "): hold Shift and click the button "
+                .. "with the mouse, or Shift + left-click its row to unpick it.")
+        elseif not shift and guarded then
             Hint("guard:" .. guarded.key, "only protected items left: hold Shift and click the button with the mouse to disenchant "
                 .. guarded.link .. " (" .. guarded.guard .. ").")
-        elseif not shift then
+        elseif not shift and not AnyWaiting() then
             Hint("empty", "nothing left to disenchant.")
         end
         RefreshSoon()
@@ -563,14 +635,21 @@ local function PreClick(self)
     self:SetAttribute("target-bag", e.bag)
     self:SetAttribute("target-slot", e.slot)
     self:SetAttribute("type", "spell")
-    pending = { key = e.key, link = e.link, id = e.id, worth = e.worth, worthFrom = e.worthFrom,
+    pending = { key = e.key, link = e.link, id = e.id, name = e.name, worth = e.worth, worthFrom = e.worthFrom,
         vendor = e.vendor, ah = e.ah, at = GetTime() }
+end
+
+-- The key bound to the button, as the game writes it, or nil.
+local function BoundKey()
+    local key = api.BindingKeys("CLICK " .. BUTTON_NAME .. ":LeftButton")[1]
+    return key and (GetBindingText and GetBindingText(key) or key)
 end
 
 local function ButtonTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("Disenchant next", 1, 0.82, 0)
     local e, g = Head(false), Head(true)
+    if g and not g.guard then g = nil end   -- a picked row that needs no Shift
     if e then
         GameTooltip:AddLine("Click or key: disenchants " .. e.link .. " (the top of the list). One item per click.", 1, 1, 1, true)
     elseif not g then
@@ -580,8 +659,9 @@ local function ButtonTooltip(self)
         GameTooltip:AddLine("Shift + mouse click: disenchants " .. g.link .. " (" .. g.guard
             .. "). Protected items never go on a plain click or a key press.", 1, 0.5, 1, true)
     end
-    GameTooltip:AddLine("The game allows one disenchant per click or key press, so click again "
-        .. "for the next one. Bind a key: Key Bindings > AddOns > Poogey Tools.", 0.7, 0.7, 0.7, true)
+    local key = BoundKey()
+    GameTooltip:AddLine("The game allows one disenchant per click or key press, so click again for the next one. "
+        .. (key and ("Your key: " .. key .. ".") or "Bind a key: Key Bindings > AddOns > Poogey Tools."), 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
 end
 
@@ -609,16 +689,18 @@ local function Tip(frame, title, text)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- What plain clicks would take. Protected items are only counted.
 local function Totals()
-    local t = { n = 0, worth = 0, vendor = 0, ah = 0, ahN = 0, est = 0, estN = 0, epics = 0 }
+    local t = { n = 0, worth = 0, vendor = 0, ah = 0, ahN = 0, est = 0, estN = 0, guarded = 0 }
     for _, e in ipairs(queue) do
-        if not e.state then
+        if not e.state and e.guard then
+            t.guarded = t.guarded + 1
+        elseif not e.state then
             t.n = t.n + 1
             t.worth = t.worth + (e.worth or 0)
             t.vendor = t.vendor + (e.vendor or 0)
             if e.ah then t.ah, t.ahN = t.ah + e.ah, t.ahN + 1 end
             if e.est then t.est, t.estN = t.est + e.est, t.estN + 1 end
-            if e.guard then t.epics = t.epics + 1 end
         end
     end
     return t
@@ -663,6 +745,8 @@ local function RowTooltip(self)
         if e.guard then
             GameTooltip:AddLine("Protected (" .. e.guard .. "): hold Shift and click the big button with the mouse.", 1, 0.5, 1, true)
         end
+        GameTooltip:AddLine(e.key == picked and "You picked this one: it goes next. Shift + left-click to undo."
+            or "Shift + left-click: do this one next.", 0.7, 0.7, 0.7, true)
         GameTooltip:AddLine("Left-click: skip it for now (until New run or /reload).", 0.7, 0.7, 0.7, true)
         GameTooltip:AddLine("Right-click: never disenchant this item (any copy, on all your characters).", 0.7, 0.7, 0.7, true)
     end
@@ -681,6 +765,10 @@ local function RowClick(self, mouse)
             skipped[e.key] = nil
             ns.Print("won't disenchant " .. e.link .. " (right-click it again with Show ignored on to undo).")
         end
+    elseif IsShiftKeyDown() then
+        if e.state == "ignored" then return end
+        skipped[e.key], misses[e.key] = nil, nil
+        picked = picked ~= e.key and e.key or nil
     elseif e.state == "skipped" then
         skipped[e.key], misses[e.key] = nil, nil
     elseif not e.state then
@@ -824,8 +912,9 @@ local function CreateWindow()
     Tip(win.tQueue, "To disenchant", function()
         local t = Totals()
         return { t.n .. " green" .. (ns.db.settings.deEpics and ", blue or purple" or " or blue")
-            .. " armor and weapons in your bags (not ignored, not in an equipment set).",
-            t.epics > 0 and (t.epics .. " protected (epic, enchanted or worth more than the mats): Shift + mouse click for those.") or nil }
+            .. " armor and weapons in your bags that a plain click takes (not ignored, not in an equipment set).",
+            t.guarded > 0 and ("+" .. t.guarded .. " protected (epic, enchanted, worn by you or worth more than the mats): "
+                .. "Shift + mouse click for those. They aren't in the totals.") or nil }
     end)
     Tip(win.tWorth, "What these items are worth", function()
         local t = Totals()
@@ -881,7 +970,8 @@ local function CreateWindow()
         end)
     win.showIgnored:SetPoint("LEFT", win.epics.text, "RIGHT", 12, 0)
     win.guard = Check(win, "Protect value", "On: an item worth more than the mats it should give (a red star) needs Shift + a mouse click, like an epic. "
-        .. "Only when the mats have real auction prices. Enchanted items and epics always need it.",
+        .. "So does one that sells for 1g or more when its mats have no auction price to compare. "
+        .. "Epics, enchanted items and blue gear you've worn always need it.",
         function(self)
             if self:GetChecked() then ns.db.settings.deGuardValue = nil else ns.db.settings.deGuardValue = false end
             Refresh()
@@ -913,7 +1003,7 @@ local function CreateWindow()
     end
     local nameHead = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_SMALL)
     nameHead:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -164)
-    nameHead:SetText("Item (top one goes next; left-click to skip)")
+    nameHead:SetText("Item (click: skip, Shift-click: do next)")
     ColHead("Mats est.", -36, 76, "RIGHT")
     ColHead("Worth", -116, 76, "RIGHT")
 
@@ -956,6 +1046,7 @@ local function CreateWindow()
         run = { items = {}, mats = {}, matOrder = {} }
         wipe(skipped)
         wipe(misses)
+        picked = nil
         Refresh()
     end))
     Tip(newRun, "New run", "Prints this run's totals in chat, then starts counting from zero. Also puts back items you skipped or the game refused.")
@@ -967,30 +1058,53 @@ local function CreateWindow()
     win.foot:SetJustifyH("LEFT")
     if win.foot.SetWordWrap then win.foot:SetWordWrap(false) end
 
-    win:SetScript("OnShow", ns.Safe(function() Refresh() end))
+    win:SetScript("OnShow", ns.Safe(function()
+        RecordWorn()
+        Refresh()
+    end))
 
     ns.Skin.Panel(win)
     ns.Skin.Fonts(win, 0)
 end
 
--- The big button's label, from the last scan. With Shift held it names the
--- protected item a Shift + mouse click would take.
+-- The big button's label, from the last scan: what's happening now, else what
+-- a click would take. With Shift held it names the protected item a Shift +
+-- mouse click would take.
 local function UpdateButton(known)
     if not button or api.InCombat() then return end
     if known == nil then known = api.KnowsSpell(DE_SPELL) end
     local shift = IsShiftKeyDown() and true or false
-    local head = Head(shift)
+    local head, guarded = Head(shift), Head(true)
     if not known then
         button:SetText("Can't disenchant on this character")
+    elseif pending and pending.started and api.IsCasting() then
+        button:SetText("Disenchanting " .. (pending.name or "") .. "...")
+    elseif GetNumLootItems and (tonumber(GetNumLootItems()) or 0) > 0 then
+        button:SetText("Loot the mats first")
     elseif head then
-        button:SetText((shift and "Shift-click: " or "Disenchant next: ") .. (head.name or "?"))
+        button:SetText((shift and head.guard and "Shift-click: " or "Disenchant next: ") .. (head.name or "?"))
+    elseif AnyWaiting() then
+        button:SetText("Waiting for the game...")
     elseif shift then
         button:SetText("Nothing protected to disenchant")
-    elseif Head(true) then
-        button:SetText("Protected items left: Shift-click")
+    elseif guarded then
+        button:SetText("Hold Shift and click: " .. (guarded.name or "?"))
     else
         button:SetText("Nothing to disenchant")
     end
+end
+
+-- No free slot in the backpack or a normal bag (false when the game can't say).
+local function BagsFull()
+    local free = 0
+    for bag = 0, 4 do
+        if api.BagSlots(bag) > 0 then
+            local n, family = api.BagFreeSlots(bag)
+            if not n then return false end
+            if (family or 0) == 0 then free = free + n end
+        end
+    end
+    return free == 0
 end
 
 Refresh = function()
@@ -1000,7 +1114,7 @@ Refresh = function()
     local r = RunTotals()
     local auc = HasAuctionator()
 
-    win.tQueue.num:SetText(t.n)
+    win.tQueue.num:SetText(t.n .. (t.guarded > 0 and (GREY .. " +" .. t.guarded .. "|r") or ""))
     win.tWorth.num:SetText(Money(t.worth))
     win.tEst.num:SetText(t.estN > 0 and Money(t.est) or (GREY .. "-|r"))
     win.tDone.num:SetText(r.items)
@@ -1012,6 +1126,8 @@ Refresh = function()
     local known = api.KnowsSpell(DE_SPELL)
     if not known then
         win.status:SetText(RED .. "this character can't disenchant|r")
+    elseif BagsFull() then
+        win.status:SetText(RED .. "your bags are full: new mats may not fit|r")
     elseif not auc then
         win.status:SetText("vendor prices (Auctionator not loaded)")
     else
@@ -1025,11 +1141,12 @@ Refresh = function()
     win.guard:SetChecked(ns.db.settings.deGuardValue ~= false)
     win.leftOut.text:SetText(#leftOut > 0 and (#leftOut .. " left out") or "")
 
-    -- Rows: active first (in bag order, top = next), protected ones (Shift)
-    -- under those, then skipped, then ignored.
+    -- Rows: the one you picked, then active ones (in bag order, top = next),
+    -- protected ones (Shift) under those, then skipped, then ignored.
     local list = {}
-    for _, e in ipairs(queue) do if not e.state and not e.guard then list[#list + 1] = e end end
-    for _, e in ipairs(queue) do if not e.state and e.guard then list[#list + 1] = e end end
+    for _, e in ipairs(queue) do if not e.state and e.key == picked then list[#list + 1] = e end end
+    for _, e in ipairs(queue) do if not e.state and not e.guard and e.key ~= picked then list[#list + 1] = e end end
+    for _, e in ipairs(queue) do if not e.state and e.guard and e.key ~= picked then list[#list + 1] = e end end
     for _, e in ipairs(queue) do if e.state == "skipped" then list[#list + 1] = e end end
     if ns.db.settings.deShowIgnored then
         for _, e in ipairs(queue) do if e.state == "ignored" then list[#list + 1] = e end end
@@ -1047,7 +1164,9 @@ Refresh = function()
         local name = e.link
         if e.state == "ignored" then name = GREY .. (e.name or "?") .. " (ignored)|r"
         elseif e.state == "skipped" then name = GREY .. (e.name or "?") .. "|r " .. RED .. "(skipped)|r"
+        elseif e.loading then name = name .. GREY .. " (loading)|r"
         elseif e.locked then name = name .. GREY .. " (busy)|r" end
+        if e.key == picked and not e.state then name = GOLD .. "Next:|r " .. name end
         if e.bound == false and e.ah then name = name .. BLUE .. " BoE|r" end
         if not e.state and e.guard then name = name .. "|cffff80ff (Shift)|r" end
         row.name:SetText(name)
@@ -1083,8 +1202,9 @@ Refresh = function()
         end
         win.mats:SetText(table.concat(parts, ",  "))
     end
+    local key = BoundKey()
     win.foot:SetText(r.items > 0 and string.format("%d disenchanted: %s in items -> %s in mats",
-        r.items, Money(r.worth), Money(r.mats)) or "Tip: bind a key to Disenchant next and just tap it.")
+        r.items, Money(r.worth), Money(r.mats)) or (key and ("Your key: " .. key .. ". One item per press.") or "Tip: bind a key to Disenchant next and just tap it."))
 end
 
 local refreshQueued
@@ -1100,6 +1220,18 @@ end
 ---------------------------------------------------------------------------
 -- Following the casts and the loot
 ---------------------------------------------------------------------------
+-- The id of one cast attempt from a spellcast event, or nil if it has none.
+local function CastGUID(guid)
+    if type(guid) ~= "string" or api.IsSecret(guid) or not guid:find("^Cast%-") then return nil end
+    return guid
+end
+
+-- False only when the event surely belongs to another attempt than pending's.
+local function OurCast(guid)
+    guid = CastGUID(guid)
+    return not (guid and pending.guid and guid ~= pending.guid)
+end
+
 ns.On("UNIT_SPELLCAST_START", function(_, unit, ...)
     if unit ~= "player" or not pending or not IsDE(...) then return end
     -- A click from a while ago that never cast: this disenchant isn't its item.
@@ -1107,7 +1239,8 @@ ns.On("UNIT_SPELLCAST_START", function(_, unit, ...)
         pending = nil
         return
     end
-    pending.started = true
+    pending.started, pending.guid = true, CastGUID((...))
+    UpdateButton()
 end)
 
 ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, ...)
@@ -1115,8 +1248,11 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, ...)
     -- If this cast's loot was already counted, don't open the loot window
     -- check again (mob loot right after could be taken for mats).
     lastDE = (pending and pending.looted) and 0 or GetTime()
-    if pending then
+    if pending and OurCast((...)) then
         misses[pending.key] = nil
+        if picked == pending.key then picked = nil end
+        finished[pending.key] = GetTime()
+        C_Timer.After(GONE + 0.1, ns.Safe(function() RefreshSoon() end))
         run.items[#run.items + 1] = { link = pending.link, worth = pending.worth, vendor = pending.vendor, ah = pending.ah }
         pending = nil
     end
@@ -1127,7 +1263,12 @@ local function CastStopped(_, unit, ...)
     if unit ~= "player" or not pending or not IsDE(...) then return end
     -- A cast the game refused before it started is left to the red-error
     -- check below (which skips the item) or to PreClick's STALL timeout.
-    if not pending.started then return end
+    if not pending.started then
+        pending.answered = true   -- so the next click counts at once
+        return
+    end
+    -- Tapping during a cast fails that extra try, not the cast itself.
+    if not OurCast((...)) then return end
     pending = nil
     RefreshSoon()
 end
@@ -1154,9 +1295,21 @@ end
 -- on. Other errors (moving, mounted, busy) just let you click again.
 ns.On("UI_ERROR_MESSAGE", function(_, ...)
     if not pending or pending.started or pending.missed or GetTime() - pending.at > STALL then return end
+    pending.answered = true
+    local never = _G["SPELL_FAILED_CANT_BE_DISENCHANTED"]
     for i = 1, select("#", ...) do
         local msg = select(i, ...)
         if type(msg) == "string" and not api.IsSecret(msg) then
+            -- This item can never be disenchanted: put it on the "never" list,
+            -- so it doesn't come back every session.
+            if type(never) == "string" and msg == never then
+                Ignored()[pending.id] = true
+                ns.Print(pending.link .. " can't be disenchanted, so it's on your \"never\" list now "
+                    .. "(to undo: tick Show ignored and right-click it).")
+                pending = nil
+                RefreshSoon()
+                return
+            end
             local low = msg:lower()
             if low:find("disenchant", 1, true) or low:find("skill", 1, true) then
                 skipped[pending.key] = msg
@@ -1187,17 +1340,20 @@ end)
 
 -- Loot right after a disenchant is its mats. Where the game says where the
 -- loot came from, loot from a mob or chest never counts.
-ns.On("LOOT_OPENED", function()
-    if pending and pending.looted then return end   -- loot window reopened: already counted
-    local recent = GetTime() - lastDE < LOOT_WINDOW or (pending and pending.started)
-    if not recent then return end
-    local slots = api.LootSlots()
-    if #slots == 0 then return end
+-- LOOT_READY comes first: fast-loot addons empty the window before LOOT_OPENED.
+local function CountMats(event)
+    if GetTime() - lootAt < 1 then return end       -- LOOT_OPENED after LOOT_READY: already counted
+    local recent = GetTime() - lastDE < LOOT_WINDOW
+    if not recent and not (pending and pending.started and not pending.looted) then return end
+    local slots, n = api.LootSlots()
+    if #slots == 0 or (event == "LOOT_READY" and #slots < n) then return end
     for _, s in ipairs(slots) do
         if s.fromItem == false then return end
     end
-    lastDE = 0   -- one loot window per disenchant
-    if pending then pending.looted = true end
+    -- One loot window per disenchant. The one that just finished comes first:
+    -- the next cast may have started before its loot arrived.
+    lootAt = GetTime()
+    if recent then lastDE = 0 else pending.looted = true end
     for _, s in ipairs(slots) do
         if s.id then
             local m = run.mats[s.id]
@@ -1210,7 +1366,16 @@ ns.On("LOOT_OPENED", function()
         end
     end
     RefreshSoon()
+end
+ns.On("LOOT_READY", CountMats)
+ns.On("LOOT_OPENED", function(event)
+    CountMats(event)
+    RefreshSoon()
 end)
+ns.On("LOOT_CLOSED", function() RefreshSoon() end)
+
+ns.On("PLAYER_EQUIPMENT_CHANGED", RecordWorn)
+ns.On("PLAYER_ENTERING_WORLD", RecordWorn)
 
 ns.On("BAG_UPDATE", function() RefreshSoon() end)
 ns.On("BAG_UPDATE_DELAYED", function() RefreshSoon() end)
@@ -1249,7 +1414,11 @@ end)
 
 -- Made at login (hidden) so the key binding has its button; the key itself
 -- only disenchants while the window is open (see PreClick).
-ns.On("PLAYER_LOGIN", function() CreateWindow() end)
+ns.On("PLAYER_LOGIN", function()
+    CreateWindow()
+    loggedIn = true
+    RecordWorn()
+end)
 
 _G["BINDING_NAME_CLICK " .. BUTTON_NAME .. ":LeftButton"] = "Disenchant next item"
 

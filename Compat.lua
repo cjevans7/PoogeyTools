@@ -1628,10 +1628,12 @@ function api.BagItem(bag, slot)
         local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
         if not ok then return nil end
         if type(info) ~= "table" or type(info.hyperlink) ~= "string" or api.IsSecret(info.hyperlink) then return nil end
+        local bound
+        if info.isBound ~= nil and not api.IsSecret(info.isBound) then bound = info.isBound and true or false end
         return { link = info.hyperlink, id = tonumber(info.itemID) or LinkID(info.hyperlink),
             count = tonumber(info.stackCount) or 1, quality = Quality(info.quality),
             locked = info.isLocked and true or false,
-            bound = (info.isBound ~= nil) and (info.isBound and true or false) or nil }
+            bound = bound }
     end
     if not (GetContainerItemLink and GetContainerItemInfo) then return nil end
     local okL, link = pcall(GetContainerItemLink, bag, slot)
@@ -1640,6 +1642,27 @@ function api.BagItem(bag, slot)
     if not ok then return nil end
     return { link = link, id = LinkID(link), count = tonumber(count) or 1, quality = Quality(quality),
         locked = locked and true or false }
+end
+
+-- The id of the one copy of an item in a bag slot: it stays the same when
+-- the item moves (a bag sort). nil when the client can't say.
+function api.BagItemGUID(bag, slot)
+    if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
+    local ok, guid = pcall(function()
+        local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+        if C_Item.DoesItemExist and not C_Item.DoesItemExist(loc) then return nil end
+        return C_Item.GetItemGUID(loc)
+    end)
+    if not ok or type(guid) ~= "string" or api.IsSecret(guid) or guid == "" then return nil end
+    return guid
+end
+
+-- The item id worn in an equipment slot (1-19), or nil.
+function api.WornItemID(slot)
+    if not GetInventoryItemID then return nil end
+    local ok, id = pcall(GetInventoryItemID, "player", slot)
+    if not ok or id == nil or api.IsSecret(id) then return nil end
+    return tonumber(id)
 end
 
 -- { name, quality, ilvl, sellPrice, classID, equipLoc, icon } for an item
@@ -1724,9 +1747,11 @@ end
 -- What's in the loot window right now: { { link, id, count, fromItem }, ... }.
 -- fromItem: true when the game says the loot came out of an item (a
 -- disenchant), false when it came from something else, nil if it can't say.
+-- Second result: how many slots the window has (more than the list when some
+-- have no link: coins, or already looted).
 function api.LootSlots()
     local list = {}
-    if not (GetNumLootItems and GetLootSlotLink) then return list end
+    if not (GetNumLootItems and GetLootSlotLink) then return list, 0 end
     local okN, n = pcall(GetNumLootItems)
     for i = 1, (okN and tonumber(n) or 0) do
         local okL, link = pcall(GetLootSlotLink, i)
@@ -1746,7 +1771,7 @@ function api.LootSlots()
             list[#list + 1] = { link = link, id = LinkID(link), count = math.max(count, 1), fromItem = fromItem }
         end
     end
-    return list
+    return list, okN and tonumber(n) or 0
 end
 
 ---------------------------------------------------------------------------
