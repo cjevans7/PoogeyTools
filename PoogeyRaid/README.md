@@ -23,7 +23,8 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
 2. `/praid` opens the window on **Whispers** (before you have asked anyone, on **Find people**): everyone the crew asked or
    who whispered you, with their answer, and the conversation beside it.
    In a wide window the newest LFG posts show on the right. **Copy names**
-   lists everyone coming, ready for Ctrl+C. Along the top are also
+   lists everyone coming, ready for Ctrl+C, and **Armory** gives links to
+   a player's armory and Warcraft Logs pages. Along the top are also
    **Loot** (reserves, rolls and history; raiders whisper `!sr item name`
    or a link once someone clicks **Announce**, **Lock** closes reserves
    for the whole crew, **Post list** posts them), **Find people** (every

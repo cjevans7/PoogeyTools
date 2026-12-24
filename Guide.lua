@@ -166,7 +166,7 @@ local SECTIONS = {
         more = {
             "Posts come from the LookingForGroup channel (join it) and the game's Group Finder. They drop off after 20 minutes; *Refresh* runs your last Group Finder search again.",
             "On *Find people*, choose your role with *Me*; green rows fill open slots. *Players* shows people looking for a group, *Groups* shows groups looking for more. *18/20 2T 3H 13D* is 18 of 20, with 2 tanks, 3 healers and 13 DPS.",
-            "On *Find people*, *Whispers* and *Raid groups*: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has the rest: status, role, *Came with*, *Set class*, *Note*.",
+            "On *Find people*, *Whispers* and *Raid groups*: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has the rest: status, role, *Came with*, *Set class*, *Note*, and links to copy for their armory and Warcraft Logs (also the *Armory* button under their name).",
             "A short yes to your offer triggers one invite. Turn that off in *Settings* > Raid crew.",
             "*Raid crew*: group members with the addon share the plan and loot while grouped. Add others with `/poogey crew add First Last`.",
             "The *asked* column on *Find people* shows who already whispered a player and what they said. For 15 minutes after that, *Whisper* asks twice.",

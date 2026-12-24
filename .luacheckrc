@@ -35,6 +35,8 @@ read_globals = {
     "GetCraftDescription", "GetTradeSkillDescription",
     -- UIParent.lua's window layout (MoveFrames.lua): type-checked before use
     "UpdateUIPanelPositions",
+    -- Region and ruleset for armory links: only via api.Region / api.Ruleset, existence-checked
+    "GetCurrentRegion", "GetCVar", "C_CVar", "C_GameRules", "Enum",
     -- Heading fonts (Skin.lua): existence-checked
     "CreateFont",
     -- Profession skill (Recipes view): classic APIs, only called via api.ProfessionRank, existence-checked

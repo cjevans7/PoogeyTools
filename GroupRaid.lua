@@ -310,6 +310,7 @@ local function HideMenu() if menu then menu:Hide() end end
 --   cursor   true: open at the mouse (its rows are as wide as the window)
 local function OpenMenu(name, owner, extra)
     if IsMe(name) then return end   -- nothing on the menu is for yourself
+    ns.RaidPlayerLinksHide()        -- it could cover the menu
     if not menu then
         menu = CreateFrame("Frame", "PoogeyToolsRaidMenu", UIParent)
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -431,6 +432,11 @@ local function OpenMenu(name, owner, extra)
         local ok, why = ns.RaidLookupClass(who)
         ns.Print(ok and ("looking up " .. who .. " with /who...") or why)
     end)
+    if not (ns.IsTestPlayer and ns.IsTestPlayer(name)) then
+        Add("Armory / Warcraft Logs...", "Links to their armory page and their logs, ready to copy into your browser.", function()
+            ns.RaidPlayerLinks(name)
+        end)
+    end
     Add("Note...", "Write a short note on them. It shows on their row on Raid groups, on this PC only.", function()
         if StaticPopup_Show then StaticPopup_Show("POOGEYTOOLS_RAID_NOTE", who, nil, who) end
     end, ns.RaidPlayerNote and ns.RaidPlayerNote(who) ~= nil)
@@ -979,6 +985,9 @@ local function BuildTalk()
         .. "when it isn't. Only on your screen." })
     v.classBtn:SetPoint("LEFT", v.roleBtn, "RIGHT", 3, 0)
     ns.Skin.ChoiceButton(v.classBtn)
+    v.armory = Button(right, "Armory", 62, function() ns.RaidPlayerLinks(selected) end, { "Armory and Warcraft Logs",
+        "Links to their armory page and their logs. The game can't open a website, so copy the link into your browser." })
+    v.armory:SetPoint("LEFT", v.classBtn, "RIGHT", 3, 0)
     v.pill = Label(right)
     v.invite = Button(right, "Invite", 64, function() Invite(selected) end, "Invite them to your group (one click, one invite).", nil, BIG)
     v.invite:SetPoint("TOPRIGHT", 0, -2)
@@ -1545,6 +1554,145 @@ do
     function ns.RaidCopyNamesHide() if box then box:Hide() end end
 end
 
+---------------------------------------------------------------------------
+-- A player's armory and Warcraft Logs pages, as links to copy (an addon
+-- can't open a browser). Both sites go by region and first and last name;
+-- Warcraft Logs by ruleset too.
+---------------------------------------------------------------------------
+do
+    local box
+
+    -- "First", "Last" or nil. The last name in the name itself wins, then
+    -- the one the raid screens show for them (so the link is for who you
+    -- see), then your group's, then a post's.
+    local function FullName(name)
+        local function split(n)
+            if type(n) ~= "string" then return nil end
+            return n:match("^([^%-%s|]+)[%-%s]+([^%-%s|]+)$")
+        end
+        local first, last = split(name)
+        if first then return first, last end
+        first, last = split(ns.RaidFullName(name))
+        if first then return first, last end
+        local k, found, count = Key(name), nil, 0
+        for _, m in ipairs(ns.API.GroupMembers()) do
+            if Key(m.name) == k then found, count = m.name, count + 1 end
+        end
+        if count == 1 then
+            first, last = split(found)
+            if first then return first, last end
+        end
+        return split(ns.API.WhisperName(name))
+    end
+
+    -- Lua's lower() leaves accented capitals (two bytes each) alone.
+    local function Lower(text)
+        return (text:lower():gsub("\195([\128-\158])", function(c)
+            return c ~= "\151" and "\195" .. string.char(c:byte() + 32) or nil
+        end))
+    end
+    local function Encode(text)
+        return (text:gsub("[^A-Za-z0-9_.~-]", function(c) return string.format("%%%02X", c:byte()) end))
+    end
+
+    local function LinkRow(y, title, tip)
+        local label = Label(box)
+        label:SetPoint("TOPLEFT", 14, y)
+        label:SetText(title)
+        local e = Edit(box, 100, 500)
+        e:SetPoint("TOPLEFT", 18, y - 16)
+        e:SetPoint("RIGHT", -14, 0)
+        e:SetScript("OnEscapePressed", function() box:Hide() end)
+        e:SetScript("OnTextChanged", function(self, user)   -- a stray key must not change the link
+            if user then
+                self:SetText(self.shown or "")
+                self:HighlightText()
+            end
+        end)
+        e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        e:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
+        e:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+        e:SetScript("OnTabPressed", function(self)
+            local other = self == box.armory and box.logs or box.armory
+            if other.link then other:SetFocus() end
+        end)
+        Tip(e, tip)
+        return e
+    end
+
+    local function BuildLinks()
+        box = CreateFrame("Frame", "PoogeyToolsPlayerLinks", UIParent)
+        box:SetSize(480, 196)
+        box:SetFrameStrata("FULLSCREEN_DIALOG")   -- over the main window, which is DIALOG
+        box:SetClampedToScreen(true)
+        box:EnableMouse(true)
+        local solid = box:CreateTexture(nil, "BACKGROUND")
+        solid:SetTexture("Interface\\Buttons\\WHITE8x8")
+        solid:SetVertexColor(ns.Skin.Color("control"))
+        solid:SetAllPoints()
+        local edge = box:CreateTexture(nil, "BACKGROUND", nil, -8)
+        edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+        edge:SetVertexColor(ns.Skin.Color("popEdge"))
+        edge:SetPoint("TOPLEFT", -1, 1)
+        edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        box.title = Label(box, ns.Skin.HEAD)
+        box.title:SetPoint("TOPLEFT", 14, -10)
+        box.title:SetPoint("RIGHT", -14, 0)
+        box.hint = Label(box)
+        box.hint:SetPoint("TOPLEFT", 14, -30)
+        box.hint:SetPoint("RIGHT", -14, 0)
+        box.hint:SetText("Press Ctrl+C, then paste it into your browser. Click a link to select it.")
+        box.armory = LinkRow(-54, "Armory", "Their page on Blizzard's armory. Click to select it, then press Ctrl+C.")
+        box.logs = LinkRow(-100, "Warcraft Logs", "Their page on Warcraft Logs. Click to select it, then press Ctrl+C.")
+        box.foot = Label(box)
+        box.foot:SetPoint("BOTTOMLEFT", 14, 16)
+        box.foot:SetTextColor(0.6, 0.6, 0.6)
+        box.foot:SetText("No page? Check the last name, or they may not have one yet.")
+        box.close = Button(box, "Close", 70, function() box:Hide() end, "Close this.", nil, BIG)
+        box.close:SetPoint("BOTTOMRIGHT", -10, 10)
+        box:Hide()
+        if UISpecialFrames then table.insert(UISpecialFrames, "PoogeyToolsPlayerLinks") end
+    end
+
+    -- name: as whole as the caller has it ("First-Last" beats "First").
+    function ns.RaidPlayerLinks(name)
+        if not name or (ns.IsTestPlayer and ns.IsTestPlayer(name)) then return end
+        local first, last = FullName(name)
+        if not first then
+            ns.Print("the armory needs " .. Pretty(name) .. "'s last name too. Type both names in the \"Whisper someone\" box on Whispers, "
+                .. "press Enter, then click Armory. Nothing is sent.")
+            return
+        end
+        local region, ruleset = ns.API.Region(), ns.API.Ruleset()
+        if not region then
+            ns.Print("the game doesn't say which region you play in, so there's no link to give.")
+            return
+        end
+        if not box then BuildLinks() end
+        box.title:SetText("Links for " .. ns.ClassColored(first .. " " .. last, ns.RaidClassOf(name)))
+        box.armory.link = "https://worldofwarcraft.blizzard.com/forever/" .. region .. "/armory/character/"
+            .. Encode(Lower(first)) .. "-" .. Encode(Lower(last))
+        box.logs.link = ruleset and ("https://forever.warcraftlogs.com/character/" .. region .. "/" .. ruleset .. "/"
+            .. Encode(first .. " " .. last)) or nil
+        box.armory.shown = box.armory.link
+        box.logs.shown = box.logs.link or "No link: the game didn't say which ruleset you play on."
+        box.armory:SetText(box.armory.shown)
+        box.logs:SetText(box.logs.shown)
+        box.armory:SetCursorPosition(0)
+        box.logs:SetCursorPosition(0)
+        if not box:IsShown() then
+            box:ClearAllPoints()
+            box:SetPoint("CENTER", outer or UIParent, "CENTER")
+            box:Show()
+        end
+        if box.Raise then box:Raise() end
+        box.armory:SetFocus()
+        box.armory:HighlightText()
+    end
+
+    function ns.RaidPlayerLinksHide() if box then box:Hide() end end
+end
+
 local function DrawTalk()
     local v = talkView
     -- Looking at a conversation reads it (the tab's count follows on the next tick).
@@ -1674,6 +1822,7 @@ local function DrawTalk()
     v.classBtn:SetText(sclass and (ns.ClassColored and ns.ClassColored(cname or sclass, sclass) or cname or sclass) or "Class?")
     v.roleBtn:SetShown(not test)
     v.classBtn:SetShown(not test)
+    v.armory:SetShown(not test)
     local talking
     for _, c in ipairs(ns.CrewList and ns.CrewList() or {}) do
         if Key(c.name) == Key(selected) and (not talking or c.at > talking.at) then talking = c end
@@ -1693,9 +1842,10 @@ local function DrawTalk()
     v.pillTip = { ns.RaidNameColored(selected), test and "A practice player. Nothing you type here is sent." or (shared
         and "Your saved crew reads this conversation, because it's about the raid."
         or "Only you see this conversation. Your crew reads along once it's about the raid and sharing is on in the crew settings.") }
-    if about and not test then v.pillTip[3] = about end
+    if mark and not test then v.pillTip[#v.pillTip + 1] = "On the plan: " .. (STATUS_WORD[mark.status] or "?") end
+    if about and not test then v.pillTip[#v.pillTip + 1] = about end
     v.pill:ClearAllPoints()
-    if test then v.pill:SetPoint("LEFT", v.right, "TOPLEFT", 4, -42) else v.pill:SetPoint("LEFT", v.classBtn, "RIGHT", 8, 0) end
+    if test then v.pill:SetPoint("LEFT", v.right, "TOPLEFT", 4, -42) else v.pill:SetPoint("LEFT", v.armory, "RIGHT", 8, 0) end
     v.pill:SetPoint("RIGHT", v.right, "TOPRIGHT", -4, -42)
     v.invite:SetShown(not ns.API.InGroupWith(selected))
     local sent = sentAt[Key(selected) or ""]
@@ -3451,6 +3601,7 @@ function ns.GroupRaidAttach(o, f)
     outer:SetScript("OnHide", function()
         HideMenu()
         ns.RaidCopyNamesHide()
+        ns.RaidPlayerLinksHide()
         talkView.held, find.held = {}, {}   -- opened again under the mouse: no old gaps
     end)
 end

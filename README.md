@@ -994,6 +994,13 @@ characters in, or straight away from your other account once linked.
     copied** remembers them for this raid, so next time **New** has only
     who said yes since; the button is gold while there are names you haven't
     copied. The addon can't copy for you: the game doesn't allow it.
+  - **Armory** (beside Role and Class in a conversation, or **Armory /
+    Warcraft Logs...** when you right-click a player on any raid list)
+    gives two links for that player: Blizzard's armory and Warcraft Logs.
+    The game can't open a website, so the link is already selected: press
+    Ctrl+C and paste it into your browser. It needs their first and last
+    name; if the last name isn't known, chat says how to add it. The region
+    and ruleset (Normal, PvP, Roleplay) are yours, read from the game.
   - Rows never move while your mouse is over a list. New ones wait at the
     bottom and someone who dropped off leaves a gap until you move away.
   - The other screens: **Loot** (described below), **Find people** (every

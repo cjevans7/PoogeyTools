@@ -816,6 +816,38 @@ function api.SendChat(msg, chatType, language, target)
 end
 
 ---------------------------------------------------------------------------
+-- Where this character plays, for links to websites. WoW Forever has no
+-- realms, only a region and a ruleset.
+-- "us", "eu", "kr" or "tw"; nil when the client doesn't say.
+function api.Region()
+    local ok, id = pcall(function() return GetCurrentRegion and GetCurrentRegion() end)
+    local region = ok and not api.IsSecret(id) and ({ "us", "kr", "eu", "tw" })[id or 0] or nil
+    if region then return region end
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local okP, portal = pcall(function() return get and get("portal") end)
+    portal = okP and type(portal) == "string" and portal:lower() or ""
+    return ({ us = "us", eu = "eu", kr = "kr", tw = "tw" })[portal]
+end
+
+-- "normal", "pvp", "roleplay" or "roleplay-pvp" (Warcraft Logs' names for
+-- them); nil when the game rules can't be read, or on any other ruleset.
+function api.Ruleset()
+    local rules = Enum and Enum.GameRule
+    local active = C_GameRules and C_GameRules.IsGameRuleActive
+    if type(rules) ~= "table" or type(active) ~= "function" then return nil end
+    local function On(name)
+        if rules[name] == nil then return nil end
+        local ok, on = pcall(active, rules[name])
+        if not ok or type(on) ~= "boolean" or api.IsSecret(on) then return nil end
+        return on
+    end
+    local pvp, rp = On("PvPRuleset"), On("RPRuleset")
+    if pvp == nil or rp == nil or On("HardcoreRuleset") then return nil end
+    if rp then return pvp and "roleplay-pvp" or "roleplay" end
+    return pvp and "pvp" or "normal"
+end
+
+---------------------------------------------------------------------------
 -- Groups. IsInGroup is the modern call; older clients only count members.
 -- (Raid markers: addon code can't set them here; see the star button in Trade.lua.)
 function api.InGroup()
@@ -1819,6 +1851,7 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "'  UnitFullName realm='" .. tostring(fullRealm) .. "'  "
         .. (ns.RealmIsSurname() and "realm is treated as the surname" or "realm is a real realm"))
 
+    line("region and ruleset", tostring(api.Region()) .. " / " .. tostring(api.Ruleset()))
     line("rep API", "C_Reputation.GetFactionDataByIndex=" .. Has("C_Reputation.GetFactionDataByIndex")
         .. "  GetFactionInfo=" .. Has("GetFactionInfo"))
     local okN, n = pcall(api.NumFactions)
