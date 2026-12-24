@@ -27,8 +27,8 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Five tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
-  **Sales** (Sales and Demand), **Raid Builder**, **Guide** and **Settings**
+  Six tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
+  **Sales** (Sales and Demand), **Consumables**, **Raid Builder**, **Guide** and **Settings**
   (Settings and Trade ad). Selling enchants happens in its own window,
   **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
@@ -98,6 +98,23 @@ characters in, or straight away from your other account once linked.
   their size (then empty and not-yet-bought bank bag slots). Hover a row
   for every bag. Quivers, ammo pouches and soul bags are listed in the
   tooltip but not counted as free slots. **Items** goes back to the list.
+- **Consumables tab** (`/poogey consumables`): what the guides say a Priest
+  should bring, how many you have, and when to buy. **Shadow** / **Healing**
+  (top right) pick the list; the name button picks which Priest's bags and
+  bank are counted (the bank as it was when you last opened it). For each
+  item: what it does, Bags, Bank, **Price now** (the cheapest in your last
+  Auctionator scan), **Usual** (the middle of the lowest prices on your
+  earlier scan days; Auctionator keeps 21 days) and **Buy?**. A green
+  **Buy now** means at least 15% under usual; **Pricey** means at least 15%
+  over. Hover a row for the lowest and highest price, how many are for sale
+  and what your other characters have.
+  - **Crit elixirs** (Owl, Sages, Whale, Mongoose, Grizzly) all give the same
+    +2% crit, spells and heals too, and only one counts at a time. They're
+    listed cheapest first and only the cheapest can say Buy now. Foods with
+    the same buff work the same way.
+  - When something is cheap, the tab turns green, and a scan prints one chat
+    line only you see (each item once until you log out or reload). Turn both off in
+    **Settings** > Alerts and sounds.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is
@@ -1284,7 +1301,7 @@ characters in, or straight away from your other account once linked.
   - **Automatic:** auto-invite, auto-decline, the star reminder and the
     regulars cheers.
   - **Alerts and sounds:** sounds while working, cooldown alerts, the
-    Cooldowns ready box and the update notice.
+    Cooldowns ready box, cheap consumables and the update notice.
   - **Windows:** the enchant popup and where it sits, the mats helper, the
     floating gold-per-hour window and the disenchant tooltip lines.
   - **Conversations:** Compact layout and account-wide whisper history.
@@ -1531,6 +1548,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey gold` | Print gold on every character |
 | `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
+| `/poogey consumables` | Open the Consumables tab (what to bring, how many you have, and what's cheap now) |
 | `/poogey in` | Clock in and open Conversations, your trade window |
 | `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out (same as the Clock in button) |
@@ -1641,6 +1659,11 @@ has new ones; it never deletes anything from BugSack.
   show. Your other account's enchanters aren't synced. The AH price needs Auctionator and is from your last scan. It only ever adds
   recipes it reads; `/poogey adforget` clears a character that dropped
   Enchanting.
+- Consumables tab: only Priests have a list so far, taken from guides in
+  December 2026. Prices need Auctionator, and a price is only judged with
+  one from the last 2 days plus 4 earlier days with a price. Each of your
+  accounts has its own scans. Price now is the single cheapest listing, so
+  check how many there are at that price. Mail isn't counted.
 - Bank view: a bank is only saved when you open it on that character, so
   it shows what was there then. Mail, the keyring and equipped items
   aren't counted. Items with random bonuses ("of the Monkey", "of the

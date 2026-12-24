@@ -398,6 +398,15 @@ ns.On("GET_ITEM_INFO_RECEIVED", function()
     end)
 end)
 
+ns.BankItemInfo = Info   -- also used by Consumables.lua
+
+-- A character's saved bags and bank (read only; nil when there's none),
+-- and a number that goes up whenever anyone's changes.
+function ns.InvOf(key)
+    local e = key and Store()[key]
+    return type(e) == "table" and e or nil, dataVer
+end
+
 local function QualityHex(q)
     local c = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
     if type(c) == "table" and type(c.hex) == "string" then return c.hex end

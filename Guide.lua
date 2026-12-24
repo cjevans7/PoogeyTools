@@ -30,7 +30,7 @@ local SECTIONS = {
         id = "start", title = "Start here",
         summary = "Poogey's toolbox: every alt's gold, rep and cooldowns in one window, plus a trade window for selling enchants.",
         steps = {
-            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Raid Builder*, *Guide* and *Settings*.",
+            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Consumables*, *Raid Builder*, *Guide* and *Settings*.",
             "Log in each character once. An addon only sees the character you're playing, so alts fill in as you play them.",
             "Selling enchants? Type `/poogey in`. That clocks you in and opens *Conversations*, your trade window. `/poogey out` clocks out.",
             "In *Settings* (`/poogey config`), use *Jump to section* for messages, automatic actions or privacy.",
@@ -47,17 +47,18 @@ local SECTIONS = {
         summary = "Gold, reputation, cooldowns, bank and recipes for every character on both accounts.",
         steps = {
             "Open the *Characters* tab and pick a view at the top right: *Gold*, *Rep*, *Cooldowns*, *Bank* or *Recipes*.",
-            "*Gold*: one row per character, richest first, with today's and the week's change and a *Total* row.",
-            "*Rep*: the big grinds side by side. Tick *All factions* for every faction anyone has met.",
+            "*Gold* lists every character, richest first. *Rep* shows the big grinds; tick *All factions* for every faction anyone has met.",
             "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
             "*Recipes*: open Enchanting once, then click the name to choose a character. *Missing* shows where to get recipes.",
+            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good.",
         },
         more = {
             "Hide or delete a character under *Settings* > Characters.",
             "*Rep*: add a faction with `/poogey watch <faction>`, remove one with `/poogey unwatch <faction>`.",
             "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. `/poogey cdbox` brings it back.",
             "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
+            "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
             "Characters from your other account update whenever the accounts sync.",
         },
@@ -259,7 +260,7 @@ local SECTIONS = {
 -- saved last topic still land on the topic that covers them now.
 local OLD_IDS = {
     ["group finder"] = "group", raidbuilder = "group",
-    gold = "chars", rep = "chars", cd = "chars", bank = "chars", recipes = "chars",
+    gold = "chars", rep = "chars", cd = "chars", bank = "chars", recipes = "chars", consumables = "chars",
     work = "selling", tags = "selling", popup = "selling", invite = "selling", ad = "selling", regulars = "selling",
     board = "window", chats = "window",
     demand = "sales",

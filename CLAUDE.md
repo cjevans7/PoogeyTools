@@ -199,6 +199,7 @@ it describes changes.
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
 | `TradeClick.lua` | one-click Trade above the chat for someone outside your group: a secure button laid over it (by numbers, out of combat) runs `/targetexact` from your own click, then the trade opens |
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
+| `Consumables.lua` | Consumables tab: guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `RaidGroups.lua` | planned raid groups 1-8 on the raid plan (also ships in Poogey Raid): Fill groups by role and class, Move raid into them (click only), `/poogey raid groups`; the data and sync are in `RaidPlan.lua` |

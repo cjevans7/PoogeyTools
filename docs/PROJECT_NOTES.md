@@ -35,6 +35,11 @@ Main areas (one line each; README has the detail):
   (short/long AFK), and Thanks when you finish a customer.
 - **Sales tab**: hours worked, gold per hour/day per service, and Demand
   (what buyers asked for, week by week).
+- **Consumables tab** (`Consumables.lua`, Dec 23): recommended consumables per
+  class (Priest only so far; add a class to `LISTS`), stock from Bank.lua, and
+  buy call-outs from Auctionator's own 21 days of daily low prices. Nothing
+  extra is saved. The crit elixirs share one game effect, so only the
+  cheapest counts as a buy.
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
@@ -172,8 +177,8 @@ by hand.
 - Big, visible buttons in fixed spots that don't move, on the left of rows.
   Often-used actions stay as buttons, not hidden in menus. Right-click menus
   are for the full list. Popups must not cover his Enchanting book.
-- Put new views inside existing tabs; there are five tabs (Characters,
-  Sales, Raid Builder, Guide, Settings); trade work lives in Conversations. Every new setting goes on the
+- Put new views inside existing tabs; there are six tabs (Characters,
+  Sales, Consumables, Raid Builder, Guide, Settings; he asked for Consumables by name); trade work lives in Conversations. Every new setting goes on the
   Settings page under its heading.
 - Every button has a tooltip that says exactly what it does.
 - One name per thing: the trade window is **Conversations**, finishing a

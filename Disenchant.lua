@@ -132,6 +132,36 @@ local function AHPrice(link, id)
 end
 
 ns.AHPrice = AHPrice   -- also used by the Bank tab (Bank.lua)
+ns.HasAHPrices = HasAuctionator
+
+-- An item's lowest price on each day Auctionator saw it (it keeps 21 days),
+-- newest first: { { low = copper, n = how many were for sale or nil }, ... },
+-- and how many days ago the newest was. nil when it can't say. Not part of
+-- Auctionator's public API, so every step is checked. Used by Consumables.lua.
+function ns.AHHistory(id)
+    local a = _G["Auctionator"]
+    local db = type(a) == "table" and a.Database
+    if type(db) ~= "table" or type(db.GetPriceHistory) ~= "function" or not id then return nil end
+    local ok, rows = pcall(db.GetPriceHistory, db, tostring(id))
+    if not ok or type(rows) ~= "table" then return nil end
+    local out = {}
+    for _, r in ipairs(rows) do
+        if type(r) == "table" then
+            local day, low = tonumber(r.rawDay), tonumber(r.minSeen) or tonumber(r.maxSeen)
+            if day and low and low > 0 then out[#out + 1] = { day = day, low = low, n = tonumber(r.available) } end
+        end
+    end
+    if #out == 0 then return nil end
+    table.sort(out, function(x, y) return x.day > y.day end)
+    local c = type(a.Constants) == "table" and tonumber(a.Constants.SCAN_DAY_0) or 1577836800
+    return out, math.max(0, math.floor((time() - c) / 86400) - out[1].day)
+end
+
+-- Runs fn whenever Auctionator has saved new prices (a scan or a search).
+function ns.OnAHPrices(fn)
+    local a = AuctionatorAPI()
+    if a and type(a.RegisterForDBUpdate) == "function" then pcall(a.RegisterForDBUpdate, CALLER, fn) end
+end
 
 -- Auctionator's guess at what an item's mats sell for (newer versions only).
 local function DEPrice(link)

@@ -1,5 +1,6 @@
 -- PoogeyTools: UI
--- Main window with Characters, Sales, Raid Builder, Guide and Settings tabs.
+-- Main window with Characters, Sales, Consumables, Raid Builder, Guide and
+-- Settings tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -263,6 +264,8 @@ local panelTabs = {
               refresh = function() ns.RefreshGroupPanel() end },
     bank = { create = function(parent) return ns.CreateBankPanel(parent) end,
              refresh = function() ns.RefreshBankPanel() end },
+    consumables = { create = function(parent) return ns.CreateConsumablesPanel(parent) end,
+                    refresh = function() ns.RefreshConsumablesPanel() end },
     recipes = { create = function(parent) return ns.CreateRecipeBookPanel(parent) end,
                 refresh = function() ns.RefreshRecipeBookPanel() end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
@@ -275,6 +278,10 @@ local function TabLabel(key, label)
     -- Green while any cooldown is ready (Notify.lua); no count, so the
     -- button keeps its width.
     if (key == "chars" or key == "cd") and ns.AnyCooldownReady and ns.AnyCooldownReady() then
+        return "|cff00ff00" .. label .. "|r"
+    end
+    -- The same while a consumable is at a good price (Consumables.lua).
+    if key == "consumables" and ns.AnyConsumableDeal and ns.AnyConsumableDeal() then
         return "|cff00ff00" .. label .. "|r"
     end
     return label
@@ -297,6 +304,7 @@ local TAB_LIST = {
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
+    { "consumables", "Consumables", 88 },
     { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
     { "settings", "Settings", 66, setting = "settingsView", views = {
@@ -306,6 +314,7 @@ local TAB_LIST = {
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
+    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now.",
     group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, or edit your Trade ad on the right.",
@@ -411,7 +420,7 @@ end
 ---------------------------------------------------------------------------
 local function CreateWindow()
     frame = CreateFrame("Frame", "PoogeyToolsFrame", UIParent, "BasicFrameTemplateWithInset")
-    frame:SetSize(680, 420)
+    frame:SetSize(780, 420)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
@@ -489,8 +498,8 @@ local function CreateWindow()
 
     -- View switches for tabs with views (Characters: Gold / Rep /
     -- Cooldowns / Bank / Recipes; Sales: Sales / Demand), right-aligned in
-    -- the tab row, shown only on their own tab. At the 680 minimum width
-    -- the last tab ends at 372 and the longest switch starts at 394.
+    -- the tab row, shown only on their own tab. At the 780 minimum width
+    -- the last tab ends at 463 and the longest switch starts at 494.
     for _, t in ipairs(TAB_LIST) do
         if t.views then
             local x = -12
@@ -603,7 +612,7 @@ local function CreateWindow()
     ns.Skin.Fonts(frame, 1)
 
     -- Drag the bottom-right corner to resize; size and position are saved.
-    ns.Skin.MakeResizable(frame, 680, 300, "windowSize", function(self)
+    ns.Skin.MakeResizable(frame, 780, 300, "windowSize", function(self)
         local point, _, relPoint, x, y = self:GetPoint()
         ns.db.settings.window = { point, relPoint, x, y }
     end)

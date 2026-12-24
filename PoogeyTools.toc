@@ -49,6 +49,7 @@ Errors.lua
 Keybinds.lua
 Disenchant.lua
 Bank.lua
+Consumables.lua
 MoveFrames.lua
 Options.lua
 Settings.lua

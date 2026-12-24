@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612220634
+ns.BUILD = 202612240107
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -437,7 +437,7 @@ local HIDDEN = {
     debug = true, errors = true, tradelog = true, windows = true, version = true,
     adforget = true, aliases = true, cdclear = true, cdbox = true, rescan = true, pcsync = true, delete = true,
     unlink = true, sync = true, resetwindows = true, star = true, watch = true, unwatch = true, unblock = true,
-    bank = true, book = true, sales = true, demand = true, regulars = true, group = true,
+    bank = true, consumables = true, book = true, sales = true, demand = true, regulars = true, group = true,
     gold = true, rep = true, cd = true, keybinds = true,
 }
 

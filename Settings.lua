@@ -417,6 +417,9 @@ local function Build(parent)
     GCheck("Play a sound with cooldown alerts", "alertSound", "Off: cooldown alerts are silent.")
     GCheck("Keep a \"Cooldowns ready\" box on screen until I close it", "readyBox",
         "A small box listing every cooldown that's ready. /poogey cdbox brings it back after you close it.", function() if ns.RefreshReadyBox then ns.RefreshReadyBox() end end)
+    GCheck("Tell me when consumables are cheap", "consumeDeals",
+        "A chat line only you see when an Auctionator scan finds something on your Consumables list at least 15% under its usual price, once per item each time you log in or reload. "
+            .. "The Consumables tab also turns green. It follows the list picked there (Shadow or Healing).")
     GCheck("Tell me when a newer Poogey Tools is out", "updateNotice", "One chat line and a gold Update! note in this window when your other account or another player runs a newer version.")
 
     ----------------------------------------------------------------- windows
