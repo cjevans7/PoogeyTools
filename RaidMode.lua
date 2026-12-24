@@ -1,7 +1,8 @@
 -- PoogeyTools: Raid mode
--- A small on-screen window you switch on for raids: which consumable buffs
--- you have up and for how long, which are missing, and whether a potion and
--- a rune are ready. The buffs come from the list picked on the Consumables
+-- Two icons you switch on for raids: whether a potion and a rune are ready.
+-- Under them a line for each consumable buff that's missing or runs out
+-- within 10 minutes; hover an icon for all of them. The icons never move
+-- when lines come and go. The buffs come from the list picked on the Consumables
 -- tab (ns.ConsumableList). It only shows things: nothing is used or sent.
 --
 --   /poogey raidmode     turn on / off (also the button on the Consumables tab)
@@ -17,8 +18,10 @@
 local _, ns = ...
 local api = ns.API
 
-local WIDTH, ROW_H, TOP = 236, 20, 28
-local LOW = 300             -- under this many seconds left shows yellow
+local ICON, GAP = 40, 4      -- the potion and rune icons
+local WIDTH, ROW_H = 214, 20 -- the buff lines
+local SHOW = 600            -- a buff line shows under this many seconds left
+local LOW = 300             -- and turns yellow under this many
 local USE_CD = 120          -- potions and runes: only used when the game won't say
 local GCD = 2               -- cooldowns this short are the global one
 local WELL_FED = 19705      -- any spell named "Well Fed"; food is matched by that name
@@ -60,12 +63,14 @@ local OTHER_FLASKS = { 17626, 17629, 1293740, 1293741, 1293742, 1293743 }
 local OTHER_POTIONS = { 13446, 3928, 1710, 929, 858, 118, 13443, 6149, 3827, 3385, 2455, 13442, 5633, 5631,
     13457, 13456, 13458, 13459, 13461, 5634, 3387 }
 
--- Shared rows: order, label and what the tooltip says about them.
+-- Shared rows: order, label and what an icon's tooltip says about it. Any
+-- flask, any of the five crit elixirs, any food that leaves you Well Fed
+-- and any oil or stone on the main hand fills its line.
 local ROWS = {
-    flask = { 1, "Flask", "Any flask counts: only one works at a time. It stays when you die." },
-    crit = { 2, "Crit elixir", "Any of the five crit elixirs counts: only one crit bonus works at a time." },
-    food = { 80, "Food", "Any food that leaves you Well Fed counts." },
-    oil = { 81, "Weapon oil", "Any oil or stone on your main hand counts." },
+    flask = { 1, "Flask" },
+    crit = { 2, "Crit elixir" },
+    food = { 80, "Food" },
+    oil = { 81, "Weapon oil" },
     potion = { 90, "Potion", "Potions share one cooldown. The count is the potions on your list." },
     rune = { 91, "Rune", "Dark Rune and Demonic Rune share this cooldown." },
 }
@@ -233,15 +238,13 @@ local function Set(fs, text)
     end
 end
 
-local function StatusText(r)
-    if r.timer then
-        local state, left = TimerState(r)
-        if state == "ready" then return "|cff40ff40Ready|r" end
-        if state == "wait" then return Clock(left) end
-        if state == "after" then return "|cffffd100After fight|r" end
-        return "|cff888888?|r"
-    end
-    local state, left = BuffState(r)
+-- The two icons' countdown: 1:23, then just the seconds.
+local function Short(sec)
+    if sec >= 60 then return Clock(sec) end
+    return tostring(math.max(1, math.floor(sec + 0.5)))
+end
+
+local function BuffText(state, left)
     if state == "missing" then return "|cffff5050Missing|r" end
     if state == "up" then
         if not left then return "Up" end
@@ -250,36 +253,49 @@ local function StatusText(r)
     return "|cff888888?|r"
 end
 
-local function RowTip(self)
+local HIDDEN_NOTE = "The game hides buffs from addons in combat, so in a fight times count on from what was seen before it or what you've used since."
+
+local function ItemLines(r)
+    if not InBags(r) then return end
+    for _, it in ipairs(r.items) do
+        GameTooltip:AddDoubleLine(it.name, it.count .. " in bags", 1, 1, 1, 0.7, 0.7, 0.7)
+    end
+end
+
+local STATE_TEXT = {
+    ready = "|cff40ff40Ready|r",
+    none = "|cffff5050None in your bags|r",
+    after = "|cffffd100Used this fight: the cooldown starts when you leave combat.|r",
+}
+
+local function IconTip(self)
     local r = self.row
     if not r then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(r.label, 1, 0.82, 0)
+    local state, left = TimerState(r)
+    if state == "ready" and rowsFor and InBags(r) == 0 then state = "none" end
+    GameTooltip:AddLine(state == "wait" and ("Ready in " .. Clock(left)) or STATE_TEXT[state]
+        or "The game isn't saying right now.", 1, 1, 1, true)
     if r.tip then GameTooltip:AddLine(r.tip, 1, 1, 1, true) end
-    if InBags(r) then
-        for _, it in ipairs(r.items) do
-            GameTooltip:AddDoubleLine(it.name, it.count .. " in bags", 1, 1, 1, 0.7, 0.7, 0.7)
+    if rowsFor then ItemLines(r) end
+    GameTooltip:AddLine(" ")
+    local any, hidden
+    for _, b in ipairs(rows or {}) do
+        if not b.timer then
+            any = true
+            local bs, bl, remembered = BuffState(b)
+            hidden = hidden or remembered or not bs
+            GameTooltip:AddDoubleLine(b.label, BuffText(bs, bl), 1, 1, 1, 1, 1, 1)
         end
     end
-    if r.timer then
-        if TimerState(r) == "after" then
-            GameTooltip:AddLine("Used this fight: the cooldown starts when you leave combat.", 0.7, 0.7, 0.7, true)
-        end
-    else
-        local state, _, remembered = BuffState(r)
-        if not state then
-            GameTooltip:AddLine("The game hides buffs from addons in combat, and this one wasn't seen before the fight. It fills in after.", 0.7, 0.7, 0.7, true)
-        elseif remembered then
-            GameTooltip:AddLine("The game hides buffs in combat, so this counts on from what was seen before the fight or what you've used since.", 0.7, 0.7, 0.7, true)
-        end
+    if not any then
+        GameTooltip:AddLine("No buff list for this class yet.", 0.7, 0.7, 0.7, true)
+    elseif hidden and api.InCombat() then
+        GameTooltip:AddLine(HIDDEN_NOTE, 0.7, 0.7, 0.7, true)
     end
+    GameTooltip:AddLine("Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
     GameTooltip:Show()
-end
-
-local function SavePosition()
-    win:StopMovingOrSizing()
-    local point, _, relPoint, x, y = win:GetPoint()
-    ns.db.settings.raidModeWindow = { point, relPoint, x, y }
 end
 
 local function Label(parent, font)
@@ -289,16 +305,47 @@ local function Label(parent, font)
     return fs
 end
 
+-- The lines hang under the icons, or above them low on the screen, and
+-- line up with their right side when they'd run off the right edge.
+local function PlaceLines()
+    local bottom, left, edge = win:GetBottom(), win:GetLeft(), UIParent:GetRight()
+    local up = bottom ~= nil and bottom < 8 * ROW_H + 16
+    local right = left ~= nil and edge ~= nil and left + WIDTH > edge
+    local side = right and "RIGHT" or "LEFT"
+    win.panel:ClearAllPoints()
+    if up then
+        win.panel:SetPoint("BOTTOM" .. side, win, "TOP" .. side, 0, GAP)
+    else
+        win.panel:SetPoint("TOP" .. side, win, "BOTTOM" .. side, 0, -GAP)
+    end
+end
+
+local function SavePosition()
+    win:StopMovingOrSizing()
+    win.moving = nil
+    local point, _, relPoint, x, y = win:GetPoint()
+    ns.db.settings.raidModeWindow = { point, relPoint, x, y }
+    PlaceLines()
+end
+
+local function SetIcon(f, id)
+    if f.iconID == id then return end
+    local info = ns.BankItemInfo and ns.BankItemInfo(id) or {}
+    f.icon:SetTexture(info.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    f.iconID = info.icon and id or nil   -- not loaded yet: ask again next time
+end
+
 local function SetupLine(i)
-    local f = CreateFrame("Frame", nil, win)
-    f:SetSize(WIDTH - 12, ROW_H)
+    local f = CreateFrame("Frame", nil, win.panel)
+    f:SetSize(WIDTH - 8, ROW_H)
+    f:SetPoint("TOPLEFT", 4, -3 - (i - 1) * ROW_H)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(ROW_H - 4, ROW_H - 4)
     f.icon:SetPoint("LEFT", 2, 0)
     f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     f.status = Label(f)
     f.status:SetPoint("RIGHT", -2, 0)
-    f.status:SetWidth(68)
+    f.status:SetWidth(54)
     f.status:SetJustifyH("RIGHT")
     f.count = Label(f)
     f.count:SetPoint("RIGHT", f.status, "LEFT", -2, 0)
@@ -308,82 +355,129 @@ local function SetupLine(i)
     f.name:SetPoint("LEFT", f.icon, "RIGHT", 5, 0)
     f.name:SetPoint("RIGHT", f.count, "LEFT", -2, 0)
     f.name:SetJustifyH("LEFT")
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() win:StartMoving() end)
-    f:SetScript("OnDragStop", ns.Safe(SavePosition))
-    f:SetScript("OnEnter", ns.Safe(RowTip))
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:EnableMouse(false)   -- clicks and camera drags go through to the game
     win.lines[i] = f
     return f
+end
+
+local function SetupIcon(i)
+    local f = CreateFrame("Frame", nil, win)
+    f:SetSize(ICON, ICON)
+    f:SetPoint("TOPLEFT", (i - 1) * (ICON + GAP), 0)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetPoint("TOPLEFT", 1, -1)
+    f.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    ns.Skin.Edge(f, "window")
+    f.time = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+    f.time:SetPoint("CENTER", 0, 0)
+    f.note = Label(f)            -- "After fight" and "?"
+    f.note:SetPoint("CENTER", 0, 0)
+    if f.note.SetWordWrap then f.note:SetWordWrap(true) end   -- two lines
+    f.count = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    f.count:SetPoint("BOTTOMRIGHT", -2, 2)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function()
+        win.moving = true
+        win:StartMoving()
+    end)
+    f:SetScript("OnDragStop", ns.Safe(SavePosition))
+    f:SetScript("OnEnter", ns.Safe(IconTip))
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- With Shift, and only when let go on the icon: a plain right-drag
+    -- turns the camera and may start here.
+    f:SetScript("OnMouseUp", ns.Safe(function(self, button)
+        if button ~= "RightButton" or not IsShiftKeyDown() or not self:IsMouseOver() then return end
+        GameTooltip:Hide()
+        ns.SetRaidMode(false)
+        ns.Print("raid mode is off. /poogey raidmode or the button on the Consumables tab brings it back.")
+    end))
+    win.icons[i] = f
+    return f
+end
+
+local function DrawIcon(f, r)
+    f.row = r
+    SetIcon(f, r.items[1].id)
+    local state, left = TimerState(r)
+    local n = InBags(r)
+    -- Without a list the item is only a stand-in: its count says nothing.
+    if not rowsFor then n = nil end
+    -- Bright only when you can use one now.
+    local bright = state == "ready" and n ~= 0
+    if f.bright ~= bright then
+        f.bright = bright
+        if f.icon.SetDesaturated then f.icon:SetDesaturated(not bright) end
+        local c = bright and 1 or 0.4
+        f.icon:SetVertexColor(c, c, c)
+    end
+    Set(f.time, state == "wait" and Short(left) or "")
+    Set(f.note, state == "after" and "|cffffd100After\nfight|r" or (state == nil and "?" or ""))
+    -- The two-line note needs the whole icon.
+    Set(f.count, (n == nil or state == "after") and "" or (n > 0 and tostring(n) or "|cffff50500|r"))
+end
+
+local function DrawLine(n, r, state, left)
+    local f = win.lines[n] or SetupLine(n)
+    f.row = r
+    if r then
+        SetIcon(f, r.items[1].id)
+        Set(f.name, r.label)
+        Set(f.status, BuffText(state, left))
+        local have = InBags(r)
+        Set(f.count, have and (have > 0 and ("|cffaaaaaax" .. have .. "|r") or "|cffff8040x0|r") or "")
+    end
+    f:Show()
 end
 
 local function Refresh()
     if not win or not win:IsShown() then return end
     local _, class = UnitClass("player")
     local list = ns.ConsumableList and ns.ConsumableList(class) or nil
-    if not rows or rowsFor ~= list then
-        rows, rowsFor = BuildRows(list), list
-        local y = -TOP
-        win.line:Hide()
-        for i, r in ipairs(rows) do
-            local f = win.lines[i] or SetupLine(i)
-            if r.timer and i > 1 and not rows[i - 1].timer then
-                win.line:SetPoint("TOPLEFT", 8, y - 3)
-                win.line:SetPoint("TOPRIGHT", -8, y - 3)
-                win.line:Show()
-                y = y - 7
+    if not rows or rowsFor ~= list then rows, rowsFor = BuildRows(list), list end
+
+    local icons, n, unseen = 0, 0, false
+    for _, r in ipairs(rows) do
+        if r.timer then
+            icons = icons + 1
+            DrawIcon(win.icons[icons] or SetupIcon(icons), r)
+        else
+            local state, left = BuffState(r)
+            if state == "missing" or (left and left < SHOW) then
+                n = n + 1
+                DrawLine(n, r, state, left)
+            elseif not state then
+                unseen = true
             end
-            f.row = r
-            f:ClearAllPoints()
-            f:SetPoint("TOPLEFT", 6, y)
-            f.name:SetText(r.label)
-            f:Show()
-            y = y - ROW_H
         end
-        for i = #rows + 1, #win.lines do
-            win.lines[i].row = nil
-            win.lines[i]:Hide()
-        end
-        win.hint:SetShown(list == nil)
-        if not list then
-            win.hint:SetPoint("TOPLEFT", 8, y - 2)
-            y = y - 16
-        end
-        win:SetHeight(-y + 6)
     end
-    for i, r in ipairs(rows) do
-        local f = win.lines[i]
-        Set(f.status, StatusText(r))
-        local n = InBags(r)
-        Set(f.count, n and (n > 0 and ("|cffaaaaaax" .. n .. "|r") or "|cffff8040x0|r") or "")
-        if not f.icon.id or f.icon.id ~= r.items[1].id then
-            local info = ns.BankItemInfo and ns.BankItemInfo(r.items[1].id) or {}
-            f.icon:SetTexture(info.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            f.icon.id = info.icon and r.items[1].id or nil   -- not loaded yet: ask again
-        end
+    for i = n + 1, #win.lines do
+        win.lines[i].row = nil
+        win.lines[i]:Hide()
+    end
+    -- Nothing said for the first seconds after login: buffs load late.
+    unseen = unseen and GetTime() >= settleAt
+    win.unseen:SetShown(unseen)
+    if unseen then
+        win.unseen:SetPoint("TOPLEFT", 6, -7 - n * ROW_H)
+        Set(win.unseen, api.InCombat() and "|cff888888Other buffs: hidden in combat|r" or "|cff888888Other buffs: can't be read now|r")
+    end
+    local lines = n + (unseen and 1 or 0)
+    if lines ~= win.lineCount then
+        win.lineCount = lines
+        win.panel:SetHeight(lines * ROW_H + 6)
+        win.panel:SetShown(lines > 0)
     end
 end
 
 local function Build()
-    win = CreateFrame("Frame", "PoogeyToolsRaidModeFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    win:SetSize(WIDTH, 200)
+    -- The size is fixed, so the icons stay put when lines come and go.
+    win = CreateFrame("Frame", "PoogeyToolsRaidModeFrame", UIParent)
+    win:SetSize(2 * ICON + GAP, ICON)
     win:SetFrameStrata("MEDIUM")
     win:SetClampedToScreen(true)
     win:SetMovable(true)
-    win:EnableMouse(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", ns.Safe(SavePosition))
-    if win.SetBackdrop then
-        win:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        win:SetBackdropColor(ns.Skin.Color("window"))
-    end
     local pos = ns.db.settings.raidModeWindow
     if not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
             and type(pos[3]) == "number" and type(pos[4]) == "number"
@@ -392,32 +486,15 @@ local function Build()
         win:SetPoint("CENTER", UIParent, "CENTER", -320, 0)
     end
 
-    local title = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
-    title:SetPoint("TOPLEFT", 10, -8)
-    title:SetText("Raid mode")
-
-    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-    close:SetSize(22, 22)
-    close:SetPoint("TOPRIGHT", -2, -2)
-    close:SetScript("OnClick", ns.Safe(function() ns.SetRaidMode(false) end))
-    close:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Turns raid mode off. /poogey raidmode or the button on the Consumables tab brings it back.", 1, 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    win.lines = {}
-    win.line = win:CreateTexture(nil, "ARTWORK")
-    win.line:SetTexture("Interface\\Buttons\\WHITE8x8")
-    win.line:SetVertexColor(ns.Skin.Color("popEdge"))
-    win.line:SetHeight(1)
-    win.hint = Label(win)
-    win.hint:SetText("|cff888888No buff list for this class yet.|r")
-
-    ns.Skin.Panel(win)
-    ns.Skin.Close(close)
-    ns.Skin.Fonts(win, 0)
+    win.icons, win.lines = {}, {}
+    win.panel = CreateFrame("Frame", nil, win)
+    win.panel:SetSize(WIDTH, ROW_H)
+    ns.Skin.DarkBg(win.panel)
+    ns.Skin.Edge(win.panel)
+    win.panel:Hide()
+    win.unseen = Label(win.panel)
+    win.unseen:Hide()
+    PlaceLines()
 
     local elapsed = 0
     local Tick = ns.Safe(Refresh)
@@ -434,8 +511,10 @@ local function Apply()
     if On() then
         if not win then Build() end
         win:Show()
+        PlaceLines()
         Refresh()
     elseif win then
+        if win.moving then SavePosition() end
         win:Hide()
     end
     if ns.RefreshRaidModeButton then ns.RefreshRaidModeButton() end   -- Consumables.lua
@@ -474,6 +553,10 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
     end
 end)
 
+for _, ev in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+    ns.On(ev, function() if win then PlaceLines() end end)
+end
+
 ns.On("PLAYER_REGEN_DISABLED", function() fightAt = GetTime() end)
 
 -- Dying takes elixirs and food with it. Flasks and weapon oils stay.
@@ -493,10 +576,10 @@ function ns.RaidModeDebugInfo()
         .. (#unmapped > 0 and ("  not shown: " .. table.concat(unmapped, ", ")) or "")
 end
 
-ns.AddCommand("raidmode", "turn raid mode on or off: your elixirs, flask, food and oil with time left, and potion and rune cooldowns", function(arg)
+ns.AddCommand("raidmode", "turn raid mode on or off: potion and rune cooldowns, and which consumable buffs are missing or running out", function(arg)
     arg = strtrim(arg or ""):lower()
     local on
     if arg == "on" then on = true elseif arg == "off" then on = false else on = not On() end
     ns.SetRaidMode(on)
-    ns.Print(on and "raid mode is on. Drag the window where you want it; /poogey raidmode turns it off." or "raid mode is off.")
+    ns.Print(on and "raid mode is on. Drag the icons where you want them; /poogey raidmode turns it off." or "raid mode is off.")
 end)

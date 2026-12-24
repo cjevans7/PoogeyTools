@@ -40,9 +40,10 @@ Main areas (one line each; README has the detail):
   buy call-outs from Auctionator's own 21 days of daily low prices. Nothing
   extra is saved. The crit elixirs share one game effect, so only the
   cheapest counts as a buy.
-- **Raid mode** (`RaidMode.lua`, Dec 23): a small on-screen window the owner
-  toggles for raids: consumable buffs with time left, what's missing, potion
-  and rune cooldowns. This client hides buffs from addons in combat
+- **Raid mode** (`RaidMode.lua`, Dec 23): two icons (potion and rune
+  cooldowns) the owner toggles for raids, with a line under them only for
+  consumable buffs that are missing or under 10 minutes (his pick: no title,
+  no full list on screen; the icons never move). This client hides buffs from addons in combat
   (`C_Secrets`), so end times are remembered from before the fight and own
   casts fill the rest; item cooldowns stay readable.
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew

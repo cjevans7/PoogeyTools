@@ -556,8 +556,8 @@ local function Build(parent)
             ns.Print("raid mode is new: close the game and start it again once to load it.")
         end
     end))
-    Tip(raid, { "Raid mode", "Shows or hides a small window with your flask, elixirs, food and weapon oil: how long each has left and which are missing, "
-        .. "plus your potion and rune cooldowns.", "It's for the character you're playing and follows the list picked here. Also: /poogey raidmode." })
+    Tip(raid, { "Raid mode", "Shows or hides two icons on screen with your potion and rune cooldowns, and a line under them for any flask, elixir, food or weapon oil "
+        .. "that's missing or has under 10 minutes left.", "It's for the character you're playing and follows the list picked here. Also: /poogey raidmode." })
     ns.Skin.Button(raid)
     panel.raid = raid
     ns.RefreshRaidModeButton()

@@ -51,7 +51,7 @@ local SECTIONS = {
             "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
             "*Recipes*: open Enchanting once, then click the name to choose a character. *Missing* shows where to get recipes.",
-            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts your buffs and potion cooldown on screen.",
+            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts potion and rune cooldowns and missing buffs on screen.",
         },
         more = {
             "Hide or delete a character under *Settings* > Characters.",
@@ -59,7 +59,7 @@ local SECTIONS = {
             "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. `/poogey cdbox` brings it back.",
             "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
             "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
-            "*Raid mode* (or `/poogey raidmode`): time left on your flask, elixirs, food and oil, what's missing, and potion and rune cooldowns. The game hides buffs in combat, so there it counts on from what it last saw.",
+            "*Raid mode* (or `/poogey raidmode`): potion and rune icons, dark with a countdown while on cooldown. A line under them means a buff is missing or has under 10 minutes left. Hover an icon for all buffs, drag to move, Shift-right-click to close. The game hides buffs in combat, so there times count on from before the fight.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
             "Characters from your other account update whenever the accounts sync.",
         },
