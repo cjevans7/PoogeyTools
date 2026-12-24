@@ -140,6 +140,11 @@ local function SpecOf(class)
     return lists[1]
 end
 
+-- The list picked for a class, nil when it has none yet (RaidMode.lua).
+function ns.ConsumableList(class)
+    return class and LISTS[class] and SpecOf(class) or nil
+end
+
 ---------------------------------------------------------------------------
 -- Prices
 ---------------------------------------------------------------------------
@@ -482,6 +487,11 @@ local function SetupRow(i)
     return row
 end
 
+function ns.RefreshRaidModeButton()
+    if not panel or not panel.raid then return end
+    panel.raid:SetText((ns.RaidModeOn and ns.RaidModeOn()) and "Raid mode: |cff40ff40On|r" or "Raid mode: Off")
+end
+
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
     ns.Skin.DarkBg(panel)
@@ -534,9 +544,27 @@ local function Build(parent)
     ns.Skin.Button(pick)
     ns.Skin.ChoiceButton(pick)
     panel.pick = pick
+
+    -- Raid mode (RaidMode.lua): always for the character you're playing.
+    local raid = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    raid:SetSize(110, 22)
+    raid:SetPoint("TOPRIGHT", -4, -36)
+    raid:SetScript("OnClick", ns.Safe(function()
+        if ns.SetRaidMode then
+            ns.SetRaidMode(not ns.RaidModeOn())
+        else
+            ns.Print("raid mode is new: close the game and start it again once to load it.")
+        end
+    end))
+    Tip(raid, { "Raid mode", "Shows or hides a small window with your flask, elixirs, food and weapon oil: how long each has left and which are missing, "
+        .. "plus your potion and rune cooldowns.", "It's for the character you're playing and follows the list picked here. Also: /poogey raidmode." })
+    ns.Skin.Button(raid)
+    panel.raid = raid
+    ns.RefreshRaidModeButton()
+
     panel.hint = Text(panel)
     panel.hint:SetPoint("LEFT", pick, "RIGHT", 10, 0)
-    panel.hint:SetPoint("RIGHT", panel, "TOPRIGHT", -8, -47)
+    panel.hint:SetPoint("RIGHT", raid, "LEFT", -8, 0)
     panel.hint:SetTextColor(0.6, 0.6, 0.6)
 
     panel.heads = {}

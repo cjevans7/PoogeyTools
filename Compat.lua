@@ -1539,9 +1539,14 @@ ns.On("ZONE_CHANGED_NEW_AREA", function() learned = nil end)
 local getItemCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
 if getItemCD then
     -- Same as SpellCooldown: start, duration, or nil if secret/unavailable.
+    -- Third: the game's "enable" flag, 0 while a cooldown waits for the end
+    -- of the fight before it starts.
     function api.ItemCooldown(itemID)
-        local start, duration = getItemCD(itemID)
-        return Readable(start, duration)
+        local start, duration, enable = getItemCD(itemID)
+        start, duration = Readable(start, duration)
+        if not start then return nil end
+        if api.IsSecret(enable) then enable = nil end
+        return start, duration, enable
     end
 end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
@@ -1821,6 +1826,80 @@ function api.InCombat()
 end
 
 ---------------------------------------------------------------------------
+-- Your own buffs (Raid mode). In combat this client hides them, and a
+-- hidden buff can look the same as no buff, so "missing" is only ever said
+-- while the game confirms buffs can be read.
+---------------------------------------------------------------------------
+-- A yes/no answer from C_Secrets, or nil when it can't be told.
+local function AskSecrets(name, ...)
+    local fn = C_Secrets and C_Secrets[name]
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or api.IsSecret(v) or type(v) ~= "boolean" then return nil end
+    return v
+end
+
+-- True while buffs (or this one: a spell id) can't be trusted to be readable.
+function api.BuffsHidden(spellID)
+    local hidden = AskSecrets("ShouldAurasBeSecret")
+    if hidden == nil then hidden = api.InCombat() end
+    if hidden and type(spellID) == "number" and AskSecrets("ShouldSpellAuraBeSecret", spellID) == false then
+        return false
+    end
+    return hidden
+end
+
+-- A buff on you, by spell id or by name: "up" and when it ends (GetTime()
+-- based, nil = no time limit), "missing", or nil when it can't be told.
+function api.PlayerBuff(which)
+    local A = C_UnitAuras
+    if not A then return nil end
+    local ok, aura
+    if type(which) == "number" then
+        if not A.GetPlayerAuraBySpellID then return nil end
+        ok, aura = pcall(A.GetPlayerAuraBySpellID, which)
+    else
+        if not A.GetAuraDataBySpellName then return nil end
+        ok, aura = pcall(A.GetAuraDataBySpellName, "player", which, "HELPFUL")
+    end
+    if not ok or api.IsSecret(aura) then return nil end
+    if type(aura) ~= "table" then
+        if api.BuffsHidden(which) then return nil end
+        return "missing"
+    end
+    local okE, ends = pcall(function() return aura.expirationTime end)
+    if not okE or api.IsSecret(ends) or (ends ~= nil and type(ends) ~= "number") then return nil end
+    return "up", ends and ends > 0 and ends or nil
+end
+
+-- Seconds left on the oil or stone on your main hand, false when there is
+-- none, nil when it can't be told.
+function api.WeaponEnchantLeft()
+    if C_Item and C_Item.GetWeaponEnchantInfo and Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand then
+        local ok, list = pcall(C_Item.GetWeaponEnchantInfo, Enum.WeaponSlot.MainHand)
+        if not ok or api.IsSecret(list) then return nil end
+        -- An empty answer only counts while buffs can be read.
+        local none = false
+        if api.BuffsHidden() then none = nil end
+        if type(list) ~= "table" then return none end
+        local temporary = Enum.ItemEnchantType and Enum.ItemEnchantType.Temporary
+        for _, e in ipairs(list) do
+            local has, kind, left = e.hasEnchant, e.enchantType, e.timeLeft
+            if api.IsSecret(has) or api.IsSecret(kind) or api.IsSecret(left) then return nil end
+            if has and type(left) == "number" and left > 0 and (temporary == nil or kind == temporary) then
+                return left / 1000
+            end
+        end
+        return none
+    end
+    if not GetWeaponEnchantInfo then return nil end
+    local ok, has, left = pcall(GetWeaponEnchantInfo)
+    if not ok or api.IsSecret(has) or api.IsSecret(left) then return nil end
+    if has and type(left) == "number" and left > 0 then return left / 1000 end
+    return false
+end
+
+---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
 local function Has(path)
@@ -1905,6 +1984,10 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     if ns.MatsDebugInfo then
         local okM, info = pcall(ns.MatsDebugInfo)
         line("enchant mats", okM and info or ("error: " .. tostring(info)))
+    end
+    if ns.RaidModeDebugInfo then
+        local okR, info = pcall(ns.RaidModeDebugInfo)
+        line("raid mode", okR and info or ("error: " .. tostring(info)))
     end
     line("unknown events", #ns.unknownEvents > 0 and table.concat(ns.unknownEvents, ", ") or "none")
     if #ns.errors > 0 then

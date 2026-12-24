@@ -50,6 +50,7 @@ Keybinds.lua
 Disenchant.lua
 Bank.lua
 Consumables.lua
+RaidMode.lua
 MoveFrames.lua
 Options.lua
 Settings.lua

@@ -115,6 +115,19 @@ characters in, or straight away from your other account once linked.
   - When something is cheap, the tab turns green, and a scan prints one chat
     line only you see (each item once until you log out or reload). Turn both off in
     **Settings** > Alerts and sounds.
+- **Raid mode** (`/poogey raidmode`, or the button on the Consumables tab): a
+  small window you switch on for raids and off again. It follows the list
+  picked on the Consumables tab.
+  - One line each for your flask, crit elixir, other elixirs, food and
+    weapon oil: how long it has left (yellow under 5 minutes) or a red
+    **Missing**, and how many you have in your bags.
+  - **Potion** and **Rune**: **Ready**, the time until you can use one again, or
+    **After fight** when the cooldown only starts once you leave combat.
+  - A grey `?` means the game isn't saying right now (see Known limits), or
+    you just logged in: give it a few seconds.
+  - Drag it anywhere; it stays there. It's remembered per character, so it
+    comes back after a /reload until you turn it off. Classes without a
+    list yet only get the potion and rune lines.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is
@@ -1556,6 +1569,7 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey consumables` | Open the Consumables tab (what to bring, how many you have, and what's cheap now) |
+| `/poogey raidmode` | Turn raid mode on or off (your buffs with time left, what's missing, potion and rune cooldowns) |
 | `/poogey in` | Clock in and open Conversations, your trade window |
 | `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out (same as the Clock in button) |
@@ -1826,6 +1840,10 @@ has new ones; it never deletes anything from BugSack.
   the helper's suggestions rely on English recipe names too.
 - Cooldown times use your computer's clock. If you change the clock,
   reopen each crafter's profession window to correct them.
+- Raid mode: the game hides your buffs from addons during combat. There it
+  counts on from what it saw before the fight, and adds an elixir, flask or
+  oil when you use one. A buff that's removed early in a fight still shows
+  until the fight ends, and after a /reload in combat you see `?` until then.
 - Addons can't set raid markers on this client, so the star is never put
   on automatically: the addon only reminds you, and the key binding or
   the `/click` macro from `/poogey star` sets it (not during a `/reload` in
