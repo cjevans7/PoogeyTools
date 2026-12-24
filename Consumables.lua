@@ -33,7 +33,9 @@ local OLD_DAYS = 3       -- a price this many days old isn't judged
 --
 -- Sources, Dec 2026: Method's Forever guides (Shadow, Holy, Discipline) and
 -- RankedBoost's Forever priest page. Every id, name and effect was checked
--- against Wowhead's Forever item data. The five crit elixirs all carry the
+-- against Wowhead's Forever item data. Kept short because the owner asked
+-- (Dec 23): no other flasks, no Brilliant Wizard Oil, and only the runes
+-- under For some fights. The five crit elixirs all carry the
 -- same effect in the game's tables (+2% to every kind of crit, spells and
 -- heals too); only the extra stat differs, and only one crit bonus counts.
 ---------------------------------------------------------------------------
@@ -46,62 +48,33 @@ local CRIT = { "Crit elixirs: buy the cheapest", "All five give the same +2% cri
     { 13452, "Elixir of the Mongoose", "+2% crit (+25 Agility)" },
     { 250351, "Elixir of the Grizzly", "+2% crit (+25 Strength)" },
 }
-local FLASK_TIP = "Only one flask works at a time. Flasks last 2 hours, stay when you die, and stack with elixirs. "
-    .. "The Natural flasks' bonus only works in Mount Hyjal, Hyjal Summit and the Barrow Deeps."
 
 local LISTS = {
     PRIEST = {
         { "shadow", "Shadow", "Consumables for Shadow (damage).", {
             CRIT,
-            { "Flasks: one at a time", FLASK_TIP,
+            { "Every raid", "What the guides bring to every raid. The buffs all stack. The two potions share a cooldown.",
                 { 13512, "Flask of Supreme Power", "+150 spell damage" },
-                { 274274, "Flask of Natural Aggression", "+30 Stamina, +2% crit in Hyjal and Barrow Deeps" },
-                { 274273, "Flask of Natural Accuracy", "+30 Stamina, +2% hit in Hyjal and Barrow Deeps" },
-                { 274276, "Flask of Natural Swiftness", "+30 Stamina, +2% haste in Hyjal and Barrow Deeps" },
-            },
-            { "Every raid", "What the guides bring to every raid. These all stack with each other.",
                 { 13454, "Greater Arcane Elixir", "+35 spell damage" },
                 { 9264, "Elixir of Shadow Power", "+40 Shadow damage" },
                 { 250341, "Greater Mageblood Elixir", "20 mana every 5 sec" },
                 { 250937, "Major Spellblasting Potion", "+47 spell damage for 30 sec" },
                 { 13444, "Major Mana Potion", "1350 to 2250 mana" },
-            },
-            { "Weapon oil: one at a time", "Your weapon holds one oil. Brilliant is the stronger one.",
-                { 20749, "Brilliant Wizard Oil", "+36 spell damage, +1% spell crit" },
-                { 20750, "Wizard Oil", "+24 spell damage" },
+                { 20750, "Wizard Oil", "+24 spell damage (weapon oil)" },
             },
             { "Food: buy the cheapest", "Both give the same +28 spell damage for 15 minutes, so buy whichever is cheaper.", cheapest = true,
                 { 13935, "Baked Salmon", "+28 spell damage" },
                 { 13933, "Lobster Stew", "+28 spell damage" },
             },
-            { "For some fights", "Bring these when the fight calls for them.",
+            { "For some fights", "Extra mana when a fight runs long. Runes have their own cooldown, apart from potions.",
                 { 20520, "Dark Rune", "900 to 1500 mana, costs health" },
                 { 12662, "Demonic Rune", "900 to 1500 mana, costs health", "BoP" },
-                { 250954, "Potion of Elemental Purging", "+105 spell damage against elementals" },
-                { 250953, "Dragonfire Potion", "Fire damage in a cone, for groups of enemies" },
-                { 250329, "Elixir of the Phalanx", "+400 health, +500 armor" },
-                { 250335, "Elixir of Greater Fortitude", "+400 health" },
-                { 13445, "Elixir of Greater Defense", "+450 armor" },
-                { 20004, "Major Troll's Blood Elixir", "20 health every 5 sec" },
-                { 13457, "Greater Fire Protection Potion", "Absorbs fire damage" },
-                { 13456, "Greater Frost Protection Potion", "Absorbs frost damage" },
-                { 13458, "Greater Nature Protection Potion", "Absorbs nature damage" },
-                { 13459, "Greater Shadow Protection Potion", "Absorbs shadow damage" },
-                { 13461, "Greater Arcane Protection Potion", "Absorbs arcane damage" },
-                { 5634, "Free Action Potion", "No stuns or slows for 30 sec" },
-                { 3387, "Limited Invulnerability Potion", "No physical damage for 6 sec" },
-                { 8423, "Cerebral Cortex Compound", "+25 Intellect for 1 hour", "BoP" },
             },
         } },
         { "healing", "Healing", "Consumables for Holy and Discipline (healing).", {
             CRIT,
-            { "Flasks: one at a time", FLASK_TIP,
-                { 13511, "Flask of Distilled Wisdom", "+2000 mana" },
-                { 274276, "Flask of Natural Swiftness", "+30 Stamina, +2% haste in Hyjal and Barrow Deeps" },
-                { 274274, "Flask of Natural Aggression", "+30 Stamina, +2% crit in Hyjal and Barrow Deeps" },
-                { 13513, "Flask of Chromatic Resistance", "+25 to all resistances" },
-            },
             { "Every raid", "What the guides bring to every raid. These all stack with each other.",
+                { 13511, "Flask of Distilled Wisdom", "+2000 mana" },
                 { 250333, "Greater Cleric's Elixir", "+40 healing" },
                 { 250341, "Greater Mageblood Elixir", "20 mana every 5 sec" },
                 { 13444, "Major Mana Potion", "1350 to 2250 mana" },
@@ -112,18 +85,9 @@ local LISTS = {
                 { 250066, "Soaring Pamplona", "+20 Intellect" },
                 { 250067, "Bat Hachee", "+20 Intellect" },
             },
-            { "For some fights", "Bring these when the fight calls for them.",
+            { "For some fights", "Extra mana when a fight runs long. Runes have their own cooldown, apart from potions.",
                 { 20520, "Dark Rune", "900 to 1500 mana, costs health" },
                 { 12662, "Demonic Rune", "900 to 1500 mana, costs health", "BoP" },
-                { 250949, "Major Mender's Potion", "+88 healing for 30 sec" },
-                { 249876, "Wicked Smoothie", "+20 Spirit (food buff)" },
-                { 13457, "Greater Fire Protection Potion", "Absorbs fire damage" },
-                { 13458, "Greater Nature Protection Potion", "Absorbs nature damage" },
-                { 13459, "Greater Shadow Protection Potion", "Absorbs shadow damage" },
-                { 9036, "Magic Resistance Potion", "+50 to all resistances for 3 min" },
-                { 12455, "Juju Ember", "+15 fire resistance for 10 min", "BoP" },
-                { 18284, "Kreeg's Stout Beatdown", "+25 Spirit, -5 Intellect", "BoP" },
-                { 18269, "Gordok Green Grog", "+10 Stamina", "BoP" },
             },
         } },
     },
