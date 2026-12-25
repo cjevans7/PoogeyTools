@@ -416,14 +416,14 @@ characters in, or straight away from your other account once linked.
     only ever whispers on your key press. Thanks also
     covers people a finished trade already marked done. To finish someone
     without a message, Alt-click their name in the list.
-  - **Party shout-out:** a nudge for anyone who forgot to tip. Click **Shout**
-    (button above the chat, or "Party shout-out" in the right-click menu)
-    after you put an enchant on someone in your group, and party chat (raid in
-    a raid) gets something like "Poogey gave Crusader to Bob! GOATS AND KINGS
-    TIP <3", one of up to five lines picked at random. It names every enchant
-    the trade list saw you put on their items in the last 3 hours. It never
-    posts by itself. Change the lines ({me}, {enchant}, {name}; blank = not
-    used) under Settings > Your messages.
+  - **Party shout-out:** right after each trade where you put an enchant on
+    someone in your group, party chat (raid in a raid) gets
+    "Poogey gave Crusader to Bob!". It only follows a trade you accepted,
+    once per trade. **Shout** (button above the chat, or "Party shout-out" in
+    the right-click menu) posts it again with every enchant the trade list
+    saw you put on their items in the last 3 hours. Change the line ({me},
+    {enchant}, {name}; blank = never posted) or switch off the automatic one
+    under Settings > Your messages.
   - **Tidy up:** someone marked done who already got a thank-you and has
     been quiet for 10 minutes moves to the Archive by itself. Nothing is
     sent. A new whisper brings them back.
@@ -1348,7 +1348,8 @@ characters in, or straight away from your other account once linked.
     this order (Got you, Ask, Mats + tip, Crusader price, Tip,
     Thanks, Heads-up, Shout-out). Hover a name for what it
     does and what a blank box means. Press Enter (or click away) to save;
-    Escape puts back what was saved.
+    Escape puts back what was saved. A tick box switches the automatic
+    shout-out off.
   - **Breaks:** the short and long break messages, auto-replies and minutes.
   - **Board:** watch, buyer and ignore words, the repeat-poster filter
     (with who's hidden and **Unhide**), blocked players, how long posts

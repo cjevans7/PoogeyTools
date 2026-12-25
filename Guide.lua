@@ -74,7 +74,7 @@ local SECTIONS = {
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
-            "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. *Shout* posts a tip nudge in party chat if you want one.",
+            "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. If they're in your group, party chat then gets \"you gave X to them!\".",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },
@@ -82,7 +82,7 @@ local SECTIONS = {
             "*Break*: click for a short break (tells your group, sets /afk, pauses work), Shift-click for a long one (pauses work, sets /dnd). It then says *Back*: press it when you return.",
             "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. A break stops both. Anyone who invites you while you're clocked in goes in Conversations either way. Switch them off in *Settings* > Automatic.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
-            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* above the chat posts your shout-out (\"you gave X to them! ...TIP <3\") in party chat. It picks one of up to five lines at random: word them in *Settings*.",
+            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* above the chat posts the party line again. Change it, or switch it off, in *Settings* > Your messages.",
             "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot. No number or \"superior\" said? It's the best one you know (gloves: the usual +10).",
             "Regulars get a gold star from their 2nd visit.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",

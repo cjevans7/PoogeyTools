@@ -226,9 +226,9 @@ by hand.
 - One name per thing: the trade window is **Conversations**, finishing a
   customer is **Thanks**, stepping away is **Break**, the settings page is
   **Settings**.
-- Nothing is sent to chat automatically (risk of a mute). The party
-  shout-out posts only from the Shout button (the automatic one was removed
-  in Dec 2026, unused).
+- Nothing is sent to chat automatically (risk of a mute). The one exception
+  the owner asked for is the party shout-out after an enchant trade, one plain
+  line without tip jokes, which has a Settings switch.
 - Move raid (RaidGroups.lua) moves many raid members between raid groups in
   one click because the owner asked for it; it never runs by itself.
 - He wants all of his data synced between accounts and PCs (see "Current

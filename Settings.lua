@@ -382,11 +382,11 @@ local function Build(parent)
     Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
-    local shoutTip = "Posted to party or raid chat when you click Shout, after you enchanted someone in your group: a nudge if they forgot to tip. "
-        .. "Each post picks one of the filled Shout-out lines at random. "
-        .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = not used."
-    Row("Shout-out", shoutTip, "partyShout")
-    for i = 2, 5 do Row("Shout-out " .. i, shoutTip, "partyShout" .. i) end
+    Row("Shout-out", "Posted to party or raid chat after each enchant you put on someone in your group, and by Shout. "
+        .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = never posted.", "shoutLine")
+    Check("Post the shout-out after every enchant I put on someone in my group",
+        function() return S().shoutAuto ~= false end, function(v) S().shoutAuto = v end,
+        "Once, right after the trade goes through (the one you accepted). Off: only the Shout button posts it.")
     Check("Say what the mats cost when I send recipes",
         function() return S().sendCost ~= false end, function(v) S().sendCost = v end,
         "Adds \"(mats ~34g on AH)\" behind each recipe, from your last auction house scan (Auctionator). "

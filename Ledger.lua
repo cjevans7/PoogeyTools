@@ -177,6 +177,12 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     end
     Add(name, { got = s.got, gave = s.gave })
     last.result = "saved under " .. name
+    -- Trade.lua: the party shout-out for the enchant you just put on.
+    -- Only with their item still in the slot (gave.on), so an enchant they
+    -- took back out is never announced.
+    if type(s.gave) == "table" and type(s.gave.enchant) == "string" and s.gave.on and ns.TradeShoutTrade then
+        ns.TradeShoutTrade(name, s.gave.enchant)
+    end
 end)
 
 ns.AddCommand("tradelog", "show what the trade list captured on your last trade (for bug reports)", function()

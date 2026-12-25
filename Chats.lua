@@ -2024,7 +2024,10 @@ local function Build()
             .. "\nBoth run only while you're clocked in; a Break pauses them. Change them in Settings > Automatic.\n\n"
             .. "History: " .. OnOff(Keeping()) .. ". Saves Conversations per character. Trade requests are separate.\n"
             .. "Crew text: " .. (ns.CrewTalkSharing and ns.CrewTalkSharing() and (st and "paused while you're clocked in" or OnOff(true)) or OnOff(false))
-            .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew."
+            .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
+            .. "Shout-out after an enchant in your group: " .. OnOff(ns.TradeSettings().shoutAuto ~= false
+                and strtrim(ns.TradeSettings().shoutLine or "") ~= "")
+            .. ". Change it in Settings > Your messages."
     end)
 
     -- Left: filters, then the people.
@@ -2400,7 +2403,7 @@ local function Build()
                 price = "No price message set (Settings), or their request is done.",
                 tip = "No tip reminder set (Settings > Your messages).",
                 shout = "Needs them in your group, an enchant you gave them in a trade in the last 3 hours, "
-                    .. "and a shout-out message under Settings > Your messages.",
+                    .. "and a shout-out line under Settings > Your messages.",
             }
             return "Not right now. " .. (why[def.key] or "")
         end)

@@ -143,15 +143,17 @@ it describes changes.
 - Whispers (`SendChatMessage`), invites, trades etc. must only happen from a
   direct click or command by the user, never automatically from an event,
   and never in a loop. Sending messages from events can get the account
-  muted or flagged. Keep the "thank-you goes out once per person" style
-  guards. (The automatic party shout-out was removed in Dec 2026; Shout is
-  click only.) One exception the user asked for (Dec 2026): **Move raid** (RaidGroups.lua) moves many raid
+  muted or flagged. One exception the user asked for (Dec 2026): the
+  party shout-out (Trade.lua) posts once when a trade you accepted
+  completes with an enchant on someone in your group; it has a Settings
+  switch. Keep the "thank-you goes out once per person" style guards.
+  A second one (Dec 2026): **Move raid** (RaidGroups.lua) moves many raid
   members between raid groups in one click, to match the planned groups.
   Still only from a click or typed command, one pass per click, never from
   an event or timer, and it stops for the session if the game blocks it.
   Dragging someone on Raid groups who is already in the raid also moves that
   one player (`ns.RaidMoveNow`): one move per drag, same guards.
-  A second one (Dec 2026): **Invite all** (GroupRaid.lua) invites everyone
+  A third (Dec 2026): **Invite all** (GroupRaid.lua) invites everyone
   marked Coming who isn't grouped yet: one invite each, one pass per
   click, only as many as the group has room for, never from an event.
 - No protected/secure functions from addon code (casting, targeting, moving,

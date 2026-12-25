@@ -77,21 +77,14 @@ local function S()
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
-    -- The Shout button: party shout-out after an enchant (blank = off).
-    if t.partyShout == nil then t.partyShout = "{me} gave {enchant} to {name}! GOATS AND KINGS TIP <3" end
-    -- More shout-outs: one of the filled ones is picked at random each time.
-    -- Someone who had blanked the first one (shout-out off) keeps it off.
-    if t.partyShout == "" and t.partyShout2 == nil then
-        t.partyShout2, t.partyShout3, t.partyShout4, t.partyShout5 = "", "", "", ""
+    -- The party shout-out after an enchant (blank = off). The older joke lines
+    -- (partyShout, partyShout2-5) are left in saved data; they're only read
+    -- here, so someone who had blanked them all keeps it off.
+    if t.shoutLine == nil then
+        local off = t.partyShout == ""
+        for i = 2, 5 do off = off and (t["partyShout" .. i] or "") == "" end
+        t.shoutLine = off and "" or "{me} gave {enchant} to {name}!"
     end
-    if t.partyShout2 == nil then
-        t.partyShout2 = "{name} just walked off with {enchant} looking dangerous. Kings tip their enchanter <3"
-    end
-    if t.partyShout3 == nil then t.partyShout3 = "Fresh {enchant} for {name}! GOATS tip, peasants don't. Just saying <3" end
-    if t.partyShout4 == nil then
-        t.partyShout4 = "{enchant} on {name}, courtesy of {me}. Tip jar's open and judging you lovingly <3"
-    end
-    if t.partyShout5 == nil then t.partyShout5 = "{me} gave {enchant} to {name}! Tipping = kind, and kind = cool <3" end
     if t.partyReady == nil then
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
             .. "the enchant train is leaving the station :)"
@@ -2049,30 +2042,20 @@ ACTIONS.tip = {
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it in Settings.)"
     end,
 }
--- "Shout": a party shout-out for someone you enchanted, to nudge a tip
--- they forgot: "Poogey gave Crusader to Bob! GOATS AND KINGS TIP <3".
--- Up to five lines in Settings ({me}, {enchant}, {name}); each post picks
--- one of the filled ones at random.
--- Only ever from a click on the Shout button (the enchants of the last 3
--- hours), to party or raid chat, and only while they're in your group.
+-- The party shout-out for someone you enchanted: "Poogey gave Crusader to
+-- Bob!". One line in Settings ({me}, {enchant}, {name}).
+-- When: once right after each trade in which you put an enchant on someone
+-- in your group (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
+-- when the trade you accepted goes through; switch in Settings), and from
+-- the Shout button (the enchants of the last 3 hours). Party or raid chat
+-- only, and only while they're in your group.
 do
     local SHOUT_BACK = 3 * 3600
-    local KEYS = { "partyShout", "partyShout2", "partyShout3", "partyShout4", "partyShout5" }
     local shoutAt = {}   -- name -> GetTime() of the last shout-out
 
     -- Chat can't carry colour codes or a stray "|" (the send fails).
     local function ChatPlain(s)
         return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|", ""))
-    end
-
-    -- The filled shout-out lines.
-    local function Templates()
-        local out, t = {}, S()
-        for _, k in ipairs(KEYS) do
-            local v = ChatPlain(strtrim(t[k] or ""))
-            if v ~= "" then out[#out + 1] = v end
-        end
-        return out
     end
 
     local function Enchants(name)
@@ -2082,16 +2065,12 @@ do
 
     local function Short(n) return (tostring(n):match("^[^%-%s]+")) or tostring(n) end
 
-    -- One line for `name` and the enchant labels in `list`, from template
-    -- `tpl` (default: a random filled one), or nil. Too long for chat:
-    -- enchants drop off the end ("+ 2 more").
-    local function Message(name, list, tpl)
+    -- The line for `name` and the enchant labels in `list`, or nil (blank
+    -- line, no enchants). Too long for chat: enchants drop off the end ("+ 2 more").
+    local function Message(name, list)
         if type(name) ~= "string" or type(list) ~= "table" or #list == 0 then return nil end
-        if not tpl then
-            local all = Templates()
-            if #all == 0 then return nil end
-            tpl = all[math.random(#all)]
-        end
+        local tpl = ChatPlain(strtrim(S().shoutLine or ""))
+        if tpl == "" then return nil end
         local me, them = ChatPlain(Short(UnitName("player") or "I")), ChatPlain(Short(name))
         for keep = #list, 1, -1 do
             local parts = {}
@@ -2118,15 +2097,12 @@ do
         if not told then
             told = true
             ns.Print("posted your shout-out to " .. (ns.API.InRaid() and "raid" or "party")
-                .. " chat. Change the lines under Settings > Your messages.")
+                .. " chat. Change it or switch it off under Settings > Your messages.")
         end
         return true
     end
 
-    local function Preview(name)
-        local all = Templates()
-        return all[1] and Message(name, Enchants(name), all[1]) or nil, #all
-    end
+    local function Preview(name) return Message(name, Enchants(name)) end
 
     ACTIONS.shout = {
         label = function() return "Party shout-out" end,
@@ -2137,14 +2113,26 @@ do
             Post(e.name, Enchants(e.name))
         end,
         tip = function(e)
-            local msg, n = Preview(e.name)
+            local msg = Preview(e.name)
             local last = shoutAt[e.name]
             local when = last and ("\nLast posted " .. math.floor((GetTime() - last) / 60) .. " min ago.") or ""
-            local pick = n > 1 and ("\n(One of your " .. n .. " shout-out lines at random.)") or ""
-            return "Post to " .. (ns.API.InRaid() and "raid" or "party") .. " chat right now (a nudge if they forgot to tip), like:\n\"" .. (msg or "")
-                .. "\"" .. pick .. when .. "\n(Change them in Settings.)"
+            return "Post to " .. (ns.API.InRaid() and "raid" or "party") .. " chat right now:\n\"" .. (msg or "")
+                .. "\"" .. when .. "\n(Change it in Settings.)"
         end,
     }
+
+    -- Ledger.lua: a trade you accepted just went through and you put
+    -- `enchant` on `name`'s item. One post per trade (a repeat within 3s is
+    -- the same trade), only while they're in your group. Never errors.
+    function ns.TradeShoutTrade(name, enchant)
+        pcall(function()
+            if not ns.db or S().shoutAuto == false then return end
+            if type(name) ~= "string" or type(enchant) ~= "string" or enchant == "" then return end
+            local last = shoutAt[name]
+            if last and GetTime() - last < 3 then return end
+            Post(name, { enchant })
+        end)
+    end
 end
 
 -- Thanks: the whole finish in one click (or the Thanks key): your
