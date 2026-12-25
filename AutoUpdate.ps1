@@ -6,7 +6,7 @@
 # writes WTF or SavedVariables, and it never forces anything: if the update
 # can't go through cleanly (files edited by hand, local commits, no internet)
 # it leaves the code alone and writes why in AutoUpdate.log. It also adds an
-# empty PCSyncData.lua when missing (Add-MissingDataFiles).
+# empty PCSyncData.lua and RaidLogData.lua when missing (Add-MissingDataFiles).
 #
 # While WoW is running it still updates the addon's code (a /reload picks it
 # up), but it waits with an update that adds or removes files, because the
@@ -115,13 +115,15 @@ function Test-GameRunning {
     return $false
 }
 
-# The .toc lists one file that is made on each PC and never comes from git:
-# PC sync writes it. Without it the game reports an "Error loading" at every
-# login, so a PC that doesn't use it gets an empty one (the release zip
-# ships an empty one too). CreateNew never replaces a file that is there.
+# The .toc lists files that are made on each PC and never come from git:
+# PC sync writes one, Get-Raid-Logs.bat the other. Without them the game
+# reports an "Error loading" at every login, so a PC that doesn't use them
+# gets empty ones (the release zip ships empty ones too). CreateNew never
+# replaces a file that is there.
 function Add-MissingDataFiles {
     $stubs = @{
         'PCSyncData.lua' = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+        'RaidLogData.lua' = "local _, ns = ...`nns.raidLogs = {}`n"
     }
     foreach ($name in $stubs.Keys) {
         $path = Join-Path $addon $name

@@ -31,11 +31,13 @@ for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANC
 if /i not "%BRANCH%"=="live" echo Note: this folder is on the "%BRANCH%" branch, not "live". Updating that branch anyway.
 
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "OLD=%%h"
-rem PC sync writes this one on each PC; the game reports an error when it is
-rem missing, so add an empty one. A file that is there is kept.
+rem PC sync and Get-Raid-Logs.bat write these on each PC; the game reports an
+rem error when one is missing, so add empty ones. A file that is there is kept.
 set "ADDED="
 if not exist "PCSyncData.lua" set "ADDED=1"
 if not exist "PCSyncData.lua" >"PCSyncData.lua" echo local _, ns = ...; ns.pcSyncInbox = {}
+if not exist "RaidLogData.lua" set "ADDED=1"
+if not exist "RaidLogData.lua" >"RaidLogData.lua" echo local _, ns = ...; ns.raidLogs = {}
 git pull --ff-only
 if errorlevel 1 goto pullfailed
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "NEW=%%h"

@@ -10,6 +10,10 @@ PCSyncData.lua.tmp
 PCSync.cfg
 PCSync.log
 
+# Raid logs: made on each PC by Get-Raid-Logs.bat, never committed
+RaidLogData.lua
+RaidLogData.lua*.tmp
+
 # Auto-update log (AutoUpdate.ps1)
 AutoUpdate.log
 
