@@ -238,10 +238,10 @@ characters in, or straight away from your other account once linked.
     blocked auto-invites. **Crew text on** shows while recruiting whispers are
     being shared (in Compact it takes the place of **Off the clock**). Hover
     it for all of it, whisper history included.
-  - Next to **Break** are three icons with a number: how many **Frayed
-    Abomination Stitching**, **Stratholme Holy Water** and **Blood of Heroes**
-    this character has left in its bags. They bind when picked up, so nobody
-    can trade you more. Red 0 means you're out, 99+ means a hundred or more.
+  - Next to **Break** are four icons with a number: how many **Frayed
+    Abomination Stitching**, **Stratholme Holy Water**, **Blood of Heroes** and
+    **Skin of Shadow** this character has left in its bags. They bind when
+    picked up, so nobody can trade you more. Red 0 means you're out, 99+ means a hundred or more.
     Hover one for the exact number and how many were in your bank the last
     time you opened it.
   - **Board** (top right of Conversations) lists posts from any chat channel you're in (Trade,
@@ -288,7 +288,7 @@ characters in, or straight away from your other account once linked.
     list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
     **Clock in**/**Clock out**, **Break**, your bind-on-pickup
-    enchanting materials (above), and on the right
+    crafting materials (above), and on the right
     **Compact** or **Full**, and **Settings**. Clocking in opens this window and clocking
     out closes it, so it is your main trade window. The **Group** tab
     (bottom right) lists your party with their status and a

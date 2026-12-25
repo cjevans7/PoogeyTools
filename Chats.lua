@@ -1939,14 +1939,15 @@ local function Build()
     end)
     win.mode:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
 
-    -- How many of the enchanting materials that bind to you are left in your
+    -- How many of the crafting materials that bind to you are left in your
     -- bags (nobody can trade you more). The bank is only in the tooltip: you
-    -- can't enchant from it. win.DrawParts runs with every Refresh.
+    -- can't craft from it. win.DrawParts runs with every Refresh.
     local parts = {}
     for i, d in ipairs({
         { 12735, "Frayed Abomination Stitching" },
         { 13180, "Stratholme Holy Water" },
         { 12938, "Blood of Heroes" },
+        { 12753, "Skin of Shadow" },
     }) do
         local f = CreateFrame("Frame", nil, win)
         f.id, f.item = d[1], d[2]
@@ -2000,12 +2001,12 @@ local function Build()
             end
             return "|cffffd100" .. (ns.BankItemInfo and ns.BankItemInfo(self.id).name or self.item) .. "|r"
                 .. "\nIn your bags: " .. (n or "can't be read right now") .. "\n" .. bank
-                .. "\n\nBinds when picked up, so only what this character carries can go into an enchant."
+                .. "\n\nBinds when picked up, so only what this character carries can be used."
         end)
     end
 
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 292, -24)
+    status:SetPoint("TOPLEFT", 334, -24)
     status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
     status:EnableMouse(true)
     win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
