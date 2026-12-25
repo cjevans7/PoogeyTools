@@ -2039,11 +2039,11 @@ ACTIONS.tip = {
 }
 -- The party shout-out for someone you enchanted: "Poogey gave Crusader to
 -- Bob!". One line in Settings ({me}, {enchant}, {name}).
--- When: once right after each trade in which you put an enchant on someone
--- in your group (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
+-- When: once right after each trade in which you put an enchant on anyone,
+-- in your group or not (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
 -- when the trade you accepted goes through; switch in Settings), and from
 -- the Shout button (the enchants of the last 3 hours). Party or raid chat
--- only, and only while they're in your group.
+-- only, so nothing goes out while you're not in a group yourself.
 do
     local SHOUT_BACK = 3 * 3600
     local shoutAt = {}   -- name -> GetTime() of the last shout-out
@@ -2115,13 +2115,7 @@ do
     -- /poogey tradelog.
     local function Post(name, list, log)
         log = log or {}
-        if not ns.API.InGroupWith(name) then
-            local seen = {}
-            for _, m in ipairs(ns.API.GroupMembers()) do seen[#seen + 1] = m.name end
-            log.result = "not posted: " .. name .. " isn't in your group ("
-                .. (#seen > 0 and table.concat(seen, ", ", 1, math.min(#seen, 8)) or "nobody seen") .. ")"
-            return false
-        end
+        if not ns.API.InGroup() then log.result = "not posted: you're not in a party or raid" return false end
         local msg = Message(name, list)
         if not msg then log.result = "not posted: the line is blank or too long" return false end
         Watch(log)   -- before sending: the line can come straight back
@@ -2140,7 +2134,7 @@ do
 
     ACTIONS.shout = {
         label = function() return "Party shout-out" end,
-        ok = function(e) return ns.API.InGroupWith(e.name) and Preview(e.name) ~= nil end,
+        ok = function(e) return ns.API.InGroup() and Preview(e.name) ~= nil end,
         run = function(e)
             local last = shoutAt[e.name]
             if last and GetTime() - last < 3 then return end   -- double-click
@@ -2157,7 +2151,7 @@ do
 
     -- Ledger.lua: a trade you accepted just went through and you put
     -- `enchant` on `name`'s item. One post per trade (a repeat within 3s is
-    -- the same trade), only while they're in your group. Never errors.
+    -- the same trade), only while you're in a group. Never errors.
     -- Returns a table whose `result` says what happened (it can change for a
     -- few seconds, until the line shows up in chat).
     function ns.TradeShoutTrade(name, enchant)

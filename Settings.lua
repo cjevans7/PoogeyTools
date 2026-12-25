@@ -383,9 +383,9 @@ local function Build(parent)
     Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
-    Row("Shout-out", "Posted to party or raid chat after each enchant you put on someone in your group, and by Shout. "
+    Row("Shout-out", "Posted to party or raid chat after each enchant you do, for anyone, and by Shout. Needs you in a party or raid. "
         .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = never posted.", "shoutLine")
-    Check("Post the shout-out after every enchant I put on someone in my group",
+    Check("Post the shout-out to my party or raid after every enchant",
         function() return S().shoutAuto ~= false end, function(v) S().shoutAuto = v end,
         "Once, right after the trade goes through (the one you accepted). Off: only the Shout button posts it.")
     Check("Say what the mats cost when I send recipes",

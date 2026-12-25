@@ -56,7 +56,7 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    the Board sends recipes, with what the mats cost.
 3. Open Enchanting and trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
-   shows what's still missing. If they're in your group, party chat gets your shout-out once.
+   shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
 

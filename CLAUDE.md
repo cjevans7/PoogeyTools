@@ -147,8 +147,9 @@ it describes changes.
   and never in a loop. Sending messages from events can get the account
   muted or flagged. One exception the user asked for (Dec 2026): the
   party shout-out (Trade.lua) posts once when a trade you accepted
-  completes with an enchant on someone in your group; it has a Settings
-  switch. Keep the "thank-you goes out once per person" style guards.
+  completes with your enchant on anyone's item, to party or raid chat (never
+  /say or a whisper); it has a Settings switch. Keep the "thank-you
+  goes out once per person" style guards.
   A second one (Dec 2026): **Move raid** (RaidGroups.lua) moves many raid
   members between raid groups in one click, to match the planned groups.
   Still only from a click or typed command, one pass per click, never from
