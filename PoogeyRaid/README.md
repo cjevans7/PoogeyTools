@@ -12,7 +12,7 @@ should end up with an `Interface\AddOns\PoogeyRaid` folder. Log in (or
 `/reload`).
 
 If you also run Poogey Tools, you don't need this: Poogey Tools does the
-same thing (its Raid Builder tab) and Poogey Raid stays off.
+same thing (its Raid tab) and Poogey Raid stays off.
 
 ## Use it
 
@@ -34,7 +34,7 @@ same thing (its Raid Builder tab) and Poogey Raid stays off.
    asked and what they answered, so nobody asks the same person twice.
    Click a player for their conversation, Ctrl-click to invite, Alt-click
    to archive them for everyone. Anyone who whispers you while a raid plan
-   is on shows in **Whispers** too (a green "new" count under the name, kept 2 hours, only on
+   is on shows in **Whispers** too (a red "NEW" count under the name, kept 2 hours, only on
    your screen unless they're a recruit). Type a first and last name above the list to
    whisper anyone. On **Raid groups**, the **Messages** card has the ad and
    whisper wording: **Edit** changes it, **Post ad** posts it, the **To**

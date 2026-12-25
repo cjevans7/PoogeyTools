@@ -597,6 +597,17 @@ local function Build(parent)
         panel.scopes[s[1]] = b
     end
 
+    -- Disenchant what's in your bags: its own window (Disenchant.lua).
+    local de = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    de:SetSize(84, 20)
+    de:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -14 - #SCOPES * 48, -6)
+    de:SetText("Disenchant")
+    de:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleDisenchant then ns.ToggleDisenchant() end
+    end))
+    Tip(de, { "Disenchant", "Opens or closes the Disenchant window: the green and blue gear in this character's bags, one click per item. Also: /poogey de." })
+    ns.Skin.Button(de)
+
     -- Items / Space switch, at the right end of the search row.
     panel.modes = {}
     for i, m in ipairs(MODES) do

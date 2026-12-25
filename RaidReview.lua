@@ -1,4 +1,4 @@
--- PoogeyTools: Raid mode, the Group window
+-- PoogeyTools: Raid mode, the Boss report
 -- Part of raid mode (RaidMode.lua): how everyone in the group is doing.
 --   During a boss: everyone in the game's own order, by damage or healing,
 --   and who has died. Those numbers and names are secret in combat: they
@@ -650,7 +650,7 @@ local function Build()
     win.title = Text(win, ns.Skin.HEAD_SMALL)
     win.title:SetPoint("TOPLEFT", 8, -8)
     win.title:SetPoint("RIGHT", win, "TOPRIGHT", -78, -14)
-    win.close = Button("X", 20, "Close", "Closes this window until the next boss pull. The Group button on the Consumables tab, or a click on a raid mode icon, brings it back.", function() end)
+    win.close = Button("X", 20, "Close", "Closes this window until the next boss pull. Boss report on the Raid tab (Consumables), or a click on a raid mode icon, brings it back.", function() end)
     win.close:SetPoint("TOPRIGHT", -5, -5)
     win.close:SetScript("OnClick", ns.Safe(Close))
     win.next = Button(">", 20, "Next pull", "Shows the pull after this one, and in the end what's going on now.", function() Step(1) end)
@@ -766,7 +766,7 @@ Refresh = function(force)
     win.next:SetEnabled(at < #night or viewing ~= nil and (f ~= nil or p ~= nil and not p.rec))
     DrawFrame(false, r ~= nil, page)
     if not r then
-        win.title:SetText(p and p.name or "Group")
+        win.title:SetText(p and p.name or "Boss report")
         Window(0)
         HideFrom(1)
         win.none:SetText(p and (p.state == "wait" and "The numbers come when combat ends." or "No numbers for this pull.")
@@ -806,7 +806,7 @@ function ns.RaidReviewClose()
     if win then Close() end
 end
 
--- The Group button and a click on raid mode's icons.
+-- The Boss report button and a click on raid mode's icons.
 function ns.RaidReviewToggle()
     if win and win:IsShown() then return Close() end
     hand, closed, viewing, offset = true, nil, nil, 0

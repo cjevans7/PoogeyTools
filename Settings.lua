@@ -1,7 +1,7 @@
 -- PoogeyTools: Settings
 -- The Settings tab of the main window: a list of sections on the left, one
--- section showing at a time (Your messages, Breaks, Board, Automatic, Alerts
--- and sounds, Windows, Raid crew, Characters, Accounts & tools). /poogey
+-- section showing at a time (Your messages, Board, Automatic, Alerts and
+-- sounds, Raid crew, Characters, Accounts & tools). /poogey
 -- settings and the Settings button in Conversations open it.
 --
 -- To add a setting, add its line under the Page(...) it belongs to in Build.
@@ -111,6 +111,7 @@ local function ShowPage(id)
     -- Leaving a box saves it, so do that while its section still shows.
     for _, eb in ipairs(boxes) do if eb:HasFocus() then eb:ClearFocus() end end
     if host.linkBox then host.linkBox:ClearFocus() end
+    if id == "breaks" then id = "messages" elseif id == "windows" then id = "auto" end   -- merged Dec 2026
     local pick = pages[1]
     for _, p in ipairs(pages) do if p.id == id then pick = p end end
     shownPage = pick
@@ -373,12 +374,12 @@ local function Build(parent)
     end
 
     ---------------------------------------------------------------- messages
-    Page("messages", "Your messages", "What each button whispers or posts.")
+    Page("messages", "Your messages", "What each button whispers or posts, what people are told while you're away, and whisper history.")
     Note("What each button whispers. Press Enter to save. Hover a name for details.")
     Row("Got you", "Whispered straight away when you click Got you. Blank: Got you only opens a whisper to them.", "reply")
     Row("Ask", "Whispered when you click Ask, to find out what enchant they want. Blank = Ask sends nothing.", "ask")
     Row("Mats + tip", "Your price line, whispered by Mats + tip when they ask what it costs. Blank = none.", "price")
-    Row("Crusader price", "Whispered by Crusader price in Conversations, Cru elsewhere, or /poogey cru. Blank = none.", "crusader")
+    Row("Crusader price", "Whispered by Crusader price in Conversations, or /poogey cru. Blank = none.", "crusader")
     Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
@@ -393,7 +394,8 @@ local function Build(parent)
             .. "Left out when a mat has no price, too few are for sale, or the scan is over 3 days old. Off: only you see the cost.")
 
     ------------------------------------------------------------------ breaks
-    Page("breaks", "Breaks", "What your group and whisperers are told while you're away.")
+    y = y - 6
+    SubHeading("Breaks")
     Note("The Break button: click for a short break, Shift-click for a long one. {time} becomes the server time you'll be back.")
     Row("Short: tell group", "Posted to your party or raid when you take a short break. Blank = the group isn't told.", "brbMsg")
     Row("Short: auto-reply", "What the game answers anyone who whispers you during a short break (/afk). Blank = the line above.", "brbReply")
@@ -404,6 +406,21 @@ local function Build(parent)
     Row("Back: tell group", "Posted to your party or raid when you press Back after a short break. Blank = none.", "backMsg")
     Row("Long: auto-reply", "What the game answers anyone who whispers you during a long break (/dnd). Blank = no auto-reply.", "lunchReply")
     Row("Long: minutes", "How long a long break is, for {time}.", "lunchMinutes", 40, true)
+
+    y = y - 6
+    SubHeading("Whisper history")
+    Note("History covers this account. Turning it off erases only this character's saved Conversations and Archive.")
+    Check("Keep whisper history on this account",
+        function() return ns.ChatsKeeping and ns.ChatsKeeping() or false end,
+        function(v)
+            if v then
+                if ns.ChatsSetKeep then ns.ChatsSetKeep(true) end
+            else
+                StaticPopup_Show("POOGEYTOOLS_FORGET_CHATS")   -- asks first: it deletes saved chat
+            end
+        end,
+        "Saves Conversations separately for each character. Turning this off asks first. "
+            .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches in the Raid crew section.")
 
     ------------------------------------------------------------------- board
     Page("board", "Board", "Which chat posts count as buyers.")
@@ -430,6 +447,7 @@ local function Build(parent)
         hiddenText:SetPoint("TOPLEFT", 28, y)
         hiddenText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -96, y)
         hiddenText:SetJustifyH("LEFT")
+        if hiddenText.SetWordWrap then hiddenText:SetWordWrap(false) end   -- a long list ends in "..."
         local unhide = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         unhide:SetSize(76, 18)
         unhide:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y + 2)
@@ -460,8 +478,8 @@ local function Build(parent)
     end
 
     --------------------------------------------------------------- automatic
-    Page("auto", "Automatic", "What runs by itself while you're clocked in.")
-    Note("While working, Trade can invite buyers and decline incoming invites. Break pauses both.")
+    Page("auto", "Automatic", "What runs or shows up by itself: invites, popups, floating windows and item tooltips.")
+    Note("Inviting and declining run only while you're clocked in. A Break pauses both.")
     do
         local get, set = TradeOn("autoInvite")
         Check("Invite anyone who whispers just \"inv\" or \"invite\"", get, set,
@@ -473,9 +491,33 @@ local function Build(parent)
         Check("Remind me to put the star marker on myself when a group forms", get, set,
             "A chat line when you invite someone or a group forms while you work. Addons can't place the star: see /poogey star.")
         get, set = TradeOn("regAlert")
-        Check("Celebrate regulars: \"Back!\" on a returning customer, cheers at visit 3, 5, 10...", get, set,
-            "Shown to you only. Nothing is sent to them.")
+        Check("Cheer when a customer reaches visit 3, 5, 10, 25...", get, set,
+            "A chat line and a sound, for you only. Nothing is sent to them.")
     end
+
+    -------------------------------------------------------------- on screen
+    y = y - 6
+    SubHeading("On screen")
+    do
+        local function popup() if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end end
+        GCheck("Enchant popup: clickable enchants for their item during a trade", "enchantPopup",
+            "When they put an item in Will not be traded, a list of your enchants for it: click one to put it on. Needs your Enchanting window open.", popup)
+        besideCheck = Check("...beside Conversations instead of under the trade window",
+            function() return G().enchantPopupBeside == true end,
+            function(v) G().enchantPopupBeside = v and true or false; popup() end,
+            "It then also shows for mats-only trades, with just Accept trade.", 24)
+        local get, set = TradeOn("matsPanel")
+        Check("Mats helper under the trade window while working", get, set,
+            "What's ready, what's ready after this trade, and what's missing.")
+    end
+    Check("Floating gold-per-hour window while working (hidden while Conversations is open)",
+        function() return G().gphShowWindow ~= false end,
+        function(v) if ns.GphSetWindowShown then ns.GphSetWindowShown(v) end end,
+        "A small window with your time, net gold and gold per hour, plus Break. Counting carries on either way.")
+    GCheck("Raid mode: open the Boss report by itself on bosses", "raidGroup",
+        "Everyone's damage or healing during the fight, and how they did after it. Off: open it with Boss report on the Raid tab (Consumables) or a click on a raid mode icon.",
+        function() if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end end)
+    GCheck("Item tooltips: what an item disenchants into, and its value", "deTooltip", "Adds lines to green, blue and purple armor and weapon tooltips: each mat, its chance and the average value.")
 
     ------------------------------------------------------------------ alerts
     Page("alerts", "Alerts and sounds", "Sounds, cooldown alerts and chat notices.")
@@ -494,7 +536,7 @@ local function Build(parent)
         "A small box listing every cooldown that's ready. The button below brings it back after you close it.", function() if ns.RefreshReadyBox then ns.RefreshReadyBox() end end)
     GCheck("Tell me when consumables are cheap", "consumeDeals",
         "A chat line only you see when an Auctionator scan finds something on your Consumables list at least 15% under its usual price, once per item each time you log in or reload. "
-            .. "The Consumables tab also turns green. It follows the list picked there (Shadow or Healing).")
+            .. "Consumables on the Raid tab also turns green. It follows the list picked there (Shadow or Healing).")
     GCheck("Tell me when a newer Poogey Tools is out", "updateNotice", "One chat line and a gold Update! note in this window when your other account or another player runs a newer version.")
 
     y = y - 6
@@ -503,53 +545,11 @@ local function Build(parent)
     Action("Show hidden cooldowns", "Undoes every right-click \"stop showing\" in that box.",
         "Every ready cooldown shows in the box again.", "cdbox unhide")
 
-    ----------------------------------------------------------------- windows
-    Page("windows", "Windows", "Conversations, popups, floating windows and item tooltips.")
-    do
-        local function popup() if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end end
-        GCheck("Enchant popup: clickable enchants for their item during a trade", "enchantPopup",
-            "When they put an item in Will not be traded, a list of your enchants for it: click one to put it on. Needs your Enchanting window open.", popup)
-        besideCheck = Check("...beside Conversations instead of under the trade window",
-            function() return G().enchantPopupBeside == true end,
-            function(v) G().enchantPopupBeside = v and true or false; popup() end,
-            "It then also shows for mats-only trades, with just Accept trade.", 24)
-        local get, set = TradeOn("matsPanel")
-        Check("Mats helper under the trade window while working", get, set,
-            "What's ready, what's ready after this trade, and what's missing.")
-    end
-    Check("Floating gold-per-hour window while working (hidden while Conversations is open)",
-        function() return G().gphShowWindow ~= false end,
-        function(v) if ns.GphSetWindowShown then ns.GphSetWindowShown(v) end end,
-        "A small window with your time, net gold and gold per hour, plus Break. Counting carries on either way.")
-    GCheck("Raid mode: open the Group window by itself on bosses", "raidGroup",
-        "Everyone's damage or healing during the fight, and how they did after it. Off: open it with Group on the Consumables tab or a click on a raid mode icon.",
-        function() if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end end)
-    GCheck("Item tooltips: what an item disenchants into, and its value", "deTooltip", "Adds lines to green, blue and purple armor and weapon tooltips: each mat, its chance and the average value.")
-
-    ----------------------------------------------------------- conversations
-    y = y - 6
-    SubHeading("Conversations")
-    Check("Compact Conversations", function() return G().chatsCompact == true end,
-        function(v) if ns.ChatsSetCompact then ns.ChatsSetCompact(v) end end,
-        "Hides the right side (Recipes, Trades and Group) and keeps two Board posts under the list. Press Full in Conversations to bring it back.")
-    Note("History covers this account. Turning it off erases only this character's saved Conversations and Archive.")
-    Check("Keep whisper history on this account",
-        function() return ns.ChatsKeeping and ns.ChatsKeeping() or false end,
-        function(v)
-            if v then
-                if ns.ChatsSetKeep then ns.ChatsSetKeep(true) end
-            else
-                StaticPopup_Show("POOGEYTOOLS_FORGET_CHATS")   -- asks first: it deletes saved chat
-            end
-        end,
-        "Saves Conversations separately for each character. Turning this off asks first. "
-            .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches in the Raid crew section.")
-
     ---------------------------------------------------------------- raid crew
     Page("crew", "Raid crew", "Who you share raids with, and what they see.")
     for _, it in ipairs(ns.CrewSettingsList and ns.CrewSettingsList() or {}) do
         if it.kind == "note" then
-            Note(it.label)
+            Note(it.label, 32)   -- two lines
         elseif it.kind == "row" then
             Row(it.label, it.tip, nil, nil, nil, it.get, it.set)
         else
@@ -560,14 +560,10 @@ local function Build(parent)
     -------------------------------------------------------------- characters
     Page("chars", "Characters", "Watched factions, and which characters show.")
     charPage = f
-    Row("Watched factions", "The factions the Rep view shows. Comma separated; part of a name is enough for one your characters have met. "
+    Row("Watched factions", "The factions the Rep view shows (tick All factions there to see every one). Comma separated; part of a name is enough for one your characters have met. "
         .. "Take a name out to stop watching it. Press Enter to save.", "watchedFactions", nil, false,
         function() return ns.WatchedFactionsText and ns.WatchedFactionsText() or "" end,
         function(v) if ns.SetWatchedFactionsText then ns.SetWatchedFactionsText(v) end end)
-    Check("Rep view: show every faction my characters have met",
-        function() return G().repShowAll == true end,
-        function(v) G().repShowAll = v end,
-        "Off: only the watched factions above.")
     -- Where the "realm" is really a surname (WoW Forever) this setting
     -- would hide every other character, so it isn't offered there (its
     -- saved value is kept).
@@ -600,7 +596,7 @@ local function Build(parent)
         eb:SetScript("OnEnterPressed", ns.Safe(Link))
         eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
         local tip = "Type the character you're playing on your other account, then click Link and accept the popup over there. "
-            .. "Both accounts then share characters, banks, Sales and Demand."
+            .. "Both accounts then share characters, banks and Sales history."
         TipOn(eb, "Other account's character", tip)
         local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         b:SetSize(60, 20)
@@ -685,9 +681,6 @@ function ns.RefreshSettingsPanel()
     if realmCheck then realmCheck:SetShown(not ns.RealmIsSurname()) end
     local names = ns.TradeHiddenPosters and ns.TradeHiddenPosters() or {}
     hiddenText:SetText(#names == 0 and "Nobody hidden as a repeat poster this session."
-        or ("Hidden this session: " .. table.concat(names, ", ")))
+        or ("Hidden this session (" .. #names .. "): " .. table.concat(names, ", ")))
     DrawChars()
 end
-
--- Older callers (the Rep view's "All factions" box).
-function ns.RefreshOptions() ns.RefreshSettingsPanel() end

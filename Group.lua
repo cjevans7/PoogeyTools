@@ -1,5 +1,5 @@
 -- PoogeyTools: Group
--- The Raid Builder tab: a group finder built from chat.
+-- The Raid Builder (Raid tab): a group finder built from chat.
 --
 --   * Feed: LFG / LFM posts from any chat channel (LookingForGroup, General,
 --     Trade...), LFG-looking whispers, and the game's Group Finder results
@@ -555,7 +555,7 @@ local function Contact(name, offer)
     contacts[k] = c
 end
 
--- True if you whispered this player from the Raid Builder tab in the last few
+-- True if you whispered this player from the Raid Builder in the last few
 -- minutes. Trade.lua uses it to keep their replies off Requests and to let
 -- their group invite through while you're working.
 function ns.GroupContact(name)
@@ -1284,7 +1284,7 @@ local function DungeonBoxText()
     return d and d[2] or ""
 end
 
-local outer   -- the whole Raid Builder tab; panel (Find people) sits inside it under the raid header
+local outer   -- the whole Raid Builder; panel (Find people) sits inside it under the raid header
 local function Build(parent)
     outer = CreateFrame("Frame", nil, parent)
     ns.Skin.DarkBg(outer)

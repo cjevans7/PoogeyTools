@@ -6,10 +6,10 @@
 -- tab (ns.ConsumableList). It only shows things: nothing is used or sent.
 --
 -- RaidFight.lua adds the boss fight panel, drawn on this file's tick and
--- placed between the icons and the lines. RaidReview.lua adds the Group
--- window, a separate one with everyone in it.
+-- placed between the icons and the lines. RaidReview.lua adds the Boss
+-- report, a separate window with everyone in it.
 --
---   /poogey raidmode     turn on / off (also the button on the Consumables tab)
+--   /poogey raidmode     turn on / off (also the button on the Raid tab (Consumables))
 --
 -- In combat this client hides buffs from addons. So the end time of each
 -- buff is remembered while it can be read and counted down from there, and
@@ -305,7 +305,7 @@ local function IconTip(self)
         GameTooltip:AddDoubleLine(l.title .. (l.bosses and ("  " .. l.bosses) or ""),
             "resets in " .. ns.FormatRemaining(l.left), 1, 1, 1, 0.7, 0.7, 0.7)
     end
-    GameTooltip:AddLine("Click to open or close the Group window. Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to open or close the Boss report. Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
     GameTooltip:Show()
 end
 
@@ -418,7 +418,7 @@ local function SetupIcon(i)
         if button ~= "RightButton" or not IsShiftKeyDown() then return end
         GameTooltip:Hide()
         ns.SetRaidMode(false)
-        ns.Print("raid mode is off. /poogey raidmode or the button on the Consumables tab brings it back.")
+        ns.Print("raid mode is off. /poogey raidmode or the button on the Raid tab (Consumables) brings it back.")
     end))
     win.icons[i] = f
     return f
@@ -499,7 +499,7 @@ local function Refresh()
     if ns.RaidFightRefresh and ns.RaidFightRefresh(win) then PlaceLines() end
     if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end
 end
--- RaidFight.lua, when a pull starts or ends. The Group window can be open
+-- RaidFight.lua, when a pull starts or ends. The Boss report can be open
 -- without raid mode.
 function ns.RaidModeRefresh()
     Refresh()
@@ -614,7 +614,7 @@ function ns.RaidModeDebugInfo()
         .. "  main hand: " .. tostring(api.WeaponEnchantLeft())
         .. "  mana potion cooldown: " .. tostring(start) .. " / " .. tostring(duration) .. " / " .. tostring(enable)
         .. "  " .. (ns.RaidFightDebugInfo and ns.RaidFightDebugInfo() or "boss fight panel not loaded")
-        .. "  " .. (ns.RaidReviewDebugInfo and ns.RaidReviewDebugInfo() or "group window not loaded")
+        .. "  " .. (ns.RaidReviewDebugInfo and ns.RaidReviewDebugInfo() or "boss report not loaded")
         .. ", lockouts " .. #ns.Lockouts(ns.CurrentChar())
         .. (#unmapped > 0 and ("  not shown: " .. table.concat(unmapped, ", ")) or "")
 end

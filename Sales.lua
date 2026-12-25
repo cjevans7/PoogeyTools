@@ -1144,7 +1144,7 @@ do
             lines[#lines + 1] = "No trade gold the week before."
         end
         if w.current then lines[#lines + 1] = "|cffaaaaaaThis week isn't over yet.|r" end
-        lines[#lines + 1] = "|cffaaaaaaClick to show just this week (here and on Demand).|r"
+        lines[#lines + 1] = "|cffaaaaaaClick to show just this week.|r"
         lines[#lines + 1] = "|cffaaaaaaThe bar shows trade gold, next to the best of these 8 weeks.|r"
         if SvcFilter() then lines[#lines + 1] = "|cffaaaaaa" .. SVC_NOTE .. "|r" end
         return lines
@@ -1328,9 +1328,9 @@ do
     end
 end
 
--- Top sellers sorting: the column picked (settings.salesSort) and its
+-- Enchants view sorting: the column picked (settings.salesSort) and its
 -- direction (salesSortAsc; names A-Z first, numbers biggest first).
-local SELL_SORTS = { name = true, sold = true, gold = true, avg = true, asked = true, nopay = true }
+local SELL_SORTS = { name = true, sold = true, gold = true, avg = true, asked = true, change = true, nopay = true }
 local function SellSort()
     local s = ns.db.settings.salesSort
     return SELL_SORTS[s] and s or "sold"
@@ -1352,7 +1352,7 @@ local function SellSortBy(key)
 end
 local SORT_HINT = "Click to sort by this; click again to reverse."
 
--- A scrolling table (Sessions, Characters, Top sellers).
+-- A scrolling table (Sessions, Characters, Enchants).
 -- cols: { { title, width, tip, sort key (clickable header) }, ... }
 local function BuildList(cols, emptyText, scrollName, top)
     local box = CreateFrame("Frame", nil, panel)
@@ -1475,17 +1475,19 @@ local CHAR_COLS = { { "Character", 130 }, { "Account", 4 }, { "Hours", 54, "Hour
     { "Other", 60, "Trades with no enchant, portal or food: tips, mats and so on." },
     { "Total", 70, "All trade gold." }, { "Trades", 58 },
     { "Gold / h", 66, "All trade gold per hour worked on that character." } }
--- Top sellers: one flat list, sorted by the header clicked.
+-- Enchants: one flat list, sorted by the header clicked.
 local SELL_COLS = { { "Enchant / service", 200, "Every enchant you sold or were asked for, plus Portals, "
         .. "Food & water and Other, in one list.", "name" },
     { "Sold", 50, "Jobs done: each enchant counts once (a buyer's trades within 15 minutes are one job); "
         .. "each portal, food or other trade counts once.", "sold" },
     { "Gold", 66, "All gold paid for it.", "gold" },
     { "Avg", 62, "Average gold per job.", "avg" },
-    { "Asked", 54, "People who whispered you for it or got it from you (from the Demand view, added up week by "
-        .. "week; Board posts don't count). Demand keeps "
+    { "Asked", 54, "People who whispered you for it or got it from you, added up week by week (each person counts "
+        .. "once a week; Board posts don't count). Asks are kept for "
         .. "26 weeks, so with All this covers those. Hidden when a character is picked (asks aren't per character).",
         "asked" },
+    { "Change", 62, "Asked now minus asked in the same number of weeks just before. A week that isn't over yet "
+        .. "usually looks lower. Hidden when there's nothing before to compare with.", "change" },
     { "No pay", 58, "Share of jobs where they paid nothing.", "nopay" } }
 
 local VIEWS = { grid = true, sessions = true, chars = true, tips = true, customers = true }
@@ -1522,10 +1524,10 @@ local function Build(parent)
         ns.db.settings.salesView = "chars"
     end, "Show each character on both accounts: hours worked and trade gold per service.")
     panel.viewChars:SetPoint("LEFT", panel.viewList, "RIGHT", 2, 0)
-    panel.viewTips = Button(panel, "Top sellers", 76, function()
+    panel.viewTips = Button(panel, "Enchants", 76, function()
         ns.db.settings.salesView = "tips"
     end, "Show every enchant (and portals, food and other trades) in one list: how many you sold, gold, "
-        .. "average per job, how many asked and how often they paid nothing. Click a column to sort by it.")
+        .. "average per job, how many asked and how often they paid nothing, with what buyers ask for week by week below.")
     panel.viewTips:SetPoint("LEFT", panel.viewChars, "RIGHT", 2, 0)
     panel.viewCust = Button(panel, "Customers", 74, function()
         ns.db.settings.salesView = "customers"
@@ -1563,7 +1565,7 @@ local function Build(parent)
     panel.off:SetPoint("LEFT", panel.tiles.trades, "RIGHT", 10, 0)
     panel.off:SetText("|cffff6060Recording is off|r")
 
-    -- The weeks counted (the same bar as on Demand), then the filters:
+    -- The weeks counted (ns.Period, TradeDemand.lua), then the filters:
     -- character and service.
     panel.period = ns.Period.Bar(panel)
     panel.period:SetPoint("TOPLEFT", 4, -58)
@@ -1607,6 +1609,13 @@ local function Build(parent)
     panel.tipLine = Text(panel)
     panel.tipLine:SetPoint("TOPLEFT", 4, -82)
     panel.tipLine:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
+    -- What people ask for, week by week (TradeDemand.lua), under the table.
+    if ns.CreateDemandChart then
+        panel.asks = ns.CreateDemandChart(panel)
+        panel.asks:SetPoint("BOTTOMLEFT", 0, 0)
+        panel.asks:SetPoint("BOTTOMRIGHT", 0, 0)
+        panel.asks:Hide()
+    end
 
     -- Customers view: your repeat customers (Regulars.lua).
     if ns.CreateRegularsList then
@@ -1835,8 +1844,40 @@ local function TipStats()
     return out, all
 end
 
--- Top sellers: every enchant and service in one list, sorted by the column
--- picked (SellSort). Enchants people asked for (Demand view, same weeks)
+-- Asked now against the weeks before.
+local function ChangeText(o)
+    if (o.before or 0) == 0 and o.asked > 0 then return "|cff60c060new|r" end
+    if o.change > 0 then return "|cff60c060+" .. math.floor(o.change) .. "|r" end
+    if o.change < 0 then return "|cffe07070" .. math.floor(o.change) .. "|r" end
+    return "|cff8888880|r"
+end
+
+-- Rows on Enchants can be clicked: an enchant's row charts it below.
+local function EnchantRow(box, n)
+    local row = ListRow(box, n)
+    if row.sel then return row end
+    row.sel = row:CreateTexture(nil, "BACKGROUND")
+    row.sel:SetAllPoints()
+    row.sel:SetTexture("Interface\\Buttons\\WHITE8x8")
+    row.sel:SetVertexColor(0.45, 0.6, 0.9, 0.25)
+    row.hl = row:CreateTexture(nil, "BACKGROUND")
+    row.hl:SetAllPoints()
+    row.hl:SetTexture("Interface\\Buttons\\WHITE8x8")
+    row.hl:SetVertexColor(1, 1, 1, 0.06)
+    row.hl:Hide()
+    row:EnableMouse(true)
+    row:SetScript("OnMouseUp", ns.Safe(function(self)
+        if not self.recipe or not ns.DemandChart then return end
+        ns.DemandChart(ns.DemandCharted() ~= self.recipe and self.recipe or nil)
+    end))
+    Tip(row, function(self) return self.tip end)
+    row:HookScript("OnEnter", function(self) self.hl:Show() end)
+    row:HookScript("OnLeave", function(self) self.hl:Hide() end)
+    return row
+end
+
+-- Enchants: every enchant and service in one list, sorted by the column
+-- picked (SellSort). Enchants people asked for (TradeDemand.lua, same weeks)
 -- but you never sold show with Sold 0, so the bottom of the list means
 -- something. Asks are joined on the recipe name only; an enchant the trade
 -- window named differently just shows as its own row.
@@ -1845,10 +1886,11 @@ local function DrawTips()
     local stats, all = TipStats()
     local charF, svcF = CharFilter(), SvcFilter()
     -- Asks are counted for the whole account, so not with a character picked.
-    local asked
+    local asked, before
     if not charF and (not svcF or svcF == "ench") and ns.DemandTotals then
         local p = ns.Period.Get()
         asked = ns.DemandTotals(p.from, p.to)
+        before = asked and ns.DemandBefore and ns.DemandBefore(p) or nil
     end
     local list, byKey = {}, {}
     for key, o in pairs(stats) do
@@ -1869,7 +1911,12 @@ local function DrawTips()
                     byKey[key] = o
                     list[#list + 1] = o
                 end
-                if o then o.asked = (o.asked or 0) + n end
+                if o then
+                    o.asked, o.given = (o.asked or 0) + n, (o.given or 0) + Num(e.g)
+                    o.recipe = recipe
+                    local b = before and before[recipe]
+                    o.before = (o.before or 0) + (type(b) == "table" and Num(b.n) or 0)
+                end
             end
         end
     else
@@ -1884,9 +1931,11 @@ local function DrawTips()
         o.nopay = o.n > 0 and o.z / o.n or -1
         if asked and o.svc == "ench" then o.asked = o.asked or 0 end
         o.askedV = o.asked or -1
+        o.change = (o.asked or 0) - (o.before or 0)
+        if o.svc == "ench" and not o.recipe then o.recipe = o.key:sub(3) end
     end
     local key, asc = SellSort(), SellAsc()
-    if key == "asked" and not asked then key, asc = "sold", false end
+    if (key == "asked" and not asked) or (key == "change" and not before) then key, asc = "sold", false end
     local field = key == "asked" and "askedV" or key
     table.sort(list, function(a, b)
         local va, vb = a[field], b[field]
@@ -1906,23 +1955,38 @@ local function DrawTips()
         h.fs:SetText(title)
     end
     for n, o in ipairs(list) do
-        local row = ListRow(box, n)
+        local row = EnchantRow(box, n)
         local c = row.cells
+        row.recipe = panel.asksBars and o.recipe or nil   -- nothing to chart it on otherwise
+        row.sel:SetShown(row.recipe ~= nil and row.recipe == ns.DemandCharted())
+        row.tip = nil
+        if o.svc == "ench" then
+            row.tip = { o.label }
+            if o.asked then
+                row.tip[2] = "Asked: " .. math.floor(o.asked) .. (before and (", the weeks before: " .. math.floor(o.before or 0)) or "")
+                row.tip[3] = "Put on someone's item: " .. math.floor(o.given or 0)
+            end
+            if row.recipe then
+                row.tip[#row.tip + 1] = row.recipe == ns.DemandCharted() and "Click to chart everyone asking again."
+                    or "Click to chart it week by week below."
+            end
+        end
         c[1]:SetText(o.svc == "ench" and o.label or ("|cffffd100" .. o.label .. "|r"))
         c[2]:SetText(o.n > 0 and tostring(math.floor(o.n)) or "|cff8888880|r")
         c[3]:SetText(o.n > 0 and Short(o.g) or "|cff555555-|r")
         c[4]:SetText(o.n > 0 and ("|cffffffff" .. Short(o.g / o.n) .. "|r") or "|cff555555-|r")
         c[5]:SetText(o.asked and tostring(math.floor(o.asked)) or "|cff555555-|r")
+        c[6]:SetText((before and o.asked) and ChangeText(o) or "|cff555555-|r")
         if o.n > 0 then
             local pct = math.floor(o.z / o.n * 100 + 0.5)
-            c[6]:SetText(pct > 0 and ((pct >= 25 and "|cffff6060" or "") .. pct .. "%" .. (pct >= 25 and "|r" or "")) or "0%")
+            c[7]:SetText(pct > 0 and ((pct >= 25 and "|cffff6060" or "") .. pct .. "%" .. (pct >= 25 and "|r" or "")) or "0%")
         else
-            c[6]:SetText("|cff555555-|r")
+            c[7]:SetText("|cff555555-|r")
         end
         row:Show()
     end
-    -- Asked only shows when there are asks to show.
-    FinishList(box, #list, { [5] = not asked })
+    -- Asked and Change only show when there's something to show.
+    FinishList(box, #list, { [5] = not asked, [6] = not before })
     -- Summary: average, no-pay share, best enchant with 3+ jobs.
     local poor = all.poor >= 1 and ("   Poor: |cffff6060" .. math.floor(all.poor) .. "|r") or ""
     if all.n == 0 then
@@ -1948,7 +2012,7 @@ end
 
 -- Customers view: only the view buttons and the customer list show.
 local SALES_ONLY = { "rec", "reset", "off", "best", "metric", "grid", "list", "chars", "tips", "tipLine",
-    "charBtn", "svcBtn", "key", "weeks", "period" }
+    "charBtn", "svcBtn", "key", "weeks", "period", "asks" }
 local function ShowCustomers(on)
     for _, k in ipairs(SALES_ONLY) do
         if panel[k] and on then panel[k]:Hide() end
@@ -1979,6 +2043,7 @@ function ns.RefreshSalesPanel()
         ns.DemandStamp and ns.DemandStamp() or 0, tostring(MetricTrades()), tostring(Recording()),
         tostring(CharFilter()), tostring(SvcFilter()), date("%Y-%m-%d %H"),
         math.floor((panel:GetHeight() or 0) / 10) }, "|")
+    if panel.asks and panel.asks:IsShown() and sig == drawnSig then ns.RefreshDemandChart(panel.asksBars) end
     if sig == drawnSig then return end
     drawnSig = sig
 
@@ -2022,6 +2087,18 @@ function ns.RefreshSalesPanel()
     panel.chars:SetShown(view == "chars")
     panel.tips:SetShown(view == "tips")
     panel.tipLine:SetShown(view == "tips")
+    if panel.asks then
+        panel.asks:SetShown(view == "tips")
+        if view == "tips" then
+            -- The chart needs room, and asks aren't per character or for
+            -- anything but enchants: then only its line of switches shows.
+            local bars = height >= 310 and not charF and (not svcF or svcF == "ench")
+            local h = bars and ns.DEMAND_CHART_H or ns.DEMAND_LINE_H
+            panel.asks:SetHeight(h)
+            panel.tips:SetPoint("BOTTOMRIGHT", -4, h + 6)
+            panel.asksBars = bars
+        end
+    end
     -- The Characters view lists everyone; the filters don't apply there.
     panel.charBtn:SetShown(view ~= "chars")
     panel.svcBtn:SetShown(view ~= "chars")
@@ -2035,13 +2112,14 @@ function ns.RefreshSalesPanel()
         DrawSessions()
     elseif view == "tips" then
         DrawTips()
+        if panel.asks then ns.RefreshDemandChart(panel.asksBars) end
     else
         DrawChars(chars)
     end
 end
 
 local resetArmed
-ns.AddCommand("sales", "open the Sales tab (when you worked and what you made); 'reset' erases it", function(arg)
+ns.AddCommand("sales", "open the Sales tab (when you worked, what you made, and what buyers ask for); 'reset' erases it", function(arg)
     if (arg or ""):lower() == "reset" then
         -- Typed twice within 10 seconds, so a stray command can't erase it.
         if resetArmed and GetTime() - resetArmed < 10 then

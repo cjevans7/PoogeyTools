@@ -46,21 +46,23 @@ it describes changes.
 6. **Tell the user how to test it in game:** the exact `/reload`, slash
    commands, clicks and what they should see. Say plainly that it hasn't been
    run in game yet.
-7. Update README.md (features, commands table, Known limits) when behaviour
-   changes.
+7. Update README.md when behaviour changes, and keep it a short manual
+   (about 400 lines): fix the line that became wrong. It says what each part
+   is for, not every click; exact detail goes in the button's tooltip.
 8. **Keep the in-game Guide true, and short** (`SECTIONS` at the top of
    `Guide.lua`) in the same change whenever a feature, command, key binding
    or setting is added, changed or removed. It's plain data, and it has a
-   budget: nine topics, at most six short `steps` each, everything else in
-   that topic's `more` list (folded behind "More details"). Fix the line
+   budget: nine topics, at most six short `steps` each, and at most six
+   lines in that topic's `more` list (folded behind "More details"). Fix the line
    that became wrong; don't append a new one for every change, and don't
    add a topic for a feature that fits an existing one. Exact detail goes
-   in the button's tooltip and README. New key bindings also go in its
+   in the button's tooltip. New key bindings also go in its
    `BINDINGS` list; a renamed topic gets a line in `OLD_IDS`. New settings
    go on the Settings page (`Settings.lua`) under the section they belong
    to, never on a tab of their own. Use one name per thing: the trade
    window is **Conversations**, finishing a customer is **Thanks**,
-   stepping away is **Break**, the settings page is **Settings**. Bump
+   stepping away is **Break**, the settings page is **Settings**,
+   raid mode's per-player window is the **Boss report**. Bump
    `## Version:` in the .toc when the user is about to share a build.
 9. **Push every finished change to the `live` branch** as soon as it's ready
    (luacheck clean, reviewed), so the user's PCs can pull it even between
@@ -202,15 +204,16 @@ it describes changes.
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
 | `TradeClick.lua` | one-click Trade above the chat for someone outside your group: a secure button laid over it (by numbers, out of combat) runs `/targetexact` from your own click, then the trade opens |
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
-| `Consumables.lua` | Consumables tab: guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |
+| `Consumables.lua` | Consumables view (Raid tab): guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |
 | `Leveling.lua`, `LevelData.lua` | Leveling view (Characters tab): cheapest route of recipes from your skill to 300, and its shopping list. The route is kept in `chars[key].levelRoute` until New route is pressed. `LevelData.lua` is plain data (8 professions, field list at the top); vendor mat prices are in `VENDOR` in `TradeMats.lua` |
 | `RaidMode.lua` | Raid mode: potion and rune cooldown icons on screen, and lines for consumable buffs missing or under 10 minutes (`/poogey raidmode`). Rows come from the Consumables list; a new list item needs a line in its `ITEMS` table |
 | `RaidFight.lua` | Raid mode's boss panel: clock, boss health, group DPS, rank and deaths from the game's own damage meter, then the pull against your best kill (`chars[key].raidBests`). Amounts are secret in combat: display only |
-| `RaidReview.lua` | Raid mode's Group window: everyone live on a boss, and after the pull against their own usual, with kicks, dispels and deaths. Pulls are saved in `chars[key].raidPulls` (packed text, pruned) |
-| `RaidLogs.lua` | Raid logs view (Consumables tab): browse every boss pull (players, abilities, deaths) from `RaidLogData.lua` (made per PC, gitignored; packagers and updaters add an empty stub). Also gives `RaidFight.lua` a best kill for bosses the meter has none for |
+| `RaidReview.lua` | Raid mode's Boss report window: everyone live on a boss, and after the pull against their own usual, with kicks, dispels and deaths. Pulls are saved in `chars[key].raidPulls` (packed text, pruned) |
+| `RaidLogs.lua` | Raid logs view (Raid tab): browse every boss pull (players, abilities, deaths) from `RaidLogData.lua` (made per PC, gitignored; packagers and updaters add an empty stub). Also gives `RaidFight.lua` a best kill for bosses the meter has none for |
 | `RaidLogs.ps1`, `Get-Raid-Logs.bat` | run by hand after a raid: reads the game's combat logs, and Warcraft Logs percentiles if the user set up a key, and writes `RaidLogData.lua`. Its cache and the encrypted key are in `%LOCALAPPDATA%\PoogeyTools`; the key must never reach the repo, the addon folder, saved data or any output |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
-| `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
+| `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions) and the Enchants table, shared with linked accounts |
+| `TradeDemand.lua` | what buyers ask for, week by week (`askLog`: counting, sync), the chart under Sales > Enchants, and the shared weeks bar (`ns.Period`) |
 | `RaidGroups.lua` | planned raid groups 1-8 on the raid plan (also ships in Poogey Raid): Fill groups by role and class, Move raid into them (click only), `/poogey raid groups`; the data and sync are in `RaidPlan.lua` |
 | `Sync.lua` | cross-account sync over addon whispers |
 | `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |

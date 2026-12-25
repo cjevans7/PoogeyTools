@@ -1,5 +1,5 @@
 -- PoogeyTools: Raid logs
--- The Raid logs view (Consumables tab): your boss pulls from the combat logs
+-- The Raid logs view (Raid tab): your boss pulls from the combat logs
 -- on this PC, with Warcraft Logs percentiles when there's a key. Raids lists
 -- every pull by night and opens one (players, then their abilities, or the
 -- deaths); Bosses has a row per boss with your bests. An addon
@@ -8,7 +8,7 @@
 -- this file. So it changes at a /reload, never by itself.
 --
 -- Also gives the boss panel (RaidFight.lua) a best kill for bosses the
--- game's meter has none for yet: ns.RaidLogBoss. And the Group window
+-- game's meter has none for yet: ns.RaidLogBoss. And the Boss report
 -- (RaidReview.lua) everyone's earlier kills: ns.RaidLogKills.
 --
 -- Nothing here is saved, synced or sent. ns.raidLogs = { made = epoch,
@@ -316,7 +316,7 @@ local function DeathDetail(d)
     return rows, { "Before", "", "Amount", "Health left" }, Colored(d, death.who) .. " died at " .. Clock(death.at)
 end
 
--- The kills of a boss in your logs before a moment, for the Group window
+-- The kills of a boss in your logs before a moment, for the Boss report
 -- (RaidReview.lua): { time, players = { { name, d, h, x (deaths) } } }.
 function ns.RaidLogKills(id, diff, before)
     local out = {}

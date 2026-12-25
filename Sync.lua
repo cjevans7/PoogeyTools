@@ -344,7 +344,7 @@ end
 --   DATA      one character record
 --   LINKREQ / LINKOK   one-time pairing of two accounts
 --   BYE       logging out
---   DEMAND    one page of a week of the Demand tab's history (TradeDemand.lua).
+--   DEMAND    one page of a week of the history of what people asked for (TradeDemand.lua).
 --             HELLO's dHave lists the weeks we already hold; versions
 --             without it get no DEMAND messages (and would ignore them).
 --   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave

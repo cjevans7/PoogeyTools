@@ -12,7 +12,7 @@
 --
 -- Raid mode draws and places it: ns.RaidFightRefresh on its half-second
 -- tick, ns.RaidFightPanel for the anchor. Nothing is sent to anyone.
--- RaidReview.lua (the Group window) shows everyone; it asks this file what's
+-- RaidReview.lua (the Boss report) shows everyone; it asks this file what's
 -- going on and gets each pull's numbers from Resolve.
 --
 -- Saved: chars[key].raidBests["encounter-difficulty"] = {
@@ -240,7 +240,7 @@ local function Resolve(p, last)
     p.hps = ownHeals and Num(ownHeals.totalAmount) and ownHeals.totalAmount / p.took or nil
     p.place, p.count = place, count
     p.deaths = Deaths(api.MeterSession("Deaths", id), p)
-    -- Everyone's numbers, for the Group window. Its last try takes what there is.
+    -- Everyone's numbers, for the Boss report. Its last try takes what there is.
     return not ns.RaidReviewPull or ns.RaidReviewPull(p, id, last)
 end
 
@@ -378,7 +378,7 @@ local function CanWriteDps()
     return dpsTextOK
 end
 
--- A total as text for the Group window: per second when the client can. May
+-- A total as text for the Boss report: per second when the client can. May
 -- be secret, and may fail on a secret number: call it with pcall.
 function ns.RaidPerSecond(total, seconds)
     if CanWriteDps() then return PerSecond(total, seconds) end

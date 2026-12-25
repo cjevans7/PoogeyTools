@@ -1,5 +1,5 @@
 -- PoogeyTools: Consumables
--- The Consumables tab: what the guides recommend for your class, how many
+-- The Consumables view (Raid tab): what the guides recommend for your class, how many
 -- you have (bags and bank, from Bank.lua), what each costs on the auction
 -- house now against what it usually costs, and which are worth buying now.
 --
@@ -561,19 +561,19 @@ local function Build(parent)
     ns.Skin.Button(raid)
     panel.raid = raid
     ns.RefreshRaidModeButton()
-    -- The Group window (RaidReview.lua).
+    -- The Boss report window (RaidReview.lua).
     local group = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    group:SetSize(60, 22)
+    group:SetSize(90, 22)
     group:SetPoint("RIGHT", raid, "LEFT", -4, 0)
-    group:SetText("Group")
+    group:SetText("Boss report")
     group:SetScript("OnClick", ns.Safe(function()
         if ns.RaidReviewToggle then
             ns.RaidReviewToggle()
         else
-            ns.Print("the Group window is new: close the game and start it again once to load it.")
+            ns.Print("the Boss report is new: close the game and start it again once to load it.")
         end
     end))
-    Tip(group, { "Group", "Opens or closes the Group window: how everyone did in tonight's boss pulls, against their own usual, and who died to what.",
+    Tip(group, { "Boss report", "Opens or closes the Boss report window: how everyone did in tonight's boss pulls, against their own usual, and who died to what.",
         "With raid mode on it opens by itself on a boss and lists everyone live." })
     ns.Skin.Button(group)
 
@@ -749,6 +749,6 @@ function ns.RefreshConsumablesPanel()
     panel.list:SetHeight(math.max(1, n * ROW_H))
 end
 
-ns.AddCommand("consumables", "open the Consumables tab: what to bring, how many you have, and what's cheap now", function()
+ns.AddCommand("consumables", "open Consumables on the Raid tab: what to bring, how many you have, and what's cheap now", function()
     if ns.ShowTab then ns.ShowTab("consumables") end
 end)

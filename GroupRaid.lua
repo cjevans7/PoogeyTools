@@ -1,5 +1,5 @@
--- PoogeyTools: the raid crew screens on the Raid Builder tab (also ships in Poogey Raid)
--- Adds, on top of the Raid Builder tab's Find people list (Group.lua):
+-- PoogeyTools: the raid crew screens on the Raid Builder (also ships in Poogey Raid)
+-- Adds, on top of the Raid Builder's Find people list (Group.lua):
 --   * a header: Whispers | Loot, then the smaller Find people | Raid groups, and the crew
 --     line (green = connected, amber "Name +" = in your group with the addon
 --     but not in your saved crew: click to add);
@@ -908,9 +908,9 @@ local function BuildTalk()
     v.empty:SetTextColor(0.6, 0.6, 0.6)
     v.filters = {}
     local fx = 5
-    for _, f in ipairs({ { "all", "Everyone", 68, "Everyone you or your crew asked, and everyone who whispered you." },
+    for _, f in ipairs({ { "all", "Everyone", 64, "Everyone you or your crew asked, and everyone who whispered you." },
         { "yes", "Coming", 82, "Only players who are coming or already in the raid." },
-        { "wait", "Waiting", 60, "Only players with no answer yet: nobody wrote back, or nobody marked them Coming, Maybe or Can't." } }) do
+        { "wait", "Undecided", 66, "Only players who haven't said yes or no yet: no answer, or still talking." } }) do
         local b = Button(v, f[2], f[3], function() v.show, v.held = f[1], {} end, f[4])
         b:SetPoint("TOPLEFT", fx, -28)
         fx = fx + f[3] + 2
@@ -1458,9 +1458,9 @@ do
         end
         box.keys, box.text = keys, table.concat(lines, "\n")
         box.onlyNew:SetText("New (" .. fresh .. ")")
-        box.onlyNew:SetEnabled(fresh > 0)
         box.everyone:SetText("Everyone (" .. #list .. ")")
         ns.Skin.SetSelected(box.onlyNew, box.newOnly)
+        if fresh == 0 then box.onlyNew:Disable() end   -- SetSelected turns it back on
         ns.Skin.SetSelected(box.everyone, not box.newOnly)
         ns.Skin.SetSelected(box.plain, not box.detail)
         ns.Skin.SetSelected(box.full, box.detail)
@@ -1763,7 +1763,7 @@ local function DrawTalk()
             b.last = p.last
             local archived = ns.RaidArchived and ns.RaidArchived(p.name)
             local fromYou = p.dir == "o" and "" or "|cffffffff"
-            b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cff40ff40" .. new .. " new|r ") or "")
+            b.sub:SetText(p.fresh and "|cff999999nothing sent yet|r" or ((new > 0 and ("|cffff3b30" .. new .. " NEW|r ") or "")
                 .. (archived and "|cff999999archived|r " or "")
                 .. (p.last and (fromYou ~= "" and (fromYou .. p.last .. "|r") or ("|cff999999" .. p.last .. "|r")) or "")))
             b.asked:SetText(p.fresh and "" or ("|cff999999" .. (p.by or "") .. (p.by and p.at and ", " or "") .. Age(p.at) .. "|r"))
@@ -1905,9 +1905,9 @@ local function DrawTalk()
             local text = (l.text or ""):gsub("|", "||")
             if l.dir == "o" then
                 if l.mine then
-                    Add(stamp .. "|cffffd100You|r: " .. text, 1, 0.9, 0.6)
+                    Add(stamp .. "|cff4da6ffYou:|r " .. text, 0.62, 0.80, 1)   -- as in Conversations
                 else
-                    Add(stamp .. "|cff66ccff" .. l.by .. "|r: " .. text, 0.72, 0.86, 1)
+                    Add(stamp .. "|cff5fd3b0" .. l.by .. "|r: " .. text, 0.74, 0.93, 0.86)
                 end
             else
                 Add(stamp .. "|cffff80ff" .. ((ns.RaidInboxFull and ns.RaidInboxFull(selected)) or selected) .. "|r |cff888888to " .. (l.mine and "you" or l.by) .. "|r: " .. text, 1, 0.75, 1)
@@ -2656,7 +2656,7 @@ local function BuildRoster()
     v.bar.invite = Button(v.bar, "Invite all", 98, InviteAll, function()
         local list = ToInvite()
         local lines = { "Invite all", "Invites everyone marked Coming who isn't in your group yet: one invite each, once per click." }
-        lines[#lines + 1] = #list > 0 and ("Waiting: " .. table.concat(list, ", ", 1, math.min(#list, 12)) .. (#list > 12 and "..." or "") .. ".")
+        lines[#lines + 1] = #list > 0 and ("Not invited yet: " .. table.concat(list, ", ", 1, math.min(#list, 12)) .. (#list > 12 and "..." or "") .. ".")
             or "Nobody is waiting for an invite."
         lines[#lines + 1] = "A party holds 5: make it a raid, then click again for the rest."
         return lines

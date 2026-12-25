@@ -203,14 +203,6 @@ function ns.RegularTag(name)
     return table.concat(bits, " ")
 end
 
--- Just a star, for tight spots like the Party panel's chips (nil unless
--- they're a regular: 2+ visits).
-function ns.RegularBadge(name)
-    local c = Combined(name)
-    if not c or c.v < REGULAR_AT then return nil end
-    return STAR .. " "
-end
-
 -- One tooltip line (nil for new faces). The visit number matches "Back!":
 -- the visit they're on now.
 function ns.RegularLine(name)

@@ -844,15 +844,6 @@ function ns.CrewOnlineCrew(groupOnly)
     return out
 end
 
--- Queue msgs to all of them.
-function ns.CrewBroadcastCrew(msgs, groupOnly)
-    local sent, missed = 0, 0
-    for _, to in ipairs(ns.CrewOnlineCrew(groupOnly)) do
-        if SendTo(to, msgs) then sent = sent + 1 else missed = missed + 1 end
-    end
-    return sent, missed
-end
-
 -- Names of the saved crew mates who look online (not automatic group peers).
 function ns.CrewOnlineSaved()
     local online = OnlineMembers()
@@ -880,8 +871,6 @@ function ns.CrewQueueRoom()
     return MAX_QUEUE - #queue
 end
 
--- How YOU first contacted this player in the last 2 hours: "offer",
--- "join", "ask" (a Group button) or "manual"; nil if you haven't.
 -- Who of the crew (you included) invited this player: the earliest
 -- "invited" contact. Returns a display name or nil.
 function ns.CrewInviter(name)
@@ -899,6 +888,8 @@ function ns.CrewInviter(name)
     return type(who) == "string" and who or nil
 end
 
+-- How YOU first contacted this player in the last 2 hours: "offer",
+-- "join", "ask" (a Group button) or "manual"; nil if you haven't.
 function ns.CrewMyKind(name)
     local k = Key(name)
     local e = k and Entry(k, ME)
@@ -927,16 +918,6 @@ end
 ---------------------------------------------------------------------------
 -- What the windows show
 ---------------------------------------------------------------------------
--- Short tag for a Group row: "Kel 4m: no", or nil when no crew mate
--- contacted them in the last 2 hours. recent: within 15 minutes.
-function ns.CrewTag(name)
-    local e = MateEntry(name)
-    if not e then return nil end
-    local mins = math.floor(math.max(0, time() - e.at) / 60)
-    local s = e.s == "whispered" and "" or (": " .. (e.s == "replied" and "answered" or e.s))
-    return (e.by or "?") .. " " .. (mins < 1 and "now" or (mins .. "m")) .. s, time() - e.at < RECENT
-end
-
 -- Every crew contact with `name` (yours first), as tooltip lines.
 function ns.CrewLines(name)
     local tk = Key(name)
@@ -1209,8 +1190,6 @@ function ns.CrewStart()
         C_Timer.After(PING_EVERY, ns.Safe(Again))
     end
 end
-
-function ns.CrewStarted() return started end
 
 -- Any invite you send while a raid plan is on (a Raid Builder button, the
 -- game's menu or /invite) counts as "invited" for Recruited. A post-hook:

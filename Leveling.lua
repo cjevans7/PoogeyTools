@@ -881,7 +881,16 @@ function ns.CreateLevelingPanel(parent)
     return panel or Build(parent)
 end
 
-local freshKey, freshTotal   -- what a new route would cost, and what that was worked out from
+local freshKey, freshTotal, freshGap   -- what a new route would cost (and its points without a price), and what that was worked out from
+
+-- Skill points in a list of steps with no recipe or no price.
+local function GapPoints(steps)
+    local n = 0
+    for _, e in ipairs(steps) do
+        if not e.cost then n = n + e.to - e.from end
+    end
+    return n
+end
 
 -- Works out everything that's drawn.
 local function Update(prof, skill, cap)
@@ -899,11 +908,13 @@ local function Update(prof, skill, cap)
         local key = table.concat({ prof, skill, priceVer, knownVer }, "|")
         if key ~= freshKey then
             local free = Env(prof, nil, data.known)
-            local _, sum = Walk(prof, FindRoute(prof, skill, free), skill, free)
-            freshKey, freshTotal = key, sum
+            local steps, sum = Walk(prof, FindRoute(prof, skill, free), skill, free)
+            freshKey, freshTotal, freshGap = key, sum, GapPoints(steps)
         end
+        -- Only when it leaves no more points without a price: a gap adds
+        -- nothing to the total, so it would look cheaper than it is.
         local total = freshTotal
-        data.better = (data.total > total * 1.1 and data.total - total > 5000) and (data.total - total) or nil
+        data.better = (freshGap <= GapPoints(data.steps) and data.total > total * 1.1 and data.total - total > 5000) and (data.total - total) or nil
     end
     data.C = env and function(r) return env.costing(math.max(skill, r.learn)) end or nil
     data.gap, data.noRecipe, data.days = false, false, nil

@@ -225,14 +225,14 @@ local function Tip(self)
         if away then
             local msg = strtrim(s.backMsg or "")
             GameTooltip:AddLine(msg ~= "" and ("Posts to your party or raid: \"" .. msg .. "\"")
-                or "No back message set (Settings > Breaks), so the group isn't told.", grey, grey, grey, true)
+                or "No back message set (Settings > Your messages), so the group isn't told.", grey, grey, grey, true)
         end
         GameTooltip:AddLine("Clears /afk or /dnd and starts the gold count, auto-decline and auto-invite again.", grey, grey, grey, true)
     else
         GameTooltip:AddLine("Break: click for a short break, Shift-click for a long one.", 1, 1, 1, true)
         local msg = Fill(s.brbMsg, s.brbMinutes, 5)
         GameTooltip:AddLine("Short: " .. (msg ~= "" and ("tells your party or raid \"" .. msg .. "\" (nothing is posted when you're solo)")
-            or "no message set (Settings > Breaks), so the group isn't told")
+            or "no message set (Settings > Your messages), so the group isn't told")
             .. (s.brbAfk ~= false and ", and goes /afk so the game answers whispers" or "")
             .. ". Pauses work if you're clocked in.", grey, grey, grey, true)
         local reply = Fill(s.lunchReply, s.lunchMinutes, 30)

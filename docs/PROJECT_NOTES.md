@@ -5,8 +5,8 @@ picking up work on this addon. Read it together with:
 
 - **`CLAUDE.md`**: the rules. They apply to every model, not only Claude.
   (`AGENTS.md` just points there.)
-- **`README.md`**: the player's manual. Every feature and command is
-  described there in plain language, and it must stay accurate.
+- **`README.md`**: the player's manual. Short on
+  purpose (Dec 25): what each part is for, in plain language, and accurate.
 - **`Guide.lua`** (`SECTIONS` at the top): the short in-game Guide tab.
 
 Everything about the addon lives in this GitHub repository
@@ -20,7 +20,7 @@ A World of Warcraft addon for the **WoW Forever** classic client
 player, not a programmer, and runs two WoW accounts on two PCs. He mostly
 sells Enchanting in Trade chat, so the trade tools get the most work.
 
-Main areas (one line each; README has the detail):
+Main areas (one line each):
 
 - **Characters tab**: gold, reputation, cooldowns, bank contents, Enchanting
   recipe checklist (`/poogey book`) for every character on both accounts.
@@ -35,9 +35,12 @@ Main areas (one line each; README has the detail):
   with Trade buttons, canned whispers, the recipe sender, the mats helper
   next to the trade window, a ledger of every trade, Regulars, Break
   (short/long AFK), and Thanks when you finish a customer.
-- **Sales tab**: hours worked, gold per hour/day per service, and Demand
-  (what buyers asked for, week by week).
-- **Consumables tab** (`Consumables.lua`, Dec 23): recommended consumables per
+- **Sales tab**: hours worked, gold per hour/day per service, and Enchants
+  (sold, asked for and the change, in one table with a week-by-week chart;
+  the separate Demand view went into it on Dec 25).
+- **Raid tab** (Dec 25): Raid Builder, Consumables and Raid logs as views.
+  The tab's key is `group` and its pick is `settings.raidView`.
+- **Consumables view** (`Consumables.lua`, Dec 23): recommended consumables per
   class (Priest only so far; add a class to `LISTS`), stock from Bank.lua, and
   buy call-outs from Auctionator's own 21 days of daily low prices. Nothing
   extra is saved. The crit elixirs share one game effect, so only the
@@ -59,7 +62,7 @@ Main areas (one line each; README has the detail):
   On a boss, `RaidFight.lua` (Dec 24) adds a panel with the group's live
   numbers from the client's own meter (`C_DamageMeter`): those are secret in
   combat (show, don't calculate), so comparisons with the best kill come
-  after it. The Group window (`RaidReview.lua`, Dec 24) is his "evaluate the
+  after it. The Boss report (`RaidReview.lua`, Dec 24, called Group until Dec 25) is his "evaluate the
   entire grp as we're playing", with nothing to run outside the game (he
   finds the log program confusing). The view after the pull matters most to
   him; he's fine with comparisons coming then. Raid lockouts (`Cooldowns.lua`) are on Characters > Cooldowns
@@ -79,7 +82,7 @@ Main areas (one line each; README has the detail):
   (pull, player, ability, deaths). Each pull is one packed text in the data
   file, taken apart only when opened. Not there yet: damage by target,
   buffs, casts, graphs.
-- **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
+- **Raid Builder view**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
   It opens on **Whispers** (Dec 22, the owner's pick: the Raid Builder is
@@ -102,7 +105,7 @@ Main areas (one line each; README has the detail):
   to handlers; RaidPlan.lua guards what a peer may do to the plan);
   records travel as crew messages S2 (reserves), D2 (drops) and D0 (a
   digest that triggers catch-up), and the record with more changes
-  (`rev`, then `at`, then `by`) wins on every PC (README "Raid loot").
+  (`rev`, then `at`, then `by`) wins on every PC.
   An item is its number or, for something not on the loot list, plain
   typed text (`L.ItemVal`: lowercase, no punctuation, 3 to 40 letters)
   in the same record field. K2 carries the reserve lock (`run.lock`,
@@ -224,8 +227,8 @@ by hand.
 - Big, visible buttons in fixed spots that don't move, on the left of rows.
   Often-used actions stay as buttons, not hidden in menus. Right-click menus
   are for the full list. Popups must not cover his Enchanting book.
-- Put new views inside existing tabs; there are six tabs (Characters,
-  Sales, Consumables, Raid Builder, Guide, Settings; he asked for Consumables by name); trade work lives in Conversations. Every new setting goes on the
+- Put new views inside existing tabs; there are five tabs (Characters,
+  Sales, Raid, Guide, Settings; he picked that on Dec 25); trade work lives in Conversations. Every new setting goes on the
   Settings page under its section.
 - Few commands: he asked to "seriously consolidate" them (Dec 24). Nine are
   shown (`EVERYDAY` in `Core.lua`); the old ones still work but aren't

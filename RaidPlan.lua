@@ -7,7 +7,7 @@
 -- only Crew.lua's exports, ns.Print/Safe/On, ns.API.IsSecret/InGroupWith/
 -- SendChat/JoinedChannels, and these optional host hooks:
 --   ns.GroupRoleOf(name, class)  your own role or a group member’s role
---   ns.GroupSetTarget(size, key) point the Raid Builder tab at the raid (Poogey Tools)
+--   ns.GroupSetTarget(size, key) point the Raid Builder at the raid (Poogey Tools)
 --   ns.RaidPlanChanged()         redraw (the screens implement it)
 --   ns.RAID_CMD                  how to type the command, for chat lines
 -- No frames here: the screens are built separately.
@@ -52,7 +52,7 @@ local RAIDS = {
 local RAID_BY_KEY = {}
 for _, r in ipairs(RAIDS) do RAID_BY_KEY[r.key] = r end
 ns.RAID_LIST = RAIDS
--- Slots per size, the same as the Raid Builder tab's Raid 10 / 20 / 40.
+-- Slots per size, the same as the Raid Builder's Raid 10 / 20 / 40.
 local SLOTS = { [10] = { tank = 2, heal = 3, dps = 5 }, [20] = { tank = 3, heal = 5, dps = 12 },
     [40] = { tank = 5, heal = 10, dps = 25 } }
 -- A plan's own slots (p.slots = { tank, heal, dps }) replace these: on the
@@ -685,7 +685,7 @@ function ns.RaidShareText(kind, text)
     return true
 end
 
--- The crew's wording for kind while a plan is active, for the Raid Builder tab's
+-- The crew's wording for kind while a plan is active, for the Raid Builder's
 -- Whisper buttons. nil = use the standard text (also when you turned
 -- the crew's messages off). Returns text, by, at.
 function ns.RaidSharedText(kind)

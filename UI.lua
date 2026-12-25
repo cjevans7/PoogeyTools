@@ -1,6 +1,5 @@
 -- PoogeyTools: UI
--- Main window with Characters, Sales, Consumables, Raid Builder, Guide and
--- Settings tabs.
+-- Main window with Characters, Sales, Raid, Guide and Settings tabs.
 -- Opened with /poogey.
 
 local _, ns = ...
@@ -290,8 +289,6 @@ local panelTabs = {
              refresh = function() ns.RefreshGoldPanel() end },
     settings = { create = function(parent) return ns.CreateSettingsPanel(parent) end,
                  refresh = function() ns.RefreshSettingsPanel() end },
-    demand = { create = function(parent) return ns.CreateDemandPanel(parent) end,
-               refresh = function() ns.RefreshDemandPanel() end },
     sales = { create = function(parent) return ns.CreateSalesPanel(parent) end,
               refresh = function() ns.RefreshSalesPanel() end },
     group = { create = function(parent) return ns.CreateGroupPanel(parent) end,
@@ -324,7 +321,8 @@ local function TabLabel(key, label)
     if (key == "chars" or key == "cd") and ns.AnyCooldownReady and ns.AnyCooldownReady() then
         return "|cff00ff00" .. label .. "|r"
     end
-    -- The same while a consumable is at a good price (Consumables.lua).
+    -- The same while a consumable is at a good price (Consumables.lua). Only
+    -- the view button, not the whole Raid tab: a cheap flask isn't raid news.
     if key == "consumables" and ns.AnyConsumableDeal and ns.AnyConsumableDeal() then
         return "|cff00ff00" .. label .. "|r"
     end
@@ -336,8 +334,10 @@ end
 -- right end of the tab row ({ key, label, width, tooltip }); the pick is
 -- saved in ns.db.settings[setting]. A view's key is the panel or table it
 -- draws (panelTabs / builders), and the old tab keys (gold, rep, cd, bank,
--- demand) still open the right tab and view (see PickTab). There is no
--- Trade tab any more: Conversations (Chats.lua) is the trade window.
+-- consumables) still open the right tab and view (see PickTab). The Raid
+-- tab's key is "group", from when it was only the group finder. There is no
+-- Trade tab any more: Conversations (Chats.lua) is the trade window, opened
+-- by the button after the tabs.
 local TAB_LIST = {
     { "chars", "Characters", 84, setting = "charsView", views = {
         { "gold", "Gold", 44, "Every character's gold, with the total across both accounts." },
@@ -346,21 +346,18 @@ local TAB_LIST = {
         { "bank", "Bank", 46, "Every character's bank and bags, with a search." },
         { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." },
         { "level", "Leveling", 64, "The cheapest recipes to craft to raise a profession, and what to buy for them." } } },
-    { "sales", "Sales", 54, setting = "salesTabView", views = {
-        { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
-        { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
-    { "consumables", "Consumables", 88, setting = "consumeView", views = {
-        { "consumables", "Consumables", 84, "What to bring for your class, how many you have, and when the auction house price is good." },
+    { "sales", "Sales", 54 },
+    { "group", "Raid", 50, setting = "raidView", views = {
+        { "group", "Raid Builder", 88, "Find groups, recruit raiders, read crew whispers, plan raid groups and track loot." },
+        { "consumables", "Consumables", 90, "What to bring for your class, how many you have, and when the auction house price is good." },
         { "raidlogs", "Raid logs", 64, "Look through your raids: every pull with everyone's damage, healing, damage taken and deaths, and Warcraft Logs percentiles." } } },
-    { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
     { "settings", "Settings", 66 },
 }
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank, Recipes or Leveling on the right.",
-    sales = "Review work, customers and earnings, or choose Demand on the right.",
-    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now. Choose Raid logs on the right to look through your raids.",
-    group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
+    sales = "When you worked, what you made, which enchants sell and get asked for, and your repeat customers.",
+    group = "Choose Raid Builder, Consumables or Raid logs on the right: find people, see what to bring, and look back at your pulls.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, link accounts, and get help.",
 }
@@ -371,6 +368,7 @@ for _, t in ipairs(TAB_LIST) do
     TAB_OF[t[1]] = t[1]
     for _, v in ipairs(t.views or {}) do TAB_OF[v[1]] = t[1] end
 end
+TAB_OF.demand = "sales"             -- the old Demand view: now Enchants on Sales (Sales.lua)
 local viewButtons = {}              -- view key -> its button
 
 -- The view a tab with views is on: its saved pick, else the first.
@@ -397,6 +395,7 @@ end
 local function PickTab(key, pickView)
     local tab = TAB_OF[key]
     if not tab then return nil end
+    if key == "demand" then ns.db.settings.salesView = "tips" end
     local t = TAB_BY_KEY[tab]
     if pickView and t.views then
         for _, v in ipairs(t.views) do
@@ -450,7 +449,7 @@ function ns.RefreshUI()
 end
 
 -- Open the window on a given tab or view (used by the floating trade
--- window, commands and the Guide): "rep", "bank", "demand" etc. open the
+-- window, commands and the Guide): "rep", "bank", "consumables" etc. open the
 -- tab that holds that view, switched to it.
 function ns.ShowTab(key)
     if not frame then ns.ToggleUI() end
@@ -540,10 +539,28 @@ local function CreateWindow()
         tabButtons[t[1]] = btn
     end
 
+    -- Conversations is its own window: a button after the tabs, set apart.
+    local talk = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    talk:SetSize(104, 22)
+    talk:SetPoint("TOPLEFT", frame, "TOPLEFT", tabX + 14, -30)
+    talk:SetText("Conversations")
+    talk:SetScript("OnClick", ns.Safe(function()
+        if ns.ShowTrade then ns.ShowTrade() end
+    end))
+    talk:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Conversations", 1, 0.82, 0)
+        GameTooltip:AddLine("Opens your trade window: whispers, the Board and the Recipe sender. It doesn't clock you in. Also: /ptrade.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    talk:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local talkEnd = tabX + 14 + 104
+
     -- View switches for tabs with views (Characters: Gold / Rep /
-    -- Cooldowns / Bank / Recipes / Leveling; Sales: Sales / Demand),
-    -- right-aligned in the tab row, shown only on their own tab. At the 840
-    -- minimum width the last tab ends at 463 and the longest switch starts at 488.
+    -- Cooldowns / Bank / Recipes / Leveling; Raid: Raid Builder /
+    -- Consumables / Raid logs), right-aligned in the tab row, shown only on
+    -- their own tab. At the 840 minimum width the Conversations button ends
+    -- at 449 and the longest switch starts at 488.
     for _, t in ipairs(TAB_LIST) do
         if t.views then
             local x = -12
@@ -587,7 +604,6 @@ local function CreateWindow()
     showAll:SetScript("OnClick", function(self)
         ns.db.settings.repShowAll = self:GetChecked() and true or false
         ns.RefreshUI()
-        if ns.RefreshOptions then ns.RefreshOptions() end
     end)
     frame.showAll = showAll
 
@@ -649,8 +665,9 @@ local function CreateWindow()
     frame.viewDivider:SetTexture("Interface\\Buttons\\WHITE8x8")
     frame.viewDivider:SetVertexColor(1, 1, 1, 0.2)
     frame.viewDivider:SetSize(1, 18)
-    frame.viewDivider:SetPoint("TOPLEFT", tabX + 10, -32)
+    frame.viewDivider:SetPoint("TOPLEFT", talkEnd + 14, -32)
     for _, b in pairs(viewButtons) do ns.Skin.Button(b) end
+    ns.Skin.Button(talk)
     ns.Skin.Check(showAll)
     ns.Skin.Scroll(scroll)
     ns.Skin.Fonts(frame, 1)

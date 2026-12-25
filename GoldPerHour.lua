@@ -160,7 +160,7 @@ local function CreateWindow()
     end)
 end
 
--- The floating window can be turned off (Settings > Windows);
+-- The floating window can be turned off (Settings > Automatic);
 -- tracking keeps running either way.
 local function WindowWanted()
     return ns.db.settings.gphShowWindow ~= false
@@ -256,7 +256,7 @@ local function SayPaused(paused, replied)
     local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
     ns.Print((paused and "on a break: the gold count is paused" or "back to work: the gold count is running again")
         .. (extra and ("; " .. extra) or "")
-        .. (replied and "; whispers get your long-break auto-reply (/dnd; change or blank it in Settings > Breaks)" or "") .. ".")
+        .. (replied and "; whispers get your long-break auto-reply (/dnd; change or blank it in Settings > Your messages)" or "") .. ".")
 end
 
 -- noReply: BRB pausing under its own /afk reply.

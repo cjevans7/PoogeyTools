@@ -5,16 +5,16 @@
 -- or setting is added or changes, fix the matching topic in SECTIONS below
 -- in the same change (and README.md). The budget per topic: at most six
 -- `steps` of one sentence or two, and the rest in `more` (folded away until
--- the player clicks "More details"). Don't add a topic for a feature that
--- fits an existing one. Exact detail belongs in the button's tooltip and
--- the README, not here.
+-- the player clicks "More details"): at most six short lines there too. Don't add a topic for a feature that
+-- fits an existing one. Exact detail belongs in the button's tooltip,
+-- not here (and not in the README).
 --
 -- How to write a section (plain data, no code needed):
 --   id       short key, used by "/poogey guide <id>" and saved as the last topic
 --   title    shown in the list on the left; keep it under ~18 letters
 --   summary  one line: what it's for
 --   steps    "How to use": at most six short lines, in the order a player does them
---   more     optional extra lines (limits, shortcuts, edge cases), folded away
+--   more     at most six extra lines (limits, shortcuts, edge cases), folded away
 --   commands optional { "/poogey x", "what it does" } pairs: the everyday ones only
 --   tab      optional main-window tab or view to open from the bottom button
 --   button   optional { "Label", "subcommand" }: the bottom button runs
@@ -30,7 +30,7 @@ local SECTIONS = {
         id = "start", title = "Start here",
         summary = "Poogey's toolbox: every alt's gold, rep and cooldowns in one window, plus a trade window for selling enchants.",
         steps = {
-            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Consumables*, *Raid Builder*, *Guide* and *Settings*.",
+            "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Raid*, *Guide* and *Settings*. The *Conversations* button beside them opens your trade window.",
             "Log in each character once. An addon only sees the character you're playing, so alts fill in as you play them.",
             "Selling enchants? Type `/poogey in`. That clocks you in and opens *Conversations*, your trade window. `/poogey out` clocks out.",
             "*Settings* (`/poogey settings`) has everything you can change: pick a section on the left. *Accounts & tools* there has a button for the odd jobs.",
@@ -50,20 +50,15 @@ local SECTIONS = {
             "*Gold* lists every character, richest first. *Rep* shows the big grinds; tick *All factions* for every faction anyone has met.",
             "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up. Below them: which raids each character is saved to.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
-            "*Recipes*: open Enchanting once. *Missing* shows where to get recipes. *Leveling*: pick a profession, and it lists the cheapest recipes to craft up to 300 and what to buy.",
-            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts potion and rune cooldowns, missing buffs and, on a boss, how everyone in the group is doing on screen. *Raid logs* there lets you look through every pull.",
+            "*Recipes*: open Enchanting once. *Missing* shows where to get the recipes you don't have.",
+            "*Leveling*: pick a profession, and it lists the cheapest recipes to craft up to 300 and what to buy.",
         },
         more = {
-            "Hide or delete a character under *Settings* > Characters.",
-            "*Rep*: choose the factions it shows in *Settings* > Characters.",
+            "Hide or delete a character, or choose the *Rep* factions, in *Settings* > Characters.",
             "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. *Settings* > Alerts and sounds brings it back.",
-            "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
-            "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
-            "*Raid mode* (or `/poogey raidmode`): potion and rune icons, dark with a countdown while on cooldown. A line under them means a buff is missing or has under 10 minutes left. Hover an icon for all buffs, drag to move, Shift-right-click to close. The game hides buffs in combat, so there times count on from before the fight.",
-            "*Raid mode* on a boss: clock, boss health, group DPS, your rank and deaths. The bar is full when the group keeps up with your best kill. After the pull it compares the numbers with that kill for 5 minutes. *Group* (or a click on an icon) opens the window with everyone: live in the fight, and after it against their usual on that boss, with kicks, dispels and what killed people. *<* and *>* go through tonight's pulls. Bests are per character and come from kills with raid mode on, or from *Raid logs*. Hover an icon for the raids you're saved to.",
-            "*Raid logs*: after a raid, double-click `Get-Raid-Logs.bat` in the PoogeyTools addon folder, then `/reload`. It reads the combat logs on this PC (type `/combatlog` before the raid). For Warcraft Logs percentiles, type K in its window and follow the steps. *Raids* lists every pull: pick one, then *Damage*, *Healing*, *Damage taken* or *Deaths*, and click a player or a death to look closer. *Bosses* has your bests.",
-            "*Leveling*: scan with Auctionator first. The route stays put until you press *New route*, so mats you bought stay useful. Can't get a recipe? The *X* on its line skips it and re-routes. *Auctionator list* puts what's left to buy in a shopping list. Crafts are an average: green recipes can take more.",
+            "*Bank*: *Space* shows free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted. *Disenchant* there opens the Disenchant window.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
+            "*Leveling*: scan with Auctionator first. The route stays put until you press *New route*. The *X* on a line skips that recipe, and *Auctionator list* makes a shopping list.",
             "Characters from your other account update whenever the accounts sync.",
         },
     },
@@ -79,15 +74,12 @@ local SECTIONS = {
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },
         more = {
-            "*Break*: click for a short break (tells your group, sets /afk, pauses work), Shift-click for a long one (pauses work, sets /dnd). It then says *Back*: press it when you return.",
-            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. A break stops both. Anyone who invites you while you're clocked in goes in Conversations either way. Switch them off in *Settings* > Automatic.",
-            "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
-            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* above the chat posts the party line again. Change it, or switch it off, in *Settings* > Your messages.",
-            "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot. No number or \"superior\" said? It's the best one you know (gloves: the usual +10).",
+            "*Break*: click for a short break (tells your group, sets /afk), Shift-click for a long one (sets /dnd). Both pause work. Press *Back* when you return.",
+            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. Switch them off in *Settings* > Automatic.",
+            "*Enchant popup* and tag colours: green = you have the mats, blue = needs the mats they put in, gold = short of mats, red = missing mats, or an enchant you don't know. Already enchanted? Click the same row again to replace it.",
+            "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* posts the party line again. Change every message in *Settings* > Your messages.",
             "Regulars get a gold star from their 2nd visit.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",
-            "Drag the game's trade window or Enchanting window by its top edge to move it. *Settings* > Accounts & tools puts them back.",
-            "Change every message under *Settings* > Your messages.",
         },
         commands = {
             { "/poogey in", "clock in and open Conversations" },
@@ -107,75 +99,60 @@ local SECTIONS = {
             "Under the Board: *Recipes* (search and send), *Trades* (your history with them) and *Group*. *Compact* hides the right side, *Full* brings it back.",
         },
         more = {
-            "Hover *Auto on* at the top to see what runs by itself.",
-            "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* removes them. Right-click for the rest: send recipes, Enchanting link, Reopen, Block, Remove.",
-            "The *_* button by the X shrinks the window to a small bar that shows new whispers and posts. Click the bar to bring it back.",
-            "Escape closes the window. While you're clocked in it shrinks to the bar instead; its X closes it.",
-            "*Archive*: everyone you finished with, with their trades. Search by name, something they said, or an item. A new whisper brings them back.",
-            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away; *Mats + tip* sends your price line. Pick *Party* on the left to send to your group. The mats cost from your last auction scan goes along (switch it off in *Settings* > Your messages).",
+            "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* finishes them. Right-click for the rest.",
+            "The *_* button shrinks the window to a small bar that shows new whispers; click the bar to bring it back. Escape does the same while you're clocked in. The X closes it.",
+            "*Archive*: everyone you finished with. Search by name, something they said, or an item. A new whisper brings them back.",
+            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line.",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
-            "*Group* tab: *Heads-up* tells a group of 4+ to get mats ready, *Book* posts your Enchanting link, *Leave* asks first.",
-            "Turning history off in *Settings* > Windows stops saving account-wide and clears this character's chats. Check *Raid crew* separately.",
-            "Choose which chat posts reach the Board under *Settings* > Board.",
+            "Choose what reaches the Board in *Settings* > Board. Stop saving whispers in *Settings* > Your messages.",
         },
         commands = {
             { "/ptrade [name]", "bring it up from anywhere (also /poogey trade)" },
         },
     },
     {
-        id = "sales", title = "Sales & demand", tab = "sales",
+        id = "sales", title = "Sales", tab = "sales",
         summary = "When you worked, what you made, and which enchants people ask for.",
         steps = {
             "Just work clocked in. Every minute worked and every paid trade is logged by itself.",
             "Open the *Sales* tab. Pick the weeks on the bar: *This wk*, *Last wk*, *4 wk*, *12 wk* or *All*.",
             "The tiles show hours, trade gold, gold per hour and trades.",
             "*Best times* is a grid of weekdays and hours: brighter = more gold per hour. Work the bright squares.",
-            "*Top sellers* lists every enchant: how many sold, the gold, and how often they paid nothing.",
-            "Click *Demand* (top right) for what buyers asked for and what you gave them, week by week.",
+            "*Enchants* lists what you sold, for how much, and how many people asked for it, with the change from the weeks before.",
+            "Click an enchant there to chart it week by week. *Customers* lists the people who keep coming back.",
         },
         more = {
             "Only gold a buyer puts in a completed trade counts. Loot, vendor, mail and your own alts don't.",
-            "*Sessions* lists each time you worked. *Characters* adds up every character on both accounts. *Customers* lists your repeat customers.",
-            "Choose a character or service from the lists after the weeks. *Characters* shows everyone. Session rows show whole sessions.",
-            "*Demand* counts whispers that name an enchant, and enchants you really put on an item. Board posts don't count.",
-            "Click a column title to sort a table; click again to flip it.",
-            "Weeks start Tuesday at midnight, your computer's time. Linked accounts share Sales and Demand.",
-            "Untick *Record* to keep history and stop logging. *Reset* on Sales asks before erasing all weeks on this account.",
+            "*Asked* counts whispers that name an enchant, and enchants you put on an item. Each person counts once a week; Board posts don't count.",
+            "*Sessions* lists each time you worked. *Characters* adds up every character on both accounts.",
+            "Choose a character or service from the lists after the weeks. Asks aren't kept per character, so they hide when you pick one.",
+            "Weeks start Tuesday at midnight, your computer's time. Click a column title to sort by it.",
+            "Untick *Record* to stop logging hours and gold, or *Count asks* to stop counting asks. History stays until you press a *Reset* button.",
         },
     },
     {
-        id = "group", title = "Raid Builder", tab = "group",
-        summary = "Find a dungeon group or build a raid with your crew, from the first whisper to the last drop.",
+        id = "group", title = "Raids", tab = "group",
+        summary = "Find people, bring the right consumables, and see how the pulls went.",
         steps = {
-            "Type `/poogey raid` to open *Raid Builder* on *Whispers*: who was asked on the left, the conversation in the middle, new posts on the right in a wide window. *Find people* has every post.",
-            "For a raid, click *Start a raid plan*. For a dungeon, open *Find people*, pick a size and type its name under *For*.",
-            "Click *Whisper* on a post to send your offer. Anyone your crew already asked is left out of the short list; *See all* shows every post.",
-            "Click a name to read and reply, then mark them *Coming*, *Maybe* or *Can't*. Your crew sees it. *Waiting* shows who has no answer yet.",
-            "*Copy names* lists everyone coming, already selected: press Ctrl+C and paste it into Discord. *Done, copied* remembers them, so next time you get only the new ones.",
-            "Try `/poogey loot test`. Click *Start roll*, *Simulate*, then *Award*. Leave with `/poogey loot test off`.",
+            "Pick a view at the top right: *Raid Builder* (find people), *Consumables* (what to bring) or *Raid logs* (look back at your pulls).",
+            "*Raid Builder* opens on *Whispers*: who was asked on the left, the conversation in the middle. For a raid click *Start a raid plan*; for a dungeon open *Find people* and pick a size.",
+            "Click *Whisper* on a post to send your offer. Read the answer on *Whispers* and mark them *Coming*, *Maybe* or *Can't*: your crew sees it. *Undecided* shows who's left.",
+            "*Copy names* lists everyone coming, already selected: press Ctrl+C and paste it into Discord.",
+            "*Consumables*: what a Priest should bring, how many you have, and a green *buy now* when the price is good.",
+            "Before the raid, turn on *Raid mode* there: potion and rune cooldowns, missing buffs, and how the group does on a boss. *Boss report* shows everyone against their usual after the pull.",
         },
         more = {
-            "Posts come from the LookingForGroup channel (join it) and the game's Group Finder. They drop off after 20 minutes; *Refresh* runs your last Group Finder search again.",
-            "On *Find people*, choose your role with *Me*; green rows fill open slots. *Players* shows people looking for a group, *Groups* shows groups looking for more. *18/20 2T 3H 13D* is 18 of 20, with 2 tanks, 3 healers and 13 DPS.",
-            "On *Find people*, *Whispers* and *Raid groups*: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has the rest: status, role, *Came with*, *Set class*, *Note*, and links to copy for their armory and Warcraft Logs (also the *Armory* button under their name).",
-            "A short yes to your offer triggers one invite. Turn that off in *Settings* > Raid crew.",
-            "*Raid crew*: group members with the addon share the plan and loot while grouped. Add others with `/poogey crew add First Last`.",
-            "The *asked* column on *Find people* shows who already whispered a player and what they said. For 15 minutes after that, *Whisper* asks twice.",
-            "Friends without Poogey Tools use the *Poogey Raid* addon (`/praid`). Your saved crew reads your recruiting whispers, never other chats: `/poogey crew text off` stops it.",
-            "*Raid groups* shows who sits where. Click a role letter to correct it for everyone; type numbers under *Want*, and click a class under *Classes* to ask for it in the ad (right-click for a spec). Drag a player to another group, or onto someone to swap; if they're in the raid and you lead or assist, they really move.",
-            "*Fill groups* places people by role and class, *Move raid* moves the real raid to match, *Invite all* invites everyone marked *Coming*.",
-            "*Classes* counts who is in or *Coming*. The icons under it are raid buffs, lit when someone brings them.",
-            "*Messages* on *Raid groups* holds the ad and the Whisper wording. *Edit* changes the words; *Just me* keeps your own version of the ad.",
-            "In *Whispers*, type a first and last name above the list to message anyone. *Add their group* adds the players they speak for.",
-            "Pick *1 SR* to *3 SR* or *MS>OS* on *Raid groups*. Then on *Loot*, *Announce* asks for *!sr* whispers and *Lock* closes reserves.",
-            "The tiles on *Loot* count who has reserved, drops waiting and drops awarded. The *Next:* line on *Drops & rolls* says what to click.",
-            "*Award* only writes down the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*.",
-            "Try the screens with made-up players: `/poogey raid test`, then `/poogey raid test off`. Loot has its own practice, `/poogey loot test`.",
+            "On any raider's name: click opens the conversation, Ctrl-click invites, Alt-click archives. Right-click has role, class, note, and armory and Warcraft Logs links.",
+            "A short yes to your offer gets one invite. Group members with the addon share the plan and loot; add friends with `/poogey crew add First Last`. Friends without Poogey Tools use *Poogey Raid* (`/praid`).",
+            "*Raid groups*: drag players between groups, *Fill groups* places them by role and class, *Move raid* moves the real raid to match, *Invite all* invites everyone marked *Coming*.",
+            "*Loot*: *Announce* asks for *!sr* whispers, *Lock* closes reserves, and the *Next:* line says what to click. *Award* only writes down the winner. Practise with `/poogey loot test`.",
+            "*Raid mode* icons: hover for all buffs and saved raids, drag to move, click for the *Boss report*, Shift-right-click to close. The game hides buffs in combat, so times count on from before the fight.",
+            "*Raid logs*: type `/combatlog` before the raid. After it, double-click `Get-Raid-Logs.bat` in the addon folder, then `/reload`.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },
-            { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
-            { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `need shaman`, `groups`, `post`, `end` and `test`." },
+            { "/poogey raidmode", "turn raid mode on or off" },
+            { "/poogey raid test", "try the screens with made-up players; `/poogey raid test off` leaves" },
         },
     },
     {
@@ -183,7 +160,7 @@ local SECTIONS = {
         button = { "Open Disenchant", "de" },
         summary = "Disenchant your bags one click per item, and see what the mats were worth.",
         steps = {
-            "Type `/poogey de`. The window lists every green and blue armor or weapon in your bags.",
+            "Type `/poogey de`, or click *Disenchant* on Characters > Bank. The window lists every green and blue armor or weapon in your bags.",
             "Click *Disenchant next* (or press its key) for the top item. Click again for the next.",
             "Rows tagged *(Shift)* are protected: epics, enchanted gear, blue gear you've worn, items worth more than their mats. Hold Shift and click with the mouse for those.",
             "The bottom tiles add up the run: items done, what the mats are worth, and your profit.",
@@ -194,7 +171,7 @@ local SECTIONS = {
             "Left-click a row to skip that item for now. Shift + left-click to do it next. Right-click to never disenchant it, on any character.",
             "Items in an equipment set are left out.",
             "Prices come from your last Auctionator scan; without it you get vendor prices.",
-            "Hover any green or blue item anywhere to see what it disenchants into. Turn that off under *Settings* > Windows.",
+            "Hover any green or blue item anywhere to see what it disenchants into. Turn that off under *Settings* > Automatic.",
             "Turn on Auto Loot: the button waits while the loot window is open.",
         },
         commands = {
@@ -206,7 +183,7 @@ local SECTIONS = {
         summary = "Share characters and sales between your two accounts and your PCs, and keep the addon up to date.",
         steps = {
             "*Link accounts*: log in on both, same realm and faction. On one, open *Settings* > Accounts & tools, type the other character's name, click *Link*, and accept the popup on the other.",
-            "From then on they find each other after login. Characters, banks, Sales, Demand and regulars are shared.",
+            "From then on they find each other after login. Characters, banks, Sales and regulars are shared.",
             "*Second PC*: link once from that PC too.",
             "*Updating*: a gold *Update!* note appears in this window when a newer version is out. Double-click *Update-PoogeyTools.bat* in the addon folder, then `/reload`.",
             "*Automatic updates*: double-click *Set-Up-Auto-Update.bat* once on each PC and pick 1.",
@@ -242,10 +219,11 @@ local SECTIONS = {
 -- saved last topic still land on the topic that covers them now.
 local OLD_IDS = {
     ["group finder"] = "group", raidbuilder = "group",
-    gold = "chars", rep = "chars", cd = "chars", bank = "chars", recipes = "chars", consumables = "chars",
+    gold = "chars", rep = "chars", cd = "chars", bank = "chars", recipes = "chars",
+    consumables = "group", raidmode = "group", raidlogs = "group", raid = "group",
     work = "selling", tags = "selling", popup = "selling", invite = "selling", ad = "selling", regulars = "selling",
     board = "window", chats = "window",
-    demand = "sales",
+    demand = "sales", enchants = "sales",
     accounts = "sync", pcsync = "sync", update = "sync",
     bugs = "help", commands = "help",
 }
@@ -259,7 +237,7 @@ local BINDINGS = {
     { "CLICK PoogeyToolsDisenchantButton:LeftButton", "Disenchant next item" },
 }
 
-local TAB_NAMES = { gold = "Characters", sales = "Sales", group = "Raid Builder", settings = "Settings" }
+local TAB_NAMES = { gold = "Characters", sales = "Sales", group = "Raid", settings = "Settings" }
 
 ---------------------------------------------------------------------------
 -- Text helpers

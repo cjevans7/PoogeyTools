@@ -1556,18 +1556,6 @@ ns.On("RAID_ROSTER_UPDATE", ReadyRoster)
 ---------------------------------------------------------------------------
 -- Summary bits used by the tab button and the floating window
 ---------------------------------------------------------------------------
-function ns.TradeBadge()
-    if not ns.db then return 0 end
-    local n = 0
-    for _, r in pairs(Requests()) do
-        if r.status == "new" then n = n + 1 end
-    end
-    for name in pairs(board) do
-        if not boardSeen[name] then n = n + 1 end
-    end
-    return n
-end
-
 function ns.TradeSummary()
     Expire()
     local posts, unseen, newReq = 0, 0, 0
@@ -2364,13 +2352,6 @@ do
     end
 end
 
--- Board/Requests row and party clicks open Conversations on that person
--- (Chats.lua), or the quick chat bar when that's switched off there.
-function ns.TradeTalk(name)
-    if ns.OpenConversation and ns.OpenConversation(name, true) then return end
-    ns.API.OpenWhisper(name)
-end
-
 -- The right-click menu: built once, filled per click with the actions that
 -- apply. Closes on a pick, a click anywhere else, Escape, or when the
 -- Trade panel hides. Not a Blizzard dropdown (those differ between
@@ -2668,10 +2649,6 @@ function ns.TradeTitle()
         .. "  |cff888888-|r  net " .. st.net .. "  |cff888888-|r  "
         .. (st.perHour and (st.perHour .. " / hour") or "|cffaaaaaarate after 1 minute|r")
 end
-
--- The old Trade panel is gone (Conversations replaced it); kept because
--- other files ask.
-function ns.TradeShown() return false end
 
 -- Still called all over when trade data changes. The panel it redrew is
 -- gone; Conversations redraws itself (Chats.lua), so this does nothing.
