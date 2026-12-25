@@ -58,7 +58,7 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    buyers in chat, and whispers land in the list on the left.
 2. Click **Got you** or **Ask** on a post, or a name to chat. **Recipes** under
    the Board sends recipes, with what the mats cost.
-3. Open Enchanting and trade. The **enchant popup** lists your enchants for the
+3. Click **Open Enchanting** at the top (green means it's open) and trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
    shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.

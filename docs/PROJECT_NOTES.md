@@ -30,7 +30,8 @@ Main areas (one line each):
   Recipes / Trades / Group tabs under it (`settings.chatsTab`). Compact hides
   the right column and puts two slim Board posts under the list.
   The toolbar counts four bind-on-pickup crafting mats in the bags (Dec 24;
-  the item list is `parts` in `Build`, Chats.lua). The Board collects buyers from chat.
+  the item list is `parts` in `Build`, Chats.lua). Beside them, Open Enchanting
+  shows whether the game's Enchanting window is open and opens it (Dec 25). The Board collects buyers from chat.
   Conversations is a whisper client
   with Trade buttons, canned whispers, the recipe sender, the mats helper
   next to the trade window, a ledger of every trade, Regulars, Break

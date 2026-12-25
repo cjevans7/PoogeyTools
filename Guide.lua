@@ -69,7 +69,7 @@ local SECTIONS = {
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
-            "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. If you're in a group, party or raid chat then gets \"you gave X to them!\".",
+            "Click *Open Enchanting* at the top, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. If you're in a group, party or raid chat then gets \"you gave X to them!\".",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },
@@ -91,7 +91,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. *AH prices* (top right) is the age of your last scan; orange = scan again.",
+            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. *Open Enchanting* opens your Enchanting window; it turns green while that is open. *AH prices* (top right) is the age of your last scan; orange = scan again.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",

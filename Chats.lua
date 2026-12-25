@@ -1590,8 +1590,10 @@ Refresh = function()
     end
     win.auto:SetText(auto)
     local age = ns.AHPricesAge and ns.AHPricesAge()
-    win.ahAge:SetText(age and ((age.old and "|cffff9955" or "|cff888888") .. "AH prices: " .. age.text .. "|r") or "")
+    win.ahAge:SetText(age and ((age.old and "|cffff9955" or "|cff888888")
+        .. (win.compact and "AH: " or "AH prices: ") .. (win.compact and age.off and "off" or age.text) .. "|r") or "")
     if win.DrawParts then win.DrawParts() end
+    if win.enchBtn then win.enchBtn.Draw(true) end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.TitleText then
         local t = ns.TradeTitle and ns.TradeTitle()
@@ -1871,6 +1873,84 @@ function ns.ChatsSetCompact(compact)
     Refresh()
 end
 
+-- The toolbar's Enchanting button: says whether your Enchanting window is
+-- open, and opens it when it isn't (only from your click). It keeps its
+-- place and size in every state. On ns, so Build gets no extra upvalues.
+function ns.CreateEnchantingButton(parent, width, height)
+    local b, known, drawn
+    local waited = 0
+
+    -- "open", "none" (this character has no Enchanting) or "closed"; and the
+    -- open window. The skill list is only read again when `check` is set.
+    local function State(check)
+        local open, frame = ns.API.EnchantingOpen()
+        if open then return "open", frame end
+        if check and known ~= true then
+            local skills = ns.API.ProfessionSkills()
+            known = skills and skills[333] ~= nil   -- nil: not loaded yet, so can't tell
+        end
+        return known == false and "none" or "closed"
+    end
+    -- Is that window (partly) under this one?
+    local function Covered(frame)
+        local function Rect(fr)
+            local l, bot, w, h = fr:GetRect()
+            if not (l and bot and w and h) then return nil end
+            local s = fr:GetEffectiveScale()
+            return l * s, bot * s, (l + w) * s, (bot + h) * s
+        end
+        local l, bot, r, t = Rect(parent)
+        local l2, bot2, r2, t2 = Rect(frame)
+        return l and l2 and l < r2 and r > l2 and bot < t2 and t > bot2
+    end
+    local function Draw(check)
+        local state, frame = State(check)
+        -- The game window can still move just after it opens (MoveFrames.lua).
+        local now = state .. (state == "open" and Covered(frame) and "+" or "")
+        if now == drawn then return end
+        drawn = now
+        b:SetText(state == "open" and "|cff40ff40Enchanting open|r"
+            or state == "none" and "|cff888888No Enchanting|r" or "Open Enchanting")
+        if GameTooltip:GetOwner() == b and GameTooltip:IsShown() then b:GetScript("OnEnter")(b) end
+    end
+
+    b = Btn(parent, "Open Enchanting", width, height, function()
+        local state, frame = State(true)
+        if state == "open" then
+            if Covered(frame) then
+                ns.Print("your Enchanting window is open, behind Conversations: drag one of them aside.")
+            end
+        elseif state == "none" then
+            ns.Print("this character doesn't have Enchanting.")
+        elseif ns.API.InCombat() then
+            ns.Print("the Enchanting window can't be opened from here in combat. Click again after the fight.")
+        elseif not ns.API.OpenEnchanting() then
+            ns.Print("the game didn't open Enchanting. Open it from your spellbook or professions window.")
+        end
+        Draw()
+    end)
+    Tip(b, "Enchanting window", function()
+        local state, frame = State()
+        if state == "open" then
+            return "It's open: you can put enchants on." .. (Covered(frame)
+                and "\n\n|cffff9955Part of it is behind Conversations: drag one of them aside.|r" or "")
+        elseif state == "none" then
+            return "This character doesn't have Enchanting."
+        end
+        return "It's closed. Click to open it, so you can put enchants on. Doesn't work in combat."
+    end)
+    -- Runs only while Conversations is on screen. There's no event for every
+    -- way the window can change (another profession, its overview page).
+    b:SetScript("OnUpdate", ns.Safe(function(_, elapsed)
+        waited = waited + elapsed
+        if waited < 0.3 then return end
+        waited = 0
+        Draw()
+    end))
+    b.Draw = Draw
+    return b
+end
+
 local function Build()
     win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
     win:SetSize(1060, 600)
@@ -2006,8 +2086,11 @@ local function Build()
         end)
     end
 
+    win.enchBtn = ns.CreateEnchantingButton(win, 116, 22)
+    win.enchBtn:SetPoint("TOPLEFT", 334, -27)   -- just right of the mats
+
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 334, -24)
+    status:SetPoint("TOPLEFT", 454, -24)
     status:SetPoint("TOPRIGHT", win.mode, "TOPLEFT", -4, 3)
     status:SetHeight(14)
     status:EnableMouse(true)

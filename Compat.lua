@@ -263,6 +263,50 @@ function api.ProfessionRank(name)
     return nil
 end
 
+-- True while your own Enchanting window is open and showing its recipes (not
+-- another profession, someone's linked one, or the overview page).
+local ENCHANTING_LINE, ENCHANTING_SPELL = 333, 7411
+function api.EnchantingOpen()
+    local shown
+    for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+            local book = fr.BookPage   -- this client's overview of all professions
+            if not (type(book) == "table" and book.IsVisible and book:IsVisible()) then shown = fr end
+        end
+    end
+    if not shown then return false end
+    local function Yes(fn)
+        if not fn then return false end
+        local ok, v = pcall(fn)
+        return ok and not api.IsSecret(v) and v and true or false
+    end
+    if Yes((T and T.IsTradeSkillLinked) or IsTradeSkillLinked) or Yes(T and T.IsTradeSkillGuild)
+        or Yes(T and T.IsNPCCrafting) then return false end
+    if T and T.GetBaseProfessionInfo then
+        local ok, info = pcall(T.GetBaseProfessionInfo)
+        local id = ok and type(info) == "table" and info.professionID
+        if not api.IsSecret(id) and type(id) == "number" and id ~= 0 then return id == ENCHANTING_LINE, shown end
+    end
+    local want = api.SpellName(ENCHANTING_SPELL)
+    for _, fn in ipairs({ GetCraftDisplaySkillLine or false, GetTradeSkillLine or false }) do
+        if fn and want then
+            local ok, name = pcall(fn)
+            if ok and not api.IsSecret(name) and name == want then return true, shown end
+        end
+    end
+    return false
+end
+
+-- Opens your Enchanting window. Call ONLY from a click, out of combat.
+-- Returns false when the game has no way to, or said no.
+function api.OpenEnchanting()
+    if api.InCombat() or not (T and T.OpenTradeSkill) then return false end
+    local ok, opened = pcall(T.OpenTradeSkill, ENCHANTING_LINE)
+    if not ok then return false end
+    return api.IsSecret(opened) or opened ~= false
+end
+
 -- Item id from an item link, or nil.
 local function LinkID(link)
     if type(link) ~= "string" or api.IsSecret(link) then return nil end
