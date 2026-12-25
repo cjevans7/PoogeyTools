@@ -67,10 +67,15 @@ Main areas (one line each; README has the detail):
   writes `RaidLogData.lua`. Run by hand on purpose: he had an earlier
   background helper removed. Percentiles come from the Warcraft Logs v2 API
   (`forever.warcraftlogs.com/api/v2/client`) with his own key, which must be
-  opted in on his profile page there. That half was built from other
-  projects' findings and tested against a fake server, not yet with a key;
-  the character lookup (`serverSlug` = the ruleset, "pvp") is a guess, with
-  pasting a report link as the fallback.
+  opted in on his profile page there (new keys are automatically). Works with
+  his key since Dec 24. The token must come from the Forever address too: with
+  one from www, Forever answers 404. `serverSlug` is the ruleset ("pvp"), and
+  encounter ids are the game's. A free key gets 1,000 points an hour and a
+  report costs about 14, so only reports that can add something are read.
+  Same day he asked to browse it "like i can via warcraftlogs": the Raids page
+  (pull, player, ability, deaths). Each pull is one packed text in the data
+  file, taken apart only when opened. Not there yet: damage by target,
+  buffs, casts, graphs.
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).

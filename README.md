@@ -172,10 +172,18 @@ characters in, or straight away from your other account once linked.
     a wipe never counts. For a boss without one yet, your **Raid logs** are
     used.
   - Hover either icon for the raids this character is saved to.
-- **Raid logs** (Consumables tab, **Raid logs** button): every raid boss in
-  your combat logs, with kills, last kill, the time and group DPS of your
-  best kill, your own best and your Warcraft Logs percentile. Hover a boss
-  for everyone's DPS or HPS and deaths in the newest kill.
+- **Raid logs** (Consumables tab, **Raid logs** button): look through your
+  raids in game, much like on Warcraft Logs. Two pages, top left:
+  - **Raids:** every pull by night, wipes too. Pick one on the left, then
+    **Damage**, **Healing**, **Damage taken** or **Deaths**. Everyone is
+    listed with amount, per second, share and percentile. Click a player for
+    their abilities (hits, crits or overhealing), or what hit them. Click a
+    death for the last ten seconds before it, with the health left after each
+    hit. **Back** returns to everyone; **<** and **>** go to the pull before
+    and after.
+  - **Bosses:** a row per boss with kills, last kill, the time and group DPS
+    of your best kill, your own best and your percentile. Hover one for
+    everyone's numbers in the newest kill, click it to open that pull.
   - **To fill it:** after a raid, double-click `Get-Raid-Logs.bat` in the
     `PoogeyTools` addon folder, then `/reload`. It runs only when you start
     it. It reads the logs the game saved on this PC, so type `/combatlog`
@@ -1702,8 +1710,10 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   accounts has its own scans. Price now is the single cheapest listing, so
   check how many there are at that price. Mail isn't counted.
 - Raid logs: only pulls logged on this PC, by a character of yours, and they
-  aren't shared with your other PC or account. Results stay after you delete
-  old log files. Updating from a release zip empties the view until you run
+  aren't shared with your other PC or account. No graphs, buffs, casts, gear
+  or other people's reports: use the website for those. The last 10 nights
+  (and every boss's best and newest kill) keep all abilities, older pulls
+  only everyone's totals. Results stay after you delete old log files. Updating from a release zip empties the view until you run
   `Get-Raid-Logs.bat` again. Numbers can differ a little from the game's own meter and
   from Warcraft Logs.
 - Bank view: a bank is only saved when you open it on that character, so

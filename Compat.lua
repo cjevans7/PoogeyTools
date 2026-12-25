@@ -104,6 +104,13 @@ function api.SpellName(spellID)
     if GetSpellInfo then return (GetSpellInfo(spellID)) end
 end
 
+-- The ability's icon, or nil.
+function api.SpellIcon(spellID)
+    if C_Spell and C_Spell.GetSpellTexture then return (C_Spell.GetSpellTexture(spellID)) end
+    local old = _G["GetSpellTexture"]
+    return old and (old(spellID)) or nil
+end
+
 -- Returns start, duration (GetTime() based), like the classic API.
 -- Returns nil when the game won't tell us right now (secret values).
 function api.SpellCooldown(spellID)

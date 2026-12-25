@@ -33,11 +33,15 @@ if (-not $Out) { $Out = Join-Path $addon 'RaidLogData.lua' }
 if (-not $State) { $State = Join-Path $env:LOCALAPPDATA 'PoogeyTools' }
 $cacheFile = Join-Path $State 'raid-logs.json'
 $keyFile = Join-Path $State 'warcraftlogs.key'
-$cacheVersion = 1
+$cacheVersion = 1    # raising it sets everyone's earlier results aside: add optional fields instead
+$readerTag = 'd2:'   # change it when the reader finds more: logs still on disk are read once again
+$detailNights = 10   # nights kept with every ability; older ones only keep each boss's best and newest kill
+$maxPulls = 400      # pulls listed in game
 
 $clientsPage = 'https://www.warcraftlogs.com/api/clients/'
 $profilePage = 'https://forever.warcraftlogs.com/profile'
-$tokenUrl = 'https://www.warcraftlogs.com/oauth/token'
+# Both on the Forever site: it answers 404 to a token from www.
+$tokenUrl = 'https://forever.warcraftlogs.com/oauth/token'
 $apiUrl = 'https://forever.warcraftlogs.com/api/v2/client'
 $reportDays = 35    # how far back to look for uploaded reports
 $settleDays = 14    # after this a report's percentiles aren't asked for again
@@ -53,7 +57,45 @@ using System.Text;
 
 public static class PoogeyRaidLogs
 {
-    class Tally { public double Damage, Heal; public int Deaths; }
+    class Ability { public double Total, Over, Max; public int Hits, Crits; }
+
+    // One hit or heal on somebody, kept for a moment in case they die.
+    class Event { public double At, Amount, Left; public bool Heal; public string Spell, From; }
+
+    class Tally
+    {
+        public double Damage, Heal, Taken; public int Deaths;
+        // What it's made of. The key is the ability; for damage taken also who did it.
+        public Dictionary<string, Ability> Done = new Dictionary<string, Ability>(), Healed = new Dictionary<string, Ability>(),
+            Hurt = new Dictionary<string, Ability>();
+        public Queue<Event> Recent = new Queue<Event>();
+    }
+
+    // Ability id -> name, for every ability in the pulls that were read.
+    public static readonly Dictionary<string, object> Spells = new Dictionary<string, object>();
+
+    // Casts that only one class has: the most seen decides somebody's class.
+    static readonly Dictionary<string, string> ClassOf = ClassSpells(
+        "PRIEST:Renew|Flash Heal|Greater Heal|Power Word: Shield|Prayer of Healing|Prayer of Mending|Mind Blast|Mind Flay|Shadow Word: Pain|Smite|Holy Fire",
+        "MAGE:Arcane Blast|Arcane Missiles|Arcane Explosion|Fire Blast|Scorch|Fireball|Frostbolt|Pyroblast|Blizzard|Evocation|Ice Lance",
+        "WARLOCK:Shadow Bolt|Corruption|Life Tap|Bane of Agony|Curse of Agony|Siphon Life|Immolate|Searing Pain|Conflagrate",
+        "ROGUE:Sinister Strike|Eviscerate|Slice and Dice|Mutilate|Hemorrhage|Backstab|Rupture|Garrote|Ambush",
+        "HUNTER:Aimed Shot|Arcane Shot|Multi-Shot|Serpent Sting|Auto Shot|Hunter's Mark|Raptor Strike|Steady Shot",
+        "DRUID:Rejuvenation|Regrowth|Healing Touch|Wrath|Starfire|Moonfire|Shred|Rake|Rip|Mangle|Maul|Swipe|Swiftmend|Lifebloom",
+        "SHAMAN:Chain Heal|Riptide|Healing Wave|Lesser Healing Wave|Water Shield|Lightning Shield|Lightning Bolt|Chain Lightning|Earth Shock|Flame Shock|Frost Shock|Stormstrike|Windfury Totem|Mana Spring Totem",
+        "PALADIN:Holy Light|Flash of Light|Judgement|Consecration|Holy Shield|Holy Strike|Holy Shock|Crusader Strike|Cleanse|Seal of Righteousness|Seal of Command|Seal of Fury|Seal of Wisdom",
+        "WARRIOR:Sunder Armor|Shield Slam|Shield Block|Bloodthirst|Whirlwind|Heroic Strike|Mortal Strike|Revenge|Execute|Overpower|Battle Shout|Devastate");
+
+    static Dictionary<string, string> ClassSpells(params string[] rows)
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var row in rows)
+        {
+            int c = row.IndexOf(':');
+            foreach (var s in row.Substring(c + 1).Split('|')) d[s] = row.Substring(0, c);
+        }
+        return d;
+    }
 
     // The fields of a log line (quotes respected), at most `max` of them.
     static List<string> Split(string s, int from, int max)
@@ -89,7 +131,57 @@ public static class PoogeyRaidLogs
         return s.StartsWith("0x") && int.TryParse(s.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) ? v : 0;
     }
 
-    static string Text(string s) { return s.Trim('"'); }
+    // A name without its quotes, and without anything that would break the lists it goes in.
+    static string Text(string s)
+    {
+        s = s.Trim('"');
+        foreach (char c in s) if (c < ' ' || c == 127)
+        {
+            var b = new StringBuilder();
+            foreach (char x in s) b.Append(x < ' ' || x == 127 ? ' ' : x);
+            return b.ToString();
+        }
+        return s;
+    }
+
+    // Text as a Lua string: it can only ever be text there.
+    public static string Lua(string s)
+    {
+        var b = new StringBuilder(s.Length + 16);
+        b.Append('"');
+        foreach (char c in s)
+        {
+            if (c == '"' || c == '\\') b.Append('\\').Append(c);
+            else if (c == '|') b.Append("||");
+            else if (c == '\t') b.Append("\\t");
+            else if (c == '\n') b.Append("\\n");
+            else if (c < ' ' || c == 127) b.Append(' ');
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+
+    static string Short(string logName)     // "First-Last-PvP-US" as "First Last"
+    {
+        var p = logName.Split('-');
+        return p.Length < 4 ? p[0] : p[0] + " " + p[1];
+    }
+
+    static void Add(Dictionary<string, Ability> all, string key, double amount, double over, bool crit)
+    {
+        Ability a;
+        if (!all.TryGetValue(key, out a)) all[key] = a = new Ability();
+        a.Total += amount; a.Over += over; a.Hits++;
+        if (crit) a.Crits++;
+        if (amount > a.Max) a.Max = amount;
+    }
+
+    // Somebody's hits and heals of the last ten seconds, at most ten.
+    static void Note(Tally t, Event e)
+    {
+        t.Recent.Enqueue(e);
+        while (t.Recent.Count > 10 || (t.Recent.Count > 0 && e.At - t.Recent.Peek().At > 10000)) t.Recent.Dequeue();
+    }
 
     // "12/23/2026 22:02:53.778-5" as milliseconds since 1970 (UTC).
     static double When(string s)
@@ -120,6 +212,10 @@ public static class PoogeyRaidLogs
         string own = null;
         List<string> pull = null;
         double began = 0;
+        var deaths = new List<KeyValuePair<string, Event[]>>();
+        var died = new List<double>();
+        var casts = new Dictionary<string, Dictionary<string, int>>();   // player -> class -> how often
+        var rows = new List<KeyValuePair<string, Dictionary<string, object>>>();
 
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20))
         using (var reader = new StreamReader(stream, Encoding.UTF8))
@@ -153,6 +249,7 @@ public static class PoogeyRaidLogs
                     began = When(line.Substring(0, at - 2));
                     tally = new Dictionary<string, Tally>();
                     own = null;
+                    deaths.Clear(); died.Clear();
                     continue;
                 }
                 if (pull == null) continue;
@@ -160,7 +257,7 @@ public static class PoogeyRaidLogs
                 {
                     var e = Split(line, at, 7);
                     if (e.Count > 6 && pull.Count > 5 && e[1] == pull[1] && Int(pull, 4) > 5 && began > 0 && Num(e, 6) >= 1000)
-                        pulls.Add(Finish(pull, e, began, zones, tally, owner, names, own));
+                        pulls.Add(Finish(pull, e, began, zones, tally, owner, names, own, deaths, died, rows));
                     pull = null;
                     continue;
                 }
@@ -171,26 +268,44 @@ public static class PoogeyRaidLogs
                     if (d.Count > 9 && d[5].StartsWith("Player-") && (Flags(d[7]) & 7) != 0 && d[9] != "1")
                     {
                         names[d[5]] = Text(d[6]);
-                        Of(tally, d[5]).Deaths++;
+                        var gone = Of(tally, d[5]);
+                        gone.Deaths++;
+                        deaths.Add(new KeyValuePair<string, Event[]>(d[5], gone.Recent.ToArray()));
+                        died.Add(When(line.Substring(0, at - 2)) - began);
+                        gone.Recent.Clear();
                     }
                     continue;
                 }
-                bool swing = ev == "SWING_DAMAGE";
-                bool damage = swing || ev == "SPELL_DAMAGE" || ev == "SPELL_PERIODIC_DAMAGE" || ev == "RANGE_DAMAGE" || ev == "DAMAGE_SHIELD";
-                bool heal = !damage && (ev == "SPELL_HEAL" || ev == "SPELL_PERIODIC_HEAL");
-                bool absorb = !damage && !heal && ev == "SPELL_ABSORBED";
-                bool cast = ev == "SPELL_CAST_SUCCESS";
-                if (!damage && !heal && !absorb && !cast) continue;
+                bool swing = ev == "SWING_DAMAGE", landed = ev == "SWING_DAMAGE_LANDED", world = ev == "ENVIRONMENTAL_DAMAGE";
+                bool damage = ev == "SPELL_DAMAGE" || ev == "SPELL_PERIODIC_DAMAGE" || ev == "RANGE_DAMAGE" || ev == "DAMAGE_SHIELD";
+                bool missed = !damage && ev.EndsWith("_MISSED");
+                bool heal = ev == "SPELL_HEAL" || ev == "SPELL_PERIODIC_HEAL";
+                bool absorb = ev == "SPELL_ABSORBED", cast = ev == "SPELL_CAST_SUCCESS";
+                if (!swing && !landed && !world && !damage && !missed && !heal && !absorb && !cast) continue;
                 var f = Split(line, at, 40);
-                if (f.Count < 14) continue;
-                string src = f[1];
+                if (f.Count < 12) continue;
+                string src = f[1], dst = f[5];
+                bool ours = (Flags(f[3]) & 7) != 0;       // you, your party or your raid
+                bool toUs = dst.StartsWith("Player-") && (Flags(f[7]) & 7) != 0;
 
                 // Who a pet belongs to: only lines about the pet itself say so.
                 if (swing || cast)
                 {
                     int info = swing ? 9 : 12;
-                    if (!src.StartsWith("Player-") && f[info] == src && f[info + 1].StartsWith("Player-")) owner[src] = f[info + 1];
-                    if (cast) continue;
+                    if (f.Count > info + 1 && !src.StartsWith("Player-") && f[info] == src && f[info + 1].StartsWith("Player-")) owner[src] = f[info + 1];
+                    string cls;
+                    if (cast)
+                    {
+                        if (src.StartsWith("Player-") && ClassOf.TryGetValue(Text(f[10]), out cls))
+                        {
+                            Dictionary<string, int> votes;
+                            if (!casts.TryGetValue(src, out votes)) casts[src] = votes = new Dictionary<string, int>();
+                            int was;
+                            votes.TryGetValue(cls, out was);
+                            votes[cls] = was + 1;
+                        }
+                        continue;
+                    }
                 }
                 if (absorb)
                 {
@@ -199,27 +314,92 @@ public static class PoogeyRaidLogs
                     if (f.Count > by + 7 && f[by].StartsWith("Player-") && (Flags(f[by + 2]) & 7) != 0)
                     {
                         names[f[by]] = Text(f[by + 1]);
-                        Of(tally, f[by]).Heal += Num(f, by + 7);
+                        var t = Of(tally, f[by]);
+                        t.Heal += Num(f, by + 7);
+                        Spells[f[by + 4]] = Text(f[by + 5]);
+                        Add(t.Healed, f[by + 4], Num(f, by + 7), 0, false);
                     }
                     continue;
                 }
-                int flags = Flags(f[3]);
-                if ((flags & 7) == 0) continue;       // not you, your party or your raid
-                if (src.StartsWith("Player-"))
+                if (ours && src.StartsWith("Player-"))
                 {
                     names[src] = Text(f[2]);
-                    if ((flags & 0x401) == 0x401) own = src;
+                    if ((Flags(f[3]) & 0x401) == 0x401) own = src;
                 }
-                if (damage)
+                if (toUs) names[dst] = Text(f[6]);
+
+                // Which ability, and where the numbers start.
+                string spell; int n;
+                if (swing || landed || ev == "SWING_MISSED") { spell = "0"; n = missed ? 9 : 28; }
+                else if (world) { spell = Text(f[28]); n = 29; }
+                else { spell = f[9]; n = missed ? 12 : 31; }
+                if (f.Count <= n) continue;
+                if (missed)
                 {
-                    if ((Flags(f[7]) & 0x10) != 0) continue;   // hitting a friend doesn't count
-                    int n = swing ? 28 : 31;
-                    Of(tally, src).Damage += Num(f, n) + Num(f, n + 6);   // what a shield took counts too
+                    // A hit a shield took completely counts; a dodge or resist doesn't.
+                    if (f[n] != "ABSORB") continue;
+                    double all = Num(f, n + 2);
+                    if (all <= 0) continue;
+                    if (spell != "0") Spells[spell] = Text(f[10]);
+                    if (ours && (Flags(f[7]) & 0x10) == 0) { var t = Of(tally, src); t.Damage += all; Add(t.Done, spell, all, 0, false); }
+                    if (toUs)
+                    {
+                        var t = Of(tally, dst);
+                        t.Taken += all;
+                        Add(t.Hurt, spell + "\t" + From(f, src, dst), all, 0, false);
+                        Note(t, new Event { At = When(line.Substring(0, at - 2)), Amount = all, Left = -1, Spell = spell, From = From(f, src, dst) });
+                    }
+                    continue;
                 }
-                else Of(tally, src).Heal += Math.Max(0, Num(f, 31) - Num(f, 33));   // without overhealing
+                if (!swing && !landed && !world) Spells[spell] = Text(f[10]);
+                if (heal)
+                {
+                    double over = Num(f, 33), real = Math.Max(0, Num(f, 31) - over);
+                    if (ours)
+                    {
+                        var t = Of(tally, src);
+                        t.Heal += real;                     // without overhealing
+                        Add(t.Healed, spell, real, over, f.Count > 35 && f[35] == "1");
+                    }
+                    if (toUs && real > 0)
+                        Note(Of(tally, dst), new Event { At = When(line.Substring(0, at - 2)), Amount = real, Left = Num(f, 14), Heal = true, Spell = spell, From = From(f, src, dst) });
+                    continue;
+                }
+                double dealt = Num(f, n) + Num(f, n + 6);   // what a shield took counts too
+                if (ours && !landed && (Flags(f[7]) & 0x10) == 0)   // hitting a friend doesn't count
+                {
+                    var t = Of(tally, src);
+                    t.Damage += dealt;
+                    Add(t.Done, spell, dealt, 0, f.Count > n + 7 && f[n + 7] == "1");
+                }
+                // SWING_DAMAGE and SWING_DAMAGE_LANDED are the same hit; the second has the victim's health.
+                if (toUs && !swing)
+                {
+                    var t = Of(tally, dst);
+                    string from = world ? "" : From(f, src, dst);
+                    t.Taken += dealt;
+                    Add(t.Hurt, spell + "\t" + from, dealt, 0, f.Count > n + 7 && f[n + 7] == "1");
+                    Note(t, new Event { At = When(line.Substring(0, at - 2)), Amount = dealt, Left = landed || world ? Num(f, 11) : Num(f, 14), Spell = spell, From = from });
+                }
             }
         }
+        foreach (var row in rows)
+        {
+            Dictionary<string, int> votes;
+            if (!casts.TryGetValue(row.Key, out votes)) continue;
+            string best = null;
+            foreach (var v in votes) if (best == null || v.Value > votes[best]) best = v.Key;
+            row.Value["c"] = best;
+        }
         return pulls;
+    }
+
+    // Who did it, as it's shown: your own damage says "self".
+    static string From(List<string> f, string src, string dst)
+    {
+        if (src == dst) return "self";
+        string s = Text(f[2]);
+        return s == "nil" ? "" : src.StartsWith("Player-") ? Short(s) : s;
     }
 
     static Tally Of(Dictionary<string, Tally> all, string id)
@@ -230,8 +410,10 @@ public static class PoogeyRaidLogs
     }
 
     static object Finish(List<string> start, List<string> end, double began, Dictionary<string, string> zones,
-        Dictionary<string, Tally> tally, Dictionary<string, string> owner, Dictionary<string, string> names, string own)
+        Dictionary<string, Tally> tally, Dictionary<string, string> owner, Dictionary<string, string> names, string own,
+        List<KeyValuePair<string, Event[]>> deaths, List<double> died, List<KeyValuePair<string, Dictionary<string, object>>> rows)
     {
+        var detail = new StringBuilder();
         var sum = new Dictionary<string, Tally>();
         foreach (var e in tally)
         {
@@ -239,15 +421,31 @@ public static class PoogeyRaidLogs
             for (int i = 0; i < 4 && !id.StartsWith("Player-") && owner.TryGetValue(id, out next); i++) id = next;
             if (!id.StartsWith("Player-")) continue;
             var t = Of(sum, id);
-            t.Damage += e.Value.Damage; t.Heal += e.Value.Heal; t.Deaths += e.Value.Deaths;
+            t.Damage += e.Value.Damage; t.Heal += e.Value.Heal; t.Deaths += e.Value.Deaths; t.Taken += e.Value.Taken;
+            string who;
+            if (!names.TryGetValue(id, out who)) continue;
+            List(detail, who, "d", e.Value.Done, id != e.Key);
+            List(detail, who, "h", e.Value.Healed, id != e.Key);
+            List(detail, who, "t", e.Value.Hurt, false);
         }
         var players = new Dictionary<string, object>();
         foreach (var e in sum)
         {
             string name;
             if (!names.TryGetValue(e.Key, out name)) continue;
-            players[name] = new Dictionary<string, object> {
-                { "d", Math.Round(e.Value.Damage) }, { "h", Math.Round(e.Value.Heal) }, { "x", e.Value.Deaths } };
+            var row = new Dictionary<string, object> {
+                { "d", Math.Round(e.Value.Damage) }, { "h", Math.Round(e.Value.Heal) }, { "t", Math.Round(e.Value.Taken) }, { "x", e.Value.Deaths } };
+            players[name] = row;
+            rows.Add(new KeyValuePair<string, Dictionary<string, object>>(e.Key, row));
+        }
+        for (int i = 0; i < deaths.Count; i++)
+        {
+            string name;
+            if (!names.TryGetValue(deaths[i].Key, out name)) continue;
+            detail.Append("D\t").Append(Short(name)).Append('\t').Append(Whole(died[i])).Append('\n');
+            foreach (var x in deaths[i].Value)
+                detail.Append("E\t").Append(Whole(x.At - began)).Append('\t').Append(x.Heal ? "h" : "d").Append('\t').Append(x.Spell).Append('\t')
+                    .Append(x.From).Append('\t').Append(Whole(x.Amount)).Append('\t').Append(Whole(x.Left)).Append('\n');
         }
         string zone, me = null;
         zones.TryGetValue(start[5], out zone);
@@ -255,7 +453,23 @@ public static class PoogeyRaidLogs
         return new Dictionary<string, object> {
             { "at", Math.Round(began) }, { "id", Int(start, 1) }, { "diff", Int(start, 3) }, { "size", Int(start, 4) },
             { "name", Text(start[2]) }, { "raid", zone ?? "" }, { "map", start[5] }, { "kill", end[5] == "1" }, { "ms", Math.Round(Num(end, 6)) },
-            { "own", me }, { "players", players } };
+            { "own", me }, { "players", players }, { "detail", detail.ToString() } };
+    }
+
+    static string Whole(double v) { return Math.Round(v).ToString("0", CultureInfo.InvariantCulture); }
+
+    // One line per ability: A, player, what (d/h/t), ability, attacker (or "pet"), total, hits, crits, biggest, overheal.
+    static void List(StringBuilder b, string who, string what, Dictionary<string, Ability> all, bool pet)
+    {
+        foreach (var e in all)
+        {
+            var a = e.Value;
+            if (a.Total < 0.5 && a.Over < 0.5) continue;
+            b.Append("A\t").Append(Short(who)).Append('\t').Append(what).Append('\t').Append(e.Key);
+            if (what != "t") b.Append('\t').Append(pet ? "pet" : "");
+            b.Append('\t').Append(Whole(a.Total)).Append('\t').Append(a.Hits).Append('\t').Append(a.Crits)
+                .Append('\t').Append(Whole(a.Max)).Append('\t').Append(Whole(a.Over)).Append('\n');
+        }
     }
 
     // One web request. Status 0 = couldn't connect.
@@ -356,7 +570,7 @@ function Read-Cache {
         }
     }
     if (-not $c) { $c = [Collections.Generic.Dictionary[string,object]]::new(); $c['version'] = $cacheVersion }
-    foreach ($k in 'files', 'pulls', 'reports') {
+    foreach ($k in 'files', 'pulls', 'reports', 'spells') {
         if ($c[$k] -isnot [Collections.IDictionary]) { $c[$k] = [Collections.Generic.Dictionary[string,object]]::new() }
     }
     return $c
@@ -378,7 +592,7 @@ function Read-Logs($cache) {
     $files = @()
     if (Test-Path -LiteralPath $logDir) { $files = @(Get-ChildItem -LiteralPath $logDir -Filter 'WoWCombatLog*.txt' -File | Sort-Object LastWriteTime) }
     foreach ($f in $files) {
-        $stamp = '{0}/{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks
+        $stamp = $readerTag + '{0}/{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks
         if ($cache.files[$f.Name] -eq $stamp) { continue }
         Say ('Reading {0} ({1} MB)...' -f $f.Name, [math]::Round($f.Length / 1MB))
         try { $found = [PoogeyRaidLogs]::Read($f.FullName) }
@@ -397,6 +611,7 @@ function Read-Logs($cache) {
         }
         $cache.files[$f.Name] = $stamp
     }
+    foreach ($id in [PoogeyRaidLogs]::Spells.Keys) { $cache.spells[$id] = [PoogeyRaidLogs]::Spells[$id] }
     return $files.Count
 }
 
@@ -523,7 +738,7 @@ function Invoke-Query([string]$token, [string]$query, $vars) {
 }
 
 $characterQuery = 'query($n:String!,$s:String!,$r:String!){characterData{character(name:$n,serverSlug:$s,serverRegion:$r){recentReports(limit:25){data{code startTime endTime}}}}}'
-$reportQuery = 'query($c:String!){reportData{report(code:$c){startTime endTime fights(killType:Kills){id name startTime endTime} dps:rankings(playerMetric:dps) hps:rankings(playerMetric:hps)}}}'
+$reportQuery = 'query($c:String!){reportData{report(code:$c){startTime endTime fights(killType:Kills){id encounterID startTime endTime} dps:rankings(playerMetric:dps) hps:rankings(playerMetric:hps)}}}'
 
 # Puts one report's percentiles on the pulls they belong to. Returns how many
 # of its kills were found in the logs, and how many of those have percentiles.
@@ -535,7 +750,7 @@ function Add-Report($cache, $report) {
         $took = [double]$f['endTime'] - [double]$f['startTime']
         $best = $null; $off = 60000     # clocks may differ a little when someone else uploaded it
         foreach ($p in $cache.pulls.Values) {
-            if (-not $p['kill'] -or $p['name'] -ne $f['name'] -or [math]::Abs([double]$p['ms'] - $took) -gt 5000) { continue }
+            if (-not $p['kill'] -or $p['id'] -ne $f['encounterID'] -or [math]::Abs([double]$p['ms'] - $took) -gt 5000) { continue }
             $d = [math]::Abs([double]$p['at'] - $start)
             if ($d -lt $off) { $best = $p; $off = $d }
         }
@@ -560,7 +775,7 @@ function Add-Report($cache, $report) {
             }
         }
     }
-    return @{ Found = $kills.Count; Ranked = $ranked.Count }
+    return @{ Found = $kills.Count; Ranked = $ranked.Count; Kills = $kills; Marked = $ranked }
 }
 
 function Sync-Site($cache) {
@@ -580,35 +795,51 @@ function Sync-Site($cache) {
         if ($null -eq $list) { Say ('Warcraft Logs has no page for {0} yet. {1}' -f $n.Name, $a.Why) 'Yellow'; continue }
         foreach ($r in @(Dig $list @('data'))) {
             $code = Dig $r @('code')
-            if ($code -is [string] -and ($now - [double]$r['endTime']) -lt $reportDays * 86400000) { $codes[$code] = [double]$r['endTime'] }
+            if ($code -is [string] -and ($now - [double]$r['endTime']) -lt $reportDays * 86400000) { $codes[$code] = @{ Start = [double]$r['startTime']; End = [double]$r['endTime'] } }
         }
     }
     if ($codes.Count -eq 0 -and -not $NoAsk) {
         Say 'No uploads found for your characters. You can point me to one: open the report on'
         $link = Read-Host 'forever.warcraftlogs.com, copy its address and paste it here (or just Enter to skip)'
-        if ($link -match '(?:reports/|^\s*)([A-Za-z0-9]{12,24})(?![A-Za-z0-9])') { $codes[$Matches[1]] = $now }
+        if ($link -match '(?:reports/|^\s*)([A-Za-z0-9]{12,24})(?![A-Za-z0-9])') { $codes[$Matches[1]] = @{ Start = 0; End = $now } }
     }
-    $found = 0; $ranked = 0; $asked = 0
-    foreach ($code in $codes.Keys) {
-        # Percentiles keep moving for a while, so a report is asked for again
-        # until it's $settleDays old and nothing about it changed.
-        $end = $codes[$code]
-        $stamp = [string][math]::Round($end)
-        if (($now - $end) -gt $settleDays * 86400000 -and $cache.reports[$code] -eq $stamp) { continue }
+    $found = @{}; $ranked = @{}; $asked = 0     # by pull: two people may have uploaded the same one
+    foreach ($code in @($codes.Keys | Sort-Object { $codes[$_].End } -Descending)) {
+        # A report costs a good bit of the hourly limit, so only the ones that
+        # can add something: with a kill from your logs in it that no other
+        # report gave this time.
+        $start = $codes[$code].Start; $end = $codes[$code].End
+        $inside = @($cache.pulls.Values | Where-Object { $_['kill'] -and [double]$_['at'] -gt $start - 60000 -and [double]$_['at'] -lt $end + 60000 })
+        $new = @($inside | Where-Object { -not $ranked[('{0}-{1}' -f $_['at'], $_['id'])] })
+        if ($new.Count -eq 0) { continue }
+        # Percentiles keep moving for a while: a finished report is asked for
+        # again once a day, until it's $settleDays old, or at once when your
+        # logs have more kills in it than last time.
+        $stamp = '{0}:{1}' -f [math]::Round($end), $inside.Count
+        $was = ([string]$cache.reports[$code]) -split '/'
+        if ($was.Count -eq 2 -and $was[0] -eq $stamp -and (($now - $end) -gt $settleDays * 86400000 -or $now - [double]$was[1] -lt 20 * 3600000)) {
+            foreach ($p in $new) { if (@($p['players'].Values | Where-Object { $_.ContainsKey('pd') -or $_.ContainsKey('ph') }).Count) { $ranked[('{0}-{1}' -f $p['at'], $p['id'])] = $true } }
+            continue
+        }
         $a = Invoke-Query $token $reportQuery @{ c = $code }
         $report = Dig $a.Data @('reportData', 'report')
         $asked++
         if ($report -isnot [Collections.IDictionary]) { Say ("Couldn't open report $code (private?). " + $a.Why) 'Yellow'; continue }
         $r = Add-Report $cache $report
-        $found += $r.Found; $ranked += $r.Ranked
-        if ($r.Found -gt 0 -and $r.Ranked -ge $r.Found -and -not $a.Why) { $cache.reports[$code] = $stamp }
+        foreach ($id in $r.Kills.Keys) {
+            $p = '{0}-{1}' -f $r.Kills[$id]['at'], $r.Kills[$id]['id']
+            $found[$p] = $true
+            if ($r.Marked[$id]) { $ranked[$p] = $true }
+        }
+        if ($r.Found -gt 0 -and $r.Ranked -ge $r.Found -and -not $a.Why) { $cache.reports[$code] = $stamp + '/' + [string][math]::Round($now) }
         Save-Cache $cache
     }
+    $done = @($found.Keys | Where-Object { $ranked[$_] }).Count
     if ($codes.Count -eq 0) { Say 'No uploads to read. They have to be public, and uploaded with the Archon app.' 'Yellow' }
     elseif ($asked -eq 0) { Say 'Warcraft Logs: nothing new since last time.' 'Green' }
     else {
-        Say ('Warcraft Logs: read {0} report(s): {1} of the kills in your logs, {2} with percentiles.' -f $asked, $found, $ranked) 'Green'
-        if ($ranked -lt $found) { Say 'The others are not ranked yet. Run this again later.' }
+        Say ('Warcraft Logs: read {0} report(s): {1} of the kills in your logs, {2} with percentiles.' -f $asked, $found.Count, $done) 'Green'
+        if ($done -lt $found.Count) { Say 'The others are not ranked yet. Run this again later.' }
     }
 }
 
@@ -616,16 +847,7 @@ function Sync-Site($cache) {
 # 3. The addon's data file
 # ---------------------------------------------------------------------------
 # Names come from the web and other players: only safe characters get out.
-function Get-LuaText([string]$s) {
-    $b = New-Object Text.StringBuilder
-    foreach ($ch in $s.ToCharArray()) {
-        if ($ch -eq '"' -or $ch -eq '\') { [void]$b.Append('\').Append($ch) }
-        elseif ($ch -eq '|') { [void]$b.Append('||') }
-        elseif ([int]$ch -lt 32 -or [int]$ch -eq 127) { [void]$b.Append(' ') }
-        else { [void]$b.Append($ch) }
-    }
-    return '"' + $b.ToString() + '"'
-}
+function Get-LuaText([string]$s) { return [PoogeyRaidLogs]::Lua($s) }
 
 function Get-LuaNumber($v) { return ([math]::Round([double]$v)).ToString('0', $inv) }
 
@@ -633,6 +855,63 @@ function Get-GroupDps($p) {
     $sum = 0.0
     foreach ($x in $p['players'].Values) { $sum += [double]$x['d'] }
     return $sum * 1000 / [double]$p['ms']
+}
+
+# Every pull for the browser, oldest first. A pull's numbers are one line of
+# text, which the addon only takes apart when you open that pull:
+#   P, name, class, damage, healing, taken, deaths, percentiles (damage, healing), 1 = you
+#   A and D/E lines: see List and Finish in the reader above.
+function Add-Pulls($cache, $names, $o) {
+    $list = @($cache.pulls.Values | Where-Object { $_['own'] -and $_['players'].ContainsKey($_['own']) -and (Split-Name $_['own']).Key } |
+        Sort-Object { [double]$_['at'] } | Select-Object -Last $maxPulls)
+    # Which ones keep every ability.
+    $keep = @{}; $nights = 0; $before = 0
+    for ($i = $list.Count - 1; $i -ge 0; $i--) {
+        $at = [double]$list[$i]['at']
+        if ($i -eq $list.Count - 1 -or $before - $at -gt 4 * 3600000) { $nights++ }
+        $before = $at
+        if ($nights -le $detailNights) { $keep[$i] = $true }
+    }
+    $best = @{}; $newest = @{}
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $p = $list[$i]
+        if (-not $p['kill']) { continue }
+        $boss = '{0}-{1}-{2}' -f $p['own'], $p['id'], $p['diff']
+        $dps = Get-GroupDps $p
+        if (-not $best[$boss] -or $dps -gt $best[$boss].Dps) { $best[$boss] = @{ Dps = $dps; Index = $i } }
+        $newest[$boss] = $i
+    }
+    foreach ($b in $best.Values) { $keep[$b.Index] = $true }
+    foreach ($i in $newest.Values) { $keep[$i] = $true }
+    # The rest won't be shown again: keep only everyone's totals.
+    for ($i = 0; $i -lt $list.Count; $i++) { if (-not $keep[$i] -and $list[$i]['detail']) { $list[$i]['detail'] = '' } }
+
+    [void]$o.Append("pulls = {`n")
+    $used = @{}
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $p = $list[$i]
+        $d = New-Object Text.StringBuilder
+        foreach ($n in $p['players'].Keys) {
+            $x = $p['players'][$n]
+            $row = @('P', (Split-Name $n).Name, [string]$x['c'], (Get-LuaNumber $x['d']), (Get-LuaNumber $x['h']), (Get-LuaNumber $x['t']), (Get-LuaNumber $x['x']),
+                $(if ($x.ContainsKey('pd')) { Get-LuaNumber $x['pd'] }), $(if ($x.ContainsKey('ph')) { Get-LuaNumber $x['ph'] }), $(if ($n -eq $p['own']) { '1' }))
+            [void]$d.Append(($row -join "`t") + "`n")
+        }
+        $full = $keep[$i] -and $p['detail']
+        if ($full) {
+            [void]$d.Append($p['detail'])
+            foreach ($m in [regex]::Matches($p['detail'], '(?m)^(?:A\t[^\t]*\t[^\t]*|E\t[^\t]*\t[^\t]*)\t([^\t]*)')) { $used[$m.Groups[1].Value] = $true }
+        }
+        [void]$o.Append(('{{ at = {0}, id = {1}, diff = {2}, name = {3}, raid = {4}, kill = {5}, time = {6}, char = {7}, full = {8}, data = {9} }},' -f
+            (Get-LuaNumber ($p['at'] / 1000)), $p['id'], $p['diff'], (Get-LuaText $p['name']), (Get-LuaText ([string]$names[[string]$p['map']])),
+            ([string][bool]$p['kill']).ToLowerInvariant(), (Get-LuaNumber ($p['ms'] / 1000)), (Get-LuaText (Split-Name $p['own']).Key),
+            ([string][bool]$full).ToLowerInvariant(), (Get-LuaText $d.ToString())) + "`n")
+    }
+    [void]$o.Append("},`nspells = {`n")
+    foreach ($id in ($used.Keys | Sort-Object)) {
+        if ($cache.spells.ContainsKey($id)) { [void]$o.Append('[' + (Get-LuaText $id) + '] = ' + (Get-LuaText ([string]$cache.spells[$id])) + ",`n") }
+    }
+    [void]$o.Append("},`n")
 }
 
 function Write-Data($cache) {
@@ -691,7 +970,9 @@ function Write-Data($cache) {
         }
         [void]$o.Append("},`n")
     }
-    [void]$o.Append("} }`n")
+    [void]$o.Append("},`n")
+    Add-Pulls $cache $names $o
+    [void]$o.Append("}`n")
     Write-Atomic $Out $o.ToString()
     return $chars
 }
@@ -720,6 +1001,7 @@ function Invoke-Run {
 
     $isNew = -not (Test-Path -LiteralPath $Out)
     $chars = Write-Data $cache
+    Save-Cache $cache
     Say ''
     if ($chars.Count -eq 0) { Say 'None of the pulls were by your own characters, so there is nothing to show.' 'Yellow'; return }
     foreach ($key in ($chars.Keys | Sort-Object)) {

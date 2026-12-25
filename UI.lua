@@ -351,7 +351,7 @@ local TAB_LIST = {
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
     { "consumables", "Consumables", 88, setting = "consumeView", views = {
         { "consumables", "Consumables", 84, "What to bring for your class, how many you have, and when the auction house price is good." },
-        { "raidlogs", "Raid logs", 64, "Your boss kills from your combat logs: times, group DPS, your DPS and Warcraft Logs percentiles." } } },
+        { "raidlogs", "Raid logs", 64, "Look through your raids: every pull with everyone's damage, healing, damage taken and deaths, and Warcraft Logs percentiles." } } },
     { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
     { "settings", "Settings", 66 },
@@ -359,7 +359,7 @@ local TAB_LIST = {
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank, Recipes or Leveling on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
-    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now. Choose Raid logs on the right for your boss kills.",
+    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now. Choose Raid logs on the right to look through your raids.",
     group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, link accounts, and get help.",
