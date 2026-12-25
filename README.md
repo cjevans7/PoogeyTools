@@ -172,6 +172,27 @@ characters in, or straight away from your other account once linked.
     a wipe never counts. For a boss without one yet, your **Raid logs** are
     used.
   - Hover either icon for the raids this character is saved to.
+  - **Group window:** how everyone is doing. It opens by itself on a boss,
+    and a click on either icon or **Group** on the Consumables tab opens and
+    closes it.
+    - **During the fight:** everyone in order, by **Damage** or **Healing**,
+      and **Deaths**.
+    - **When combat ends:** everyone's DPS or HPS and how it compares with
+      **their usual** on that boss (green is 10% or more above, red 10% or
+      more below), damage taken, interrupts (Kicks) and dispels. On top: the
+      first death, and after a kill who was 15% or more under their usual.
+      Hover a player for the details. **Deaths** lists who died, when and to
+      what; hover one for the last hits before it.
+    - Their usual is the average of that player's earlier kills of the boss,
+      not counting ones they died in. It uses pulls this window saw, or your
+      **Raid logs** for players it hasn't seen kill that boss yet. Wipes
+      aren't compared, and someone who died shows in grey.
+    - **<** and **>** go through tonight's pulls, also after a /reload. Drag
+      it to move it, drag the corner for the size (narrow hides the last
+      three columns, hover still has them), and scroll if the list is long.
+      It goes away 5 minutes after the pull unless you clicked something in
+      it. Its X closes it until the next pull. To never have it open by
+      itself, untick it under **Settings** > Windows.
 - **Raid logs** (Consumables tab, **Raid logs** button): look through your
   raids in game, much like on Warcraft Logs. Two pages, top left:
   - **Raids:** every pull by night, wipes too. Pick one on the left, then
@@ -1883,8 +1904,14 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   comparison only comes when combat ends. If you go straight on into other
   mobs, a pull can end without numbers; then only the time counts. After a
   /reload in a fight the panel waits for the next pull. A hunter's Feign
-  Death can count as a death. Bests and raid lockouts aren't shared with
+  Death is left out of the deaths, but one can slip
+  through, and a hunter who really dies within a few seconds of feigning can
+  be missed. Bests and raid lockouts aren't shared with
   your other account yet.
+- Group window: who's under their usual only shows once combat ends, because
+  the game keeps the numbers secret until then. It needs an earlier kill of
+  that boss with the player in it. It only follows bosses, not trash, and
+  Escape doesn't close it. It can't see consumables or gear of others.
 - Addons can't set raid markers on this client, so the star is never put
   on automatically: the addon only reminds you, and the key binding or
   the `/click` macro from `/poogey star` sets it (not during a `/reload` in

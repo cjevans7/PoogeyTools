@@ -6,7 +6,8 @@
 -- tab (ns.ConsumableList). It only shows things: nothing is used or sent.
 --
 -- RaidFight.lua adds the boss fight panel, drawn on this file's tick and
--- placed between the icons and the lines.
+-- placed between the icons and the lines. RaidReview.lua adds the Group
+-- window, a separate one with everyone in it.
 --
 --   /poogey raidmode     turn on / off (also the button on the Consumables tab)
 --
@@ -304,7 +305,7 @@ local function IconTip(self)
         GameTooltip:AddDoubleLine(l.title .. (l.bosses and ("  " .. l.bosses) or ""),
             "resets in " .. ns.FormatRemaining(l.left), 1, 1, 1, 0.7, 0.7, 0.7)
     end
-    GameTooltip:AddLine("Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
+    GameTooltip:AddLine("Click to open or close the Group window. Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
     GameTooltip:Show()
 end
 
@@ -399,16 +400,22 @@ local function SetupIcon(i)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function()
-        win.moving = true
+        win.moving, f.dragged = true, true
         win:StartMoving()
     end)
     f:SetScript("OnDragStop", ns.Safe(SavePosition))
+    f:SetScript("OnMouseDown", function() f.dragged = nil end)   -- so the end of a drag isn't a click
     f:SetScript("OnEnter", ns.Safe(IconTip))
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- With Shift, and only when let go on the icon: a plain right-drag
     -- turns the camera and may start here.
     f:SetScript("OnMouseUp", ns.Safe(function(self, button)
-        if button ~= "RightButton" or not IsShiftKeyDown() or not self:IsMouseOver() then return end
+        if not self:IsMouseOver() or f.dragged then return end
+        if button == "LeftButton" and ns.RaidReviewToggle then
+            GameTooltip:Hide()
+            return ns.RaidReviewToggle()
+        end
+        if button ~= "RightButton" or not IsShiftKeyDown() then return end
         GameTooltip:Hide()
         ns.SetRaidMode(false)
         ns.Print("raid mode is off. /poogey raidmode or the button on the Consumables tab brings it back.")
@@ -490,8 +497,14 @@ local function Refresh()
         win.panel:SetShown(lines > 0)
     end
     if ns.RaidFightRefresh and ns.RaidFightRefresh(win) then PlaceLines() end
+    if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end
 end
-function ns.RaidModeRefresh() Refresh() end   -- RaidFight.lua, when a pull starts or ends
+-- RaidFight.lua, when a pull starts or ends. The Group window can be open
+-- without raid mode.
+function ns.RaidModeRefresh()
+    Refresh()
+    if not (win and win:IsShown()) and ns.RaidReviewRefresh then ns.RaidReviewRefresh() end
+end
 
 local function Build()
     -- The size is fixed, so the icons stay put when lines come and go.
@@ -549,11 +562,12 @@ function ns.RaidModeOn() return On() end
 
 function ns.SetRaidMode(on)
     if not ns.db then return end
-    if on and not ns.RaidFightRefresh then
+    if on and not (ns.RaidFightRefresh and ns.RaidReviewRefresh) then
         -- A new file only loads when the game starts, not on /reload.
-        ns.Print("raid mode's boss fight panel is new: close the game and start it again once to load it.")
+        ns.Print("part of raid mode is new: close the game and start it again once to load it.")
     end
     ns.CurrentChar().raidMode = on and true or nil
+    if not on and ns.RaidReviewClose then ns.RaidReviewClose() end
     -- Something not up when last seen may have been used while this was off.
     for key, m in pairs(memory) do
         if on and not m.up then memory[key] = nil end
@@ -600,6 +614,7 @@ function ns.RaidModeDebugInfo()
         .. "  main hand: " .. tostring(api.WeaponEnchantLeft())
         .. "  mana potion cooldown: " .. tostring(start) .. " / " .. tostring(duration) .. " / " .. tostring(enable)
         .. "  " .. (ns.RaidFightDebugInfo and ns.RaidFightDebugInfo() or "boss fight panel not loaded")
+        .. "  " .. (ns.RaidReviewDebugInfo and ns.RaidReviewDebugInfo() or "group window not loaded")
         .. ", lockouts " .. #ns.Lockouts(ns.CurrentChar())
         .. (#unmapped > 0 and ("  not shown: " .. table.concat(unmapped, ", ")) or "")
 end

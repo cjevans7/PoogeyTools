@@ -12,6 +12,8 @@
 --
 -- Raid mode draws and places it: ns.RaidFightRefresh on its half-second
 -- tick, ns.RaidFightPanel for the anchor. Nothing is sent to anyone.
+-- RaidReview.lua (the Group window) shows everyone; it asks this file what's
+-- going on and gets each pull's numbers from Resolve.
 --
 -- Saved: chars[key].raidBests["encounter-difficulty"] = {
 --   name, time (seconds), groupDps, at (epoch)   the best kill: highest group DPS
@@ -101,23 +103,60 @@ local function OwnRow(session)
     return place, count, own
 end
 
-local function Deaths(session)
+-- The meter can count a hunter's Feign Death as a death. So the moments a
+-- hunter in the group starts to feign are noted, and a hunter's death that
+-- shows up right then isn't one, unless it's known to be another hunter's
+-- (the meter only says whose it is after combat).
+local function WatchFeigns(f, elapsed)
+    local raid = IsInRaid()
+    for i = 1, GetNumGroupMembers() do
+        local unit = raid and "raid" .. i or i == 1 and "player" or "party" .. i - 1
+        local _, class = UnitClass(unit)
+        if not api.IsSecret(class) and class == "HUNTER" then
+            local now = api.IsFeigning(unit)
+            if now and not f.feigning[unit] then f.feigns[#f.feigns + 1] = { at = elapsed, guid = api.PlainGUID(unit) } end
+            f.feigning[unit] = now
+        end
+    end
+end
+
+-- Whether a row of the meter's death list is a real death in pull f.
+local function IsDeath(src, f)
+    local recap, class = src.deathRecapID, src.classFilename
+    if api.IsSecret(recap) or type(recap) ~= "number" or recap <= 0 then return false end
+    local at = f.stamps[recap]
+    if at and not api.IsSecret(class) and class == "HUNTER" then
+        local guid = src.sourceGUID
+        if api.IsSecret(guid) or type(guid) ~= "string" then guid = nil end
+        for _, t in ipairs(f.feigns) do
+            if math.abs(at - t.at) <= 2.5 and (not guid or not t.guid or guid == t.guid) then return false end
+        end
+    end
+    return true
+end
+ns.RaidIsDeath = IsDeath
+
+local function Deaths(session, f)
     if not session then return nil end
     local n = 0
     for _, src in ipairs(session.combatSources) do
-        local recap = src.deathRecapID
-        if not api.IsSecret(recap) and type(recap) == "number" and recap > 0 then n = n + 1 end
+        if IsDeath(src, f) then n = n + 1 end
     end
     return n
 end
 
-local function ReadLive(elapsed)
+-- False while the meter still has the fight before this one in it.
+local function MeterFits(elapsed)
+    if elapsed < WARMUP then return false end
+    local length = api.MeterSeconds()
+    return not (length and length > elapsed + WARMUP + 1)
+end
+ns.RaidMeterFits = MeterFits
+
+local function ReadLive(f, elapsed)
     wipe(live)
     live.at = GetTime()
-    if elapsed < WARMUP then return end
-    -- Longer than this fight: it still has the pull before it in it.
-    local length = api.MeterSeconds()
-    if length and length > elapsed + WARMUP + 1 then return end
+    if not MeterFits(elapsed) then return end
     local damage = api.MeterSession("DamageDone")
     if not damage then return end
     live.elapsed = elapsed
@@ -126,7 +165,13 @@ local function ReadLive(elapsed)
     live.healing = Healing()
     local mine = live.healing and api.MeterSession("HealingDone") or not live.healing and damage or nil
     if mine then live.place, live.count = OwnRow(mine) end
-    live.deaths = Deaths(api.MeterSession("Deaths"))
+    local deaths = api.MeterSession("Deaths")
+    -- When each death was first seen: the meter's own time is secret now.
+    for _, src in ipairs(deaths and deaths.combatSources or {}) do
+        local recap = src.deathRecapID
+        if not api.IsSecret(recap) and type(recap) == "number" and not f.stamps[recap] then f.stamps[recap] = elapsed end
+    end
+    live.deaths = Deaths(deaths, f)
 end
 
 -- The newest fight the meter had at a moment: its id (0 = none) and length
@@ -176,7 +221,7 @@ local function Total(session)
 end
 
 -- Fills in a finished pull. True once it's done.
-local function Resolve(p)
+local function Resolve(p, last)
     local id = FindSession(p)
     local damage = id and api.MeterSession("DamageDone", id)
     local total = damage and Total(damage)
@@ -194,8 +239,9 @@ local function Resolve(p)
     p.dps = own and Num(own.totalAmount) and own.totalAmount / p.took or nil
     p.hps = ownHeals and Num(ownHeals.totalAmount) and ownHeals.totalAmount / p.took or nil
     p.place, p.count = place, count
-    p.deaths = Deaths(api.MeterSession("Deaths", id))
-    return true
+    p.deaths = Deaths(api.MeterSession("Deaths", id), p)
+    -- Everyone's numbers, for the Group window. Its last try takes what there is.
+    return not ns.RaidReviewPull or ns.RaidReviewPull(p, id, last)
 end
 
 local function Refresh() if ns.RaidModeRefresh then ns.RaidModeRefresh() end end
@@ -215,7 +261,7 @@ end
 
 local function Try(p, last)
     if pending ~= p then return end
-    if On() and Resolve(p) then
+    if On() and Resolve(p, last and not api.InCombat()) then
         pending = nil
         p.state = "done"
         Save(p)
@@ -249,8 +295,10 @@ ns.On("ENCOUNTER_START", function(_, id, name, diff)
     wipe(live)
     if not Usable(id, "number") then return end
     fight = { id = id, diff = Usable(diff, "number") and diff or 0,
-        name = Usable(name, "string") and name or "Boss", start = GetTime(), idleId = idleId }
+        name = Usable(name, "string") and name or "Boss", start = GetTime(), idleId = idleId,
+        stamps = {}, feigns = {}, feigning = {} }   -- deaths and Feign Deaths, by when they were seen
     fight.lastId, fight.lastSeconds = Newest()
+    if ns.RaidReviewStart then ns.RaidReviewStart() end
     Refresh()
 end)
 
@@ -270,6 +318,7 @@ ns.On("ENCOUNTER_END", function(_, id, _, _, _, success)
     if f.took >= WARMUP then
         result, pending = f, f
         TryLater(f, { 1, 3, 6 })
+        if ns.RaidReviewEnd then ns.RaidReviewEnd() end
     end
     Refresh()
 end)
@@ -327,6 +376,13 @@ local function CanWriteDps()
         end
     end
     return dpsTextOK
+end
+
+-- A total as text for the Group window: per second when the client can. May
+-- be secret, and may fail on a secret number: call it with pcall.
+function ns.RaidPerSecond(total, seconds)
+    if CanWriteDps() then return PerSecond(total, seconds) end
+    return (AbbreviateNumbers or tostring)(total)
 end
 
 -- Against your best: green is better, red is worse.
@@ -431,7 +487,8 @@ local function DrawFight(f)
         r.right.shown = nil
     end
 
-    if not live.at or GetTime() - live.at >= METER_EVERY - 0.1 then ReadLive(elapsed) end
+    WatchFeigns(f, elapsed)
+    if not live.at or GetTime() - live.at >= METER_EVERY - 0.1 then ReadLive(f, elapsed) end
     local barShown
     if live.hasTotal then
         local dps = CanWriteDps()
@@ -504,6 +561,12 @@ local function Build(parent)
     b:Hide()
     panel.bar = b
     panel:Hide()
+end
+
+-- The pull going on, the one that ended in the last minutes, and how long
+-- the first has lasted. Any of them nil. Read only.
+function ns.RaidFightNow()
+    return fight, result, fight and GetTime() - fight.start
 end
 
 -- The panel while it's showing, for raid mode's placement (nil = nothing).

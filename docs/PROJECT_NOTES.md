@@ -59,7 +59,10 @@ Main areas (one line each; README has the detail):
   On a boss, `RaidFight.lua` (Dec 24) adds a panel with the group's live
   numbers from the client's own meter (`C_DamageMeter`): those are secret in
   combat (show, don't calculate), so comparisons with the best kill come
-  after it. Raid lockouts (`Cooldowns.lua`) are on Characters > Cooldowns
+  after it. The Group window (`RaidReview.lua`, Dec 24) is his "evaluate the
+  entire grp as we're playing", with nothing to run outside the game (he
+  finds the log program confusing). The view after the pull matters most to
+  him; he's fine with comparisons coming then. Raid lockouts (`Cooldowns.lua`) are on Characters > Cooldowns
   and in the icons' tooltip.
 - **Raid logs** (`RaidLogs.lua`, `RaidLogs.ps1`, Dec 24): the owner asked for
   "log performance" that arrives on a /reload, like a guildmate's own tool.

@@ -50,6 +50,7 @@ read_globals = {
 
     -- Functions
     "C_DamageMeter", "UnitHealthPercent", "CurveConstants",   -- the game's own meter and boss health: only via api.Meter* / api.SetHealthPercent, existence-checked
+    "C_DeathRecap", "UnitIsFeignDeath",   -- only via api.DeathRecap / api.IsFeigning, existence-checked
     "AbbreviateNumbers", "CreateAbbreviateConfig",   -- RaidFight.lua, existence-checked and tested before use
     "GetNumSavedInstances", "GetSavedInstanceInfo", "RequestRaidInfo", "GetInstanceInfo",   -- lockouts (Cooldowns.lua), existence-checked
     "C_UnitAuras", "C_Secrets", "GetWeaponEnchantInfo",   -- your own buffs: only via api.PlayerBuff / api.WeaponEnchantLeft, existence-checked

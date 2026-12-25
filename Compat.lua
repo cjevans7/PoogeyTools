@@ -1911,10 +1911,11 @@ function api.WeaponEnchantLeft()
 end
 
 ---------------------------------------------------------------------------
--- The game's own damage meter (RaidFight.lua). In combat the amounts in a
+-- The game's own damage meter (RaidFight.lua, RaidReview.lua). In combat the amounts in a
 -- session are secret: hand them to a widget, never compare or add them.
 ---------------------------------------------------------------------------
--- One fight's list for "DamageDone", "HealingDone" or "Deaths": the current
+-- One fight's list for "DamageDone", "HealingDone", "DamageTaken",
+-- "Interrupts", "Dispels" or "Deaths": the current
 -- one, or by session id. A table with combatSources, or nil.
 function api.MeterSession(kind, id)
     local M = C_DamageMeter
@@ -1957,6 +1958,53 @@ function api.MeterSessions()
         end
     end
     return out
+end
+
+-- The last hits and heals before a death in the meter's list, newest first:
+-- { spell, from, amount, heal, before (seconds before the newest one) }.
+-- Nil when there are none or the game keeps them secret.
+function api.DeathRecap(id)
+    local recaps = C_DeathRecap
+    if not (recaps and recaps.GetRecapEvents) or api.IsSecret(id) or type(id) ~= "number" or id <= 0 then return nil end
+    local ok, list = pcall(recaps.GetRecapEvents, id)
+    if not ok or api.IsSecret(list) or type(list) ~= "table" then return nil end
+    local function Known(v, kind)
+        if api.IsSecret(v) or type(v) ~= kind then return nil end
+        return v
+    end
+    local out, newest = {}, nil
+    local done = pcall(function()
+        for _, ev in ipairs(list) do
+            local kind, at = Known(ev.event, "string") or "", Known(ev.timestamp, "number")
+            local amount = Known(ev.amount, "number")
+            newest = newest or at
+            local spell = Known(ev.spellName, "string")
+            if not spell or spell == "" then
+                spell = kind:find("^SWING") and "Melee"
+                    or kind:find("^ENVIRONMENTAL") and (Known(ev.environmentalType, "string") or "Environment")
+                    or api.SpellName(Known(ev.spellId, "number") or 0)
+            end
+            out[#out + 1] = { spell = spell or "", from = Known(ev.sourceName, "string") or "",
+                amount = amount and math.abs(amount), heal = kind:find("_HEAL") ~= nil,
+                before = at and newest and math.max(0, newest - at) or 0 }
+        end
+    end)
+    return done and #out > 0 and out or nil
+end
+
+-- A unit's GUID, or nil while the game keeps it secret.
+function api.PlainGUID(unit)
+    local ok, v = pcall(UnitGUID, unit)
+    if not ok or api.IsSecret(v) or type(v) ~= "string" then return nil end
+    return v
+end
+
+-- Whether someone in the group is feigning death. Nil when it isn't said.
+function api.IsFeigning(unit)
+    if not UnitIsFeignDeath then return nil end
+    local ok, v = pcall(UnitIsFeignDeath, unit)
+    if not ok or api.IsSecret(v) then return nil end
+    return v and true or false
 end
 
 -- The first boss unit there is, and whether there are more; nil = none.

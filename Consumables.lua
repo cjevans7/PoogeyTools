@@ -561,10 +561,25 @@ local function Build(parent)
     ns.Skin.Button(raid)
     panel.raid = raid
     ns.RefreshRaidModeButton()
+    -- The Group window (RaidReview.lua).
+    local group = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    group:SetSize(60, 22)
+    group:SetPoint("RIGHT", raid, "LEFT", -4, 0)
+    group:SetText("Group")
+    group:SetScript("OnClick", ns.Safe(function()
+        if ns.RaidReviewToggle then
+            ns.RaidReviewToggle()
+        else
+            ns.Print("the Group window is new: close the game and start it again once to load it.")
+        end
+    end))
+    Tip(group, { "Group", "Opens or closes the Group window: how everyone did in tonight's boss pulls, against their own usual, and who died to what.",
+        "With raid mode on it opens by itself on a boss and lists everyone live." })
+    ns.Skin.Button(group)
 
     panel.hint = Text(panel)
     panel.hint:SetPoint("LEFT", pick, "RIGHT", 10, 0)
-    panel.hint:SetPoint("RIGHT", raid, "LEFT", -8, 0)
+    panel.hint:SetPoint("RIGHT", group, "LEFT", -8, 0)
     panel.hint:SetTextColor(0.6, 0.6, 0.6)
 
     panel.heads = {}

@@ -521,6 +521,9 @@ local function Build(parent)
         function() return G().gphShowWindow ~= false end,
         function(v) if ns.GphSetWindowShown then ns.GphSetWindowShown(v) end end,
         "A small window with your time, net gold and gold per hour, plus Break. Counting carries on either way.")
+    GCheck("Raid mode: open the Group window by itself on bosses", "raidGroup",
+        "Everyone's damage or healing during the fight, and how they did after it. Off: open it with Group on the Consumables tab or a click on a raid mode icon.",
+        function() if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end end)
     GCheck("Item tooltips: what an item disenchants into, and its value", "deTooltip", "Adds lines to green, blue and purple armor and weapon tooltips: each mat, its chance and the average value.")
 
     ----------------------------------------------------------- conversations

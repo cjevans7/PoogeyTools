@@ -8,7 +8,8 @@
 -- this file. So it changes at a /reload, never by itself.
 --
 -- Also gives the boss panel (RaidFight.lua) a best kill for bosses the
--- game's meter has none for yet: ns.RaidLogBoss.
+-- game's meter has none for yet: ns.RaidLogBoss. And the Group window
+-- (RaidReview.lua) everyone's earlier kills: ns.RaidLogKills.
 --
 -- Nothing here is saved, synced or sent. ns.raidLogs = { made = epoch,
 --   chars = { [char key] = { ["encounter-difficulty"] = {
@@ -313,6 +314,20 @@ local function DeathDetail(d)
                 "Health left is what the game logged right after it." } }
     end
     return rows, { "Before", "", "Amount", "Health left" }, Colored(d, death.who) .. " died at " .. Clock(death.at)
+end
+
+-- The kills of a boss in your logs before a moment, for the Group window
+-- (RaidReview.lua): { time, players = { { name, d, h, x (deaths) } } }.
+function ns.RaidLogKills(id, diff, before)
+    local out = {}
+    for _, p in ipairs(Table(Table(ns.raidLogs).pulls)) do
+        if type(p) == "table" and p.kill and p.id == id and p.diff == diff and Num(p.at) and p.at < before
+                and Num(p.time) and p.time > 0 and type(p.data) == "string" then
+            local ok, d = pcall(Read, p)
+            if ok then out[#out + 1] = { time = p.time, players = d.players } end
+        end
+    end
+    return out
 end
 
 -- Opens a pull. Keeps the player when they're in it too.
