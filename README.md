@@ -284,7 +284,7 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 | `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
 | `/poogey errors` | Show Poogey Tools Lua errors as text you can copy into a bug report |
-| `/poogey tradelog` | Show what the Trades list captured on your last trade (if items are missing from it) |
+| `/poogey tradelog` | Show what the Trades list captured on your last trade, and whether the shout-out posted (if either went wrong) |
 | `/poogey raid ...` | Raid plan in chat, the same as the buttons: `status`, `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players). Poogey Raid: `/praid raid ...` |
 
 ## Known limits

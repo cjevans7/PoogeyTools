@@ -903,7 +903,37 @@ function api.CanInvite()
     return not (UnitIsGroupLeader or IsPartyLeader or IsRaidLeader)
 end
 
--- True if this player (name, or Name-Realm) is in your party or raid.
+-- True if this player is in your party or raid. On WoW Forever a full name
+-- comes as "First-Last" (trades) or "First Last" (chat), and UnitInParty
+-- takes the part after "-" for a realm, so it can say no to someone standing
+-- in your party. A full name it doesn't know is looked up among the group's
+-- own members, listed at most once per frame.
+local groupNames, groupNamesAt = {}, nil
+local function InRoster(name)
+    if type(name) ~= "string" or api.IsSecret(name) or not UnitName then return false end
+    name = strtrim(name)
+    if not name:find("[%s%-]") or not api.InGroup() then return false end
+    local function Norm(s) return (s:lower():gsub("[%s%-]", "")) end
+    local now = GetTime()
+    if groupNamesAt ~= now then
+        groupNames, groupNamesAt = {}, now
+        local kind = api.InRaid() and "raid" or "party"
+        for i = 1, kind == "raid" and 40 or 4 do
+            local ok, first, last = pcall(UnitName, kind .. i)
+            if ok and not api.IsSecret(first) and not api.IsSecret(last) and type(first) == "string" then
+                if type(last) == "string" and last ~= "" then first = first .. " " .. last end
+                groupNames[Norm(first)] = true
+                if not first:find("[%s%-]") then   -- shown without a last name
+                    local k = "first:" .. first:lower()
+                    groupNames[k] = (groupNames[k] or 0) + 1
+                end
+            end
+        end
+    end
+    if groupNames[Norm(name)] then return true end
+    -- A member the game shows by first name only: a match when it's the only one.
+    return groupNames["first:" .. (name:lower():match("^[^%s%-]+") or "")] == 1
+end
 function api.InGroupWith(name)
     for _, fn in ipairs({ UnitInParty or false, UnitInRaid or false }) do
         if fn then
@@ -911,7 +941,7 @@ function api.InGroupWith(name)
             if ok and v and not api.IsSecret(v) then return true end
         end
     end
-    return false
+    return InRoster(name)
 end
 
 -- Safe single-value call: nil if the function is missing, errors, or

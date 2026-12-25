@@ -641,7 +641,7 @@ local function Build(parent)
     SubHeading("Report a bug")
     Action("Show Lua errors", "Poogey Tools errors as text you can copy.", "Click Select all, press Ctrl+C, and paste it to Poogey.", "errors")
     Action("Debug info", "Details about your game that help find a bug.", "Prints them in chat.", "debug")
-    Action("Last trade", "What the trade list saw on your last trade.", "Click it right after a trade that listed the wrong items. Shows in chat.", "tradelog")
+    Action("Last trade", "What the trade list saw on your last trade.", "Click it right after a trade that listed the wrong items or didn't post your shout-out. Shows in chat.", "tradelog")
     FinishPage()
 
     ns.Skin.Scroll(scroll)

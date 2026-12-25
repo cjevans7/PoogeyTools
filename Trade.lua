@@ -2079,21 +2079,60 @@ do
     end
 
     local told = false   -- the first shout-out each session says where it's set
-    local function Post(name, list)
-        if not ns.API.InGroupWith(name) then return false end
+    -- The game shows your own line back to you. When it doesn't, it was
+    -- blocked without an error: say so, once per session. (Any party or raid
+    -- line of yours within 5 seconds counts; it's only a check.)
+    local waiting, warned = nil, false
+    local function Echo(_, _, sender)
+        if not waiting then return end
+        if ns.API.IsSecret(sender) or Short(sender) == Short(UnitName("player") or "") then
+            waiting.result = "posted"
+            waiting = nil
+            if not told then
+                told = true
+                ns.Print("posted your shout-out to " .. (ns.API.InRaid() and "raid" or "party")
+                    .. " chat. Change it or switch it off under Settings > Your messages.")
+            end
+        end
+    end
+    for _, ev in ipairs({ "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do
+        ns.On(ev, Echo)
+    end
+    local function Watch(log)
+        waiting = log
+        C_Timer.After(5, ns.Safe(function()
+            if waiting ~= log then return end
+            waiting = nil
+            log.result = "sent, but the game never showed it"
+            if warned then return end
+            warned = true
+            ns.Print("your shout-out didn't show up in chat: the game seems to have blocked it."
+                .. (log.auto and " The Shout button in Conversations posts it from a click." or ""))
+        end))
+    end
+
+    -- Posts it. `log` (optional): its `result` says what happened, for
+    -- /poogey tradelog.
+    local function Post(name, list, log)
+        log = log or {}
+        if not ns.API.InGroupWith(name) then
+            local seen = {}
+            for _, m in ipairs(ns.API.GroupMembers()) do seen[#seen + 1] = m.name end
+            log.result = "not posted: " .. name .. " isn't in your group ("
+                .. (#seen > 0 and table.concat(seen, ", ", 1, math.min(#seen, 8)) or "nobody seen") .. ")"
+            return false
+        end
         local msg = Message(name, list)
-        if not msg then return false end
+        if not msg then log.result = "not posted: the line is blank or too long" return false end
+        Watch(log)   -- before sending: the line can come straight back
         local ok, err = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
         if not ok then
+            waiting = nil
+            log.result = "not posted: " .. tostring(err)
             ns.ReportError("party shout-out: " .. tostring(err))
             return false
         end
         shoutAt[name] = GetTime()
-        if not told then
-            told = true
-            ns.Print("posted your shout-out to " .. (ns.API.InRaid() and "raid" or "party")
-                .. " chat. Change it or switch it off under Settings > Your messages.")
-        end
         return true
     end
 
@@ -2119,14 +2158,19 @@ do
     -- Ledger.lua: a trade you accepted just went through and you put
     -- `enchant` on `name`'s item. One post per trade (a repeat within 3s is
     -- the same trade), only while they're in your group. Never errors.
+    -- Returns a table whose `result` says what happened (it can change for a
+    -- few seconds, until the line shows up in chat).
     function ns.TradeShoutTrade(name, enchant)
-        pcall(function()
-            if not ns.db or S().shoutAuto == false then return end
-            if type(name) ~= "string" or type(enchant) ~= "string" or enchant == "" then return end
+        local log = { auto = true }
+        local ok, err = pcall(function()
+            if S().shoutAuto == false then log.result = "switched off in Settings" return end
             local last = shoutAt[name]
-            if last and GetTime() - last < 3 then return end
-            Post(name, { enchant })
+            if last and GetTime() - last < 3 then log.result = "not posted: just posted for them" return end
+            log.result = "sent"
+            Post(name, { enchant }, log)
         end)
+        if not ok then log.result = "error: " .. tostring(err) end
+        return log
     end
 end
 

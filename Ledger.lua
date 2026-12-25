@@ -181,7 +181,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     -- Only with their item still in the slot (gave.on), so an enchant they
     -- took back out is never announced.
     if type(s.gave) == "table" and type(s.gave.enchant) == "string" and s.gave.on and ns.TradeShoutTrade then
-        ns.TradeShoutTrade(name, s.gave.enchant)
+        last.shout = ns.TradeShoutTrade(name, s.gave.enchant)
     end
 end)
 
@@ -193,6 +193,7 @@ ns.AddCommand("tradelog", "show what the trade list captured on your last trade 
     ns.Print("Trade list, last trade at " .. date("%H:%M:%S", last.at) .. ": " .. tostring(last.result))
     ns.Print(string.format("  window reads %d; used the %s (accept snapshot %s, fullest %s)", last.reads, last.from,
         tostring(last.frozen), tostring(last.full)))
+    ns.Print("  shout-out: " .. tostring(type(last.shout) == "table" and last.shout.result or "no enchant seen on their item"))
     local s = last.snap
     if type(s) == "table" then
         local function List(side)
