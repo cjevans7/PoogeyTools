@@ -292,7 +292,15 @@ end
 
 -- Shift-click on a row: whispers your saved Enchanting link (the one
 -- people click to browse your recipes), with the same double-click guard.
--- The link is saved when you open your own Enchanting window.
+-- The link is saved when you open your own Enchanting window. What the mats
+-- cost for the enchants they asked for goes behind it, when there's a price.
+local function AskedCosts(name, room)
+    local wants, done = {}, ns.TradeGotten(name) or {}
+    for _, r in ipairs(ns.TradeWantsFor(name)) do
+        if not done[r] and not (ns.EnchantKnown and ns.EnchantKnown(r) == false) then wants[#wants + 1] = r end
+    end
+    return ns.EnchantCostList and ns.EnchantCostList(wants, room) or ""
+end
 local lastBook = {}
 local function SendBook(name)
     local link = ns.EnchantLink and ns.EnchantLink()
@@ -308,7 +316,7 @@ local function SendBook(name)
     local now = GetTime()
     if lastBook[name] and now - lastBook[name] < 3 then return end
     lastBook[name] = now
-    Whisper(link, name)
+    Whisper(link .. AskedCosts(name, 255 - #link), name)
 end
 
 -- Only ever called from a button or row click. Never stars you in the
@@ -508,17 +516,18 @@ end
 
 -- "Send recipes" in a row's menu (and the Recipe icon): ONE whisper with
 -- the links of the recipes they asked for (clicking a link shows its
--- mats), saved when you open your Enchanting window. A recipe with no
--- saved link goes as its mats in plain text. With no enchant asked for,
+-- mats) and what the mats cost, saved when you open your Enchanting
+-- window. A recipe with no saved link goes as its mats in plain text. With no enchant asked for,
 -- or nothing saved yet, it sends your Enchanting link instead. Same
 -- double-click guard as the others. Only ever called from a click.
 local lastRecipes = {}
+local toldNoPrice = {}   -- reasons for a missing price already said this session
 local function SendRecipes(name, e, kind)
     if type(name) ~= "string" or name == "" then return end
     local wants = RecipeWants(name, e, kind)
     if #wants == 0 then SendBook(name) return end
-    local msg, _, left
-    if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+    local msg, _, left, noPrice
+    if ns.EnchantRecipeMessage then msg, _, left, noPrice = ns.EnchantRecipeMessage(wants) end
     if not msg then
         ns.Print("no recipe links saved yet for " .. RecipeLabels(wants)
             .. ": open your Enchanting window once. Sending your Enchanting link instead.")
@@ -528,7 +537,12 @@ local function SendRecipes(name, e, kind)
     local now = GetTime()
     if lastRecipes[name] and now - lastRecipes[name] < 3 then return end
     lastRecipes[name] = now
-    if Whisper(msg, name) and type(left) == "table" and #left > 0 then
+    if not Whisper(msg, name) then return end
+    if noPrice and not toldNoPrice[noPrice] then
+        toldNoPrice[noPrice] = true
+        ns.Print("sent " .. name .. " the recipes, but not every mats price: " .. noPrice .. ".")
+    end
+    if type(left) == "table" and #left > 0 then
         ns.Print("didn't send " .. RecipeLabels(left) .. " to " .. name
             .. " (too long for one whisper, or not saved yet): use Send recipes again, or link it by hand.")
     end
@@ -1904,7 +1918,8 @@ local ACTIONS = {
         ok = function(e, kind) return kind ~= "party" or e.online end,
         run = function(e) SendBook(e.name) end,
         tip = function(e)
-            return "Whisper " .. e.name .. " your Enchanting link right now (lets them browse all your recipes)."
+            return "Whisper " .. e.name .. " your Enchanting link right now (lets them browse all your recipes)"
+                .. (S().sendCost ~= false and ", and what the mats cost for the enchants they asked for (when there's a price)." or ".")
         end,
     },
     -- Send recipes: one whisper with the recipe links for what they asked
@@ -1922,14 +1937,16 @@ local ACTIONS = {
         run = function(e, kind) SendRecipes(e.name, e, kind) end,
         tip = function(e, kind, noShiftHint)
             local wants = RecipeWants(e.name, e, kind)
-            local msg, _, left
-            if ns.EnchantRecipeMessage then msg, _, left = ns.EnchantRecipeMessage(wants) end
+            local msg, _, left, noPrice
+            if ns.EnchantRecipeMessage then msg, _, left, noPrice = ns.EnchantRecipeMessage(wants) end
             if not msg then
                 return "No recipe links saved yet for " .. RecipeLabels(wants)
                     .. ": open your Enchanting window once. Until then this whispers your Enchanting link."
             end
-            local tip = "Whisper " .. e.name .. " the recipe links for what they asked for, right now: "
-                .. RecipeLabels(wants) .. ". Clicking a link shows its mats."
+            local tip = "Whisper " .. e.name .. " the recipe links for what they asked for, right now. "
+                .. "Clicking a link shows its mats.\nThey'll read: "
+                .. msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hr]", "")
+            if noPrice then tip = tip .. "\nNot every price goes along: " .. noPrice .. "." end
             if type(left) == "table" and #left > 0 then
                 tip = tip .. "\nWon't fit or not saved: " .. RecipeLabels(left) .. "."
             end

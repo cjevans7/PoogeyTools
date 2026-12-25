@@ -407,7 +407,7 @@ characters in, or straight away from your other account once linked.
     button to see exactly what it does. Clicking the row itself opens a blank
     whisper to that player (you type and press Enter); **Ctrl-click** the row
     to invite them; **Shift-click** the row to whisper them your Enchanting link (the one they click to browse all your recipes); right-click > **Send recipes** whispers the recipes they
-    asked for straight away, in one whisper; **Alt-click** the row to
+    asked for straight away, in one whisper, with what the mats cost; **Alt-click** the row to
     take them off the list, same as the X; **right-click** the row for the
     menu. Trading (on finished rows too) needs them close by. The **Trade**
     button above the chat targets someone outside your group for you; the
@@ -463,9 +463,21 @@ characters in, or straight away from your other account once linked.
     **Mats cost:** every recipe in the search list and the basket shows what
     its mats cost to buy (as of the last scan), and the basket's header shows the total.
     Hover one for each mat's price and how old the scan is. Prices come from
-    the Crafter's Journal addon's auction house scan (or a vendor, when
-    that's cheaper), else from Auctionator's. "12g+" means a mat has no price
-    or a recipe's mats aren't known yet, so it costs more than that. Only you see it; it's never put in a whisper.
+    your last auction house scan with the Auctionator addon (or a vendor, for the few mats
+    one sells for less). "12g+" means it costs more than that: a mat has
+    no price, a recipe's mats aren't known yet, or a mat is far cheaper than usual right now,
+    so buying several will cost more.
+    **They see it too:** a recipe you send says what its mats cost, for
+    example "[Enchant Weapon - Crusader] (mats ~34g on AH)". It's the price of
+    the mats, not your fee. When several links leave no room for that, they get one price
+    for all of them, or as many prices as fit. It goes along with the Recipe sender (also to
+    party chat), **Send recipes**, your Enchanting link (Shift-click a name:
+    the enchants they asked for), and a recipe you Shift-click into the
+    reply box in Conversations or the small chat bar, where you can still change it. Hover **Send** to
+    read the message first. A price stays out when a mat has none, when fewer
+    are for sale than the recipe needs, or when it's more than 3 days old; the
+    Recipe sender and Send recipes tell you why. To keep prices to yourself, untick
+    **Say what the mats cost when I send recipes** in Settings > Your messages.
   - **Enchant tags:** rows show what the player asked for, e.g.
     `Crusader, Boots Stam +1` (hover for the full list). Tags come from
     their Board post and from every whisper they send you (never from yours),
@@ -1730,12 +1742,12 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   as its mats in plain text (`/poogey debug` > mats line shows which
   link calls exist). Send recipes sends one whisper; recipes that don't
   fit in it are named in chat so you can send them from the Recipe sender.
-- Mats costs in the Recipe sender need the Crafter's Journal or Auctionator
-  addon and an auction house scan, and your Enchanting window opened once.
-  They don't count mats you or the buyer already have. Crafter's Journal has
-  no official way for other addons to read its prices, so an update of it can
-  make them go missing (then Auctionator's are used; `/poogey debug` > mats
-  line says what was found).
+- A recipe you Shift-click into the game's own chat box doesn't get its mats
+  cost added; the addon stays out of that box because touching it can break it in dungeons.
+- Mats costs in the Recipe sender need the Auctionator addon and an auction
+  house scan, and your Enchanting window opened once. They don't count mats
+  you or the buyer already have. Auctionator keeps only the cheapest price of each item, so
+  needing many of one mat can cost a bit more than shown.
 - Number search in the Recipe sender reads each recipe's effect text from your
   Enchanting window, or from its saved recipe link when the window gives
   none (the first search of a session does that). Common enchants

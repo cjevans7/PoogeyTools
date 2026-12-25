@@ -2722,7 +2722,9 @@ end
 -- Shift-clicked links go in the reply box while it has your keys.
 if ns.OnInsertLink then
     ns.OnInsertLink(function(text)
-        if win and win:IsShown() and win.edit:HasFocus() then win.edit:Insert(text) end
+        if win and win:IsShown() and win.edit:HasFocus() then
+            ns.InsertChatLink(win.edit, text)   -- a recipe brings its mats cost
+        end
     end)
 end
 

@@ -22,7 +22,8 @@
 --     clears the "sent" marks, so a half-sent stack can go to the next
 --     buyer (a fully sent basket has already emptied itself).
 --   * Shows what each recipe's mats cost to buy, and the whole basket's
---     (ns.EnchantCost, TradeMats.lua). Only you see that: it's never sent.
+--     (ns.EnchantCost, TradeMats.lua). The price goes in the message too,
+--     unless that's switched off in Settings > Your messages.
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -65,22 +66,17 @@ local function Has(r)
     for _, it in ipairs(items) do if it.r == r then return it end end
 end
 
--- Mats prices. Short, to fit a basket row: "34g", "3g 40s", "40s", "35c".
+-- Mats prices, short to fit a basket row, with coloured coins.
+local COIN = { g = "|cffffd700g|r", s = "|cffc7c7cfs|r", c = "|cffeda55fc|r" }
 local function Coins(c)
-    local G, S = "|cffffd700g|r", "|cffc7c7cfs|r"
-    if c < 100 then return math.max(1, math.floor(c + 0.5)) .. "|cffeda55fc|r" end
-    if c >= 100000 then return math.floor(c / 10000 + 0.5) .. G end
-    local s = math.floor(c / 100 + 0.5)
-    local g = math.floor(s / 100)
-    s = s % 100
-    if g == 0 then return s .. S end
-    return g .. G .. (s > 0 and (" " .. s .. S) or "")
+    return (ns.ShortMoney(c):gsub("[gsc]", COIN))
 end
 
--- A cost as shown: "+" when some of it has no price; nil when none has.
+-- A cost as shown: "+" when it could be more (a mat has no price, or is
+-- far cheaper than usual right now); nil when none has.
 local function CostText(cost)
     if not cost or cost.total <= 0 then return nil end
-    return Coins(cost.total) .. ((cost.missing > 0 or cost.unknown > 0) and "+" or "")
+    return Coins(cost.total) .. ((cost.missing > 0 or cost.unknown > 0 or cost.atLeast) and "+" or "")
 end
 
 local function CostOf(recipes)
@@ -104,19 +100,23 @@ local function CostLines(cost)
         t = t .. "\n  " .. l.n .. "x " .. l.name .. "  "
             .. (l.cost and Coins(l.cost) or "|cffff9933no price|r")
             .. (l.from == "vendor" and " |cff999999(vendor)|r" or "")
-            .. (l.from == "auc" and " |cff999999(Auctionator)|r" or "")
             .. (l.listed and (" |cffff9933(only " .. l.listed .. " for sale)|r") or "")
     end
     if cost.unknown > 0 then
         t = t .. "\n|cffff9933" .. cost.unknown .. " more with mats not known yet: open your Enchanting window once.|r"
     end
-    if cost.journal then
-        t = t .. "\n" .. (cost.stale and "|cffff9933" or "|cff999999") .. "Prices: Crafter's Journal scan"
-            .. (cost.age and (", " .. ns.TimeAgo(time() - cost.age)) or "") .. (cost.stale and " (old: scan again)" or "") .. "|r"
+    if cost.auc then
+        local old = cost.days and cost.days > ns.COST_MAX_DAYS
+        t = t .. "\n" .. (old and "|cffff9933" or "|cff999999") .. "Prices: Auctionator, "
+            .. (not cost.days and "your last scan" or cost.days < 1 and "scanned today"
+                or ("scanned " .. math.floor(cost.days) .. (cost.days < 2 and " day ago" or " days ago")))
+            .. (old and " (old: scan again)" or "") .. "|r"
     end
-    if cost.auc then t = t .. "\n|cff999999Prices: Auctionator's last scan.|r" end
+    if cost.atLeast then
+        t = t .. "\n|cffff9933One of these is far cheaper than usual right now: more than one will likely cost more.|r"
+    end
     if cost.total <= 0 then
-        t = t .. "\n|cff999999Prices need an auction house scan with Crafter's Journal or Auctionator.|r"
+        t = t .. "\n|cff999999Prices need the Auctionator addon and an auction house scan.|r"
     end
     return t .. "\n|cff999999Doesn't count mats in your bags or theirs.|r"
 end
@@ -249,8 +249,8 @@ local function Send()
         SetStatus("Nothing left to send.", 0.8, 0.8, 0.8)
         return
     end
-    local msg, sent
-    if ns.EnchantRecipeMessage then msg, sent = ns.EnchantRecipeMessage(names) end
+    local msg, sent, noPrice, _
+    if ns.EnchantRecipeMessage then msg, sent, _, noPrice = ns.EnchantRecipeMessage(names) end
     if not msg then
         local labels = {}
         for _, r in ipairs(names) do labels[#labels + 1] = Label(r) end
@@ -308,6 +308,7 @@ local function Send()
         target, plain, saidLines, missingAsks = nil, "", {}, {}
         text = text .. " Basket and To: cleared."
     end
+    if noPrice then text = text .. " Not every price went along: " .. noPrice .. "." end
     if #learned > 0 then text = text .. "\nLearned " .. table.concat(learned, ", ") .. "." end
     SetStatus(text, 0.25, 1, 0.25)
     Draw()
@@ -876,8 +877,12 @@ local function Build()
         if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
         local how = target == PARTY_T and "Say the recipes in the basket in party chat (raid chat in a raid) right now: one line per click, "
             or ("Whisper " .. target .. " the recipes in the basket right now: one whisper per click, ")
-        return how
+        local t = how
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
+        local msg, _, _, noPrice = ns.EnchantRecipeMessage(Unsent())
+        if msg then t = t .. "\n\n|cffffd100They'll read:|r " .. Visible(msg) end
+        if msg and noPrice then t = t .. "\n|cffff9933Not every price goes along: " .. noPrice .. ".|r" end
+        return t
     end)
     f.send = send
 
@@ -997,7 +1002,9 @@ end
 function ns.RecipeSenderRefresh()
     if f and f:IsShown() and not picking then Draw() end
 end
-ns.On("AUCTION_HOUSE_CLOSED", ns.RecipeSenderRefresh)   -- maybe after a scan
+-- After a scan: Auctionator says so, or else once you leave the auction house.
+ns.On("PLAYER_LOGIN", function() if ns.OnAHPrices then ns.OnAHPrices(ns.Safe(ns.RecipeSenderRefresh)) end end)
+ns.On("AUCTION_HOUSE_CLOSED", ns.RecipeSenderRefresh)
 
 -- Shift-clicking a recipe in your Enchanting book while the search box has
 -- the cursor adds it (QuickChat.lua tells us about the click).

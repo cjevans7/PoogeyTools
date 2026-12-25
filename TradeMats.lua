@@ -170,7 +170,66 @@ end
 --   msg      the text to send, or nil when nothing could be put in it
 --   sent     recipe names that went in
 --   left     recipe names that didn't fit, or have neither link nor mats
+--   noPrice  why a price didn't go in, for you to read (nil: they all did,
+--            or prices are switched off in Settings)
+-- What each one's mats cost at the auction house goes behind it when
+-- there's room ("[link] (mats ~34g on AH)"), else one price for all of
+-- them. A link is never left out to make room for a price.
 local MAX_MSG = 255
+
+-- Prices go in messages unless switched off (Settings > Your messages).
+local function SayCosts()
+    local s = ns.TradeSettings and ns.TradeSettings()
+    return type(s) ~= "table" or s.sendCost ~= false
+end
+
+local function SlotOf(name) return name:match("^Enchant (.-) %- ") or name end
+
+-- The recipes' texts (`pieces`, for the recipe names `sent`) as one
+-- message with prices, in the fullest wording that fits, and why any price
+-- is missing.
+local function WithCosts(pieces, sent)
+    local bare = table.concat(pieces, " / ")
+    if not SayCosts() then return bare end
+    local costs, why, all = {}, nil, true
+    for i, name in ipairs(sent) do
+        local text, reason, ah = ns.EnchantCostSay({ name })
+        if text then
+            costs[i] = { " (mats ~" .. text .. (ah and " on AH)" or ")"), " (mats ~" .. text .. ")" }
+        else
+            all = false
+            why = why or reason
+        end
+    end
+    for form = 1, 2 do
+        local out = {}
+        for i, piece in ipairs(pieces) do out[i] = piece .. (costs[i] and costs[i][form] or "") end
+        local msg = table.concat(out, " / ")
+        if #msg <= MAX_MSG then return msg, why end
+    end
+    -- One price for all of them, shared mats bought together. Not when two
+    -- are for the same slot: they'll want one or the other, not both.
+    if all and #sent > 1 then
+        local slots, clash = {}, false
+        for _, name in ipairs(sent) do
+            if slots[SlotOf(name)] then clash = true end
+            slots[SlotOf(name)] = true
+        end
+        local text = not clash and ns.EnchantCostSay(sent)
+        local msg = text and (bare .. " (mats ~" .. text .. " for " .. (#sent == 2 and "both" or ("all " .. #sent)) .. ")")
+        if msg and #msg <= MAX_MSG then return msg end
+    end
+    -- As many of the prices as fit, each behind its own recipe.
+    local out, len = {}, #bare
+    for i, piece in ipairs(pieces) do
+        local add = costs[i] and costs[i][2] or ""
+        if len + #add > MAX_MSG then add = "" end
+        len = len + #add
+        out[i] = piece .. add
+    end
+    return table.concat(out, " / "), why or "no room left in the message"
+end
+
 function ns.EnchantRecipeMessage(names)
     local pieces, sent, left = {}, {}, {}
     local len = 0
@@ -188,7 +247,48 @@ function ns.EnchantRecipeMessage(names)
         end
     end
     if #pieces == 0 then return nil, sent, left end
-    return table.concat(pieces, " / "), sent, left
+    local msg, noPrice = WithCosts(pieces, sent)
+    return msg, sent, left, noPrice
+end
+
+-- Puts a link you Shift-clicked into one of the addon's own reply boxes. A
+-- recipe brings its mats cost, which you can still change before you send.
+-- Anything else (items, a "Formula: ..." scroll, a recipe without a price)
+-- goes in as it is. When a link no longer fits, the prices in the box make
+-- room for it.
+local function LinkCost(text)
+    if not SayCosts() or not text:find("|H", 1, true) or text:find("|Hitem:", 1, true) then return "" end
+    local name = text:match("%[(.-)%]")
+    name = name and name:gsub("^Enchanting: ", "")
+    if not MatsFor(name) then return "" end
+    local cost, _, ah = ns.EnchantCostSay({ name })
+    return cost and (" (mats ~" .. cost .. (ah and " on AH)" or ")")) or ""
+end
+function ns.InsertChatLink(edit, text)
+    local now = edit:GetText() or ""
+    local add = ns.db and LinkCost(text) or ""
+    if #now + #text + #add > MAX_MSG then add = "" end
+    if #now + #text > MAX_MSG then
+        local bare = now:gsub(" %(mats ~[^%)]*%)", "")
+        if bare ~= now and #bare + #text <= MAX_MSG then edit:SetText(bare) end
+    end
+    edit:Insert(text .. add)
+end
+
+-- " Mats cost: Crusader ~34g, Agility ~3g 40s" for behind your Enchanting
+-- link: the recipes in `names` that have a price, as many as fit in `room`
+-- bytes. "" when none do.
+function ns.EnchantCostList(names, room)
+    local out = ""
+    if not SayCosts() then return out end
+    for _, name in ipairs(names) do
+        local cost = ns.EnchantCostSay({ name })
+        if cost then
+            local add = (out == "" and " Mats cost: " or ", ") .. (ns.EnchantLabel and ns.EnchantLabel(name) or name) .. " ~" .. cost
+            if #out + #add <= room then out = out .. add end
+        end
+    end
+    return out
 end
 
 -- Recipes with a saved link but no effect text (this client's window gave
@@ -1407,56 +1507,74 @@ function ns.EnchantReagents(recipe)
 end
 
 ---------------------------------------------------------------------------
--- What an enchant's mats cost to buy (the Recipe sender shows it, to you
--- only). Prices come from the Crafter's Journal addon's last auction house
--- scan, else Auctionator's. Crafter's Journal has no official way to ask,
--- so this reads its internals: everything is checked and pcall'd, and if
--- it changes the price just falls back or goes missing.
+-- What an enchant's mats cost to buy: the Recipe sender shows it, and it
+-- goes along when you send someone a recipe. Prices are Auctionator's, from
+-- your last auction house scan (ns.AHPrice, ns.AHHistory in Disenchant.lua),
+-- or a vendor's for the few mats one sells for less.
 ---------------------------------------------------------------------------
 do
+    -- What a vendor asks for one, in copper, on this client.
+    local VENDOR = {
+        [10938] = 800,      -- Lesser Magic Essence
+        [10940] = 800,      -- Strange Dust
+        [247786] = 10,      -- Mote of Magic
+    }
+    -- Below this share of its usual price on earlier days, today's cheapest
+    -- one is likely a lone bargain: the rest will cost more.
+    local BARGAIN = 0.7
+    local MAX_DAYS = 3      -- an auction price older than this isn't told to anyone
+    ns.COST_MAX_DAYS = MAX_DAYS
+
     local function Price(v)
         v = not api.IsSecret(v) and tonumber(v) or nil
         if v and v > 0 and v < math.huge then return v end
         return nil
     end
 
-    -- Its scan for your auction house. Looked up once per frame: a redraw
-    -- prices up to 16 recipes.
-    local seenAt, journal, scan, age, stale
-    local function Journal()
-        if seenAt == GetTime() then return end
-        seenAt = GetTime()
-        journal, scan, age, stale = _G["CraftersJournal"], nil, nil, nil
-        if type(journal) ~= "table" then journal = nil; return end
-        if type(journal.ScanFreshness) ~= "function" then return end
-        local ok, s, a, old = pcall(journal.ScanFreshness, journal)
-        if ok and type(s) == "table" and type(s.items) == "table" then
-            scan, age, stale = s, tonumber(a), old == true
+    -- An item at the auction house: { each, days = how many days old the
+    -- price is or nil, listed = how many were for sale or nil, bargain }, or
+    -- false. Kept for the current frame: a redraw asks for the same mats
+    -- many times.
+    local seen, seenAt = {}, nil
+    local function Auction(id)
+        if seenAt ~= GetTime() then wipe(seen); seenAt = GetTime() end
+        if seen[id] ~= nil then return seen[id] end
+        local each = ns.AHPrice and Price(ns.AHPrice(nil, id))
+        seen[id] = false
+        if not each then return false end
+        local a = { each = each }
+        local rows, days
+        if ns.AHHistory then rows, days = ns.AHHistory(id) end
+        a.days = days
+        local v1 = type(_G["Auctionator"]) == "table" and type(_G["Auctionator"].API) == "table" and _G["Auctionator"].API.v1
+        if type(v1) == "table" and type(v1.GetAuctionAgeByItemID) == "function" then
+            local ok, d = pcall(v1.GetAuctionAgeByItemID, "PoogeyTools", id)
+            if ok and tonumber(d) then a.days = tonumber(d) end
         end
+        if rows then
+            a.listed = rows[1].n
+            local before = {}
+            for i = 2, #rows do before[#before + 1] = rows[i].low end
+            table.sort(before)
+            local usual = before[math.floor(#before / 2) + 1]
+            a.bargain = usual ~= nil and each < usual * BARGAIN
+        end
+        seen[id] = a
+        return a
     end
 
-    -- Copper for n of an item, where from ("vendor", "journal", "auc"), and
-    -- how many are for sale when that's fewer than n.
+    -- Copper for n of an item, where from ("vendor" or "auc"), how many are
+    -- for sale when that's fewer than n, the price's age in days, and true
+    -- when buying n will likely cost more.
     local function BuyCost(id, n)
-        Journal()
-        local calc = journal and journal.Calc
-        if type(calc) == "table" and type(calc.AutoCost) == "function" then
-            -- The cheaper of a vendor and the auction house, climbing from
-            -- the cheapest listing up.
-            local ok, cost, from = pcall(calc.AutoCost, id, n, scan, 0)
-            cost = ok and Price(cost)
-            if cost and from == "vendor" then return cost, "vendor" end
-            if cost then
-                local e = scan and scan.items[id]
-                local listed = type(e) == "table" and Price(e.quantity)
-                return cost, "journal", listed and listed < n and listed or nil
-            end
+        local a, vendor = Auction(id), VENDOR[id]
+        -- The vendor also when the auction price is shaky: that one always holds.
+        if vendor and (not a or vendor <= a.each or not a.days or a.days > MAX_DAYS
+                or (a.listed and a.listed < n) or (n > 1 and a.bargain)) then
+            return vendor * n, "vendor"
         end
-        local each = scan and type(scan.items[id]) == "table" and Price(scan.items[id].minUnit)
-        if each then return each * n, "journal" end
-        each = ns.AHPrice and Price(ns.AHPrice(nil, id))
-        if each then return each * n, "auc" end
-        return nil
+        if not a then return nil end
+        return a.each * n, "auc", a.listed and a.listed < n and a.listed or nil, a.days, n > 1 and a.bargain or nil
     end
 
     -- A mat saved without its item id: the same mat in another recipe has it.
@@ -1474,8 +1592,9 @@ do
     -- For a list of recipes, one cast each, with shared mats bought
     -- together: { total = copper (0 when nothing has a price), missing =
     -- mats without a price, unknown = recipes whose mats aren't saved,
-    -- lines = { { name, n, cost, from, listed } }, journal/auc = true when
-    -- a price came from there, age (seconds) and stale of the journal's scan }.
+    -- lines = { { name, n, cost, from, listed, days, atLeast } }, auc = true when an
+    -- auction price is in it, days = age of the oldest one (nil: unknown),
+    -- atLeast = true when it will likely cost more }.
     function ns.EnchantCost(recipes)
         local out = { total = 0, missing = 0, unknown = 0, lines = {} }
         if not ns.db then return out end
@@ -1498,25 +1617,58 @@ do
             end
         end
         for _, line in ipairs(out.lines) do
-            if line.id then line.cost, line.from, line.listed = BuyCost(line.id, line.n) end
+            if line.id then line.cost, line.from, line.listed, line.days, line.atLeast = BuyCost(line.id, line.n) end
             if line.cost then
                 out.total = out.total + line.cost
-                if line.from ~= "vendor" then out[line.from] = true end
+                if line.from == "auc" then
+                    out.auc = true
+                    if line.days and line.days > (out.days or -1) then out.days = line.days end
+                end
+                out.atLeast = out.atLeast or line.atLeast
             else
                 out.missing = out.missing + 1
             end
         end
-        if out.journal then out.age, out.stale = age, stale end
         return out
+    end
+
+    -- A cost in plain text, short: "34g", "3g 40s", "40s", "35c".
+    function ns.ShortMoney(c)
+        if c < 100 then return math.max(1, math.floor(c + 0.5)) .. "c" end
+        if c >= 100000 then return math.floor(c / 10000 + 0.5) .. "g" end
+        local s = math.floor(c / 100 + 0.5)
+        local g = math.floor(s / 100)
+        s = s % 100
+        if g == 0 then return s .. "s" end
+        return g .. "g" .. (s > 0 and (" " .. s .. "s") or "")
+    end
+
+    -- The cost of these recipes' mats as told to someone else, and true as
+    -- the third value when auction prices are in it. Only a price that
+    -- holds up: nil and why when a mat has none, too few are for sale (it
+    -- would come out too low), or the scan is old. "34g+" when it could
+    -- cost more (today's cheapest one is far below its usual price).
+    function ns.EnchantCostSay(recipes)
+        local cost = ns.EnchantCost(recipes)
+        if cost.unknown > 0 or #cost.lines == 0 then
+            return nil, "mats not known yet, open your Enchanting window once"
+        end
+        for _, l in ipairs(cost.lines) do
+            if not l.cost then return nil, "no auction price for " .. l.name end
+            if l.listed then return nil, "only " .. l.listed .. " " .. l.name .. " for sale in your last scan" end
+            if l.from ~= "vendor" then
+                if not l.days then return nil, "can't tell how old the price of " .. l.name .. " is" end
+                if l.days > MAX_DAYS then
+                    return nil, "the price of " .. l.name .. " is " .. math.floor(l.days) .. " days old, scan the auction house"
+                end
+            end
+        end
+        return ns.ShortMoney(cost.total) .. (cost.atLeast and "+" or ""), nil, cost.auc or false
     end
 
     -- For /poogey debug.
     function ns.EnchantCostDebug()
-        Journal()
-        if not journal then return "Crafter's Journal: not loaded" end
-        local calc = journal.Calc
-        return "Crafter's Journal: " .. (scan and ("scan " .. math.floor((age or 0) / 60) .. " min old") or "no scan found")
-            .. ((type(calc) == "table" and type(calc.AutoCost) == "function") and "" or ", its calculator is missing")
+        return "mats prices: " .. (ns.HasAHPrices and ns.HasAHPrices() and "Auctionator found" or "Auctionator not loaded")
     end
 end
 

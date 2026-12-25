@@ -137,7 +137,8 @@ do
             if not ok then ns.ReportError("shift-click link: " .. tostring(err)) end
         end
         if not box or not box:IsShown() or not box.edit:HasFocus() then return end
-        box.edit:Insert(text)
+        -- A recipe brings its mats cost (TradeMats.lua, not in Poogey Raid).
+        if ns.InsertChatLink then ns.InsertChatLink(box.edit, text) else box.edit:Insert(text) end
     end)
     -- Even when the global is the same function, each name gets its own
     -- hook (callers of either name are caught, and neither fires twice).

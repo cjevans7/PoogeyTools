@@ -395,6 +395,10 @@ local function Build(parent)
     Check("Thanks and Poor also post the shout-out (if they're still in your group)",
         function() return S().shoutOnThanks ~= false end, function(v) S().shoutOnThanks = v end,
         "Only if none was posted for them in the last 15 minutes, and only when the trade list saw an enchant you gave them.")
+    Check("Say what the mats cost when I send recipes",
+        function() return S().sendCost ~= false end, function(v) S().sendCost = v end,
+        "Adds \"(mats ~34g on AH)\" behind each recipe, from your last auction house scan (Auctionator). "
+            .. "Left out when a mat has no price, too few are for sale, or the scan is over 3 days old. Off: only you see the cost.")
 
     ------------------------------------------------------------------ breaks
     Page("breaks", "Breaks", "What your group and whisperers are told while you're away.")

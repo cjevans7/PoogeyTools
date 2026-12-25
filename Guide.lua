@@ -109,7 +109,7 @@ local SECTIONS = {
             "The *_* button by the X shrinks the window to a small bar that shows new whispers and posts. Click the bar to bring it back.",
             "Escape closes the window. While you're clocked in it shrinks to the bar instead; its X closes it.",
             "*Archive*: everyone you finished with, with their trades. Search by name, something they said, or an item. A new whisper brings them back.",
-            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. Pick *Party* on the left to send to your group. It shows you what the mats cost (from your Crafter's Journal or Auctionator scan).",
+            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. Pick *Party* on the left to send to your group. The mats cost from your last auction scan goes along (switch it off in *Settings* > Your messages).",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
             "*Group* tab: *Heads-up* tells a group of 4+ to get mats ready, *Book* posts your Enchanting link, *Leave* asks first.",
             "Turning history off in *Settings* > Windows stops saving account-wide and clears this character's chats. Check *Raid crew* separately.",
