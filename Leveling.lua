@@ -87,6 +87,7 @@ end
 -- What the route needs to know, so it can be worked out without the game:
 --   each(item id)   copper for one, or nil     known(recipe)  true/false
 --   learn(recipe)   copper to learn it and extra copper for the bother, or nil: can't
+--   skipped(recipe) true when you said you can't get it (optional)
 --   craft           nil, or the saved { [item id] = true } to stick to
 local function Costing(prof, level, env)
     local book = Book(prof)
@@ -103,7 +104,7 @@ local function Costing(prof, level, env)
         local cost, by = env.each(id), nil
         for _, r in ipairs(book.makes[id] or {}) do
             local wanted = env.craft == nil or env.craft[id]
-            if wanted and r.learn <= level and (env.known(r) or r.src == "T" or r.src == "A") then
+            if wanted and r.learn <= level and not (env.skipped and env.skipped(r)) and (env.known(r) or r.src == "T" or r.src == "A") then
                 local c = C.Craft(r)
                 if c and (not cost or c / r.n < cost or (env.craft and not by)) then cost, by = c / r.n, r end
             end
@@ -149,15 +150,17 @@ local function Costing(prof, level, env)
     return C
 end
 
-local function FindRoute(prof, from, env)
+-- `now`: your real skill, when the route starts later than that.
+local function FindRoute(prof, from, env, now)
     local usable = {}
     -- Priced as you'd craft it: at the skill you have, or learn it at.
     for _, r in ipairs(Book(prof).list) do
         local known = env.known(r)
         local fee, bother = 0, 0
         if not known then fee, bother = env.learn(r) end
+        if env.skipped and env.skipped(r) then fee = nil end
         if fee and r.grey > from then
-            local C = env.costing(math.max(from, r.learn))
+            local C = env.costing(math.max(now or from, r.learn))
             local cost = C.Craft(r)
             if cost then
                 local subs = C.Subs(r, 1, {})
@@ -340,8 +343,39 @@ local function LearnCost(r)
     return nil
 end
 
-local function Env(prof, craft)
+-- Recipes you said you can't get, per character and profession:
+-- c.levelSkip = { [skill line] = { [recipe spell id] = true } }.
+local function Skips(prof, create)
+    local c = ns.CurrentChar()
+    if type(c.levelSkip) ~= "table" then
+        if not create then return nil end
+        c.levelSkip = {}
+    end
+    local t = c.levelSkip[prof]
+    if type(t) ~= "table" then
+        if not create then return nil end
+        t = {}
+        c.levelSkip[prof] = t
+    end
+    return t
+end
+
+-- The ones that still count: learning a recipe after all brings it back.
+local function SkippedList(prof)
+    local t, out = Skips(prof), {}
+    if t then
+        for _, r in ipairs(Book(prof).list) do
+            if t[r.id] and not Known(r) then out[#out + 1] = r end
+        end
+    end
+    return out
+end
+
+-- `has`: the character has this profession, so its skipped recipes count.
+local function Env(prof, craft, has)
     local env = { each = Each, known = Known, learn = LearnCost, craft = craft }
+    local skips = has and Skips(prof) or nil
+    function env.skipped(r) return skips ~= nil and skips[r.id] == true and not Known(r) end
     local made, levels = {}, {}
     -- One price list per skill at which a mat's own recipe can be learned.
     function env.costing(level)
@@ -389,11 +423,46 @@ end
 -- says): only to look at, never saved, so they can't replace a real one.
 local looking = {}
 
-local function NewRoute(prof, skill, has)
-    local t = FindRoute(prof, skill, Env(prof))
+local function NewRoute(prof, skill, has, now)
+    local t = FindRoute(prof, skill, Env(prof, nil, has), now)
     t.at = time()
     if has then Routes(true)[prof] = t else looking[prof] = t end
     return t
+end
+
+-- Leaves a recipe out and works out the rest again from the first step that
+-- used it. The steps before it stay, so mats bought for them stay useful.
+local function SkipRecipe(prof, skill, r)
+    local old = SavedRoute(prof, skill)
+    -- A step's mats in copper, and the recipes that make some of them.
+    local function Price(env, st)
+        local b = Book(prof).byID[st.id]
+        if not b then return nil end
+        local C = env.costing(math.max(skill, b.learn))
+        return C.Craft(b), C.Subs(b, 1, {})
+    end
+    local steps, before = old and old.steps or {}, {}
+    local env = Env(prof, old and old.craft, true)
+    for i, st in ipairs(steps) do before[i] = Price(env, st) end
+    Skips(prof, true)[r.id] = true
+    knownVer = knownVer + 1
+    env = Env(prof, old and old.craft, true)
+    local keep, craft, at = {}, {}, skill
+    for i, st in ipairs(steps) do
+        local cost, subs = Price(env, st)
+        -- Steps you've passed stay as they are. One ahead goes when it's this
+        -- recipe, or when only this recipe could make one of its mats.
+        if st.to > skill and (st.id == r.id or (before[i] and not cost)) then break end
+        keep[#keep + 1] = st
+        for by in pairs(st.to > skill and subs or {}) do craft[by.out] = true end
+        at = math.max(at, st.to)
+    end
+    if at >= MAX_SKILL then return end
+    local t = NewRoute(prof, at, true, skill)
+    t.from = old and old.from or at
+    if #keep > 0 and t.steps[1] and t.steps[1].id == keep[#keep].id then keep[#keep] = nil end   -- one line, not two
+    for i = #keep, 1, -1 do table.insert(t.steps, 1, keep[i]) end
+    for id in pairs(craft) do t.craft[id] = true end
 end
 
 local function ProfName(prof) return api.SpellName(PROF_SPELL[prof]) or PROF_NAME[prof] end
@@ -541,9 +610,19 @@ local function StepEnter(self)
         GameTooltip:Show()
         return
     end
+    if e.skipped then
+        GameTooltip:AddLine("Skipped recipes", 1, 0.82, 0)
+        for _, r in ipairs(e.skipped) do GameTooltip:AddLine(api.SpellName(r.id) or "?", 1, 1, 1) end
+        GameTooltip:AddLine("Click to choose one to use again. That works out a new route from your skill now. A recipe you learn counts again by itself.", 0.5, 0.5, 0.5, true)
+        GameTooltip:Show()
+        return
+    end
     if not e.r then
         GameTooltip:AddLine("Nothing with a price", 1, 0.82, 0)
         GameTooltip:AddLine("No recipe you can get has a price for all its mats here. Do a full Auctionator scan at the auction house, then press New route.", 1, 1, 1, true)
+        if data.skips and #data.skips > 0 then
+            GameTooltip:AddLine("You skipped some recipes. Bringing one back (last line of this list) may fill it.", 1, 1, 1, true)
+        end
         GameTooltip:Show()
         return
     end
@@ -626,6 +705,52 @@ local function Place(fs, row, x, w, text, right)
     fs:SetText(text)
 end
 
+local function Rerouted()
+    drawnSig = nil
+    GameTooltip:Hide()
+    ns.RefreshUI()
+end
+
+-- The X on a step you'd still have to learn, and the click on the
+-- "Skipped" line at the end.
+local lastSkip = 0
+local function StepButtons(row)
+    local x = CreateFrame("Button", nil, row, "UIPanelCloseButton")
+    x:SetSize(ROW_H, ROW_H)
+    x:SetPoint("RIGHT", 0, 0)
+    x:SetScript("OnClick", ns.Safe(function()
+        local e = row.data
+        -- The list moves under the mouse: a double click must not skip two.
+        if not e or not e.r or not data.known or GetTime() - lastSkip < 0.6 then return end
+        lastSkip = GetTime()
+        SkipRecipe(data.prof, data.skill, e.r)
+        Rerouted()
+    end))
+    Tip(x, function()
+        local e = row.data
+        if not e or not e.r then return nil end
+        return { "Skip this recipe", "Can't get " .. (api.SpellName(e.r.id) or "it") .. "? This leaves it out and works out the rest of the route without it.",
+            "Steps before it stay the same. To bring it back, click Skipped at the end of the list." }
+    end)
+    ns.Skin.Close(x)
+    row.x = x
+    row:SetScript("OnClick", ns.Safe(function(self)
+        local e = self.data
+        if not e or not e.skipped then return end
+        local prof, choices = data.prof, {}
+        if #e.skipped > 1 then choices[1] = { "All of them", 0 } end
+        for _, r in ipairs(e.skipped) do choices[#choices + 1] = { api.SpellName(r.id) or "?", r.id } end
+        ns.Skin.Choose(self, choices, function(id)
+            local t = Skips(prof)
+            if not t or data.prof ~= prof or not data.known then return end
+            if id == 0 then wipe(t) else t[id] = nil end
+            knownVer = knownVer + 1
+            if data.skill < MAX_SKILL then NewRoute(prof, data.skill, true) end
+            Rerouted()
+        end)
+    end))
+end
+
 -- Writes what's left to buy to an Auctionator shopping list (click only).
 local function SendList()
     local a = _G["Auctionator"]
@@ -701,7 +826,7 @@ local function Build(parent)
     panel.pick:SetPoint("TOPLEFT", 4, -4)
     ns.Skin.ChoiceButton(panel.pick)
 
-    panel.fresh = Button(90, "New route", { "New route", "Works out the cheapest route again from your skill now, with your latest auction prices and the recipes you know.",
+    panel.fresh = Button(90, "New route", { "New route", "Works out the cheapest route again from your skill now, with your latest auction prices and the recipes you know. Recipes you skipped stay out.",
         "Your route never changes by itself, so mats you bought for it stay useful." }, function()
         if data.prof and data.skill < MAX_SKILL then
             NewRoute(data.prof, data.skill, data.known)
@@ -767,13 +892,13 @@ local function Update(prof, skill, cap)
         data.steps, data.total, data.better = {}, 0, nil
     else
         route = route or NewRoute(prof, skill, data.known)
-        env = Env(prof, route.craft)
+        env = Env(prof, route.craft, data.known)
         data.steps, data.total = Walk(prof, route, skill, env)
         -- Would a new route be clearly cheaper? Only asked again when
         -- something it depends on has changed.
         local key = table.concat({ prof, skill, priceVer, knownVer }, "|")
         if key ~= freshKey then
-            local free = Env(prof)
+            local free = Env(prof, nil, data.known)
             local _, sum = Walk(prof, FindRoute(prof, skill, free), skill, free)
             freshKey, freshTotal = key, sum
         end
@@ -781,9 +906,10 @@ local function Update(prof, skill, cap)
         data.better = (data.total > total * 1.1 and data.total - total > 5000) and (data.total - total) or nil
     end
     data.C = env and function(r) return env.costing(math.max(skill, r.learn)) end or nil
-    data.gap, data.days = false, nil
+    data.gap, data.noRecipe, data.days = false, false, nil
     for _, e in ipairs(data.steps) do
         if not e.r or not e.cost then data.gap = true end
+        if not e.r then data.noRecipe = true end
         for _, m in ipairs(e.r and e.r.mats or {}) do
             local _, from, days = Each(m[1])
             if from == "auc" and days and days > (data.days or -1) then data.days = days end
@@ -799,6 +925,8 @@ local function Update(prof, skill, cap)
         end
         data.rows[#data.rows + 1] = e
     end
+    data.skips = data.known and SkippedList(prof) or {}
+    if #data.skips > 0 and skill < MAX_SKILL then data.rows[#data.rows + 1] = { skipped = data.skips } end
     local list = data.steps
     if not ns.db.settings.levelAll then list = { data.steps[1] } end
     data.shop, data.shopTotal = {}, 0
@@ -811,6 +939,7 @@ local function Hint(skills)
     if not data.known then return "This character doesn't have " .. data.name .. ". This is the route from 1." end
     if data.skill >= MAX_SKILL then return "" end
     if data.better then return "|cff40ff40A new route would be about " .. Money(data.better) .. " cheaper with today's prices.|r Press New route to switch." end
+    if data.noRecipe and #data.skips > 0 then return "|cffff8040Part of the route has no recipe. Bring back a skipped one, or scan the auction house and press New route.|r" end
     if data.gap then return "|cffff8040Some mats have no price. Do a full Auctionator scan at the auction house, then press New route.|r" end
     if data.days and data.days >= 3 then return "|cffff8040Some prices are " .. data.days .. " days old. Scan the auction house, then press New route.|r" end
     local e = ns.InvOf and ns.InvOf(ns.CharKey())
@@ -838,7 +967,7 @@ function ns.RefreshLevelingPanel()
     if ready then
         Update(prof, skill, cap)
     else
-        data.steps, data.rows, data.shop, data.total, data.shopTotal, data.better, data.gap = {}, {}, {}, 0, 0, nil, false
+        data.steps, data.rows, data.shop, data.total, data.shopTotal, data.better, data.gap, data.skips = {}, {}, {}, 0, 0, nil, false, {}
     end
 
     panel.pick:SetText(data.name)
@@ -869,13 +998,19 @@ function ns.RefreshLevelingPanel()
     for i, e in ipairs(data.rows) do
         local row = panel.steps[i] or MakeRow(panel.leftList, panel.steps, i, 5, StepEnter)
         row.data = e
+        if not row.x then StepButtons(row) end
+        row.x:SetShown(e.r ~= nil and data.known and LearnText(e.r) ~= nil)
         row.now:SetShown(e == data.steps[1])
         local c = row.cells
-        local nameW = w - 66 - 44 - 62 - 66 - 8
+        local costX = w - 70 - ROW_H   -- room for the X on every row, so prices line up
+        local nameW = costX - 66 - 44 - 62 - 4
         if e.rank then
             Place(c[1], row, 4, 62, "|cffffd100" .. e.rank[1] .. "|r")
             Place(c[2], row, 66, w - 70, "|cffffd100Train " .. e.rank[2] .. " before you get here|r")
             for n = 3, 5 do c[n]:SetText("") end
+        elseif e.skipped then
+            Place(c[1], row, 4, w - 8, "|cff888888Skipped: " .. #e.skipped .. (#e.skipped == 1 and " recipe" or " recipes") .. ". Click to bring back.|r")
+            for n = 2, 5 do c[n]:SetText("") end
         elseif not e.r then
             Place(c[1], row, 4, 62, e.from .. " - " .. e.to)
             Place(c[2], row, 66, w - 70, "|cffff8040No recipe with a price|r")
@@ -886,7 +1021,7 @@ function ns.RefreshLevelingPanel()
             Place(c[2], row, 66, nameW, api.SpellName(e.r.id) or "?")
             Place(c[3], row, 66 + nameW, 44, "x" .. e.crafts, true)
             Place(c[4], row, 66 + nameW + 50, 60, MissingRod(e.r) and "|cffff8040Rod|r" or tag or "")
-            Place(c[5], row, w - 70, 66, e.cost and Money(e.cost) or "?", true)
+            Place(c[5], row, costX, 66, e.cost and Money(e.cost) or "?", true)
         end
         row:Show()
     end

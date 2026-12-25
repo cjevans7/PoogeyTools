@@ -70,6 +70,12 @@ characters in, or straight away from your other account once linked.
     house) or **Vendor**. **Rod** means you're missing the Enchanting rod it
     needs. Gold lines say when to train the next rank. Hover a step for its
     mats, chance of a point and where to learn it.
+  - Can't get a recipe? The **X** at the end of its line skips it and works
+    out the rest of the route without it; the steps before it stay. Only
+    recipes you don't know yet have one. Skipped ones are remembered per
+    character, also for **New route**. The **Skipped** line at the end of
+    the list brings them back, and a recipe you learn after all counts
+    again by itself.
   - **Get** (right) is what you need for **Next step** or the **Whole
     route**: what to craft first (bolts, bars, when that's cheaper than
     buying them), what to buy and what you have in bags and bank.
