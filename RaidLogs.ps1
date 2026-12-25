@@ -409,6 +409,28 @@ function Get-Plain([Security.SecureString]$s) {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
 }
 
+# Keeps a key, encrypted for this Windows user. True when it looks like one.
+function Save-Key([string]$id, [Security.SecureString]$secret) {
+    if ($id -notmatch '^[A-Za-z0-9-]{16,100}$' -or $secret.Length -lt 16) {
+        Say ("That doesn't look right: the ID has {0} characters and the secret {1}. Both are long. Nothing was saved." -f $id.Length, $secret.Length) 'Yellow'
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath $State)) { [void](New-Item -ItemType Directory -Path $State -Force) }
+    $idSafe = ConvertFrom-SecureString (ConvertTo-SecureString $id -AsPlainText -Force)
+    [IO.File]::WriteAllText($keyFile, $idSafe + "`n" + (ConvertFrom-SecureString $secret), $utf8)
+    Say 'Saved, encrypted for your Windows user on this PC.' 'Green'
+    return $true
+}
+
+# The site shows the ID and the secret in one sentence. Pasted whole, both
+# are taken from it. $null when the text isn't that.
+function Read-Sentence([string]$text) {
+    if ($text -notmatch 'client ID is\s+([A-Za-z0-9-]{16,100}).*?client secret is\s+([A-Za-z0-9_-]{16,200})') { return $null }
+    $both = @{ Id = $Matches[1]; Secret = (ConvertTo-SecureString $Matches[2] -AsPlainText -Force) }
+    try { Clear-Host } catch { }     # it was typed in plain sight
+    return $both
+}
+
 # Asks for the key and keeps it, encrypted for this Windows user. True when
 # there's a new one.
 function Set-Key {
@@ -419,7 +441,7 @@ function Set-Key {
     Say '     Any name will do. If it wants a redirect URL, type http://localhost'
     Say '     Leave "Public Client" off.'
     Say '  2. It gives you a client ID and a client secret. Copy each one into this'
-    Say '     window (a right-click pastes).'
+    Say '     window (a right-click pastes), or paste the whole sentence at once.'
     Say "  3. On $profilePage opt in to the new API rate limits."
     Say '     Forever does not answer keys that have not.'
     Say 'Never paste the secret into a chat, also not to Claude.' 'Yellow'
@@ -433,16 +455,12 @@ function Set-Key {
         Say 'The key is deleted from this PC. You can also delete the client on that page.' 'Green'
         return $false
     }
+    $both = Read-Sentence $id
+    if ($both) { return (Save-Key $both.Id $both.Secret) }
     $secret = Read-Host 'Client secret (stays hidden)' -AsSecureString
-    if ($id -notmatch '^[A-Za-z0-9-]{16,100}$' -or $secret.Length -lt 16) {
-        Say ("That doesn't look right: the ID has {0} characters and the secret {1}. Both are long. Nothing was saved." -f $id.Length, $secret.Length) 'Yellow'
-        return $false
-    }
-    if (-not (Test-Path -LiteralPath $State)) { [void](New-Item -ItemType Directory -Path $State -Force) }
-    $idSafe = ConvertFrom-SecureString (ConvertTo-SecureString $id -AsPlainText -Force)
-    [IO.File]::WriteAllText($keyFile, $idSafe + "`n" + (ConvertFrom-SecureString $secret), $utf8)
-    Say 'Saved, encrypted for your Windows user on this PC.' 'Green'
-    return $true
+    $both = Read-Sentence (Get-Plain $secret)
+    if ($both) { return (Save-Key $both.Id $both.Secret) }
+    return (Save-Key $id $secret)
 }
 
 # "Basic ..." for the token request, or $null.
@@ -724,8 +742,9 @@ while ($true) {
     Say ''
     $has = Test-Path -LiteralPath $keyFile
     $answer = Read-Host ('Press Enter to close, or type K and Enter to ' + $(if ($has) { 'change or remove' } else { 'add' }) + ' your Warcraft Logs key')
-    if ($answer.Trim() -ne 'K') { break }
+    $both = Read-Sentence $answer
+    if (-not $both -and $answer.Trim() -ne 'K') { break }
     $run = $false
-    try { $run = Set-Key } catch { Say ('The key could not be saved: ' + $_.Exception.GetType().Name) 'Yellow' }
+    try { $run = if ($both) { Save-Key $both.Id $both.Secret } else { Set-Key } } catch { Say ('The key could not be saved: ' + $_.Exception.GetType().Name) 'Yellow' }
     Say ''
 }
