@@ -9,6 +9,9 @@
 --     spotted in it. Click a recipe to take it out; search (names or
 --     numbers, "+9 bracer") or Shift-click a recipe in your Enchanting book
 --     to add one.
+--   * Ctrl-click a recipe (a match or one in the basket) sends just that one
+--     right away. Mats + tip whispers your price line. Neither changes who
+--     it's for, your search or the basket.
 --   * Send whispers ONE message per click, packed with as many links as fit
 --     (255 characters); the button then says how many are left.
 --   * When you added a recipe by searching for words the buyer used ("+10
@@ -32,6 +35,7 @@ local W = 300                    -- wide; the height follows what it shows (Layo
 local PAD = 8
 local MAX_ITEMS = 10            -- recipes in the basket (2 columns x 5)
 local RESULT_ROWS, ROW_H = 6, 18
+local CLEAR_W, PRICE_W = 48, 78  -- the buttons beside the basket's header
 local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
@@ -237,6 +241,101 @@ local function Learn(it)
     if ns.RecipeAliasAdd(key, it.r) then return key end
 end
 
+-- Sends `msg` to who it's for: a whisper, or your group's chat (raid chat
+-- in a raid). True if it went out, else it says why on the status line.
+-- Only ever called from a click or Enter.
+local function Deliver(msg)
+    if target == PARTY_T then
+        if not ns.API.InGroup() then
+            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
+            return false
+        end
+        if not pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY") then
+            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
+            return false
+        end
+        return true
+    end
+    if ns.TradeWhisper and ns.TradeWhisper(msg, target) then return true end
+    SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
+    return false
+end
+
+-- Is it clear who it's for? Not while To: holds a name you haven't picked
+-- yet: that would go to the person before.
+local function HasTarget()
+    if picking and strtrim(f.to:GetText() or "") ~= ToText() then
+        SetStatus("Pick who it's for first: Enter in To: takes the top name.", 1, 0.44, 0.44)
+        return false
+    end
+    if target then return true end
+    SetStatus("Nothing sent: pick who it's for in To: first."
+        .. (lastTo and " (Send empties To: once everything went out.)" or ""), 1, 0.44, 0.44)
+    return false
+end
+
+local SendOne, SendPrice
+do
+local AGAIN = 3        -- seconds before the same thing goes to the same person again
+local ANY = 0.5        -- and between any two (a double-click that lands on another row)
+local sentAt, lastAny = {}, 0
+
+-- A double-click? Quiet when `what` itself just went to who it's for;
+-- otherwise the status line says it didn't go out.
+local function TooSoon(what, label)
+    local now, at = GetTime(), sentAt[target .. "|" .. what]
+    if at and now - at < AGAIN then return true end
+    if now - lastAny >= ANY then return false end
+    SetStatus("Too quick: " .. label .. " wasn't sent. Click it again.", 1, 0.6, 0.2)
+    return true
+end
+local function Mark(what)
+    lastAny = GetTime()
+    sentAt[target .. "|" .. what] = lastAny
+end
+
+-- Ctrl-click on a recipe: sends just that one now. Who it's for, the search,
+-- the list and the basket all stay as they are, for the next one.
+-- `query`: your search, when this was its only match (see Learn).
+function SendOne(r, query)
+    if not HasTarget() then return end
+    if TooSoon(r, Label(r)) then return end
+    local msg, noPrice, _
+    if ns.EnchantRecipeMessage then msg, _, _, noPrice = ns.EnchantRecipeMessage({ r }) end
+    if not msg then
+        SetStatus("Nothing saved for " .. Label(r) .. ": open your Enchanting window once.", 1, 0.44, 0.44)
+        return
+    end
+    if not Deliver(msg) then return end
+    Mark(r)
+    if target ~= PARTY_T and ns.LedgerRecipes then ns.LedgerRecipes(target, { Label(r) }) end
+    local text = "Sent " .. Label(r) .. " to " .. Short(target) .. "."
+    local it = Has(r)
+    if it and not it.sent then text = text .. " It's still in the basket." end
+    if noPrice then text = text .. " No mats price went along: " .. noPrice .. "." end
+    local key = query and Learn({ r = r, query = query })
+    if key then text = text .. "\nLearned \"" .. key .. "\" = " .. Label(r) .. "." end
+    SetStatus(text, 0.25, 1, 0.25)
+end
+
+-- The Mats + tip button: your price line, to who it's for. Changes nothing else.
+function SendPrice()
+    if not HasTarget() then return end
+    local msg = ns.TradePriceText and ns.TradePriceText() or ""
+    if msg == "" then
+        SetStatus("Your Mats + tip line is empty: write one in Settings > Your messages.", 1, 0.44, 0.44)
+        return
+    end
+    -- The same line may just have gone out from the button over the reply box.
+    if target ~= PARTY_T and ns.TradePriceSoon and ns.TradePriceSoon(target) then return end
+    if TooSoon("price", "your Mats + tip line") then return end
+    if not Deliver(msg) then return end
+    Mark("price")
+    if target ~= PARTY_T and ns.TradePriceSoon then ns.TradePriceSoon(target, true) end
+    SetStatus("Sent your Mats + tip line to " .. Short(target) .. ".", 0.25, 1, 0.25)
+end
+end -- do (Ctrl-click and Mats + tip)
+
 local function Send()
     if not target then
         SetStatus("Pick who gets them first: type a name in To:, or right-click their row > Pick recipes to send...", 1, 0.44, 0.44)
@@ -259,21 +358,7 @@ local function Send()
         return
     end
     lastSend = now
-    if target == PARTY_T then
-        -- Your group's chat (raid chat in a raid), from this click only.
-        if not ns.API.InGroup() then
-            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
-            return
-        end
-        local okS = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
-        if not okS then
-            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
-            return
-        end
-    elseif not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
-        SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
-        return
-    end
+    if not Deliver(msg) then return end
     local labels, learned = {}, {}
     for _, r in ipairs(sent or {}) do
         local it = Has(r)
@@ -567,6 +652,14 @@ local function Tip(frame, text)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- The Ctrl-click line in a recipe's tooltip.
+local function OneTip()
+    if not target then return "Ctrl-click sends just this one right away: pick who gets it in To: first." end
+    return (target == PARTY_T and "Ctrl-click to say just this one in party chat (raid chat in a raid) right now."
+        or ("Ctrl-click to whisper just this one to " .. Short(target) .. " right now."))
+        .. " The search and basket stay as they are."
+end
+
 -- A one-line small font string; Layout places it.
 local function Small(text, grey)
     local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -738,18 +831,30 @@ local function Build()
     end)
     saidHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- The basket: a header like the Trade board's, with Clear on its right,
+    -- The basket: a header with Mats + tip and Clear on its right,
     -- then the recipes in two columns.
     f.basketHead = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.basketHead:SetJustifyH("LEFT")
+    if f.basketHead.SetWordWrap then f.basketHead:SetWordWrap(false) end
     ns.Skin.Font(f.basketHead)
-    local clear = Btn("Clear", 56, function()
+    local clear = Btn("Clear", CLEAR_W, function()
         items, armed = {}, false
         SetStatus("Basket emptied.", 0.8, 0.8, 0.8)
         Draw()
     end)
     f.clear = clear
     Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept until they're all sent, even after /reload.")
+    -- Stays clickable with nobody picked: the click says what's missing.
+    f.price = Btn("Mats + tip", PRICE_W, function() SendPrice() end)
+    f.price:SetPoint("RIGHT", clear, "LEFT", -4, 0)
+    Tip(f.price, function()
+        local msg = ns.TradePriceText and ns.TradePriceText() or ""
+        if msg == "" then return "Your Mats + tip line is empty: write one in Settings > Your messages." end
+        if not target then return "Sends your Mats + tip line. Pick who gets it in To: first." end
+        return (target == PARTY_T and "Say your price line in party chat (raid chat in a raid) right now:"
+            or ("Whisper " .. target .. " your price line right now:"))
+            .. "\n\"" .. msg .. "\"\nThe basket stays as it is. (Change the line in Settings.)"
+    end)
     -- The header shows the whole basket's mats cost; hover it for the list.
     local headHit = CreateFrame("Frame", nil, f)
     f.headHit = headHit
@@ -780,7 +885,13 @@ local function Build()
         if c.text.SetWordWrap then c.text:SetWordWrap(false) end
         ns.Skin.Font(c.text)
         ns.Skin.Font(c.mark)
-        c:SetScript("OnClick", ns.Safe(function(self) Remove(self.index) end))
+        c:SetScript("OnClick", ns.Safe(function(self)
+            if IsControlKeyDown() then
+                if items[self.index] then SendOne(items[self.index].r) end
+                return
+            end
+            Remove(self.index)
+        end))
         Tip(c, function(self)
             local it = items[self.index]
             if not it then return nil end
@@ -790,7 +901,7 @@ local function Build()
                 t = t .. "\n|cffff9933No link saved: goes as its mats in plain text.|r"
             end
             if it.guess then t = t .. "\n|cff999999Spotted in what they wrote.|r" end
-            return t .. "\nClick to take it out of the basket (sends nothing)." .. CostLines(CostOf({ it.r }))
+            return t .. "\nClick to take it out of the basket (sends nothing).\n" .. OneTip() .. CostLines(CostOf({ it.r }))
         end)
         c:Hide()
         f.chips[i] = c
@@ -827,7 +938,7 @@ local function Build()
         end
     end))
     Tip(e,"Search your saved recipes by name or number (\"crus\", \"boots agi\", \"+9 bracer\"). "
-        .. "Click a match, or Enter adds the top one; Enter again on an empty box sends. "
+        .. "Click a match, or Enter adds the top one; Ctrl-click a match sends just that one right away. Enter again on an empty box sends. "
         .. "While this box has the cursor, Shift-clicking a recipe in your Enchanting book adds it too.")
     ns.Skin.Edit(e)
     Placeholder(e, "Add a recipe: crus, boots agi, +9 bracer")
@@ -853,6 +964,9 @@ local function Build()
         b:SetScript("OnClick", ns.Safe(function(self)
             if self.person then
                 PickPerson(self.person)
+            elseif self.recipe and IsControlKeyDown() then
+                -- Its name is only learned when the search meant this one alone.
+                SendOne(self.recipe, #f.results == 1 and strtrim(e:GetText() or "") or nil)
             elseif self.recipe then
                 Add(self.recipe, strtrim(e:GetText() or ""))
                 e:SetText("")
@@ -865,7 +979,7 @@ local function Build()
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
-            return self.recipe .. "\nClick to add it to the basket (sends nothing yet)." .. CostLines(CostOf({ self.recipe }))
+            return self.recipe .. "\nClick to add it to the basket (sends nothing yet).\n" .. OneTip() .. CostLines(CostOf({ self.recipe }))
         end)
         b:Hide()
         f.rows[i] = b
@@ -942,15 +1056,16 @@ local function Build()
         y = y - 4
         local cost = CostText(CostOf(AllRecipes()))
         f.basketHead:SetText((#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
-            .. (cost and ("   |cffffffffMats " .. cost .. "|r") or ""))
+            .. (cost and ("   |cffffffff" .. cost .. "|r") or ""))
         -- Only as wide as its text: the rest stays background you can drag.
-        f.headHit:SetWidth(math.max(f.basketHead:GetStringWidth() or 0, 1))
+        -- Never over the buttons.
+        f.headHit:SetWidth(math.min(math.max(f.basketHead:GetStringWidth() or 0, 1), W - 2 * PAD - CLEAR_W - PRICE_W - 12))
         f.headHit:SetShown(#items > 0)
         f.clear:ClearAllPoints()
         f.clear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y + 1)
         if #items > 0 then f.clear:Enable() else f.clear:Disable() end
         At(f.basketHead, PAD, 24)
-        f.basketHead:SetPoint("BOTTOMRIGHT", f.clear, "BOTTOMLEFT", -8, 0)
+        f.basketHead:SetPoint("BOTTOMRIGHT", f.price, "BOTTOMLEFT", -8, 0)
         if #items == 0 then
             At(f.empty, PAD + 2, 18, -PAD)
         else

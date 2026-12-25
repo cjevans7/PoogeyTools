@@ -256,6 +256,14 @@ end
 -- "Ask": sends your ask message straight away, with the same double-click
 -- guard as Got you. With no ask message set it does nothing.
 local lastAsk = {}
+-- Your Mats + tip line, "" when blank (Mats + tip here and in the Recipe sender).
+function ns.TradePriceText() return ns.db and strtrim(S().price or "") or "" end
+-- Did it go to them in the last 3 seconds (a double-click)? `sent`: it just did.
+function ns.TradePriceSoon(name, sent)
+    local now, key = GetTime(), "price:" .. name
+    if sent then lastAsk[key] = now end
+    return lastAsk[key] ~= nil and now - lastAsk[key] < 3
+end
 local function Ask(name)
     local ask = strtrim(S().ask or "")
     if ask == "" then return end
@@ -1860,10 +1868,9 @@ local ACTIONS = {
             return kind == "board" or e.status ~= "done"
         end,
         run = function(e)
-            local msg = strtrim(S().price or "")
-            local now = GetTime()
-            if msg == "" or (lastAsk["price:" .. e.name] and now - lastAsk["price:" .. e.name] < 3) then return end
-            lastAsk["price:" .. e.name] = now
+            local msg = ns.TradePriceText()
+            if msg == "" or ns.TradePriceSoon(e.name) then return end
+            ns.TradePriceSoon(e.name, true)
             Whisper(msg, e.name)
         end,
         tip = function(e)

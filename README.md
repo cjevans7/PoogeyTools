@@ -526,7 +526,12 @@ characters in, or straight away from your other account once linked.
     bracer", "+10 to bracers"; numbers match the recipe's effect text,
     read when you open Enchanting). Click a match or press Enter for the
     top one. While the search box has the cursor, Shift-clicking a recipe
-    in your Enchanting book adds it too. **Send** whispers them one message
+    in your Enchanting book adds it too. **Ctrl-click** a recipe, in the
+    matches or in the basket, to send just that one right away. Who it's for,
+    your search and the basket stay as they are, so you can Ctrl-click
+    several in a row. **Mats + tip**, beside Clear, sends your price line
+    (Settings > Your messages) to whoever is in To:, or to party chat.
+    **Send** whispers them one message
     per click, packed with as many links as fit; with more left it becomes
     **Send next (N left)**, and sent ones turn grey. Once everything has
     gone out, the basket and the To: name clear themselves for the next
