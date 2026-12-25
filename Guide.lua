@@ -75,7 +75,7 @@ local SECTIONS = {
         },
         more = {
             "*Break*: click for a short break (tells your group, sets /afk), Shift-click for a long one (sets /dnd). Both pause work. Press *Back* when you return.",
-            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. Switch them off in *Settings* > Automatic.",
+            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. Changing layers? Click *Auto on* at the top of Conversations to switch both off (amber *Auto off*), then again when you're done. For good: *Settings* > Automatic.",
             "*Enchant popup* and tag colours: green = you have the mats, blue = needs the mats they put in, gold = short of mats, red = missing mats, or an enchant you don't know. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* posts the party line again. Change every message in *Settings* > Your messages.",
             "Regulars get a gold star from their 2nd visit.",
@@ -91,7 +91,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. A red *Enchanting closed* means your Enchanting window isn't open: click it to open it (green = open). *AH prices* (top right) is the age of your last scan; orange = scan again.",
+            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. A red *Enchanting closed* means your Enchanting window isn't open: click it to open it (green = open). *Auto on* switches auto-invite and auto-decline off for now. *AH prices* (top right) is the age of your last scan; orange = scan again.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",

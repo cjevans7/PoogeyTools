@@ -55,7 +55,8 @@ local function Refresh()
     local s = Session()
     if not win or not s then return end
     local perHour = PerHour(s)
-    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s)))
+    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s))
+        .. (s.autoOff and "  |cffff9955auto off|r" or ""))
     win.earned:SetText("Earned: " .. ns.FormatMoney(s.earned))
     win.spent:SetText("Spent: " .. ns.FormatMoney(s.spent))
     win.net:SetText("Net: " .. SignedMoney(s.earned - s.spent))
@@ -291,6 +292,28 @@ function ns.GphPaused()
     return s ~= nil and s.segStart == nil and not s.resume
 end
 
+-- The Auto button in Conversations: auto-invite and auto-decline off for
+-- now (to change layers, say) while you stay clocked in. Kept with the
+-- session: a /reload keeps it, the next clock-in starts with them on.
+function ns.GphAutoOff()
+    local s = Session()
+    return s ~= nil and s.autoOff == true
+end
+
+function ns.GphSetAutoOff(off)
+    local s = Session()
+    if not s then return end
+    s.autoOff = off and true or nil
+    if off then
+        ns.Print("auto-invite and auto-decline are off: group invites get the normal popup. You're still clocked in. Click Auto off to turn them back on.")
+    else
+        ns.Print("auto-invite and auto-decline are back to your Settings"
+            .. (s.segStart and "." or " once your break ends."))
+    end
+    Changed()
+    if ns.ChatsRefresh then ns.ChatsRefresh() end
+end
+
 -- Starting the count over keeps a paused session paused.
 function ns.GphReset()
     local s = Session()
@@ -299,6 +322,7 @@ function ns.GphReset()
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
     local new = NewSession()
     if paused then new.segStart = nil; new.dnd = s.dnd end
+    new.autoOff = s.autoOff
     ns.CurrentChar().gph = new
     Changed()
 end

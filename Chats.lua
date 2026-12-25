@@ -1580,10 +1580,10 @@ Refresh = function()
     if not st then auto = "|cff888888Off the clock|r"
     elseif not st.running then auto = "|cffffd100On break|r"
     elseif blocked then auto = "|cffff9955Auto-invite blocked|r"
-    elseif invite and decline then auto = "|cff70ef94Auto on|r"
-    elseif invite then auto = "|cff70ef94Auto-invite on|r"
-    elseif decline then auto = "|cff70ef94Auto-decline on|r"
-    else auto = "|cff888888Auto off|r" end
+    elseif ns.GphAutoOff and ns.GphAutoOff() then auto = "|cff888888Working|r"   -- the Auto button says it
+    elseif invite and not decline then auto = "|cff888888Invite only|r"
+    elseif decline and not invite then auto = "|cff888888Decline only|r"
+    else auto = "|cff888888Working|r" end
     if not st and ns.CrewTalkSharing and ns.CrewTalkSharing() then
         -- Compact has no room for both; the Clock in button says the other half.
         auto = (win.compact and "" or auto .. "   ") .. "|cffffbd59Crew text on|r"
@@ -1594,6 +1594,7 @@ Refresh = function()
         .. (win.compact and "AH: " or "AH prices: ") .. (win.compact and age.off and "off" or age.text) .. "|r") or "")
     if win.DrawParts then win.DrawParts() end
     if win.enchBtn then win.enchBtn.Draw(true) end
+    if win.autoBtn then win.autoBtn.Draw() end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.TitleText then
         local t = ns.TradeTitle and ns.TradeTitle()
@@ -1864,7 +1865,7 @@ function ns.ChatsSetCompact(compact)
     win.listArea:SetPoint("BOTTOMLEFT", 8, compact and (44 + 2 * BOARD_SLIM_H) or 24)   -- room for "N more" under it
     LayoutBoard(compact)
     if compact then
-        ns.Skin.ResizeMode(win, 760, 420, "chatsCompactSize", 760, 480)
+        ns.Skin.ResizeMode(win, 844, 420, "chatsCompactSize", 844, 480)   -- 844: the toolbar has to fit
     else
         ns.Skin.ResizeMode(win, 1060, 540, "chatsSize", 1060, 600)
         EmbedSender()
@@ -1982,6 +1983,65 @@ function ns.CreateEnchantingButton(parent, width, height)
         waited = 0
         Draw(known == nil)
     end))
+    b.Draw = Draw
+    return b
+end
+
+-- The toolbar's Auto button: switches auto-invite and auto-decline off for
+-- now, without a Break (to change layers, say), and back on. Solid amber
+-- while they're off; same place and size in every state.
+function ns.CreateAutoButton(parent, width, height)
+    local b, wash
+    local function Off() return ns.GphAutoOff and ns.GphAutoOff() or false end
+    -- Anything switched on in Settings? The raid offer's auto-invite has its own switch.
+    local function AnyOn()
+        local invite, decline = false, false
+        if ns.TradeAutoState then invite, decline = ns.TradeAutoState() end
+        return invite or decline or (ns.GroupAutoInvite and ns.GroupAutoInvite()) or false
+    end
+    -- Why there's nothing to switch off right now, or nil.
+    local function Idle()
+        local st = ns.GphState and ns.GphState()
+        local offers = ns.GroupAutoInvite and ns.GroupAutoInvite()
+            and " A yes to your raid offer still gets an invite (Settings > Raid crew)." or ""
+        if not st then return "You're off the clock, so \"inv\" whispers and group invites are already left alone." .. offers end
+        if Off() then return nil end
+        if not st.running then return "Your Break already has auto-invite and auto-decline off. They come back when you press Back." .. offers end
+        if not AnyOn() then return "Auto-invite and auto-decline are switched off in Settings > Automatic and Raid crew." end
+        return nil
+    end
+    local function Draw()
+        local off = Off()
+        wash:SetShown(off)
+        b:SetText(off and "Auto off" or Idle() and "|cff888888Auto|r" or "|cff40ff40Auto on|r")
+        if GameTooltip:GetOwner() == b and GameTooltip:IsShown() then b:GetScript("OnEnter")(b) end
+    end
+    b = Btn(parent, "Auto", width, height, function()
+        local idle = Idle()
+        if idle then
+            ns.Print(idle)
+        elseif ns.GphSetAutoOff then
+            ns.GphSetAutoOff(not Off())
+        end
+        Draw()
+    end)
+    wash = b:CreateTexture(nil, "BORDER", nil, -1)
+    wash:SetTexture("Interface\\Buttons\\WHITE8x8")
+    wash:SetVertexColor(0.8, 0.42, 0, 0.9)
+    wash:SetPoint("TOPLEFT", 1, -1)
+    wash:SetPoint("BOTTOMRIGHT", -1, 1)
+    wash:Hide()
+    Tip(b, "Auto-invite and auto-decline", function()
+        local idle = Idle()
+        if idle then return idle end
+        if Off() then
+            return "Switched off: group invites get the game's normal popup, and nobody is invited for you. "
+                .. "You're still clocked in.\n\nClick to turn them back on. Clocking out does that too."
+        end
+        return "Click to switch them off for now, to change layers for example. Do it before you ask for an invite. "
+            .. "You stay clocked in, and switching sends nothing to anyone.\n\n"
+            .. "Also covers the invite for a yes to your raid offer. Which ones run is in Settings > Automatic and Raid crew."
+    end)
     b.Draw = Draw
     return b
 end
@@ -2124,8 +2184,11 @@ local function Build()
     win.enchBtn = ns.CreateEnchantingButton(win, 124, 22)
     win.enchBtn:SetPoint("TOPLEFT", 334, -27)   -- just right of the mats
 
+    win.autoBtn = ns.CreateAutoButton(win, 80, 22)
+    win.autoBtn:SetPoint("TOPLEFT", 462, -27)   -- just right of Enchanting
+
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 462, -24)
+    status:SetPoint("TOPLEFT", 546, -24)
     status:SetPoint("TOPRIGHT", win.mode, "TOPLEFT", -4, 3)
     status:SetHeight(14)
     status:EnableMouse(true)
@@ -2142,7 +2205,8 @@ local function Build()
         if ns.TradeAutoState then invite, decline, blocked = ns.TradeAutoState() end
         return "Auto-invite: " .. (blocked and "|cffff9955blocked by the game|r" or OnOff(invite))
             .. "\nAuto-decline: " .. OnOff(decline)
-            .. "\nBoth run only while you're clocked in; a Break pauses them. Change them in Settings > Automatic.\n\n"
+            .. (ns.GphAutoOff and ns.GphAutoOff() and "\n|cffff9955Both are off for now: click Auto off to turn them back on.|r" or "")
+            .. "\nBoth run only while you're clocked in; a Break or the Auto button pauses them. Change them in Settings > Automatic.\n\n"
             .. "History: " .. OnOff(Keeping()) .. ". Saves Conversations per character. Trade requests are separate.\n"
             .. "Crew text: " .. (ns.CrewTalkSharing and ns.CrewTalkSharing() and (st and "paused while you're clocked in" or OnOff(true)) or OnOff(false))
             .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
@@ -2903,7 +2967,8 @@ local function MiniText()
     if new > 0 then bits[#bits + 1] = "|cff40ff40" .. new .. " new on Board|r" end
     mini.text:SetText(table.concat(bits, "  "))
     mini:SetWidth(math.max(160, (mini.text:GetStringWidth() or 0) + 20))
-    mini:SetAlpha((n > 0 or new > 0 or mini:IsMouseOver()) and 1 or 0.55)
+    local autoOff = ns.GphAutoOff and ns.GphAutoOff()   -- a reminder: not faint
+    mini:SetAlpha((n > 0 or new > 0 or autoOff or mini:IsMouseOver()) and 1 or 0.55)
 end
 
 local function Restore()

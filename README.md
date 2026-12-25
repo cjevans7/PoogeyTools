@@ -63,6 +63,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
+   Changing layers? Click **Auto on** at the top to switch auto-invite and auto-decline
+   off without a Break; click it again (amber **Auto off**) when you're done.
 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.

@@ -479,7 +479,7 @@ local function Build(parent)
 
     --------------------------------------------------------------- automatic
     Page("auto", "Automatic", "What runs or shows up by itself: invites, popups, floating windows and item tooltips.")
-    Note("Inviting and declining run only while you're clocked in. A Break pauses both.")
+    Note("Inviting and declining run only while you're clocked in. A Break or the Auto button in Conversations pauses both.")
     do
         local get, set = TradeOn("autoInvite")
         Check("Invite anyone who whispers just \"inv\" or \"invite\"", get, set,

@@ -227,7 +227,9 @@ local function Tip(self)
             GameTooltip:AddLine(msg ~= "" and ("Posts to your party or raid: \"" .. msg .. "\"")
                 or "No back message set (Settings > Your messages), so the group isn't told.", grey, grey, grey, true)
         end
-        GameTooltip:AddLine("Clears /afk or /dnd and starts the gold count, auto-decline and auto-invite again.", grey, grey, grey, true)
+        GameTooltip:AddLine("Clears /afk or /dnd and starts the gold count"
+            .. (ns.GphAutoOff and ns.GphAutoOff() and " again. Auto-invite and auto-decline stay off until you click Auto off."
+                or ", auto-decline and auto-invite again."), grey, grey, grey, true)
     else
         GameTooltip:AddLine("Break: click for a short break, Shift-click for a long one.", 1, 1, 1, true)
         local msg = Fill(s.brbMsg, s.brbMinutes, 5)

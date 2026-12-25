@@ -121,10 +121,10 @@ local function Working()
 end
 ns.TradeWorking = Working
 
--- Working but paused (the Lunch break button): auto-decline and auto-invite
--- stand down; everything else keeps going.
+-- On a Break, or switched off with the Auto button in Conversations:
+-- auto-decline and auto-invite stand down; everything else keeps going.
 local function Paused()
-    return ns.GphPaused and ns.GphPaused() or false
+    return (ns.GphPaused and ns.GphPaused()) or (ns.GphAutoOff and ns.GphAutoOff()) or false
 end
 
 local function Split(str)
@@ -630,7 +630,8 @@ local declinedAt = {}        -- name -> GetTime() of the last decline chat line
 local joinAt = {}            -- name -> GetTime() a join request was last noted
 local inviteBlocked          -- the game refused an auto-invite this session
 
--- Effective Trade switches, including a client block for this session.
+-- The two Settings switches, including a client block for this session (not
+-- whether a Break or the Auto button has them off right now).
 function ns.TradeAutoState()
     local s = S()
     return s.autoInvite ~= false and not inviteBlocked, s.autoDecline ~= false, inviteBlocked
@@ -929,7 +930,7 @@ end
 -- Someone invites you while you're clocked in: they always go on Requests
 -- and to the top of Conversations, so you can whisper or invite them
 -- yourself. Off a Break and with the switch on, the invite is also turned
--- down for you. On a Break (or switch off) you get the game's normal popup,
+-- down for you. On a Break (or switched off) you get the game's normal popup,
 -- and a finished customer isn't reopened as a new job (you may be off doing
 -- a dungeon). Your own characters (either account) and groups you asked to
 -- join from the Group tab are let through untouched. Off the clock, nothing.
@@ -2668,6 +2669,9 @@ function ns.TradePauseNote(paused)
     if not ns.db then return nil end
     local invite, decline = ns.TradeAutoState()
     if not decline and not invite then return nil end
+    if ns.GphAutoOff and ns.GphAutoOff() then
+        return "auto-invite and auto-decline stay off until you click Auto off in Conversations"
+    end
     local what = (decline and invite) and "auto-decline and auto-invite"
         or (decline and "auto-decline") or "auto-invite"
     local verb = (decline and invite) and " are" or " is"
@@ -2683,7 +2687,8 @@ end
 function ns.TradeTitle()
     local st = ns.GphState and ns.GphState()
     if not st then return nil end
-    return (st.running and "|cff00ff00working|r " or "|cffffd100on break|r ") .. st.elapsed
+    return (st.running and "|cff00ff00working|r " or "|cffffd100on break|r ")
+        .. (ns.GphAutoOff and ns.GphAutoOff() and "|cffff9955auto off|r " or "") .. st.elapsed
         .. "  |cff888888-|r  net " .. st.net .. "  |cff888888-|r  "
         .. (st.perHour and (st.perHour .. " / hour") or "|cffaaaaaarate after 1 minute|r")
 end

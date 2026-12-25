@@ -762,6 +762,10 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     if not SaysYes(text) then return end
     if ns.API.InGroupWith(sender) then return end
     if invitedAt[k] then return end   -- once per person
+    if ns.GphAutoOff and ns.GphAutoOff() then   -- the Auto button in Conversations
+        ns.Print(Short(sender) .. " said yes, but auto-invite is switched off: Ctrl-click their name to invite them.")
+        return
+    end
     invitedAt[k] = GetTime()
     if not ns.API.CanInvite() then
         ns.Print(Short(sender) .. " said yes, but your group is full or you're not the leader.")

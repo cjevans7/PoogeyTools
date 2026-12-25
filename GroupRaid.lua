@@ -3728,6 +3728,7 @@ function ns.CrewSettingsList()
             get = function() return ns.GroupAutoInvite and ns.GroupAutoInvite() or false end,
             set = function(v) if ns.GroupSetAutoInvite then ns.GroupSetAutoInvite(v) end end,
             tip = "On: when someone you whispered an offer to (in the last 10 minutes) answers with a short yes, like \"inv\", "
-                .. "\"yes pls\" or \"sure\", they're invited once. Nobody else is ever auto-invited from Raid Builder. Off: you invite them yourself." },
+                .. "\"yes pls\" or \"sure\", they're invited once. Nobody else is ever auto-invited from Raid Builder. "
+                .. (ns.POOGEY_RAID and "" or "The Auto button in Conversations pauses it too. ") .. "Off: you invite them yourself." },
     }
 end
