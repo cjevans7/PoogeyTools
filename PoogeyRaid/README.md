@@ -125,13 +125,3 @@ in chat.
 | `/praid name <name>` | Name your crew for everyone in it (`/praid name none` takes it off) |
 | `/praid clear` | Forget who you whispered, here and on your crew's screens |
 
-## Raid planner website
-
-Double-click **RaidSync.bat** in the PoogeyRaid folder once: it asks your
-name and the raid planner password, then offers to sync by itself (a hidden
-Windows task every 3 minutes; `RaidSync.bat -Uninstall` stops it). It sends
-who you whispered (never what was said) and your marks to
-forever.poogeyspalace.com/raids and brings the upcoming raids into the game
-at your next `/reload`. In game, `/praid web` lists the raids; from the day
-before, `/praid web use 1` makes one your raid plan, and it keeps taking the
-website's answers at each login until the raid is over.

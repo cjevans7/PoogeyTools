@@ -57,8 +57,8 @@ it describes changes.
    add a topic for a feature that fits an existing one. Exact detail goes
    in the button's tooltip and README. New key bindings also go in its
    `BINDINGS` list; a renamed topic gets a line in `OLD_IDS`. New settings
-   go on the Settings page (`Settings.lua`) under the heading they belong
-   to, never on a page of their own. Use one name per thing: the trade
+   go on the Settings page (`Settings.lua`) under the section they belong
+   to, never on a tab of their own. Use one name per thing: the trade
    window is **Conversations**, finishing a customer is **Thanks**,
    stepping away is **Break**, the settings page is **Settings**. Bump
    `## Version:` in the .toc when the user is about to share a build.
@@ -101,8 +101,11 @@ it describes changes.
 - Subscribe to events with `ns.On("EVENT", fn)`, never your own
   `RegisterEvent` frame. It survives unknown event names and isolates errors.
 - Wrap timer callbacks and script handlers that can fail in `ns.Safe(fn)`.
-- Register commands with `ns.AddCommand(name, help, fn)`. Add every new
-  command to the README commands table.
+- Register commands with `ns.AddCommand(name, help, fn)`. The owner wants
+  few commands: give a new feature a button, not a command. `EVERYDAY` in
+  `Core.lua` is the short list help and the Guide show (nine, keep it that
+  way); second names go in `ALIASES` there. Any command you do add goes in
+  the README table under More commands.
 - Use `ns.Print` for chat output and `ns.ReportError` for errors.
 
 ### Client API differences
@@ -207,14 +210,12 @@ it describes changes.
 | `Sync.lua` | cross-account sync over addon whispers |
 | `PCSync.lua` | merges Demand and Sales from other PCs' saved data at login (from `PCSyncData.lua`, made per PC and gitignored; packagers ship an empty stub) |
 | `PCSync.ps1`, `PCSync.vbs`, `Set-Up-PC-Sync.bat` | out-of-game PC sync: keeps each account's `SavedVariables\PoogeyTools.lua` the same on every PC through a shared folder (OneDrive), only while WoW is closed; backs up before replacing (`_forever_\PoogeyTools Backups`), puts first-sync and clash copies in `PCSyncData.lua` for `PCSync.lua` to merge. Runs as a hidden scheduled task. Touches no other WTF file |
-| `WebSync.lua` | Raid Sync with the raid planner website (also ships in Poogey Raid): parses `PoogeyWebData.lua` (written per PC by the helper, gitignored, packagers ship an empty stub), `/poogey web`, writes `ns.db.webOut` at logout |
-| `RaidSync.ps1`, `RaidSync.bat`, `RaidSync.vbs` | the Raid Sync helper: reads `webOut` from SavedVariables, talks to forever.poogeyspalace.com, writes `PoogeyWebData.lua`; settings in `%LOCALAPPDATA%\PoogeyRaidSync`. `-Install` adds a hidden scheduled task (every 3 min, `-Auto`: sends only a newly saved file, rewrites the data file only when the raids changed). Only reads WTF |
 | `Update.lua` | "Update available" notice: compares `ns.BUILD`/version with the linked account and guild/group users |
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
-| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min (and adds an empty `PoogeyWebData.lua` / `PCSyncData.lua` if missing, as the .bat does, so the game doesn't report a load error), "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
+| `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min (and adds an empty `PCSyncData.lua` if missing, as the .bat does, so the game doesn't report a load error), "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
 | `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
-| `Options.lua` | Interface Options entry and `/poogey config`: both just open the Settings tab |
-| `Settings.lua` | Settings tab: every switch and message on one page under headings; its Trade ad view hosts the ad editor |
+| `Options.lua` | Interface Options entry and `/poogey settings` (`config` still works): both just open the Settings tab |
+| `Settings.lua` | Settings tab: every switch and message, one section at a time from the list on the left; Accounts & tools has a button for each command that isn't everyday |
 | `Guide.lua` | Guide tab: nine short topics with a folded "More details" (data at the top; keep it true and within its budget) |
 | `package.ps1` | builds the release zip from the .toc file list (by hand) |
 | `.github/workflows/release.yml` | publishes the GitHub release when a new .toc version lands on main |

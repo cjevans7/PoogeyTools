@@ -32,9 +32,6 @@ local OLD_DEFAULT_BUYERS = "lf, lfe, wtb, need, needs, needing, looking for, any
     .. "who can, can someone, can anyone, someone, pls, plz, please"
 local DEFAULT_BUYERS = OLD_DEFAULT_BUYERS .. ", anyone selling, anybody selling, someone selling, "
     .. "any1 selling, who is selling, who's selling, whos selling"
--- Trade ad (TradeAds.lua). {loc} and {enchants} are filled in when posting.
-local DEFAULT_AD = "LFW Enchanter at {loc}: {enchants} & more! Your mats + tip, /w me"
-local DEFAULT_PLACES = "Orgrimmar = Org AH, Undercity = UC AH, Thunder Bluff = TB AH"
 local REPEAT_WINDOW = 15 * 60  -- the repeat-poster filter looks at this many seconds
 local REPEAT_GAP = 20          -- posts closer together than this count once (multi-channel)
 
@@ -116,18 +113,12 @@ local function S()
     if t.lunchMinutes == nil then t.lunchMinutes = 30 end
     if t.sound == nil then t.sound = true end
     if t.expire == nil then t.expire = 15 end
-    if t.ad == nil then t.ad = DEFAULT_AD end
-    if t.places == nil then t.places = DEFAULT_PLACES end
-    if t.adInterval == nil then t.adInterval = 3 end
-    if t.adMax == nil then t.adMax = 8 end
-    if t.adSound == nil then t.adSound = true end
     return t
 end
 ns.TradeSettings = S
-ns.TradeDefaultAd = DEFAULT_AD
 
 -- Requests are per character and saved, so a /reload mid-session keeps them.
--- c.trade also holds lastAd (TradeAds.lua), so create each part on its own.
+-- c.trade can hold more than requests, so create each part on its own.
 local function Requests()
     local c = ns.CurrentChar()
     c.trade = c.trade or {}
@@ -784,8 +775,6 @@ local function OnPublic(label, text, sender, guid)
         Trim(board, MAX_BOARD)
         Alert()
         if ns.RegularWelcome then ns.RegularWelcome(name) end   -- a past customer: "Back!" on their row
-        -- Learn which enchants buyers ask for (orders the ad's {enchants}).
-        if ns.AdNoteDemand then ns.AdNoteDemand(plain) end
     end
     Changed()
 end
@@ -2699,12 +2688,10 @@ function ns.TradeClockedOut()
     if ns.HideChats then ns.HideChats() end
 end
 
--- Opens the Settings page ("setup") or the ad editor ("ad") in the main
--- window, in front of Conversations; anything else opens Conversations.
-function ns.ShowTradeView(v)
-    if v ~= "ad" and v ~= "setup" then ns.ShowTrade() return end
-    if ns.ShowTab then ns.ShowTab(v == "ad" and "ad" or "settings") end
-    local main = _G.PoogeyToolsFrame   -- in front of Conversations
+-- Opens the Settings page in the main window, in front of Conversations.
+function ns.ShowTradeSettings()
+    if ns.ShowTab then ns.ShowTab("settings") end
+    local main = _G.PoogeyToolsFrame
     if main and main.Raise and main:IsShown() then main:Raise() end
 end
 

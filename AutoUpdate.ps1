@@ -6,7 +6,7 @@
 # writes WTF or SavedVariables, and it never forces anything: if the update
 # can't go through cleanly (files edited by hand, local commits, no internet)
 # it leaves the code alone and writes why in AutoUpdate.log. It also adds an
-# empty PoogeyWebData.lua / PCSyncData.lua when missing (Add-MissingDataFiles).
+# empty PCSyncData.lua when missing (Add-MissingDataFiles).
 #
 # While WoW is running it still updates the addon's code (a /reload picks it
 # up), but it waits with an update that adds or removes files, because the
@@ -115,14 +115,13 @@ function Test-GameRunning {
     return $false
 }
 
-# The .toc lists two files that are made on each PC and never come from git:
-# Raid Sync and PC sync write them. Without them the game reports an "Error
-# loading" at every login, so a PC that uses neither gets empty ones (the
-# release zip ships empty ones too). CreateNew never replaces a file that is there.
+# The .toc lists one file that is made on each PC and never comes from git:
+# PC sync writes it. Without it the game reports an "Error loading" at every
+# login, so a PC that doesn't use it gets an empty one (the release zip
+# ships an empty one too). CreateNew never replaces a file that is there.
 function Add-MissingDataFiles {
     $stubs = @{
-        'PoogeyWebData.lua' = "-- Empty until Raid Sync writes the raid website's data here.`n"
-        'PCSyncData.lua'    = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+        'PCSyncData.lua' = "local _, ns = ...`nns.pcSyncInbox = {}`n"
     }
     foreach ($name in $stubs.Keys) {
         $path = Join-Path $addon $name
@@ -136,9 +135,24 @@ function Add-MissingDataFiles {
     }
 }
 
+# Raid Sync (the raid website link) was removed in Dec 2026. A PC that had
+# it set up still has its hidden task, whose script is gone: take it away.
+function Remove-OldRaidSync {
+    try {
+        $t = Get-ScheduledTask -TaskName 'Poogey Raid Sync' -ErrorAction SilentlyContinue
+        if (-not $t) { return }
+        # Poogey Raid had the same task: leave one whose script is still there.
+        if ("$(@($t.Actions)[0].Arguments)" -notmatch '([A-Za-z]:\\.*RaidSync\.vbs)') { return }
+        if (Test-Path -LiteralPath $Matches[1]) { return }
+        Unregister-ScheduledTask -TaskName 'Poogey Raid Sync' -Confirm:$false
+        Write-Log 'Removed the old Raid Sync task: the raid website link is no longer part of Poogey Tools.'
+    } catch { Write-LogOnce ('Could not remove the old Raid Sync task: ' + $_.Exception.Message) }
+}
+
 # One update. Everything it does goes to the log.
 function Invoke-Update([int]$fetchSeconds) {
     Add-MissingDataFiles
+    Remove-OldRaidSync
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         Write-LogOnce 'Not updating: Git for Windows is not installed (winget install --id Git.Git -e).'
         return
@@ -310,19 +324,6 @@ try {
                     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $pcSync + '"'), '-Quiet')
                 if (-not $p.WaitForExit(60000)) { Write-Log 'PC sync before playing took too long; starting anyway.' }
             } catch { Write-Log ('PC sync before playing failed: ' + $_.Exception.Message) }
-        }
-        # Raid Sync set up on this PC? Sync with the raid website now, and
-        # again once the game closes (it waits in the background, hidden).
-        $raidSync = Join-Path $addon 'RaidSync.ps1'
-        # (Not when Raid Sync already runs by itself: its task covers it.)
-        if ((Test-Path -LiteralPath $raidSync) -and
-            -not (Get-ScheduledTask -TaskName 'Poogey Raid Sync' -ErrorAction SilentlyContinue) -and
-            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt')) -and
-            (Select-String -LiteralPath (Join-Path $env:LOCALAPPDATA 'PoogeyRaidSync\settings.txt') -Pattern '^token=' -Quiet)) {
-            try {
-                Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
-                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $raidSync + '"'), '-AfterGame') | Out-Null
-            } catch { Write-Log ('Raid Sync before playing failed: ' + $_.Exception.Message) }
         }
         $target = Get-LaunchTarget
         if ($target) {

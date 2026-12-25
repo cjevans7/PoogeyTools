@@ -28,8 +28,8 @@ characters in, or straight away from your other account once linked.
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
   Six tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
-  **Sales** (Sales and Demand), **Consumables**, **Raid Builder**, **Guide** and **Settings**
-  (Settings and Trade ad). Selling enchants happens in its own window,
+  **Sales** (Sales and Demand), **Consumables**, **Raid Builder**, **Guide** and **Settings**.
+  Selling enchants happens in its own window,
   **Conversations** (`/poogey in`). A tab that holds
   several views has a row of buttons at the right end of the tab row to
   switch between them, and remembers which one you used last.
@@ -141,8 +141,8 @@ characters in, or straight away from your other account once linked.
   Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
   Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
   and the battleground factions. A faction only shows once at least one of
-  your characters has met it. Add others with `/poogey watch <faction>` (part of
-  the name is enough) and remove any with `/poogey unwatch <faction>`.
+  your characters has met it. Add others with **Watched factions** in Settings > Characters (part of
+  the name is enough), and take any out there.
   Tick **All factions** at the top right (or in settings) to instead list
   every faction any character has met, grouped like the reputation screen.
   Tiles on the tab count your characters, the factions shown and how many
@@ -194,8 +194,7 @@ characters in, or straight away from your other account once linked.
   - **Conversations is the trade window.** Requests, Board posts, statuses,
     buttons and the right-click menu described here all live there.
     `/poogey trade` opens it too. There is no Trade tab: the settings are on
-    the **Settings** tab and the ad editor is its **Trade ad** view (the
-    **Settings** and **Edit ad** buttons in Conversations open them).
+    the **Settings** tab (the **Settings** button in Conversations opens it).
   - **Compact** hides the right side (Recipes, Trades and Group), leaving
     two quick-reply Board posts under the list. **See all** still opens the full list.
     **Full** restores the right side with the whole posts. Each layout remembers
@@ -205,7 +204,7 @@ characters in, or straight away from your other account once linked.
     blocked auto-invites. **Crew text on** shows while recruiting whispers are
     being shared (in Compact it takes the place of **Off the clock**). Hover
     it for all of it, whisper history included.
-  - Next to **Post ad** are three icons with a number: how many **Frayed
+  - Next to **Break** are three icons with a number: how many **Frayed
     Abomination Stitching**, **Stratholme Holy Water** and **Blood of Heroes**
     this character has left in its bags. They bind when picked up, so nobody
     can trade you more. Red 0 means you're out, 99+ means a hundred or more.
@@ -254,9 +253,9 @@ characters in, or straight away from your other account once linked.
     someone already archived twice to forget them for good, chat and trades
     list; a "ty" back after your
     thanks doesn't bring them back). Across the top:
-    **Clock in**/**Clock out**, **Break**, **Post ad**, your bind-on-pickup
+    **Clock in**/**Clock out**, **Break**, your bind-on-pickup
     enchanting materials (above), and on the right
-    **Compact** or **Full**, **Edit ad** and **Settings**. Clocking in opens this window and clocking
+    **Compact** or **Full**, and **Settings**. Clocking in opens this window and clocking
     out closes it, so it is your main trade window. The **Group** tab
     (bottom right) lists your party with their status and a
     **Trade** button each. The middle shows the conversation with times
@@ -621,38 +620,8 @@ characters in, or straight away from your other account once linked.
       hidden for the session (the same post in several channels at once
       counts once). the Settings tab shows who and has an Unhide button; turn it off or
       change the number there.
-  - **Post ad** (in the toolbar, and on the floating window) posts your ad to
-    the Trade channel: **one click, one message**. Nothing is ever posted for
-    you; the game only allows Trade posts from a click or key press, and
-    automating it breaks Blizzard's rules. After posting, the button counts
-    down (3 minutes by default) and, while you're working, a sound plays
-    when you can post again (switch it off under Settings > Trade ad).
-    Shift-click posts early. Hover it to see exactly what will be sent.
-    - **Settings > Trade ad** (or **Edit ad** in Conversations) is where you write it: a big
-      text box, buttons to insert `{loc}` and `{enchants}`, a live preview
-      with the length (Trade allows 255), the timer and place settings, and
-      a list of your enchants to tick or untick.
-    - Tick **Also /yell it** there to yell the same message to
-      players around you (e.g. at the AH) with each click.
-    - The ad goes to the Trade channel. If your server trades somewhere
-      else, put that channel's name or number (e.g. `World` or `4`) in the
-      **Post in channel** box there. `/poogey debug` lists your channels.
-    - `{loc}` in the ad becomes where you are, set there as
-      `Orgrimmar = Org AH, Undercity = UC AH, ...`. Other zones use the zone name.
-    - `{enchants}` becomes your ticked enchants, most requested first, as
-      many as fit (8 at most by default). Open your Enchanting window once so
-      the addon can read your recipes. The order starts from the usual
-      favourites (Crusader, +4 Stats Chest, Minor Speed...) and learns from
-      what buyers ask for on the Board ("asked 5x" in the list).
-    - Enchants that aren't on the popular list (rare ones like
-      Spellblasting) are hidden in its list until you press
-      **Show all**. Tick one to add it; ticked rare ones go first.
-    - **Hotkey:** Esc > Key Bindings > AddOns > Poogey Tools has
-      "Post trade ad" and "Post trade ad now" (skips the timer). Pressing the
-      key posts exactly like clicking the button. Or use `/poogey ad` in a
-      macro on your action bar.
   - Every switch and message above is on the **Settings** tab (see
-    Settings below); the ad has its own **Trade ad** view there.
+    Settings below).
 - **Regulars (repeat customers):** the addon remembers everyone who buys
   from you, so you can make a fuss of the ones who come back. Nothing to set up.
   - **Who counts:** anyone who, in a completed trade, pays you gold, gets an
@@ -686,7 +655,7 @@ characters in, or straight away from your other account once linked.
     their customers and no-tips, so visits on both accounts add up.
 - **Demand view (Sales tab, Demand button; what buyers ask for, week by week):** the addon counts
   what people really asked you for and what you gave them, so you can see which enchants
-  sell and tune your ad. Open it with the **Demand** button on the Sales tab or `/poogey demand`.
+  sell. Open it with the **Demand** button on the Sales tab or `/poogey demand`.
   - **What counts:** only what really happened between you and a buyer:
     every whisper to you that names an enchant (working or not), and every
     enchant you put on someone's item in a completed trade (that counts as
@@ -716,8 +685,7 @@ characters in, or straight away from your other account once linked.
     trade completes, working or not (as long as **Record** is ticked). Each
     enchant counts, so Crusader on two weapons is 2 (before this build it
     counted people, so older weeks may look a little lower). Someone you enchanted counts
-    as asking for that enchant. Enchants you give also move up
-    your ad's "most wanted" order.
+    as asking for that enchant.
   - The table lists **every** enchant asked for or given in the weeks
     picked, in one list, named with their slot ("Weapon: Crusader",
     "Necklace: Deflection"): **Asks** and **Given** (green), most asked
@@ -733,8 +701,6 @@ characters in, or straight away from your other account once linked.
     **Boots: Speed** when the character you're on knows "Enchant Boots -
     Speed", and as Minor Speed otherwise. Asks that say "minor" are always
     Minor Speed. Asks already recorded before this change stay as they were.
-    (Your ad still lists Minor Speed unless you tick Boots Speed in the Ad
-    view.)
   - The chart shows the weeks with data out of the 8 ending with the last
     week picked (the weeks counted are bright blue; empty weeks are left
     out). By default it's everyone asking; **click an enchant row** to
@@ -1321,12 +1287,12 @@ characters in, or straight away from your other account once linked.
     to see the result in **History**. Practice ignores chat and previews
     roll and lock announcements privately. `/poogey loot test off`
     discards practice results. The raid and loot tests end separately.
-- **Settings:** the **Settings** tab of the main window (`/poogey config`,
+- **Settings:** the **Settings** tab of the main window (`/poogey settings`,
   the **Settings** button in Conversations, or Interface Options > AddOns >
-  Poogey Tools, which has a button that opens it). Click **Jump to section**
-  to go straight to a heading. You can click checkbox labels too. The top
-  line shows the settings for history, automatic crew membership and sharing
-  recruiting text.
+  Poogey Tools, which has a button that opens it). Pick a section on the
+  left; it opens on the one you used last. You can click checkbox labels
+  too. The top line shows the settings for history, automatic crew
+  membership and sharing recruiting text.
   - **Your messages:** what each button whispers, one row per button in the
     this order (Got you, Ask, Mats + tip, Crusader price, Tip,
     Thanks, Thanks for regulars, Poor, Heads-up, Shout-out). Hover a name for what it
@@ -1339,60 +1305,24 @@ characters in, or straight away from your other account once linked.
   - **Automatic:** auto-invite, auto-decline, the star reminder and the
     regulars cheers.
   - **Alerts and sounds:** sounds while working, cooldown alerts, the
-    Cooldowns ready box, cheap consumables and the update notice.
+    Cooldowns ready box (with buttons to show it again and to bring back
+    cooldowns you hid), cheap consumables and the update notice.
   - **Windows:** the enchant popup and where it sits, the mats helper, the
-    floating gold-per-hour window and the disenchant tooltip lines.
-  - **Conversations:** Compact layout and account-wide whisper history.
+    floating gold-per-hour window and the disenchant tooltip lines. Also
+    Conversations: Compact layout and account-wide whisper history.
   - **Raid crew:** your crew's names, whether group members with the addon
     join by themselves, whether to share everyone you whisper, whether to
     use your crew's whisper wording during a raid plan, and whether
     someone you offered a spot is invited when they say yes.
-  - **Characters:** **All factions** on the Rep view, and hide or delete
-    characters.
-  The tab's second view, **Trade ad**, is the ad editor.
-
-### Raid planner website (Raid Sync)
-
-The raid planner at **forever.poogeyspalace.com/raids** is where the crew
-plans raids together (shared password; you pick your name). The game can't
-talk to a website, so a small helper carries things back and forth:
-
-- **RaidSync.bat** in the PoogeyTools (or PoogeyRaid) folder. Double-click it
-  once to set it up; after that it can run by itself (below).
-  Each sync sends who you asked for the raid with
-  the Group tab's buttons and their answer (yes or no, never the words), your **Coming / Maybe / Can't** marks and
-  **Came with** links, and brings the website's upcoming raids into the
-  game. By hand it shows one line ("sent 6 updates, got 3 raids") and closes.
-- The first time, it asks your name and the raid planner password. It keeps
-  only a sign-in from the website in `%LOCALAPPDATA%\PoogeyRaidSync`, never
-  the password. To sign in again, run `RaidSync.bat -Reset` from a command prompt.
-- Then it offers to **sync by itself**: say yes and a hidden Windows task
-  runs it every 3 minutes and when you sign in to Windows. It only sends
-  when the game has saved something new (at a `/reload` or logout) and only
-  rewrites the raids file when the website changed. So in game: `/reload`
-  sends your changes, and a `/reload` a few minutes later brings the crew's.
-  `RaidSync.bat -Install` turns it on later, `RaidSync.bat -Uninstall` off.
-- Without that, the **Play WoW** shortcut (automatic updates) syncs before
-  the game starts and once more after you quit, or double-click it yourself.
-- In game, the website's raids show after your next login or `/reload`, at
-  the top of Raid Builder's **Start a raid plan** list (grey until the day
-  before). With no plan, **Raid groups** shows tonight's website raid with a
-  **Use it** button. Pick it, or type `/poogey web use 1`, to make it your
-  raid plan (raid, time, soft
-  reserves, slots, who's **Coming**, **Maybe** or **Can't**, and **Came with**
-  links); the raid strip then says "website" after the raid name. While that
-  raid is on (until 6 hours after its start), each login and every 2 hours
-  the plan takes the website's newer answers and stays alive, even if it ran
-  out overnight (marks made only in game since your last sync are lost
-  then). A crew mate's newer mark in game wins over the website's, and a
-  time, note or slots you change in game stay until the website changes
-  them. If you end the plan, it stays ended. `/poogey web` lists them in chat and
-  `/poogey web 1` shows one. If you already have a plan with people on it,
-  `/poogey web use 1 new` replaces it.
-- Double-clicked, it closes by itself; from Play WoW it waits hidden until
-  you quit the game. It only reads your saved files and
-  writes `PoogeyWebData.lua` in the addon folder. What it did is in
-  `%LOCALAPPDATA%\PoogeyRaidSync\RaidSync.log`.
+  - **Characters:** the **Watched factions** the Rep view shows, **All
+    factions**, and hide or delete characters.
+  - **Accounts & tools:** a button for each odd job. Link, sync or unlink
+    your other account; PC sync status; check for updates; copy keybinds,
+    accept them or put the old ones back; reset the game windows you
+    dragged; list or forget the names the Recipe sender learned; read your
+    enchants again; and the bug-report buttons (Lua errors, debug info,
+    last trade). Answers show in chat, and anything that erases or replaces
+    something asks first.
 
 ## Look
 
@@ -1579,22 +1509,38 @@ has new ones; it never deletes anything from BugSack.
 
 ## Commands
 
+These are the ones worth knowing. Nearly everything else has a button.
+
 | Command | What it does |
 |---|---|
 | `/poogey` | Open or close the window |
+| `/poogey in` | Clock in and open Conversations, your trade window |
+| `/poogey out` | Clock out and close the Conversations window |
+| `/ptrade [name]` (or `/poogey trade`) | Bring up Conversations, your trade window (on that player, if you name one). Never closes it |
+| `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
+| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
+| `/poogey raidmode` | Turn raid mode on or off (potion and rune cooldowns, and which consumable buffs are missing or running out) |
+| `/poogey settings` | Open Settings: everything you can change, and a button for each odd job |
+| `/poogey help [all]` | List the everyday commands in chat (`all`: every command) |
+
+### More commands
+
+You rarely need these: nearly all do something a tab or a button also does
+(many are in **Settings > Accounts & tools**). They still work when typed, in a
+macro or on a key, and `/poogey help all` lists them. A few also answer to a
+second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
+`kb` for `keybinds`, `disenchant` for `de`.
+
+| Command | What it does |
+|---|---|
 | `/poogey guide [topic]` | Open the Guide tab (how every feature works), optionally on a topic |
 | `/poogey gold` | Print gold on every character |
 | `/poogey book [search]` | Open the Recipes view on the Characters tab (Enchanting recipes you have, are missing, where to get them and whether they can be bought), optionally searching |
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey consumables` | Open the Consumables tab (what to bring, how many you have, and what's cheap now) |
-| `/poogey raidmode` | Turn raid mode on or off (potion and rune cooldowns, and which consumable buffs are missing or running out) |
-| `/poogey in` | Clock in and open Conversations, your trade window |
-| `/poogey out` | Clock out and close the Conversations window |
 | `/poogey work` | Clock in or out (same as the Clock in button) |
-| `/ptrade [name]` (or `/poogey trade`) | Bring up Conversations, your trade window (on that player, if you name one). Never closes it |
 | `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
-| `/poogey ad [now]` | Post your trade ad once (`now`: even if the timer isn't up) |
 | `/poogey adforget` | Forget this character's enchants and Recipes checklist (if you dropped Enchanting) |
 | `/poogey demand [reset]` | Open the Demand view on the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
@@ -1604,17 +1550,13 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
 | `/poogey thanks [name]` (or `ty`) | Thanks for the person picked in Conversations (or named): thank-you whisper (once per person), done, into the Archive; also a key binding |
-| `/poogey ty [name]` | Same as `/poogey thanks` |
 | `/poogey recipe [name]` | Open Conversations on that player (no name: your target), with the Recipe sender built in |
 | `/poogey aliases [clear [name]]` | List the recipe names the Recipe sender learned; `clear` forgets all, `clear <name>` one |
 | `/poogey block [name]` / `unblock <name>` | Hide a player from the Board (no name: list) |
 | `/poogey group [clear]` | Older shortcut for `/poogey raid`. Use `/poogey group clear` to empty Find people. |
-| `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
 | `/poogey loot [test\|test off]` | Open Loot for reserves, drops, rolls and history. Use `test` to simulate rolls and `test off` to leave practice. |
-| `/poogey web [number \| use number [new]]` | Raids from the raid planner website (after Raid Sync): list them, show one, or make one your raid plan (from the day before). Poogey Raid: `/praid web`. |
 | `!srs`, `!mysr`, `!srs Name` (whisper) | Ask for all soft reserves, your own or another player's. The recipient clicks Reply in Loot. |
 | `/poogey crew` | Your raid crew: `add <first last>` (use their last name too: the server only finds players by full name), `remove <name>`, `share on\|off`, `text on\|off` (share the words of recruiting whispers), `group on\|off` (group members with the addon join by themselves), `msg <name> = <text>` (crew messages), `name <name>` (name the crew for everyone), `clear` (forget who you whispered). Poogey Raid: same words after `/praid` |
-| `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey gph pause` / `resume` / `reset` | Long break / back to work (also pauses auto-decline and auto-invite), resume only, or restart the gold count (stays paused if it was) |
 | `/poogey break [long]` (or `brb`) | The Break button (also a key binding): a short break (tell your group, go /afk, pause work), or with `long` a long one (pause work, /dnd); again when you're back |
 | `/poogey rep [faction]` | Print a faction (or all watched ones) across alts |
@@ -1629,23 +1571,17 @@ has new ones; it never deletes anything from BugSack.
 | `/poogey keybinds send` / `accept` / `undo` (or `/poogey kb ...`) | Copy your keybinds to your linked account, accept a copy, or undo the last one |
 | `/poogey unlink` | Stop syncing (already-synced characters stay) |
 | `/poogey pcsync [forget]` | PC sync status: what was merged in from backups (`forget`: hide Demand and Sales merged that way) |
-| `/poogey config` | Open the Settings tab |
 | `/poogey version` | Show the addon version and build |
 | `/poogey update` | Show your version, the newest one seen, and how to update |
 | `/poogey debug` | Print diagnostic info for bug reports |
 | `/poogey errors` | Show Poogey Tools Lua errors as text you can copy into a bug report |
 | `/poogey tradelog` | Show what the Trades list captured on your last trade (if items are missing from it) |
-| `/poogey help [all]` | List the everyday commands in chat (`all`: every command) |
 
 ## Known limits
 
 - Trade with someone outside your group finds them by their full name and
   only when they're near you. If they aren't found, your target is cleared.
   Trade doesn't work in combat.
-- Raid Sync moves data only when it runs (by itself every 3 minutes, or when
-  you double-click it), and the game only sees new website raids and
-  answers after a `/reload` or login. `/poogey web use` works from a day
-  before the raid until 6 hours after its start. It runs on Windows only.
 - Raid plan spec asks ("LF Resto Shaman") need every crew mate on a build
   that has them. A crew mate on an older build sees it as any Shaman, and
   while anyone in the crew is on an older build a spec ask can turn back

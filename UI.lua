@@ -198,11 +198,11 @@ local function BuildRep()
     end
     SetTiles({
         { #chars, "characters", { "Characters", "Every character on this account and your linked account." } },
-        { #factions, "watched", { "Watched factions", "Add more with /poogey watch <faction>, or tick All factions." } },
+        { #factions, "watched", { "Watched factions", "Choose them in Settings > Characters, or tick All factions." } },
         { exalted, "exalted", { "Exalted", "Character and faction pairs at Exalted, among the watched factions." } },
     })
     Render({ { "Character", 180 }, { "Standing", 280 } }, rows,
-        "None of your characters have met a watched faction yet. Add more with /poogey watch <faction>.")
+        "None of your characters have met a watched faction yet. Add more in Settings > Characters.")
 end
 
 local function BuildCooldowns()
@@ -254,8 +254,6 @@ local panelTabs = {
              refresh = function() ns.RefreshGoldPanel() end },
     settings = { create = function(parent) return ns.CreateSettingsPanel(parent) end,
                  refresh = function() ns.RefreshSettingsPanel() end },
-    ad = { create = function(parent) return ns.CreateAdPanel(parent) end,
-           refresh = function() ns.RefreshAdPanel() end },
     demand = { create = function(parent) return ns.CreateDemandPanel(parent) end,
                refresh = function() ns.RefreshDemandPanel() end },
     sales = { create = function(parent) return ns.CreateSalesPanel(parent) end,
@@ -307,9 +305,7 @@ local TAB_LIST = {
     { "consumables", "Consumables", 88 },
     { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
-    { "settings", "Settings", 66, setting = "settingsView", views = {
-        { "settings", "Settings", 66, "Every switch and message in one place." },
-        { "ad", "Trade ad", 70, "Edit your trade ad and pick which enchants it lists." } } },
+    { "settings", "Settings", 66 },
 }
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
@@ -317,7 +313,7 @@ local TAB_TIPS = {
     consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now.",
     group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
-    settings = "Change messages, automatic actions, windows and privacy, or edit your Trade ad on the right.",
+    settings = "Change messages, automatic actions, windows and privacy, link accounts, and get help.",
 }
 local TAB_GAP = 3
 local TAB_BY_KEY, TAB_OF = {}, {}   -- tab key -> tab; tab or view key -> tab key
@@ -482,7 +478,6 @@ local function CreateWindow()
         btn:SetScript("OnClick", function()
             activeTab = t[1]
             ns.db.settings.lastTab = activeTab
-            if t[1] == "settings" then ns.db.settings.settingsView = "settings" end   -- the tab opens on Settings, not the ad
             ns.RefreshUI()
         end)
         if btn.SetMotionScriptsWhileDisabled then btn:SetMotionScriptsWhileDisabled(true) end
@@ -633,5 +628,5 @@ function ns.ToggleUI()
     if frame:IsShown() then frame:Hide() else frame:Show() end
 end
 
-ns.AddCommand("show", "open or close the Poogey Tools window (default)", ns.ToggleUI, true)
+ns.AddCommand("show", "open or close the Poogey Tools window", ns.ToggleUI, true)
 

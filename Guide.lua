@@ -33,7 +33,7 @@ local SECTIONS = {
             "Type `/poogey` (or `/pt`) to open this window. Tabs: *Characters*, *Sales*, *Consumables*, *Raid Builder*, *Guide* and *Settings*.",
             "Log in each character once. An addon only sees the character you're playing, so alts fill in as you play them.",
             "Selling enchants? Type `/poogey in`. That clocks you in and opens *Conversations*, your trade window. `/poogey out` clocks out.",
-            "In *Settings* (`/poogey config`), use *Jump to section* for messages, automatic actions or privacy.",
+            "*Settings* (`/poogey settings`) has everything you can change: pick a section on the left. *Accounts & tools* there has a button for the odd jobs.",
             "Every button has a tooltip. Hover it to see exactly what it does.",
         },
         more = {
@@ -55,8 +55,8 @@ local SECTIONS = {
         },
         more = {
             "Hide or delete a character under *Settings* > Characters.",
-            "*Rep*: add a faction with `/poogey watch <faction>`, remove one with `/poogey unwatch <faction>`.",
-            "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. `/poogey cdbox` brings it back.",
+            "*Rep*: choose the factions it shows in *Settings* > Characters.",
+            "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. *Settings* > Alerts and sounds brings it back.",
             "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
             "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
             "*Raid mode* (or `/poogey raidmode`): potion and rune icons, dark with a countdown while on cooldown. A line under them means a buff is missing or has under 10 minutes left. Hover an icon for all buffs, drag to move, Shift-right-click to close. The game hides buffs in combat, so there times count on from before the fight.",
@@ -70,7 +70,6 @@ local SECTIONS = {
         summary = "A selling session from start to finish.",
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
-            "Press *Post ad* to post your ad to Trade. One click, one post; the button counts down until the next.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
             "Open Enchanting, then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. When it goes through, your party *shout-out* posts (\"you gave X to them! ...TIP <3\").",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
@@ -79,21 +78,17 @@ local SECTIONS = {
         more = {
             "*Break*: click for a short break (tells your group, sets /afk, pauses work), Shift-click for a long one (pauses work, sets /dnd). It then says *Back*: press it when you return.",
             "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. A break stops both. Anyone who invites you while you're clocked in goes in Conversations either way. Switch them off in *Settings* > Automatic.",
-            "*Your ad*: press *Edit ad*. `{loc}` becomes where you are, `{enchants}` your ticked enchants. Shift-click *Post ad* posts early.",
             "*Enchant popup* colours: green = you have the mats, blue = needs the mats they put in, red = missing mats. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Poor* is the no-tip goodbye instead of Thanks. *Shout* above the chat posts the shout-out again any time. It picks one of up to five lines at random: word them, or switch it off, in *Settings*.",
             "Tags on a buyer show what they asked for: green = you can make it now, gold = short of mats, red = you don't know it. Wrist/bracer, hands/gloves, back/cloak and neck/necklace all count as the same slot. No number or \"superior\" said? It's the best one you know (gloves: the usual +10).",
             "Regulars get a gold star from their 2nd visit and your regulars thank-you.",
             "The star marker: addons can't place it. Bind a key under Key Bindings > AddOns > Poogey Tools, or see `/poogey star`.",
-            "Drag the game's trade window or Enchanting window by its top edge to move it. `/poogey resetwindows` puts them back.",
+            "Drag the game's trade window or Enchanting window by its top edge to move it. *Settings* > Accounts & tools puts them back.",
             "Change every message under *Settings* > Your messages.",
         },
         commands = {
             { "/poogey in", "clock in and open Conversations" },
             { "/poogey out", "clock out and close it" },
-            { "/poogey break", "short break, or back (`break long` for a long one)" },
-            { "/poogey ad", "post your ad" },
-            { "/poogey thanks", "thank the person picked" },
         },
     },
     {
@@ -101,7 +96,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in*, *Break* and *Post ad* are at the top. The numbers beside them are the stitchings, holy water and Blood of Heroes left in your bags; hover one for your bank.",
+            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water and Blood of Heroes left in your bags; hover one for your bank.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
@@ -117,16 +112,11 @@ local SECTIONS = {
             "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. Pick *Party* on the left to send to your group. It shows you what the mats cost (from your Crafter's Journal or Auctionator scan).",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
             "*Group* tab: *Heads-up* tells a group of 4+ to get mats ready, *Book* posts your Enchanting link, *Leave* asks first.",
-            "Turning history off in *Settings* > Conversations stops saving account-wide and clears this character's chats. Check *Raid crew* separately.",
+            "Turning history off in *Settings* > Windows stops saving account-wide and clears this character's chats. Check *Raid crew* separately.",
             "Choose which chat posts reach the Board under *Settings* > Board.",
         },
         commands = {
             { "/ptrade [name]", "bring it up from anywhere (also /poogey trade)" },
-            { "/poogey chats [name]", "open or close it (on a player, if you name one)" },
-            { "/poogey chats min", "shrink it to the bar, or bring it back" },
-            { "/poogey cru [name]", "whisper your Crusader price" },
-            { "/poogey recipe [name]", "open it on them, ready to send recipes" },
-            { "/poogey block [name]", "hide a player from the Board" },
         },
     },
     {
@@ -148,10 +138,6 @@ local SECTIONS = {
             "Click a column title to sort a table; click again to flip it.",
             "Weeks start Tuesday at midnight, your computer's time. Linked accounts share Sales and Demand.",
             "Untick *Record* to keep history and stop logging. *Reset* on Sales asks before erasing all weeks on this account.",
-        },
-        commands = {
-            { "/poogey sales", "open the Sales view (`sales reset` twice erases it)" },
-            { "/poogey demand", "open the Demand view (`demand reset` twice erases it)" },
         },
     },
     {
@@ -182,16 +168,11 @@ local SECTIONS = {
             "The tiles on *Loot* count who has reserved, drops waiting and drops awarded. The *Next:* line on *Drops & rolls* says what to click.",
             "*Award* only writes down the winner: hand over the item yourself. Saved it wrong? *Reopen* it on *History*.",
             "Try the screens with made-up players: `/poogey raid test`, then `/poogey raid test off`. Loot has its own practice, `/poogey loot test`.",
-            "*Raid website* (forever.poogeyspalace.com/raids): double-click *RaidSync.bat* in the addon folder once and say yes to syncing by itself. Then /reload sends who you whispered and your marks, and a /reload a few minutes later brings the website's raids and answers in.",
-            "With no plan, *Raid groups* offers tonight's website raid: click *Use it* (or pick it at the top of *Start a raid plan*). It brings in the time, roster and *Came with* links, and keeps taking the website's answers at each login until the raid is over.",
         },
         commands = {
             { "/poogey raid", "open Raid Builder. Use `/poogey raid status` for the plan in chat." },
             { "/poogey crew", "your raid crew (`add`, `remove`, `share`, `text on|off`, `group`, `msg <name> = <text>`, `name <name>`, `clear`)" },
             { "/poogey raid hyjal 9pm", "start a plan. Other raid options include `bd`, `ony`, `coming|maybe|no <name>`, `slots 3 5 12`, `need shaman`, `groups`, `post`, `end` and `test`." },
-            { "/poogey group clear", "empty the Find people list" },
-            { "/poogey loot", "open Raid Builder > Loot (`loot test` starts a practice raid, `loot test off` leaves it)" },
-            { "/poogey web", "raids from the raid website (`web <number>` shows one, `web use <number>` makes it your plan, from the day before)" },
         },
     },
     {
@@ -221,7 +202,7 @@ local SECTIONS = {
         id = "sync", title = "Other PCs & accounts",
         summary = "Share characters and sales between your two accounts and your PCs, and keep the addon up to date.",
         steps = {
-            "*Link accounts*: log in on both, same realm and faction. On one, type `/poogey link <character on the other>` and accept the popup on the other.",
+            "*Link accounts*: log in on both, same realm and faction. On one, open *Settings* > Accounts & tools, type the other character's name, click *Link*, and accept the popup on the other.",
             "From then on they find each other after login. Characters, banks, Sales, Demand and regulars are shared.",
             "*Second PC*: link once from that PC too.",
             "*Updating*: a gold *Update!* note appears in this window when a newer version is out. Double-click *Update-PoogeyTools.bat* in the addon folder, then `/reload`.",
@@ -230,28 +211,24 @@ local SECTIONS = {
         more = {
             "The character you're logged in to is never overwritten by the other account.",
             "Keep both accounts on the same version: some sharing needs both updated.",
-            "*Keybinds*: on the account whose keys you like, type `/poogey kb send` and accept on the other. `/poogey kb undo` puts the old keys back.",
-            "*PC sync*: PCs never in game at the same time? Double-click *Set-Up-PC-Sync.bat* on each and pick 1. All your Poogey Tools data then follows you through a shared folder (OneDrive, or one on a computer at home), sent when you quit WoW and taken when you start it, from Battle.net too (wait a few seconds on the character screen). `/poogey pcsync` shows its status.",
+            "*Keybinds*: on the account whose keys you like, click *Copy to other account* in *Settings* > Accounts & tools and accept on the other. *Put old keybinds back* undoes it.",
+            "*PC sync*: PCs never in game at the same time? Double-click *Set-Up-PC-Sync.bat* on each and pick 1. All your Poogey Tools data then follows you through a shared folder (OneDrive, or one on a computer at home), sent when you quit WoW and taken when you start it, from Battle.net too (wait a few seconds on the character screen). *PC sync status* in *Settings* > Accounts & tools shows how it's doing.",
             "If the updater says *restart WoW*, quit the game fully and start it again.",
             "The .bat files need the addon folder to be a git checkout, which yours are.",
-        },
-        commands = {
-            { "/poogey link [character]", "link accounts (no name: show links)" },
-            { "/poogey update", "your version, the newest seen, and how to update" },
         },
     },
     {
         id = "help", title = "Help & commands",
         button = { "Show Lua errors", "errors" },
-        summary = "Report a bug, and every command and key binding. Commands also work with /pt.",
+        summary = "Report a bug, the few commands worth knowing, and key bindings. Commands also work with /pt.",
         steps = {
-            "Something broke? Type `/poogey errors`, click *Select all*, press Ctrl+C, and paste it to Poogey.",
-            "A trade listed the wrong items? Right after it, type `/poogey tradelog` and send that along.",
-            "`/poogey help` lists the everyday commands in chat.",
+            "Something broke? Click *Show Lua errors* below, then *Select all*, press Ctrl+C, and paste it to Poogey.",
+            "A trade listed the wrong items? Right after it, click *Last trade* in *Settings* > Accounts & tools and send that along.",
+            "You only need the everyday commands below: nearly everything else has a button. Older commands still work, and *More details* lists them.",
         },
         more = {
             "With BugSack installed the error list also shows errors from before your last /reload.",
-            "`/poogey debug` prints other details that help with a bug report.",
+            "*Debug info* in *Settings* > Accounts & tools prints other details that help with a bug report.",
         },
         keys = true,        -- adds the key bindings, with the keys you've set
         allCommands = true, -- adds the commands from the addon's own list (so it can't go stale)
@@ -272,8 +249,6 @@ local OLD_IDS = {
 
 -- Key bindings shown in "Commands & keys": { binding command, description }.
 local BINDINGS = {
-    { "POOGEYTOOLS_POSTAD", "Post trade ad" },
-    { "POOGEYTOOLS_POSTAD_NOW", "Post trade ad now (skips the timer)" },
     { "POOGEYTOOLS_BRB", "Break / back (short break)" },
     { "POOGEYTOOLS_CHATSMIN", "Minimize / restore Conversations" },
     { "POOGEYTOOLS_THANKS", "Thanks (the person picked in Conversations)" },
@@ -318,7 +293,7 @@ local expanded = false   -- "More details" open on the topic showing (this sessi
 local function CommandLine(c)
     -- Escape "|" so help like "[pause|reset]" isn't read as a colour code.
     local help = (tostring(c.help or ""):gsub("|", "||"))
-    return BLUE .. "/poogey " .. tostring(c.name) .. "|r  " .. GREY .. "-|r  " .. help
+    return BLUE .. tostring(c.typed) .. "|r  " .. GREY .. "-|r  " .. help
 end
 
 -- The blocks one section draws, top to bottom: { text, kind } with kind

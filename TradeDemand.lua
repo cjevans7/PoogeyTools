@@ -1,6 +1,6 @@
 -- PoogeyTools: Trade demand
 -- Counts what buyers ask for while you work trade, week by week, so you can
--- see which enchants are wanted and tune your ad. Shown on the Demand view (Sales tab).
+-- see which enchants are wanted. Shown on the Demand view (Sales tab).
 -- Only what really happened between you and a buyer counts:
 --   * Whispers to you naming an enchant ("w"), working or not, so "ty",
 --     guild chat and your other characters don't count as demand. Your
@@ -16,8 +16,7 @@
 --     like a week with less demand ("per hour" on the chart).
 -- Saved account-wide in ns.db.askLog. Linked accounts share it through
 -- Sync.lua (hidden addon messages, merged so nobody counts twice). Nothing
--- here ever sends a chat message. Unrelated to settings.trade.demand (the ad's enchant ranking
--- in TradeAds.lua).
+-- here ever sends a chat message.
 
 local _, ns = ...
 
@@ -844,9 +843,9 @@ local function OnRequestsList(name)
 end
 
 -- The enchant you put on their item counts as given (every time; per
--- enchant per week), working or not, as long as recording is on. It also
--- nudges the trade ad's ranking (TradeAds.lua). Only enchants matched to a
--- known recipe count; anything else just shows on their Requests row.
+-- enchant per week), working or not, as long as recording is on. Only
+-- enchants matched to a known recipe count; anything else just shows on
+-- their Requests row.
 local function NoteGiven(name, recipe)
     if type(recipe) ~= "string" or #recipe > 80 then return end
     local key = WeekKey()
@@ -880,8 +879,6 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     tradeTarget = nil
     if not name or IsOwnChar(name) then return end
     local recipe = ns.TradeGivenEnchant and (ns.TradeGivenEnchant()) or nil
-    -- The ad's ranking learns from it even with Record unticked.
-    if type(recipe) == "string" and ns.AdNoteGiven then ns.AdNoteGiven(recipe) end
     -- Getting an enchant counts as asking for it on the Sales tab's work
     -- session too (it only counts while you're working, and once a person).
     if type(recipe) == "string" and #recipe <= 80 and ns.SalesNoteAsk then ns.SalesNoteAsk(name, { recipe }) end
@@ -1126,7 +1123,7 @@ local function Text(parent, template)
 end
 
 -- Names on this tab say the slot: "Enchant Weapon - Crusader" shows as
--- "Weapon: Crusader". (The ad keeps its short names, ns.EnchantLabel.)
+-- "Weapon: Crusader". (Tags use the short names, ns.EnchantLabel.)
 local SLOT_RANK = {}
 for i, s in ipairs({ "Weapon", "2H Weapon", "Off-Hand", "Shield", "Chest", "Cloak", "Bracer",
     "Gloves", "Boots", "Necklace" }) do SLOT_RANK[s] = i end
@@ -1240,7 +1237,6 @@ local function SetupRow(parent, i)
             "Whispered you for it: " .. Num(e.w),
             "Given: " .. Num(e.g),
             "Recipe: " .. self.recipe,
-            "In your ad as: " .. ns.EnchantLabel(self.recipe),
             selRecipe == self.recipe and "Click to chart everyone asking again."
                 or "Click to show this enchant on the chart." }
     end)

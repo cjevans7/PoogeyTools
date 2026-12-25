@@ -1,15 +1,8 @@
 <Bindings>
-	<!-- Key Bindings > AddOns > Poogey Tools. A key press counts as a hardware
-	     event, so these can post to Trade like a click on Post ad does.
-	     Names are set in TradeAds.lua (BINDING_HEADER_/BINDING_NAME_ globals). -->
-	<Binding name="POOGEYTOOLS_POSTAD" header="POOGEYTOOLS" category="ADDONS">
-		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad") end
-	</Binding>
-	<Binding name="POOGEYTOOLS_POSTAD_NOW" category="ADDONS">
-		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("ad now") end
-	</Binding>
+	<!-- Key Bindings > AddOns > Poogey Tools. The first one carries the
+	     heading, whose name is set in TradeAds.lua (BINDING_HEADER_). -->
 	<!-- Minimize Conversations to its small bar, or bring it back (Chats.lua sets its name). -->
-	<Binding name="POOGEYTOOLS_CHATSMIN" category="ADDONS">
+	<Binding name="POOGEYTOOLS_CHATSMIN" header="POOGEYTOOLS" category="ADDONS">
 		if SlashCmdList and SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS("chats min") end
 	</Binding>
 	<!-- Thanks for whoever is picked in Conversations (Chats.lua sets its name). -->

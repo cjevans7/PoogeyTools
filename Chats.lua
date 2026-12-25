@@ -1592,7 +1592,6 @@ Refresh = function()
     win.auto:SetText(auto)
     if win.DrawParts then win.DrawParts() end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
-    if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
     if win.TitleText then
         local t = ns.TradeTitle and ns.TradeTitle()
         win.TitleText:SetText(t and ("Conversations  " .. t) or "Conversations")
@@ -1925,29 +1924,20 @@ local function Build()
         end)
     win.work:SetPoint("TOPLEFT", 10, -27)
     -- Break / Back (Brb.lua): click = short break, Shift-click = long.
-    local last = win.work
     if ns.CreateBreakButton then
         win.pause = ns.CreateBreakButton(win, 64, 22)
         win.pause:SetPoint("LEFT", win.work, "RIGHT", 4, 0)
-        last = win.pause
-    end
-    if ns.CreateAdButton then
-        win.ad = ns.CreateAdButton(win, 80, 22)
-        win.ad:SetPoint("LEFT", last, "RIGHT", 4, 0)
     end
     win.setupBtn = TopBtn("Settings", 68, function()
-        if ns.ShowTradeView then ns.ShowTradeView("setup") end   -- the main window's Settings tab
+        if ns.ShowTradeSettings then ns.ShowTradeSettings() end   -- the main window's Settings tab
     end, "Open Settings: your messages, breaks, Board words, automatic invites, sounds and windows.")
     win.setupBtn:SetPoint("TOPRIGHT", -34, -27)
-    win.adEdit = TopBtn("Edit ad", 64, function() if ns.ShowTradeView then ns.ShowTradeView("ad") end end,
-        "Edit your trade ad and pick which enchants it lists (opens the Settings tab on Trade ad).")
-    win.adEdit:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
 
     win.mode = TopBtn("Compact", 76, function() ns.ChatsSetCompact(not win.compact) end, function()
         return win.compact and "Full view brings back the whole Board posts and the Recipes, Trades and Group tabs."
             or "Compact view hides the right column and keeps two Board posts under the list. Your chat and work stay open."
     end)
-    win.mode:SetPoint("RIGHT", win.adEdit, "LEFT", -4, 0)
+    win.mode:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
 
     -- How many of the enchanting materials that bind to you are left in your
     -- bags (nobody can trade you more). The bank is only in the tooltip: you
@@ -1961,7 +1951,7 @@ local function Build()
         local f = CreateFrame("Frame", nil, win)
         f.id, f.item = d[1], d[2]
         f:SetSize(40, 22)
-        f:SetPoint("TOPLEFT", 244 + (i - 1) * 42, -27)
+        f:SetPoint("TOPLEFT", 164 + (i - 1) * 42, -27)   -- just right of Break
         f:EnableMouse(true)
         f.icon = f:CreateTexture(nil, "ARTWORK")
         f.icon:SetSize(16, 16)
@@ -2015,7 +2005,7 @@ local function Build()
     end
 
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 372, -24)
+    status:SetPoint("TOPLEFT", 292, -24)
     status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
     status:EnableMouse(true)
     win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2960,7 +2950,6 @@ local function ThanksCommand(arg)
     end
 end
 ns.AddCommand("thanks", "[name] thank the person picked in Conversations (or named): thank-you whisper, done, into the Archive", ThanksCommand)
-ns.AddCommand("ty", "[name] same as /poogey thanks", ThanksCommand)
 BINDING_NAME_POOGEYTOOLS_THANKS = "Thanks (the person picked in Conversations)"
 
 -- You invited someone (any button, the Board, /invite, the game's menus):

@@ -82,7 +82,14 @@ Main areas (one line each; README has the detail):
   reply, one page per click. Last reserve change uses picks and removals.
   RaidTest.lua keeps interactive replies in memory. Loot practice uses
   the normal roll checks and previews announcements locally.
-- **Guide tab** and **Settings tab** (every setting on one page).
+- **Guide tab** and **Settings tab** (sections down the left, one showing at a
+  time; Accounts & tools has buttons for the odd jobs that used to need typed
+  commands).
+- Removed Dec 24 at the owner's request: Post ad (his Trade ad button and its
+  editor; the raid ad on Raid groups stays) and Raid Sync (the link to the
+  raid planner website). `TradeAds.lua` keeps the enchant names and the
+  reading of buyers' words. Old saved fields (`trade.ad`..., `web`,
+  `webOut`) stay in the saved file, unused.
 - Background helpers: account-to-account sync, PC-to-PC sync, update
   notices, auto-update, error reports (`/poogey errors`), movable game
   windows, Disenchant helper, key-binding copy.
@@ -187,7 +194,10 @@ by hand.
   are for the full list. Popups must not cover his Enchanting book.
 - Put new views inside existing tabs; there are six tabs (Characters,
   Sales, Consumables, Raid Builder, Guide, Settings; he asked for Consumables by name); trade work lives in Conversations. Every new setting goes on the
-  Settings page under its heading.
+  Settings page under its section.
+- Few commands: he asked to "seriously consolidate" them (Dec 24). Nine are
+  shown (`EVERYDAY` in `Core.lua`); the old ones still work but aren't
+  advertised. New features get a button, not a command.
 - Every button has a tooltip that says exactly what it does.
 - One name per thing: the trade window is **Conversations**, finishing a
   customer is **Thanks**, stepping away is **Break**, the settings page is

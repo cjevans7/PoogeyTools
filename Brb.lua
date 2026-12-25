@@ -272,9 +272,6 @@ end)
 ns.AddCommand("break", "[long] take a short break (tell your group, /afk, pause work) or a long one; again when you're back", function(arg)
     ns.BreakToggle(strtrim((arg or ""):lower()) == "long")
 end)
-ns.AddCommand("brb", "same as /poogey break", function()
-    ns.BreakToggle(false)
-end, nil, true)
 
 -- Key Bindings > AddOns > Poogey Tools (Bindings.xml).
 BINDING_NAME_POOGEYTOOLS_BRB = "Break / back (short break)"

@@ -26,6 +26,4 @@ RaidLoot.lua
 RaidLootUI.lua
 GroupRaid.lua
 RaidTest.lua
-PoogeyWebData.lua
-WebSync.lua
 RaidUI.lua

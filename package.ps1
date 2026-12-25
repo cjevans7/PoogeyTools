@@ -29,21 +29,16 @@ $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matche
 # Bindings.xml (the game loads it by name, it isn't in the .toc), README and
 # the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1', 'RaidSync.ps1', 'RaidSync.bat', 'RaidSync.vbs') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
 
 # PCSyncData.lua is made on each PC by PCSync.ps1 and holds that PC's other
 # PCs' data: never ship it. The zip gets an empty one instead.
 $stubName = 'PCSyncData.lua'
 $stub = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
 [IO.File]::WriteAllText($stub, "local _, ns = ...`nns.pcSyncInbox = {}`n")
-# PoogeyWebData.lua is written on each PC by RaidSync.ps1 (the raid website's
-# data): never ship it either. Both zips get an empty one.
-$webStubName = 'PoogeyWebData.lua'
-$webStub = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyWeb-" + [guid]::NewGuid() + ".lua")
-[IO.File]::WriteAllText($webStub, "local _, ns = ...`n")
 
 foreach ($f in $files) {
-    if ($f -eq $stubName -or $f -eq $webStubName) { continue }
+    if ($f -eq $stubName) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
 # Poogey Raid's files come from its own .toc: a file in PoogeyRaid\ if it's
@@ -55,12 +50,8 @@ foreach ($f in (Get-Content $raidTocPath | Where-Object { $_ -match '^\s*[^#\s].
     $from = if (Test-Path (Join-Path $src $own)) { $own } else { $f }
     $raidFiles += ,@($from, ("PoogeyRaid/" + $f))
 }
-# The Raid Sync helper ships in both zips.
-$raidFiles += ,@('RaidSync.ps1', 'PoogeyRaid/RaidSync.ps1')
-$raidFiles += ,@('RaidSync.bat', 'PoogeyRaid/RaidSync.bat')
-$raidFiles += ,@('RaidSync.vbs', 'PoogeyRaid/RaidSync.vbs')
-$tracked = @($files | Where-Object { $_ -ne $stubName -and $_ -ne $webStubName }) +
-    @($raidFiles | Where-Object { $_[1] -ne 'PoogeyRaid/PoogeyWebData.lua' } | ForEach-Object { $_[0] })
+$tracked = @($files | Where-Object { $_ -ne $stubName }) +
+    @($raidFiles | ForEach-Object { $_[0] })
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -148,7 +139,6 @@ try {
     try {
         foreach ($pair in $raidFiles) {
             $from = if ($pair[1] -eq 'PoogeyRaid/PoogeyRaid.toc') { $raidToc }
-                elseif ($pair[1] -eq 'PoogeyRaid/PoogeyWebData.lua') { $webStub }
                 else { Join-Path $src $pair[0] }
             if (-not (Test-Path $from)) { throw "Missing file to package: $($pair[0])" }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $pair[1])
@@ -158,7 +148,6 @@ try {
 }
 finally { $stream.Dispose() }
 Remove-Item -LiteralPath $raidToc -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $webStub -ErrorAction SilentlyContinue
 Write-Output "Built $raidZip"
 
 if ($Publish) {

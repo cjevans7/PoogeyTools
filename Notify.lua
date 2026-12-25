@@ -383,7 +383,7 @@ ns.AddCommand("cdbox", "[reset|unhide] show the cooldowns-ready box again", func
         ns.Print("every ready cooldown shows in the ready box again.")
     end
     if not Enabled("readyBox") then
-        ns.Print("the ready box is turned off in Options (Interface > AddOns > Poogey Tools).")
+        ns.Print("the ready box is turned off in Settings > Alerts and sounds.")
         return
     end
     started = true

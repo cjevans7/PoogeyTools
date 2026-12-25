@@ -13,7 +13,7 @@ PCSync.log
 # Auto-update log (AutoUpdate.ps1)
 AutoUpdate.log
 
-# Raid Sync: the raid website's data, written on each PC by RaidSync.ps1
+# Left over from Raid Sync (removed Dec 2026) on PCs that had it
 PoogeyWebData.lua
 PoogeyWebData.lua.tmp
 PoogeyRaid/PoogeyWebData.lua

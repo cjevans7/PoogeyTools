@@ -258,11 +258,6 @@ local function NoteMine(name, kind, status)
         Put(tk, ME, { n = Pretty(name), by = "you", at = now, s = status, k = kind })
     end
     pending[tk] = true
-    -- Raid Sync (WebSync.lua) keeps your own results longer than this log does.
-    if ns.WebNoteContact then
-        local mine = Entry(tk, ME)
-        pcall(ns.WebNoteContact, name, mine and mine.s or status, mine and mine.k or kind)
-    end
     Prune()
     Changed()
 end

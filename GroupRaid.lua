@@ -600,22 +600,16 @@ local function BuildHead()
     end
     head.start = Button(head, "Start a raid plan", 126, function(self)
         local options = {}
-        -- Raids from the raid website first (Raid Sync, WebSync.lua).
-        for _, o in ipairs(ns.WebChoices and ns.WebChoices() or {}) do options[#options + 1] = o end
         for _, r in ipairs(ns.RAID_LIST or {}) do
             options[#options + 1] = { r.name .. " (" .. r.size .. ")", r.key }
         end
         ns.Skin.Choose(self, options, function(key)
-            local webId = type(key) == "string" and key:match("^web:(.+)$")
-            if webId then
-                if ns.WebUseId then ns.WebUseId(webId) end
-            elseif not ns.RaidPlan() then
+            if not ns.RaidPlan() then
                 ns.RaidPlanSet({ raid = key })
             end
             Acted()
         end)
-    end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon.",
-        "Website: raids from the raid website (after Raid Sync). From the day before, picking one brings in its time, roster and Came with links, and keeps them updated from the website." }, nil, 22)
+    end, { "Start a raid plan", "Choose a raid to plan with your crew: friends you added, and group members running the addon." }, nil, 22)
     head.start:SetPoint("TOPLEFT", x + 8, -2)
     ns.Skin.ChoiceButton(head.start)
     -- Crew line on the right: "+" chips for group members to add, then names.
@@ -815,8 +809,7 @@ end
 
 local function DrawStrip(p, prog)
     local r = ns.RaidInfo(p.raid)
-    local webNote = ns.WebPlanNote and ns.WebPlanNote()
-    strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r" .. (webNote and " |cff888888website|r" or ""))
+    strip.raid:SetText(r.name .. " |cffaaaaaa(" .. r.size .. ")|r")
     strip.when:SetText((p.start and ("Starts " .. ns.RaidTimeText(p.start)) or "No start time")
         .. ", led by " .. ns.RaidNameColored(prog.lead or p.by or "?"))
     local have = math.min(prog.inGroup, r.size)
@@ -2714,15 +2707,6 @@ local function BuildRoster()
     v.empty:SetWidth(300)
     if v.empty.SetWordWrap then v.empty:SetWordWrap(true) end
     v.empty:SetTextColor(0.6, 0.6, 0.6)
-    -- No plan yet and the website has a raid tonight: one click takes it.
-    v.webUse = Button(content, "Use it", 62, function()
-        local id = ns.WebTonight and ns.WebTonight()
-        if id and ns.WebUseId then ns.WebUseId(id) end
-    end, { "Use the website's raid", "Starts the raid plan from the website raid shown above: raid, time, soft reserves, "
-        .. "and everyone marked Coming, Maybe or Can't there. It keeps taking the website's answers at each login. Your crew gets it like any plan." }, nil, 24)
-    v.webUse:SetPoint("TOPLEFT", v.empty, "BOTTOMLEFT", 0, -6)
-    v.webUse:Hide()
-
     -- Add someone by hand (whispered in normal chat, met in town...).
     -- A first and last name keeps both: the plan goes by the first.
     v.add = Edit(v, 120, 50)
@@ -3421,10 +3405,7 @@ local function DrawRoster(p)
     v.content:SetWidth(math.max(v.scroll:GetWidth(), 1))
     v.content:SetHeight(math.max(n * ROW_H, gridH, 1))
     v.empty:SetShown(n == 0 and not gridOn)
-    local webId, webLine
-    if not p and ns.WebTonight then webId, webLine = ns.WebTonight() end
-    v.webUse:SetShown(webId ~= nil and n == 0 and not gridOn)
-    v.empty:SetText(webLine and (webLine .. ". Click Use it to start the plan from it, or Start a raid plan above for another.") or p and "Nobody on the plan yet. Mark players Coming or Maybe from Whispers, the box below, "
+    v.empty:SetText(p and "Nobody on the plan yet. Mark players Coming or Maybe from Whispers, the box below, "
         .. "or right-click a row. Anyone who says yes to a crew whisper counts as coming." or
         "No raid plan. Click Start a raid plan above. Saved friends and group members with the addon can share it.")
     if not p then linkFrom = nil end

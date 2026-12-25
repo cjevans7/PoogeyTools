@@ -1,26 +1,32 @@
 -- PoogeyTools: Settings
--- The Settings tab of the main window: every switch and message in one
--- scrolling page, under headings (Your messages, Breaks, Board, Automatic,
--- Alerts and sounds, Windows, Conversations, Characters). /poogey config
--- and the Settings button in Conversations open it.
+-- The Settings tab of the main window: a list of sections on the left, one
+-- section showing at a time (Your messages, Breaks, Board, Automatic, Alerts
+-- and sounds, Windows, Raid crew, Characters, Accounts & tools). /poogey
+-- settings and the Settings button in Conversations open it.
 --
+-- To add a setting, add its line under the Page(...) it belongs to in Build.
 -- Nothing is stored here: each control reads and writes the setting where
 -- it has always lived (Trade's settings table through ns.TradeSettings(),
--- or ns.db.settings), with the same "nil means on" defaults.
--- The tab's second view, Trade ad, hosts the ad editor (TradeAds.lua).
+-- or ns.db.settings), with the same "nil means on" defaults. Only the
+-- section you were on is saved (settings.settingsPage).
+-- Accounts & tools has a button for each command that used to need typing.
 
 local _, ns = ...
 
-local host, scroll, f            -- container, scroll frame, scrolled content
+local host, scroll, content      -- container, scroll frame, scrolled content
+local f                          -- the section being built (Build only)
+local charPage                   -- the Characters section, which grows with its list
+local pages = {}                 -- the sections, in order: { id, title, frame, button }
+local shownPage                  -- the section showing
 local boxes, checks = {}, {}
 local charRows = {}
 local charTop = 0                -- y of the first character row
 local charSig                    -- what the character list last drew
 local hiddenText, realmCheck, besideCheck
-local adHost
 
 local LABEL_W = 124              -- the name column in front of an edit box
 local ROW_H = 24
+local NAV_W, NAV_H, NAV_STEP = 132, 20, 22   -- as in the Guide
 
 local function S() return ns.TradeSettings() end
 local function G() return ns.db.settings end
@@ -82,16 +88,51 @@ StaticPopupDialogs["POOGEYTOOLS_FORGET_CHATS"] = {
     preferredIndex = 3,
 }
 
+-- Runs a slash command, as if you typed it.
+local function Run(cmd)
+    if SlashCmdList.POOGEYTOOLS then SlashCmdList.POOGEYTOOLS(cmd) end
+end
+
+-- "Are you sure?" for the buttons on Accounts & tools: %s is the question,
+-- data the command it runs.
+StaticPopupDialogs["POOGEYTOOLS_CONFIRM"] = {
+    text = "%s",
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function(_, cmd) if type(cmd) == "string" then Run(cmd) end end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+-- Shows one section (by id; an unknown one shows the first).
+local function ShowPage(id)
+    -- Leaving a box saves it, so do that while its section still shows.
+    for _, eb in ipairs(boxes) do if eb:HasFocus() then eb:ClearFocus() end end
+    if host.linkBox then host.linkBox:ClearFocus() end
+    local pick = pages[1]
+    for _, p in ipairs(pages) do if p.id == id then pick = p end end
+    shownPage = pick
+    G().settingsPage = pick.id
+    for _, p in ipairs(pages) do
+        p.frame:SetShown(p == pick)
+        ns.Skin.SetSelected(p.button, p == pick)
+    end
+    content:SetHeight(pick.frame:GetHeight())
+    scroll:SetVerticalScroll(0)
+end
+
 ---------------------------------------------------------------------------
--- Character list (last on the page, so it can grow)
+-- Character list (last in its section, so it can grow)
 ---------------------------------------------------------------------------
 local function GetCharRow(i)
     local row = charRows[i]
     if row then return row end
-    row = CreateFrame("Frame", nil, f)
+    row = CreateFrame("Frame", nil, charPage)
     row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", f, "TOPLEFT", 4, charTop - (i - 1) * ROW_H)
-    row:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, charTop - (i - 1) * ROW_H)
+    row:SetPoint("TOPLEFT", charPage, "TOPLEFT", 4, charTop - (i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", charPage, "TOPRIGHT", -12, charTop - (i - 1) * ROW_H)
 
     row.show = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     row.show:SetSize(22, 22)
@@ -164,46 +205,36 @@ local function DrawChars()
         charRows[i].key = nil
         charRows[i]:Hide()
     end
-    f:SetHeight(-charTop + #keys * ROW_H + 12)
+    charPage:SetHeight(-charTop + #keys * ROW_H + 12)
+    if shownPage and shownPage.frame == charPage then content:SetHeight(charPage:GetHeight()) end
 end
 
 ---------------------------------------------------------------------------
--- The page
+-- The sections
 ---------------------------------------------------------------------------
 local function Build(parent)
     host = CreateFrame("Frame", nil, parent)
     ns.Skin.DarkBg(host)
     scroll = CreateFrame("ScrollFrame", "PoogeyToolsSettingsScroll", host, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -30)
+    scroll:SetPoint("TOPLEFT", NAV_W + 14, -24)
     scroll:SetPoint("BOTTOMRIGHT", -24, 4)
-    f = CreateFrame("Frame", nil, scroll)
-    f:SetSize(600, 500)
-    scroll:SetScrollChild(f)
-    scroll:SetScript("OnSizeChanged", function(_, w) f:SetWidth(w) end)
+    content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(600, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(_, w) content:SetWidth(w) end)
 
-    local sections = {}
-    local jump = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
-    jump:SetSize(148, 22)
-    jump:SetPoint("TOPLEFT", 4, -3)
-    jump:SetText("Jump to section")
-    jump:SetScript("OnClick", ns.Safe(function(self)
-        for _, eb in ipairs(boxes) do if eb:HasFocus() then eb:ClearFocus() end end
-        ns.Skin.Choose(self, sections, function(offset)
-            scroll:SetVerticalScroll(math.min(offset, math.max(0, f:GetHeight() - scroll:GetHeight())))
-        end)
-    end))
-    TipOn(jump, "Jump to section", "Choose a heading to go straight to it. Any message you're editing will be saved.")
-    ns.Skin.Button(jump)
-    ns.Skin.ChoiceButton(jump)
+    -- What's shared and saved, whichever section shows.
     host.summary = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    host.summary:SetPoint("LEFT", jump, "RIGHT", 10, 0)
+    host.summary:SetPoint("TOPLEFT", NAV_W + 20, -6)
     ns.Skin.Font(host.summary)
 
-    local y = -6
+    local y = 0
 
-    local function Heading(text)
+    local function FinishPage()
+        if f then f:SetHeight(-y + 12) end
+    end
+    local function SubHeading(text)
         y = y - 8
-        sections[#sections + 1] = { text, -y - 4 }
         local fs = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD_LARGE)
         fs:SetPoint("TOPLEFT", 4, y)
         fs:SetText(text)
@@ -214,6 +245,26 @@ local function Build(parent)
         line:SetPoint("TOPLEFT", 4, y - 18)
         line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y - 18)
         y = y - 26
+    end
+    -- Starts a section: a button on the left and an empty page. Everything
+    -- below it, up to the next Page, goes on that page.
+    local function Page(id, title, tip)
+        FinishPage()
+        f = CreateFrame("Frame", nil, content)
+        f:SetPoint("TOPLEFT")
+        f:SetPoint("TOPRIGHT")
+        f:SetHeight(1)
+        f:Hide()
+        y = 0
+        local b = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+        b:SetSize(NAV_W, NAV_H)
+        b:SetPoint("TOPLEFT", 4, -4 - #pages * NAV_STEP)
+        b:SetText(title)
+        b:SetScript("OnClick", ns.Safe(function() ShowPage(id) end))
+        TipOn(b, title, tip)
+        ns.Skin.Button(b)
+        pages[#pages + 1] = { id = id, title = title, frame = f, button = b }
+        SubHeading(title)
     end
     local function Note(text, height)
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -241,7 +292,7 @@ local function Build(parent)
             if numeric then v = math.max(1, tonumber(v) or 1) end
             self.Set(v)
         end
-        eb:SetScript("OnEnterPressed", function(self) Save(self); self:ClearFocus() end)
+        eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- losing focus saves
         eb:SetScript("OnEditFocusLost", Save)
         eb:SetScript("OnEscapePressed", function(self) self:SetText(self.Get()); self:ClearFocus() end)
         boxes[#boxes + 1] = eb
@@ -293,8 +344,36 @@ local function Build(parent)
         return Check(label, get, set, tip)
     end
 
+    -- A button with what it does written beside it. `run` is a function or
+    -- a slash command; `ask` (a question) makes it ask first.
+    local function Action(label, text, tip, run, ask)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(168, 20)
+        b:SetPoint("TOPLEFT", 6, y)
+        b:SetText(label)
+        b:SetScript("OnClick", ns.Safe(function()
+            if ask then
+                StaticPopup_Show("POOGEYTOOLS_CONFIRM", ask, nil, run)
+            elseif type(run) == "string" then
+                Run(run)
+            else
+                run()
+            end
+        end))
+        TipOn(b, label, tip)
+        ns.Skin.Button(b)
+        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("TOPLEFT", 184, y - 4)
+        fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, y - 4)
+        fs:SetJustifyH("LEFT")
+        if fs.SetWordWrap then fs:SetWordWrap(false) end
+        fs:SetText(text)
+        y = y - ROW_H
+        return b, fs
+    end
+
     ---------------------------------------------------------------- messages
-    Heading("Your messages")
+    Page("messages", "Your messages", "What each button whispers or posts.")
     Note("What each button whispers. Press Enter to save. Hover a name for details.")
     Row("Got you", "Whispered straight away when you click Got you. Blank: Got you only opens a whisper to them.", "reply")
     Row("Ask", "Whispered when you click Ask, to find out what enchant they want. Blank = Ask sends nothing.", "ask")
@@ -318,7 +397,7 @@ local function Build(parent)
         "Only if none was posted for them in the last 15 minutes, and only when the trade list saw an enchant you gave them.")
 
     ------------------------------------------------------------------ breaks
-    Heading("Breaks")
+    Page("breaks", "Breaks", "What your group and whisperers are told while you're away.")
     Note("The Break button: click for a short break, Shift-click for a long one. {time} becomes the server time you'll be back.")
     Row("Short: tell group", "Posted to your party or raid when you take a short break. Blank = the group isn't told.", "brbMsg")
     Row("Short: auto-reply", "What the game answers anyone who whispers you during a short break (/afk). Blank = the line above.", "brbReply")
@@ -331,7 +410,7 @@ local function Build(parent)
     Row("Long: minutes", "How long a long break is, for {time}.", "lunchMinutes", 40, true)
 
     ------------------------------------------------------------------- board
-    Heading("Board")
+    Page("board", "Board", "Which chat posts count as buyers.")
     Note("Which chat posts the Board catches, from every channel you're in plus /say and /yell, while you're clocked in.")
     Row("Watch words", "A post needs one of these to show on the Board. Comma separated; part of a word is enough.", "words")
     Check("Only show posts that also have a buyer word",
@@ -385,7 +464,7 @@ local function Build(parent)
     end
 
     --------------------------------------------------------------- automatic
-    Heading("Automatic")
+    Page("auto", "Automatic", "What runs by itself while you're clocked in.")
     Note("While working, Trade can invite buyers and decline incoming invites. Break pauses both.")
     do
         local get, set = TradeOn("autoInvite")
@@ -403,7 +482,7 @@ local function Build(parent)
     end
 
     ------------------------------------------------------------------ alerts
-    Heading("Alerts and sounds")
+    Page("alerts", "Alerts and sounds", "Sounds, cooldown alerts and chat notices.")
     Check("Sound for new Board posts and whispers while working",
         function() return S().sound end, function(v) S().sound = v end,
         "A short sound when someone new posts on the Board or whispers you.")
@@ -416,14 +495,20 @@ local function Build(parent)
     GCheck("Alert when a cooldown becomes ready while I'm online", "readyAlert", "An on-screen alert the moment a tracked cooldown finishes.")
     GCheck("Play a sound with cooldown alerts", "alertSound", "Off: cooldown alerts are silent.")
     GCheck("Keep a \"Cooldowns ready\" box on screen until I close it", "readyBox",
-        "A small box listing every cooldown that's ready. /poogey cdbox brings it back after you close it.", function() if ns.RefreshReadyBox then ns.RefreshReadyBox() end end)
+        "A small box listing every cooldown that's ready. The button below brings it back after you close it.", function() if ns.RefreshReadyBox then ns.RefreshReadyBox() end end)
     GCheck("Tell me when consumables are cheap", "consumeDeals",
         "A chat line only you see when an Auctionator scan finds something on your Consumables list at least 15% under its usual price, once per item each time you log in or reload. "
             .. "The Consumables tab also turns green. It follows the list picked there (Shadow or Healing).")
     GCheck("Tell me when a newer Poogey Tools is out", "updateNotice", "One chat line and a gold Update! note in this window when your other account or another player runs a newer version.")
 
+    y = y - 6
+    Action("Show the box now", "Brings the Cooldowns ready box back after you closed it.",
+        "Opens the Cooldowns ready box again, if a cooldown is ready.", "cdbox")
+    Action("Show hidden cooldowns", "Undoes every right-click \"stop showing\" in that box.",
+        "Every ready cooldown shows in the box again.", "cdbox unhide")
+
     ----------------------------------------------------------------- windows
-    Heading("Windows")
+    Page("windows", "Windows", "Conversations, popups, floating windows and item tooltips.")
     do
         local function popup() if ns.RefreshEnchantPopup then ns.RefreshEnchantPopup() end end
         GCheck("Enchant popup: clickable enchants for their item during a trade", "enchantPopup",
@@ -439,11 +524,12 @@ local function Build(parent)
     Check("Floating gold-per-hour window while working (hidden while Conversations is open)",
         function() return G().gphShowWindow ~= false end,
         function(v) if ns.GphSetWindowShown then ns.GphSetWindowShown(v) end end,
-        "A small window with your time, net gold and gold per hour, plus Break and Post ad. Counting carries on either way.")
+        "A small window with your time, net gold and gold per hour, plus Break. Counting carries on either way.")
     GCheck("Item tooltips: what an item disenchants into, and its value", "deTooltip", "Adds lines to green, blue and purple armor and weapon tooltips: each mat, its chance and the average value.")
 
     ----------------------------------------------------------- conversations
-    Heading("Conversations")
+    y = y - 6
+    SubHeading("Conversations")
     Check("Compact Conversations", function() return G().chatsCompact == true end,
         function(v) if ns.ChatsSetCompact then ns.ChatsSetCompact(v) end end,
         "Hides the right side (Recipes, Trades and Group) and keeps two Board posts under the list. Press Full in Conversations to bring it back.")
@@ -458,10 +544,10 @@ local function Build(parent)
             end
         end,
         "Saves Conversations separately for each character. Turning this off asks first. "
-            .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches below.")
+            .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches in the Raid crew section.")
 
     ---------------------------------------------------------------- raid crew
-    Heading("Raid crew")
+    Page("crew", "Raid crew", "Who you share raids with, and what they see.")
     for _, it in ipairs(ns.CrewSettingsList and ns.CrewSettingsList() or {}) do
         if it.kind == "note" then
             Note(it.label)
@@ -473,11 +559,16 @@ local function Build(parent)
     end
 
     -------------------------------------------------------------- characters
-    Heading("Characters")
+    Page("chars", "Characters", "Watched factions, and which characters show.")
+    charPage = f
+    Row("Watched factions", "The factions the Rep view shows. Comma separated; part of a name is enough for one your characters have met. "
+        .. "Take a name out to stop watching it. Press Enter to save.", "watchedFactions", nil, false,
+        function() return ns.WatchedFactionsText and ns.WatchedFactionsText() or "" end,
+        function(v) if ns.SetWatchedFactionsText then ns.SetWatchedFactionsText(v) end end)
     Check("Rep view: show every faction my characters have met",
         function() return G().repShowAll == true end,
         function(v) G().repShowAll = v end,
-        "Off: only the watched factions. Add one with /poogey watch <faction>, remove one with /poogey unwatch <faction>.")
+        "Off: only the watched factions above.")
     -- Where the "realm" is really a surname (WoW Forever) this setting
     -- would hide every other character, so it isn't offered there (its
     -- saved value is kept).
@@ -486,10 +577,81 @@ local function Build(parent)
         function(v) G().currentRealmOnly = v end,
         "Hides characters from other realms on the Characters tab. Nothing is deleted.")
     Note("Untick a character to hide it. Delete removes its saved data (asks first).")
-    charTop = y - 2
+    charTop = y - 2   -- the list goes here (DrawChars), last on its page
+
+    -------------------------------------------------------- accounts & tools
+    Page("tools", "Accounts & tools", "Link your accounts, copy keybinds, updates, and fixes for when something is off.")
+    Note("Answers show in your chat window.")
+    do
+        -- Not one of `boxes`: clicking away must not send a link request.
+        local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        eb:SetSize(162, 20)
+        eb:SetPoint("TOPLEFT", 12, y)
+        eb:SetAutoFocus(false)
+        eb:SetMaxLetters(60)
+        ns.Skin.Edit(eb)
+        host.linkBox = eb
+        local function Link()
+            local name = strtrim(eb:GetText() or "")
+            eb:ClearFocus()
+            if name == "" then ns.Print("type the name of the character on your other account first.") return end
+            eb:SetText("")
+            Run("link " .. name)
+        end
+        eb:SetScript("OnEnterPressed", ns.Safe(Link))
+        eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+        local tip = "Type the character you're playing on your other account, then click Link and accept the popup over there. "
+            .. "Both accounts then share characters, banks, Sales and Demand."
+        TipOn(eb, "Other account's character", tip)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(60, 20)
+        b:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+        b:SetText("Link")
+        b:SetScript("OnClick", ns.Safe(Link))
+        TipOn(b, "Link", tip)
+        ns.Skin.Button(b)
+        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        fs:SetText("Link the character you're on in your other account.")
+        y = y - ROW_H
+    end
+    Action("Show links", "Your linked accounts, and whether they're online.", "Lists them in chat.", "link")
+    Action("Sync now", "Look for your other account right away.", "They find each other by themselves after login; this is for when they didn't.", "sync")
+    Action("Unlink", "Stop sharing with every linked account.", "Asks first. Characters already shared stay listed.", "unlink",
+        "Stop sharing with all your linked accounts?\n\nCharacters already shared stay listed.")
+    Action("PC sync status", "Whether your other PC's data arrives.", "Shows in chat what PC sync last did.", "pcsync")
+    Action("Check for updates", "Your version, and the newest one seen.", "Shows both in chat, and how to update.", "update")
+
+    y = y - 6
+    SubHeading("Keybinds")
+    Action("Copy to other account", "Send this account's keybinds to your linked account.",
+        "Your other account gets a popup and nothing changes there until you accept it.", "keybinds send")
+    Action("Accept keybinds", "Use the keybinds your other account sent.", "The same as accepting the popup, for when you closed it. Asks first.", "keybinds accept",
+        "Use the keybinds your other account sent?\n\nThis replaces every keybind you have now. Put old keybinds back undoes it.")
+    Action("Put old keybinds back", "Undo the last copy on this account.", "Asks first. Click it again to swap back.", "keybinds undo",
+        "Put back the keybinds from before the last copy?\n\nThis replaces every keybind you have now.")
+
+    y = y - 6
+    SubHeading("Fix something")
+    Action("Reset game windows", "Put the trade and Enchanting windows back where the game puts them.",
+        "For when you dragged one somewhere awkward.", "resetwindows")
+    Action("Learned recipe names", "List the names the Recipe sender picked up from buyers.", "Shows them in chat.", "aliases")
+    Action("Forget learned names", "Start those over.", "Asks first.", "aliases clear",
+        "Forget every recipe name the Recipe sender has learned?")
+    Action("Forget my enchants", "Read this character's enchants again from scratch.",
+        "For after dropping Enchanting. Asks first. Also clears this character's Recipes checklist.", "adforget",
+        "Forget this character's known enchants and its Recipes checklist?\n\nOpening your Enchanting window reads them again.")
+
+    y = y - 6
+    SubHeading("Report a bug")
+    Action("Show Lua errors", "Poogey Tools errors as text you can copy.", "Click Select all, press Ctrl+C, and paste it to Poogey.", "errors")
+    Action("Debug info", "Details about your game that help find a bug.", "Prints them in chat.", "debug")
+    Action("Last trade", "What the trade list saw on your last trade.", "Click it right after a trade that listed the wrong items. Shows in chat.", "tradelog")
+    FinishPage()
 
     ns.Skin.Scroll(scroll)
-    ns.Skin.Fonts(f, 0)
+    for _, p in ipairs(pages) do ns.Skin.Fonts(p.frame, 0) end
+    ShowPage(G().settingsPage)
     for _, cb in ipairs(checks) do
         cb:SetHitRectInsets(0, -(cb.label:GetStringWidth() + 4), 0, 0)
     end
@@ -526,24 +688,6 @@ function ns.RefreshSettingsPanel()
     hiddenText:SetText(#names == 0 and "Nobody hidden as a repeat poster this session."
         or ("Hidden this session: " .. table.concat(names, ", ")))
     DrawChars()
-end
-
--- The second view of the Settings tab: the trade ad editor (TradeAds.lua).
-function ns.CreateAdPanel(parent)
-    if adHost then return adHost end
-    adHost = CreateFrame("Frame", nil, parent)
-    ns.Skin.DarkBg(adHost)
-    if ns.CreateAdEditor then
-        adHost.scroll, adHost.edit = ns.CreateAdEditor(adHost)
-        adHost.scroll:SetPoint("TOPLEFT", 4, -4)
-        adHost.scroll:SetPoint("BOTTOMRIGHT", -24, 4)
-        ns.Skin.Scroll(adHost.scroll)
-    end
-    return adHost
-end
-
-function ns.RefreshAdPanel()
-    if adHost and adHost.edit and adHost:IsVisible() then adHost.edit.Refresh() end
 end
 
 -- Older callers (the Rep view's "All factions" box).

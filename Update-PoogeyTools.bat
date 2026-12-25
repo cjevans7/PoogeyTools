@@ -31,16 +31,17 @@ for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANC
 if /i not "%BRANCH%"=="live" echo Note: this folder is on the "%BRANCH%" branch, not "live". Updating that branch anyway.
 
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "OLD=%%h"
-rem Raid Sync and PC sync write these two on each PC; the game reports an error
-rem when one is missing, so add an empty one. A file that is there is kept.
+rem PC sync writes this one on each PC; the game reports an error when it is
+rem missing, so add an empty one. A file that is there is kept.
 set "ADDED="
-if not exist "PoogeyWebData.lua" set "ADDED=1"
-if not exist "PoogeyWebData.lua" >"PoogeyWebData.lua" echo -- Empty until Raid Sync writes the raid website's data here.
 if not exist "PCSyncData.lua" set "ADDED=1"
 if not exist "PCSyncData.lua" >"PCSyncData.lua" echo local _, ns = ...; ns.pcSyncInbox = {}
 git pull --ff-only
 if errorlevel 1 goto pullfailed
 for /f "delims=" %%h in ('git rev-parse HEAD 2^>nul') do set "NEW=%%h"
+rem The raid website link (Raid Sync) is gone since Dec 2026: take away its
+rem hidden task on a PC that had it, but only when its script is gone too.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-ScheduledTask -TaskName 'Poogey Raid Sync' -EA 0; if($t -and ([string]@($t.Actions)[0].Arguments) -match '([A-Za-z]:\\.*RaidSync\.vbs)' -and -not (Test-Path -LiteralPath $Matches[1])){Unregister-ScheduledTask -TaskName 'Poogey Raid Sync' -Confirm:$false}" >nul 2>nul
 
 echo.
 if "%OLD%"=="%NEW%" goto uptodate

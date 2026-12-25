@@ -1,6 +1,6 @@
 -- PoogeyTools: Options
 -- The entry under Interface Options > AddOns > Poogey Tools, and
--- /poogey config. The settings themselves are on the main window's
+-- /poogey settings. The settings themselves are on the main window's
 -- Settings tab (Settings.lua); this only points there.
 
 local _, ns = ...
@@ -40,7 +40,7 @@ local function CreatePanel()
     open:SetScript("OnClick", ns.Safe(OpenSettings))
     open:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Closes this window and opens the Poogey Tools window on its Settings tab (same as /poogey config).", 1, 1, 1, true)
+        GameTooltip:AddLine("Closes this window and opens the Poogey Tools window on its Settings tab (same as /poogey settings).", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     open:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -56,4 +56,4 @@ end
 
 ns.On("PLAYER_LOGIN", CreatePanel)
 
-ns.AddCommand("config", "open the Settings tab", OpenSettings)
+ns.AddCommand("settings", "change anything: messages, sounds, windows, linked accounts and tools", OpenSettings)

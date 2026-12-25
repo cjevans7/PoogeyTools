@@ -723,7 +723,7 @@ ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data
     wipe(demandPeers)
     wipe(salesPeers)
     wipe(invPeers)
-    ns.Print("unlinked. Characters already synced stay listed; delete them in Settings (/poogey config) if you like.")
+    ns.Print("unlinked. Characters already synced stay listed; delete them in Settings > Characters if you like.")
 end)
 
 ns.AddCommand("sync", "look for your linked account now", function()
