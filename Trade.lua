@@ -7,7 +7,7 @@
 --     the Board, with the conversation, until you finish them (Thanks)
 --   * Board: posts in any chat channel you're in, /say or /yell that
 --     contain one of your watch words, newest first, one per player
--- Also here: the canned whispers (Got you, Ask, Cru, Thanks, Poor...), the
+-- Also here: the canned whispers (Got you, Ask, Cru, Thanks...), the
 -- right-click menu, auto-invite and auto-decline, the star marker and the
 -- party chat copy. Everything that sends a message does so straight from a
 -- click. The settings are edited on the Settings tab (Settings.lua).
@@ -70,9 +70,6 @@ local function S()
     end
     t.replyFilled = true
     if t.thanks == nil then t.thanks = "Thanks king and GL!" end
-    -- Regulars.lua: the thank-you for returning customers (blank = normal one).
-    if t.regThanks == nil and ns.RegularsDefaultThanks then t.regThanks = ns.RegularsDefaultThanks end
-    if t.noTip == nil then t.noTip = "All good, broke days happen to the best of us. GL!" end
     -- TradeMats.lua: the Tip? button on the enchant popup (blank = no button).
     if t.tipAsk == nil then t.tipAsk = "No pressure, but tips are appreciated if you can spare a little :)" end
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
@@ -80,7 +77,7 @@ local function S()
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
-    -- The Shout button / Thanks / Poor: party shout-out after an enchant (blank = off).
+    -- The Shout button: party shout-out after an enchant (blank = off).
     if t.partyShout == nil then t.partyShout = "{me} gave {enchant} to {name}! GOATS AND KINGS TIP <3" end
     -- More shout-outs: one of the filled ones is picked at random each time.
     -- Someone who had blanked the first one (shout-out off) keeps it off.
@@ -807,7 +804,7 @@ ns.On("CHAT_MSG_YELL", function(_, text, sender, ...)
     OnPublic("Yell", text, sender, select(10, ...))
 end)
 
--- Taking someone off Requests (Ty, Poor, Remove, Clear done) is
+-- Taking someone off Requests (Thanks, Remove, Clear done) is
 -- remembered for this session only (never saved): if they whisper back
 -- just "ty"/"thanks"/"<3" within Closed.GAP seconds, they aren't put back
 -- on. Anything else (a question, an enchant, an item link) still is.
@@ -1024,7 +1021,7 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
     if AnySecret(text, target) then return end
     local name = ShortName(target)
     if not name then return end
-    -- You whispered them again after taking them off (not the Ty/Poor
+    -- You whispered them again after taking them off (not the Thanks
     -- whisper itself, which arrives a moment after): their reply counts.
     local closedAt = Closed.at[name]
     if closedAt and GetTime() - closedAt > 10 then Closed.at[name] = nil end
@@ -1693,14 +1690,8 @@ for _, ev in ipairs({ "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID"
     ns.On(ev, OnPartyChat)
 end
 
--- The thank-you Done and Ty send to `name`: your regular thank-you on a
--- returning customer's 2nd visit or later (Regulars.lua), else the normal one.
-local function Thanks(name)
-    local thanks = strtrim(S().thanks or "")
-    -- A blank thank-you means "send nothing", for regulars too.
-    if thanks ~= "" and ns.RegularThanks then thanks = strtrim(ns.RegularThanks(name, thanks) or "") end
-    return thanks
-end
+-- The thank-you Thanks sends. Blank means "send nothing".
+local function Thanks() return strtrim(S().thanks or "") end
 
 -- Cru shows on rows asking for Crusader (an enchant tag from their post or
 -- whispers), until you've sent them your Crusader message.
@@ -1972,33 +1963,6 @@ local ACTIONS = {
         run = function(e) e.status = "replied" end,
         tip = function() return "Move back to the open list (sends nothing)." end,
     },
-    -- Poor: your no-tip message instead of the thank-you, then off
-    -- Requests. Same one-closing-whisper rule.
-    poor = {
-        label = function() return "|cffff5050Poor|r" end,   -- red
-        ok = function(e, kind)
-            return kind == "requests" and e.status ~= "new" and not e.thanked
-                and strtrim(S().noTip or "") ~= ""
-        end,
-        run = function(e)
-            if e.status ~= "done" then MarkDone(e) end
-            if Whisper(strtrim(S().noTip or ""), e.name) then
-                e.thanked = true
-                Requests()[e.name] = nil
-                Closed.Note(e.name)
-                if ns.SalesNotePoor then ns.SalesNotePoor(e.name) end   -- counted on the Sales tab
-                if ns.RegularsNotePoor then ns.RegularsNotePoor(e.name) end   -- "no tip" on their row
-                if ns.TradeShoutWith then ns.TradeShoutWith(e) end   -- the tip nudge, in party chat
-            end
-        end,
-        tip = function(e)
-            local done = e.status == "done" and "" or " and mark as done"
-            return "Whisper " .. e.name .. " right now" .. done
-                .. ", then take them off Requests (instead of the thank-you):\n\""
-                .. strtrim(S().noTip or "") .. "\"\n(Counted as a Poor on the Sales tab.)"
-                .. ((ns.TradeShoutWith and ns.TradeShoutWith(e, true)) and "\nAlso posts your shout-out to group chat." or "")
-        end,
-    },
     block = {
         label = function() return "Block" end,
         ok = function(_, kind) return kind == "board" end,
@@ -2089,15 +2053,10 @@ ACTIONS.tip = {
 -- they forgot: "Poogey gave Crusader to Bob! GOATS AND KINGS TIP <3".
 -- Up to five lines in Settings ({me}, {enchant}, {name}); each post picks
 -- one of the filled ones at random.
--- When: right after each trade in which you put an enchant on someone in
--- your group (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
--- when the trade you accepted goes through; switch in Settings), from the
--- Shout button (the enchants of the last 3 hours), and with Thanks / Poor
--- when nothing was posted for them in the last 15 minutes. Party or raid
--- chat only, and only while they're in your group.
+-- Only ever from a click on the Shout button (the enchants of the last 3
+-- hours), to party or raid chat, and only while they're in your group.
 do
     local SHOUT_BACK = 3 * 3600
-    local SHOUT_AGAIN = 15 * 60
     local KEYS = { "partyShout", "partyShout2", "partyShout3", "partyShout4", "partyShout5" }
     local shoutAt = {}   -- name -> GetTime() of the last shout-out
 
@@ -2159,7 +2118,7 @@ do
         if not told then
             told = true
             ns.Print("posted your shout-out to " .. (ns.API.InRaid() and "raid" or "party")
-                .. " chat. Change the lines or when it posts under Settings > Your messages.")
+                .. " chat. Change the lines under Settings > Your messages.")
         end
         return true
     end
@@ -2186,45 +2145,16 @@ do
                 .. "\"" .. pick .. when .. "\n(Change them in Settings.)"
         end,
     }
-
-    -- With Thanks / Poor: posts it if that's on, they're in your group, and
-    -- nothing was posted for them in the last 15 minutes (the one after
-    -- the trade usually was). with(e, true) only says whether it would.
-    -- Never errors: Thanks must always finish.
-    function ACTIONS.shout.with(e, dry)
-        local ok, res = pcall(function()
-            if S().shoutOnThanks == false or not ns.API.InGroupWith(e.name) then return false end
-            local last = shoutAt[e.name]
-            if last and GetTime() - last < SHOUT_AGAIN then return false end
-            if dry then return Preview(e.name) ~= nil end
-            return Post(e.name, Enchants(e.name))
-        end)
-        return ok and res
-    end
-    ns.TradeShoutWith = ACTIONS.shout.with   -- Poor (in the table above) calls it through ns
-
-    -- Ledger.lua: a trade you accepted just went through and you put
-    -- `enchant` on `name`'s item. One post per trade (a repeat within 3s is
-    -- the same trade), only while they're in your group. Never errors.
-    function ns.TradeShoutTrade(name, enchant)
-        pcall(function()
-            if not ns.db or S().shoutOnTrade == false then return end
-            if type(name) ~= "string" or type(enchant) ~= "string" or enchant == "" then return end
-            local last = shoutAt[name]
-            if last and GetTime() - last < 3 then return end
-            Post(name, { enchant })
-        end)
-    end
 end
 
 -- Thanks: the whole finish in one click (or the Thanks key): your
 -- thank-you (once per person), marked done, off Requests and into the
--- Archive in Conversations. Poor does the same with your no-tip message.
+-- Archive in Conversations.
 ACTIONS.thanks = {
     label = function() return "|cff40ff40Thanks|r" end,   -- green
     ok = function(_, kind) return kind == "requests" end,
     run = function(e)
-        local thanks = Thanks(e.name)
+        local thanks = Thanks()
         if thanks ~= "" and not e.thanked then
             if not Whisper(thanks, e.name) then return end
             e.thanked = true
@@ -2232,15 +2162,13 @@ ACTIONS.thanks = {
         MarkDone(e)
         Requests()[e.name] = nil
         Closed.Note(e.name)
-        ACTIONS.shout.with(e)
     end,
     tip = function(e)
-        local thanks = Thanks(e.name)
+        local thanks = Thanks()
         local what = (thanks ~= "" and not e.thanked) and ("Whisper " .. e.name .. " your thank-you right now:\n\""
             .. thanks .. "\"\nthen mark") or "Mark"
-        local shout = ACTIONS.shout.with(e, true) and "\nAlso posts your shout-out to group chat." or ""
         return what .. " them done and move them to the Archive in Conversations (chat and trades kept). "
-            .. "Your Thanks key binding does the same for whoever is picked." .. shout
+            .. "Your Thanks key binding does the same for whoever is picked."
     end,
 }
 -- Thank-you lines the Archive shouldn't wake up for (Chats.lua).
@@ -2279,7 +2207,7 @@ end
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
 -- Mats + tip, Tip reminder), so the menu only lists the rest.
-local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "poor", "shout", "done", "block", "remove", "kick" }
+local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
 -- show someone else, or they may be gone.

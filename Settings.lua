@@ -381,20 +381,12 @@ local function Build(parent)
     Row("Crusader price", "Whispered by Crusader price in Conversations, Cru elsewhere, or /poogey cru. Blank = none.", "crusader")
     Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
-    Row("Thanks (regulars)", "Whispered instead of Thanks from a customer's 2nd visit. {n} becomes their visit number. Blank = use Thanks.", "regThanks")
-    Row("Poor", "Your no-tip line, whispered by Poor instead of the thank-you. Blank = none, and hides Poor.", "noTip")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
-    local shoutTip = "Posted to party or raid chat after you enchant someone in your group, a nudge if they forgot to tip. "
+    local shoutTip = "Posted to party or raid chat when you click Shout, after you enchanted someone in your group: a nudge if they forgot to tip. "
         .. "Each post picks one of the filled Shout-out lines at random. "
         .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = not used."
     Row("Shout-out", shoutTip, "partyShout")
     for i = 2, 5 do Row("Shout-out " .. i, shoutTip, "partyShout" .. i) end
-    Check("Post a shout-out after every trade where I put an enchant on someone in my group",
-        function() return S().shoutOnTrade ~= false end, function(v) S().shoutOnTrade = v end,
-        "Right after the trade goes through (the one you accepted), naming that trade's enchant. Off: only Shout, Thanks and Poor post it.")
-    Check("Thanks and Poor also post the shout-out (if they're still in your group)",
-        function() return S().shoutOnThanks ~= false end, function(v) S().shoutOnThanks = v end,
-        "Only if none was posted for them in the last 15 minutes, and only when the trade list saw an enchant you gave them.")
     Check("Say what the mats cost when I send recipes",
         function() return S().sendCost ~= false end, function(v) S().sendCost = v end,
         "Adds \"(mats ~34g on AH)\" behind each recipe, from your last auction house scan (Auctionator). "

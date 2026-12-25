@@ -2,7 +2,7 @@
 -- A chat-client style window: everyone you're whispering with on the left
 -- (tinted by their Trade status), the whole conversation on the right, a
 -- reply box, and the Trade buttons (Trade, Got you, Ask; Cru,
--- Mats+tip, Tip, Thanks, Poor). Your party chat is its own entry at the top.
+-- Mats+tip, Tip, Thanks). Your party chat is its own entry at the top.
 --   * Opens when you clock in (/poogey in), from a click on a name (on
 --     that person), or /poogey chats [name].
 --   * Records every whisper in and out on this character (working or not),
@@ -277,7 +277,7 @@ local function Record(name, text, outgoing, class)
     if not c then return end
     local now = time()
     c.msgs[#c.msgs + 1] = { now, text, outgoing and true or nil }
-    -- Talking again brings them back from the Archive, but not the Ty/Poor
+    -- Talking again brings them back from the Archive, but not the Thanks
     -- whisper itself (its echo arrives a moment after) or their "ty" back.
     local arch = tonumber(c.arch)
     if arch and (outgoing and now - arch > 10
@@ -334,7 +334,7 @@ function ns.ChatsPing(name, class)
     RefreshSoon()
 end
 
--- Archive: someone you're finished with (Ty, Poor, Alt-click, taken off
+-- Archive: someone you're finished with (Thanks, Alt-click, taken off
 -- Requests) leaves the main list but keeps their whole chat and trades,
 -- under the Archive filter. A new whisper from them brings them back.
 function ns.ChatsArchive(name)
@@ -638,7 +638,7 @@ end
 -- The action buttons: Trade.lua decides what applies and what it sends
 -- (ns.TradeAction), so the tooltips always match.
 -- Fixed slots that never move: four big steps over the chat, and the canned
--- whispers over the reply box (Poor on its own at the far right).
+-- whispers over the reply box.
 local BUTTONS = {
     { key = "gotyou", text = "Got you", step = true },
     { key = "inv", text = "Trade", step = true, color = "4dccff" },
@@ -648,7 +648,6 @@ local BUTTONS = {
     { key = "cru", w = 104, text = "Crusader price", alt = "cruAny" },
     { key = "price", w = 80, text = "Mats + tip" },
     { key = "tip", w = 96, text = "Tip reminder" },
-    { key = "poor", w = 50, text = "Poor", color = "ff8a80", right = true },   -- apart: it also finishes them
 }
 local STEP_GAP = 4
 
@@ -2025,9 +2024,7 @@ local function Build()
             .. "\nBoth run only while you're clocked in; a Break pauses them. Change them in Settings > Automatic.\n\n"
             .. "History: " .. OnOff(Keeping()) .. ". Saves Conversations per character. Trade requests are separate.\n"
             .. "Crew text: " .. (ns.CrewTalkSharing and ns.CrewTalkSharing() and (st and "paused while you're clocked in" or OnOff(true)) or OnOff(false))
-            .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
-            .. "Post after an enchant in your group: " .. OnOff(ns.TradeSettings().shoutOnTrade ~= false)
-            .. ". Change shout-outs in Settings > Your messages."
+            .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew."
     end)
 
     -- Left: filters, then the people.
@@ -2038,7 +2035,7 @@ local function Build()
         { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in. Green means new posts. Click one to see the post and talk to them." },
         { "party", "Party", 48, "Your party chat and the people in your group." },
-        { "archive", "Archive", 56, "Everyone you finished with (Thanks, Poor, Alt-click, taken off Requests, or a week quiet), kept for good with their trades. Search it with the box on top. "
+        { "archive", "Archive", 56, "Everyone you finished with (Thanks, Alt-click, taken off Requests, or a week quiet), kept for good with their trades. Search it with the box on top. "
             .. "Pick one and press Restore to bring them back; Alt-click twice here forgets them for good." },
     }
     local prev
@@ -2316,7 +2313,7 @@ local function Build()
                 GameTooltip:AddLine("Click to open the conversation (the reply box gets your keys; Escape gives them back).",
                     0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Right-click for everything else: Trade, Invite, Enchanting link, "
-                    .. "Pick recipes to send..., Thanks, Poor, Remove...", 0.5, 0.8, 1, true)
+                    .. "Pick recipes to send..., Thanks, Remove...", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link.", 0.5, 0.8, 1, true)
                 GameTooltip:AddLine(p.post and "Alt-click to take this post off the Board."
                     or "Alt-click to remove them: takes them off Requests and the Board and moves the conversation to the Archive (with Keep history off it's forgotten).",
@@ -2380,8 +2377,6 @@ local function Build()
             b.litEdge:SetPoint("BOTTOMLEFT", 1, 1)
             b.litEdge:SetPoint("BOTTOMRIGHT", -1, 1)
             b.litEdge:Hide()
-        elseif def.right then
-            b:SetPoint("BOTTOMRIGHT", 0, 31)
         else
             if prevSay then b:SetPoint("LEFT", prevSay, "RIGHT", 4, 0) else b:SetPoint("BOTTOMLEFT", 0, 31) end
             prevSay = b
@@ -2406,8 +2401,6 @@ local function Build()
                 tip = "No tip reminder set (Settings > Your messages).",
                 shout = "Needs them in your group, an enchant you gave them in a trade in the last 3 hours, "
                     .. "and a shout-out message under Settings > Your messages.",
-                poor = "Only for open Requests you've answered, and before you've thanked them. "
-                    .. "Needs a no-tip message under Settings.",
             }
             return "Not right now. " .. (why[def.key] or "")
         end)

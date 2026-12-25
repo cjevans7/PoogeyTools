@@ -404,34 +404,6 @@ local function StatAdd(at, key, n, gold, zero)
     Touch(p)
 end
 
--- The Poor button (Trade.lua) was used: its no-tip whisper went out to
--- `name`. Counted on today's page for this character (page.v[char].poor)
--- and on the open work session, if there is one. Never starts a session.
-function ns.SalesNotePoor(name)
-    if not ns.db or not Recording() or type(name) ~= "string" then return end
-    local ok, err = pcall(function()
-        local p = OwnPage(DayKey(time()))
-        local key = ns.CharKey()
-        local byKey = p.v[key]
-        if type(byKey) ~= "table" then
-            byKey = {}
-            p.v[key] = byKey
-        end
-        local st = type(byKey.poor) == "table" and byKey.poor or { n = 0, g = 0, z = 0 }
-        st.n = Num(st.n) + 1
-        byKey.poor = st
-        Touch(p)
-        local g = Gph()
-        local sess, sp
-        if g then sess, sp = FindSession(g.logId, g.logDay) end
-        if sess then
-            sess.p = Num(sess.p) + 1
-            Touch(sp)
-        end
-    end)
-    if not ok then ns.ReportError(err) end
-end
-
 -- Someone asked (TradeDemand.lua: a whisper naming an enchant, or an
 -- enchant you gave them in a trade; Board posts no longer). Counted on the running
 -- work session: each person once (sess.a), and once per enchant (sess.d).
@@ -1492,7 +1464,7 @@ local SESSION_COLS = { { "Day", 66 }, { "Time", 100 }, { "Character", 78 },
     { "Asks", 40, "Different people who whispered you naming an enchant, or got one from you, during the "
         .. "session. Hover a row to see which enchants. Sessions from before 16 Dec 2026 also counted Board posts." },
     { "Trade gold", 70, "All services together (sessions aren't split by service)." }, { "Trades", 46 },
-    { "Poor", 40, "How many times you clicked Poor (the no-tip whisper) during the session." },
+    { "Poor", 40, "How many times you clicked Poor (the old no-tip whisper) during the session." },
     { "Net", 72, "All gold in minus gold out during the session: loot, vendor, repairs and trades." },
     { "Gold / h", 66, "Trade gold per hour worked in the session." } }
 -- Widths sized for the larger skinned font. The Account column stays in the

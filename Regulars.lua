@@ -8,15 +8,14 @@
 --   * Trades with the same person within 2 hours of their last one are one
 --     visit (the gold adds up, the visit count doesn't).
 --   * Trade tab: on a regular's row (2+ visits) a star and what they pay per
---     visit, a red "no tip xN" for anyone you clicked Poor on, and a gold
+--     visit, a red "no tip xN" for anyone with no-tips noted (below), and a gold
 --     "Back!" when they post or whisper after 2+ hours away (this session
---     only). A cheer in chat at visit 3, 5, 10, 25, 50 and 100, and a
---     special thank-you whisper for regulars (sent only by your Done / Ty
---     click).
+--     only). A cheer in chat at visit 3, 5, 10, 25, 50 and 100.
 --   * Sales tab: the Customers view lists everyone.
 -- Saved account-wide in ns.db.regulars:
 --   own    = { [name] = { v = visits, g = copper paid, f = first, l = last,
---                         p = times you clicked Poor (optional) } }
+--                         p = old no-tip count (optional; from the Poor
+--                         button removed Dec 2026, no longer added to) } }
 --   remote = { [accountId] = { [name] = same } }   copies from linked accounts
 -- Names are as the Trade tab shows them (realm dropped on your own realm).
 -- Linked accounts swap records through Sync.lua (HELLO's rHave, REGS
@@ -45,7 +44,6 @@ local CHEERS = {
     [50] = "50 visits. At this point they owe you rent... or you owe them a discount.",
     [100] = "100 visits. Frame it. Put it on the bank wall.",
 }
-local DEFAULT_THANKS = "Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
 
 local rev = 0                 -- bumps on every change (the list redraws on it)
 local greeted = {}            -- names that came back this session: [name] = visit # (not saved)
@@ -190,8 +188,8 @@ ns.RegularVisitNow = VisitNow
 
 -- What goes at the start of someone's row text on the Trade tab (nil when
 -- there's nothing to say): "Back!" if they came back this session, a star
--- and their gold per visit if they're a regular, "no tip xN" if you've
--- clicked Poor on them.
+-- and their gold per visit if they're a regular, "no tip xN" if
+-- you noted any with the old Poor button.
 function ns.RegularTag(name)
     local c = Combined(name)
     if not c then return nil end
@@ -213,8 +211,8 @@ function ns.RegularBadge(name)
     return STAR .. " "
 end
 
--- One tooltip line (nil for new faces). The visit number matches "Back!"
--- and the regular thank-you: the visit they're on now.
+-- One tooltip line (nil for new faces). The visit number matches "Back!":
+-- the visit they're on now.
 function ns.RegularLine(name)
     local c = Combined(name)
     if not c then return nil end
@@ -225,20 +223,9 @@ function ns.RegularLine(name)
         .. Gold(c.g) .. " paid in all (" .. Gold(c.g / c.v) .. " per visit), last seen " .. Ago(c.l)
         .. (c.v > 1 and (", first " .. Ago(c.f)) or "") .. "."
     if c.p > 0 then
-        line = line .. " |cffff4040You clicked Poor on them " .. c.p .. (c.p == 1 and " time." or " times.") .. "|r"
+        line = line .. " |cffff4040Left no tip " .. c.p .. (c.p == 1 and " time." or " times.") .. "|r"
     end
     return line
-end
-
--- The thank-you for `name`: your regular thank-you (Setup) on their 2nd
--- visit or later, with {n} as the visit number; otherwise `normal`.
--- Used for both the button tooltip and the click, so they always match.
-function ns.RegularThanks(name, normal)
-    local msg = strtrim(tostring(S().regThanks or ""))
-    if msg == "" or not CleanName(name) then return normal end
-    local n = VisitNow(name)
-    if n < REGULAR_AT then return normal end
-    return (msg:gsub("{n}", tostring(n)))
 end
 
 -- A past customer just posted on the Board or whispered you (Trade.lua):
@@ -307,32 +294,6 @@ local function NoteTrade(name, gold, enchanted, food)
         Milestone(name, before and before.v or 0, after and after.v or 0)
     end
     SendLive(name, r)
-end
-
--- You clicked Poor on them (Trade.lua): one more no-tip on their record.
--- Someone with no record yet (a free portal, say) becomes a customer with
--- one visit. "Last seen" moves to now only within their current visit, so
--- a Poor click never swallows their next real visit.
-local function NotePoor(name)
-    local own = Store().own
-    local now = time()
-    local r = own[name]
-    if type(r) ~= "table" or not Read(r) then
-        r = { v = 1, g = 0, f = now, l = now }
-        own[name] = r
-    elseif now - Num(r.l) <= VISIT_GAP then
-        r.l = now
-    end
-    r.p = math.min(Num(r.p) + 1, MAX_POOR)
-    Prune(own, MAX_OWN, name)
-    Changed()
-    SendLive(name, r)
-end
-
-function ns.RegularsNotePoor(name)
-    if not ns.db or not CleanName(name) then return end
-    local ok, err = pcall(NotePoor, name)
-    if not ok then ns.ReportError(err) end
 end
 
 function ns.RegularsNoteTrade(name, gold, enchanted, food)
@@ -436,8 +397,8 @@ local COLS = {
     { "visits", "Visits", 52, "Visits counted (trades within 2 hours of each other are one visit)." },
     { "paid", "Paid", 64, "All gold they've paid you." },
     { "per", "Per visit", 64, "Gold per visit, on average." },
-    { "nopay", "No tip", 52, "Times you clicked Poor on them." },
-    { "seen", "Last seen", 96, "When they last traded you (or you clicked Poor)." },
+    { "nopay", "No tip", 52, "Times they left no tip, from the old Poor button." },
+    { "seen", "Last seen", 96, "When they last traded you." },
 }
 
 local function Everyone()
@@ -485,11 +446,6 @@ local function RowTooltip(row)
     GameTooltip:AddLine(c.name)
     local line = ns.RegularLine(c.name)
     if line then GameTooltip:AddLine(line, 1, 0.82, 0, true) end
-    local normal = strtrim(tostring(S().thanks or ""))
-    local nextMsg = normal ~= "" and ns.RegularThanks(c.name, normal) or nil
-    if nextMsg then
-        GameTooltip:AddLine("Next Thanks whisper: \"" .. nextMsg .. "\"", 0.6, 0.8, 1, true)
-    end
     GameTooltip:AddLine("Click to whisper " .. c.name .. ". Alt-click (or the X) takes them off this list.",
         0.5, 0.8, 1, true)
     GameTooltip:Show()
@@ -687,8 +643,6 @@ function ns.CreateRegularsList(parent)
     list = box
     return box
 end
-
-ns.RegularsDefaultThanks = DEFAULT_THANKS
 
 ns.AddCommand("regulars", "open your repeat customers (the Customers view on the Sales tab)", function()
     if ns.ShowSalesView then ns.ShowSalesView("customers") end

@@ -296,7 +296,7 @@ characters in, or straight away from your other account once linked.
     in a group. Filters: **All**, **Waiting** (their last line is theirs),
     **Board** (the trade-chat posts the Board caught, newest first: click one
     to start a chat, Alt-click to remove it), **Party** and **Archive**
-    (everyone you finished with: Thanks, Poor, Alt-click, taken off Requests,
+    (everyone you finished with: Thanks, Alt-click, taken off Requests,
     or a week quiet; kept with their trades, up to 2000 people, and after 30 days with
     their last 5 chat lines. A **search box** on top finds people by name,
     something they said, an item or enchant you traded, or a recipe you
@@ -315,13 +315,12 @@ characters in, or straight away from your other account once linked.
     a sale: **Got you**, **Trade**, **Shout** and **Thanks**. The one that
     usually comes next is lit gold; none of them ever move. Over the reply
     box are your other whispers: **Ask**, **Crusader price**, **Mats + tip**
-    and **Tip reminder**, with **Poor** apart at the right.
+    and **Tip reminder**.
     **Trade** works on anyone standing near you, in your group or not: for
     someone outside it, your click also targets them, once their
     full name is known (otherwise target them first). Not in combat.
     **Shout** says where it goes: party or raid.
-    **Thanks** and **Poor** finish a customer. Hover for details, including
-    whether finishing will also post a shout-out. Type a reply and press Enter. /commands
+    **Thanks** finishes a customer. Hover for details. Type a reply and press Enter. /commands
     work in it too (`/pt ty`, `/p hi`, `/w Name hi`, `/invite`, `/reload`, emotes),
     except ones the game blocks for addons (casting, targeting, using items).
     In Full view, check **To** on the **Recipes** tab on the right.
@@ -398,42 +397,31 @@ characters in, or straight away from your other account once linked.
   - **Right-click** any name (the list, a Board post, Your group, the
     chat) for what the buttons around the chat don't cover: Trade, Invite,
     Send recipes (right away), Pick recipes to send... (the Recipe sender),
-    Enchanting link, Thanks, Poor, Reopen (a finished request), Block
+    Enchanting link, Thanks, Reopen (a finished request), Block
     (Board posts), Remove, and Remove from group when you lead. Only what
     applies to that person is listed; hover an item to see exactly what it
     does. Escape or a click anywhere else closes the menu.
-  - **Poor** (button over the reply box, or the right-click menu) is for buyers who didn't tip: it whispers your
-    no-tip message ("All good, broke days happen to the best of us. GL!" by
-    default; change it on the Settings tab, or blank it to hide it) instead
-    of the thank-you, then takes them off Requests. It still shows after a
-    finished trade has marked them done, so you can click it once you've
-    seen the trade. If they whisper you again later they come back as a new
-    request. It's only offered once you've
-    whispered them (not on brand-new requests).
   - **Thanks** (button above the chat in Conversations, the right-click
     menu, `/poogey thanks` or its key binding under Esc > Key Bindings >
     AddOns > Poogey Tools) finishes someone in one go: whispers your
     thank-you (only if they haven't had one), marks them done, takes them
     off Requests and moves them to the **Archive**. The key works on whoever
     is picked in Conversations, so you don't have to aim mid-trade; it
-    only ever whispers on your key press. **Poor** does the same with your
-    no-tip message. Thanks is the one way to finish someone: it also
-    covers people a finished trade already marked done.
-  - **Party shout-out:** a nudge for anyone who forgot to tip. Right after
-    each trade where you put an enchant on someone in your group, party
-    chat (raid in a raid) gets something like "Poogey gave Crusader to
-    Bob! GOATS AND KINGS TIP <3", one of up to five lines picked at random.
-    It only follows a trade you accepted, once per trade. **Shout**
+    only ever whispers on your key press. Thanks also
+    covers people a finished trade already marked done. To finish someone
+    without a message, Alt-click their name in the list.
+  - **Party shout-out:** a nudge for anyone who forgot to tip. Click **Shout**
     (button above the chat, or "Party shout-out" in the right-click menu)
-    posts it again with every enchant the trade list saw you put on their
-    items in the last 3 hours. **Thanks** and **Poor** post it too if
-    nothing was posted for them in the last 15 minutes. Change the lines
-    ({me}, {enchant}, {name}; blank = not used) or switch off the
-    after-trade or Thanks/Poor post under Settings > Your messages.
+    after you put an enchant on someone in your group, and party chat (raid in
+    a raid) gets something like "Poogey gave Crusader to Bob! GOATS AND KINGS
+    TIP <3", one of up to five lines picked at random. It names every enchant
+    the trade list saw you put on their items in the last 3 hours. It never
+    posts by itself. Change the lines ({me}, {enchant}, {name}; blank = not
+    used) under Settings > Your messages.
   - **Tidy up:** someone marked done who already got a thank-you and has
     been quiet for 10 minutes moves to the Archive by itself. Nothing is
     sent. A new whisper brings them back.
-  - Once you take someone off Requests (Thanks, Poor or Alt-click), a
+  - Once you take someone off Requests (Thanks or Alt-click), a
     whisper back that's only a thank-you or goodbye ("ty", "thanks so
     much", "<3", "gl") within 15 minutes doesn't put them back on, so you
     don't have to remove them twice (or thank them twice). Anything more,
@@ -692,22 +680,15 @@ characters in, or straight away from your other account once linked.
     enchant on their item, or gets conjured food or water from you, working
     or not. Free mats-only trades don't count on their own. Trades with the
     same person within 2 hours are one visit. From their 2nd visit they're a
-    **regular**. Clicking **Poor** on someone also makes them a customer.
+    **regular**.
   - **On their row:** on Board and Requests, a regular's message starts with
-    a gold star and what they pay per visit ("12g/visit"). Anyone you've
-    clicked **Poor** on gets a red "no tip x2". Hover the row for their
+    a gold star and what they pay per visit ("12g/visit"). Anyone you
+    noted as no tip with the old Poor button keeps a red "no tip x2". Hover the row for their
     visits, gold paid in all, and when you last (and first) saw them.
   - **Back!:** when a past customer posts on your Board or whispers you
     after 2+ hours away, their row says "Back!" for the rest of the session
     (nothing goes to chat).
   - **Cheers:** visits 3, 5, 10, 25, 50 and 100 get a cheer in your chat.
-  - **Thank-you for regulars:** from someone's 2nd visit on, **Thanks**
-    whispers your regular thank-you instead of the normal one
-    ("Welcome back! That's visit #{n}, thanks for being a regular, king. GL!"
-    by default; `{n}` becomes the visit number). It's only sent from your
-    click, once per person like the normal one. Hover the button to see
-    exactly what goes out. Change it or blank it (everyone gets the normal
-    one) on the Settings tab.
   - **Customers list:** the **Customers** view on the Sales tab (or
     `/poogey regulars`): tiles for how many customers you have, how many
     came back, your top fan and gold per visit, then every customer with
@@ -855,9 +836,9 @@ characters in, or straight away from your other account once linked.
     evenly when they got several. A trade with no gold and no enchant,
     portal or food (handing over mats) isn't counted as a job. The
     Character and Service buttons apply. The line also shows **Poor**: how
-    many times you clicked **Poor** (the no-tip whisper) in the weeks picked, on
-    the character picked. Sessions has a **Poor** column too (clicks
-    while that session was open).
+    many times you clicked the old Poor button in the weeks picked, on the
+    character picked, and Sessions a **Poor** column, but only where there
+    are some.
   - **Demand per session:** Sessions has an **Asks** column: how many
     different people whispered you naming an enchant, or got one from
     you, while that session was running (sessions from before 16 Dec 2026
@@ -1359,7 +1340,7 @@ characters in, or straight away from your other account once linked.
   membership and sharing recruiting text.
   - **Your messages:** what each button whispers, one row per button in the
     this order (Got you, Ask, Mats + tip, Crusader price, Tip,
-    Thanks, Thanks for regulars, Poor, Heads-up, Shout-out). Hover a name for what it
+    Thanks, Heads-up, Shout-out). Hover a name for what it
     does and what a blank box means. Press Enter (or click away) to save;
     Escape puts back what was saved.
   - **Breaks:** the short and long break messages, auto-replies and minutes.
