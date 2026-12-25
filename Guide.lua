@@ -46,11 +46,11 @@ local SECTIONS = {
         id = "chars", title = "Your characters", tab = "gold",
         summary = "Gold, reputation, cooldowns, bank and recipes for every character on both accounts.",
         steps = {
-            "Open the *Characters* tab and pick a view at the top right: *Gold*, *Rep*, *Cooldowns*, *Bank* or *Recipes*.",
+            "Open the *Characters* tab and pick a view at the top right: *Gold*, *Rep*, *Cooldowns*, *Bank*, *Recipes* or *Leveling*.",
             "*Gold* lists every character, richest first. *Rep* shows the big grinds; tick *All factions* for every faction anyone has met.",
             "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
-            "*Recipes*: open Enchanting once, then click the name to choose a character. *Missing* shows where to get recipes.",
+            "*Recipes*: open Enchanting once. *Missing* shows where to get recipes. *Leveling*: pick a profession, and it lists the cheapest recipes to craft up to 300 and what to buy.",
             "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts potion and rune cooldowns and missing buffs on screen.",
         },
         more = {
@@ -60,6 +60,7 @@ local SECTIONS = {
             "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
             "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
             "*Raid mode* (or `/poogey raidmode`): potion and rune icons, dark with a countdown while on cooldown. A line under them means a buff is missing or has under 10 minutes left. Hover an icon for all buffs, drag to move, Shift-right-click to close. The game hides buffs in combat, so there times count on from before the fight.",
+            "*Leveling*: scan with Auctionator first. The route stays put until you press *New route*, so mats you bought stay useful. *Auctionator list* puts what's left to buy in a shopping list. Crafts are an average: green recipes can take more.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
             "Characters from your other account update whenever the accounts sync.",
         },

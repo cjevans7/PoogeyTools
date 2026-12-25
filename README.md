@@ -27,7 +27,7 @@ characters in, or straight away from your other account once linked.
 ## Using it
 
 - **Window:** `/poogey` (or `/pt`; the old `/alts` still works).
-  Six tabs: **Characters** (Gold, Rep, Cooldowns, Bank and Recipes),
+  Six tabs: **Characters** (Gold, Rep, Cooldowns, Bank, Recipes and Leveling),
   **Sales** (Sales and Demand), **Consumables**, **Raid Builder**, **Guide** and **Settings**.
   Selling enchants happens in its own window,
   **Conversations** (`/poogey in`). A tab that holds
@@ -44,8 +44,8 @@ characters in, or straight away from your other account once linked.
   there lists every command. `/poogey guide <topic>` (e.g.
   `/poogey guide selling`) opens it on a topic; the old topic names still
   work.
-- **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** / **Recipes** buttons at
-  the top right (in the tab row) switch between its five views, and the window remembers
+- **Characters tab:** the **Gold** / **Rep** / **Cooldowns** / **Bank** / **Recipes** / **Leveling** buttons at
+  the top right (in the tab row) switch between its six views, and the window remembers
   which you used last.
 - **Gold view:** tiles at the top show your **total gold**, how much it went
   up or down **today** (since midnight) and over the last **7 days**, and
@@ -59,6 +59,26 @@ characters in, or straight away from your other account once linked.
   Today and 7 days. The 7-day tile and column only appear once the addon has a week of
   history. Characters from a linked account or your other PC only update
   when a sync comes in.
+- **Leveling view** (Characters tab, **Leveling** button): the cheapest
+  recipes to craft to take a profession from your skill now to 300, for the
+  character you're playing. Do a full Auctionator scan first, then pick the
+  profession at the top left (the ones you have come first).
+  - **Craft** (left) is the route: from which skill to which, the recipe,
+    about how many crafts, and what it costs. The step you're on is
+    highlighted, and steps you've passed drop off. A tag shows a recipe you
+    don't know yet: **Trainer**, **AH** (buy the recipe at the auction
+    house) or **Vendor**. **Rod** means you're missing the Enchanting rod it
+    needs. Gold lines say when to train the next rank. Hover a step for its
+    mats, chance of a point and where to learn it.
+  - **Get** (right) is what you need for **Next step** or the **Whole
+    route**: what to craft first (bolts, bars, when that's cheaper than
+    buying them), what to buy and what you have in bags and bank.
+    **Auctionator list** puts what's left to buy in an Auctionator shopping
+    list called "Poogey Tools"; at the auction house Auctionator starts
+    searching for it right away.
+  - The route never changes by itself, so mats you bought stay useful. When
+    today's prices make another one clearly cheaper, it says so: press
+    **New route** to switch.
 - **Recipes view** (Characters tab, **Recipes** button): an Enchanting
   recipe checklist. Open your Enchanting window once on each enchanter and
   the addon reads what they know (rods, oils and wands too) and their skill.
@@ -1637,6 +1657,16 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   positions are the same on both PCs.
 - The "thank-you whisper doesn't re-add them" check is forgotten on
   /reload: a "ty" right after a reload puts them back on Requests.
+- Leveling view: the number of crafts is an average, worked out from when a
+  recipe turns yellow and grey, so with bad luck you need more. Costs use
+  the cheapest auction price for every item (or the usual one when today's
+  is a lone bargain), so a big purchase costs more. What you could sell the
+  results for isn't counted. Recipes that need a price it hasn't seen are
+  left out, and so are long-cooldown ones. Specialization recipes and other
+  special ones only count if you know them. Trainer prices and vendor
+  recipes are from Wowhead's WoW Forever lists (Dec 2026); it doesn't say
+  which vendor. No Mining: its skill comes from ore veins. Only the
+  character you're playing, and routes aren't synced.
 - Recipes view: the recipe list is a snapshot of Wowhead's WoW Forever
   database from Dec 2026 (names, skill and where each comes from). A few
   sources weren't known there yet (they show "Not known yet"), drops name

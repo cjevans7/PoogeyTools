@@ -41,6 +41,7 @@ read_globals = {
     "CreateFont",
     -- Profession skill (Recipes view): classic APIs, only called via api.ProfessionRank, existence-checked
     "GetCraftDisplaySkillLine", "GetTradeSkillLine", "GetNumSkillLines", "GetSkillLineInfo",
+    "GetProfessions", "GetProfessionInfo", "C_SpellBook",   -- only via api.ProfessionSkills and api.KnowsRecipe, existence-checked
 
     -- C_ namespaces
     "C_AddOns", "C_ChatInfo", "C_Container", "C_Item", "C_PartyInfo",

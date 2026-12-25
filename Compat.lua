@@ -1651,6 +1651,68 @@ function api.KnowsSpell(spellID)
     return known and true or false
 end
 
+-- Whether you know a profession recipe: true, false, or nil when this
+-- client can't say (KnowsSpell above says true then).
+function api.KnowsRecipe(spellID)
+    local sure
+    for _, fn in ipairs({ C_SpellBook and C_SpellBook.IsSpellKnown or false, IsPlayerSpell or false, IsSpellKnown or false }) do
+        if fn then
+            local ok, known = pcall(fn, spellID)
+            if ok and not api.IsSecret(known) then
+                if known then return true end
+                sure = false
+            end
+        end
+    end
+    return sure
+end
+
+-- Your crafting professions: { [skill line id] = { skill, highest it can go now } },
+-- or nil while the game hasn't loaded them (right after a loading screen).
+do
+    local SPELLS = { [171] = 2259, [164] = 2018, [185] = 2550, [333] = 7411, [202] = 4036, [129] = 3273,
+        [165] = 2108, [197] = 3908 }
+    local enteredAt
+    ns.On("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)
+
+    local function Fine(rank, cap)
+        return type(rank) == "number" and type(cap) == "number" and not api.IsSecret(rank) and not api.IsSecret(cap) and rank > 0
+    end
+
+    function api.ProfessionSkills()
+        local out, any = {}, false
+        if GetProfessions and GetProfessionInfo then
+            local slots = { pcall(GetProfessions) }
+            for i = 2, table.maxn(slots) do   -- the list has holes
+                if slots[1] and type(slots[i]) == "number" then
+                    local ok, _, _, rank, cap, _, _, line = pcall(GetProfessionInfo, slots[i])
+                    if ok and SPELLS[line] and Fine(rank, cap) then out[line] = { rank, cap }; any = true end
+                end
+            end
+        end
+        -- The skill list fills in what's still missing.
+        if GetNumSkillLines and GetSkillLineInfo then
+            local byName = {}
+            for line, spell in pairs(SPELLS) do
+                local name = api.SpellName(spell)
+                if name then byName[name] = line end
+            end
+            local okN, n = pcall(GetNumSkillLines)
+            for i = 1, (okN and type(n) == "number") and n or 0 do
+                local ok, name, isHeader, _, rank, _, _, cap = pcall(GetSkillLineInfo, i)
+                if ok and not isHeader and type(name) == "string" and not api.IsSecret(name) and byName[name]
+                    and not out[byName[name]] and Fine(rank, cap) then
+                    out[byName[name]] = { rank, cap }
+                    any = true
+                end
+            end
+        end
+        -- Still nothing a while after loading: this character has none.
+        if any or (enteredAt and GetTime() - enteredAt > 15) then return out end
+        return nil
+    end
+end
+
 -- True while you're casting or channelling anything.
 function api.IsCasting()
     local function Busy(fn)

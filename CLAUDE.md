@@ -203,6 +203,7 @@ it describes changes.
 | `TradeClick.lua` | one-click Trade above the chat for someone outside your group: a secure button laid over it (by numbers, out of combat) runs `/targetexact` from your own click, then the trade opens |
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
 | `Consumables.lua` | Consumables tab: guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |
+| `Leveling.lua`, `LevelData.lua` | Leveling view (Characters tab): cheapest route of recipes from your skill to 300, and its shopping list. The route is kept in `chars[key].levelRoute` until New route is pressed. `LevelData.lua` is plain data (8 professions, field list at the top); vendor mat prices are in `VENDOR` in `TradeMats.lua` |
 | `RaidMode.lua` | Raid mode: potion and rune cooldown icons on screen, and lines for consumable buffs missing or under 10 minutes (`/poogey raidmode`). Rows come from the Consumables list; a new list item needs a line in its `ITEMS` table |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |

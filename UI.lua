@@ -266,6 +266,18 @@ local panelTabs = {
                     refresh = function() ns.RefreshConsumablesPanel() end },
     recipes = { create = function(parent) return ns.CreateRecipeBookPanel(parent) end,
                 refresh = function() ns.RefreshRecipeBookPanel() end },
+    level = { create = function(parent)
+                  if ns.CreateLevelingPanel then return ns.CreateLevelingPanel(parent) end
+                  -- A new file only loads when the game starts, not on /reload.
+                  local f = CreateFrame("Frame", nil, parent)
+                  ns.Skin.DarkBg(f)
+                  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                  fs:SetPoint("CENTER")
+                  fs:SetText("Leveling is new: close the game and start it again once to load it.")
+                  ns.Skin.Font(fs)
+                  return f
+              end,
+              refresh = function() if ns.RefreshLevelingPanel then ns.RefreshLevelingPanel() end end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
               refresh = function() ns.RefreshGuidePanel() end },
 }
@@ -298,7 +310,8 @@ local TAB_LIST = {
         { "rep", "Rep", 40, "Every character's reputation with the watched factions." },
         { "cd", "Cooldowns", 76, "Profession cooldowns on every character, and when they're ready." },
         { "bank", "Bank", 46, "Every character's bank and bags, with a search." },
-        { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." } } },
+        { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." },
+        { "level", "Leveling", 64, "The cheapest recipes to craft to raise a profession, and what to buy for them." } } },
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
@@ -308,7 +321,7 @@ local TAB_LIST = {
     { "settings", "Settings", 66 },
 }
 local TAB_TIPS = {
-    chars = "Choose Gold, Rep, Cooldowns, Bank or Recipes on the right.",
+    chars = "Choose Gold, Rep, Cooldowns, Bank, Recipes or Leveling on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
     consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now.",
     group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
@@ -416,7 +429,7 @@ end
 ---------------------------------------------------------------------------
 local function CreateWindow()
     frame = CreateFrame("Frame", "PoogeyToolsFrame", UIParent, "BasicFrameTemplateWithInset")
-    frame:SetSize(780, 420)
+    frame:SetSize(840, 420)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
@@ -492,9 +505,9 @@ local function CreateWindow()
     end
 
     -- View switches for tabs with views (Characters: Gold / Rep /
-    -- Cooldowns / Bank / Recipes; Sales: Sales / Demand), right-aligned in
-    -- the tab row, shown only on their own tab. At the 780 minimum width
-    -- the last tab ends at 463 and the longest switch starts at 494.
+    -- Cooldowns / Bank / Recipes / Leveling; Sales: Sales / Demand),
+    -- right-aligned in the tab row, shown only on their own tab. At the 840
+    -- minimum width the last tab ends at 463 and the longest switch starts at 488.
     for _, t in ipairs(TAB_LIST) do
         if t.views then
             local x = -12
@@ -607,7 +620,7 @@ local function CreateWindow()
     ns.Skin.Fonts(frame, 1)
 
     -- Drag the bottom-right corner to resize; size and position are saved.
-    ns.Skin.MakeResizable(frame, 780, 300, "windowSize", function(self)
+    ns.Skin.MakeResizable(frame, 840, 300, "windowSize", function(self)
         local point, _, relPoint, x, y = self:GetPoint()
         ns.db.settings.window = { point, relPoint, x, y }
     end)

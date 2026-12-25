@@ -48,6 +48,8 @@ Keybinds.lua
 Disenchant.lua
 Bank.lua
 Consumables.lua
+LevelData.lua
+Leveling.lua
 RaidMode.lua
 MoveFrames.lua
 Options.lua

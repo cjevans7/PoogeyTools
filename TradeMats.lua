@@ -1518,6 +1518,15 @@ do
         [10938] = 800,      -- Lesser Magic Essence
         [10940] = 800,      -- Strange Dust
         [247786] = 10,      -- Mote of Magic
+        -- The rest is for the Leveling view (Leveling.lua). Seen at vendors in
+        -- game, at the full price (some vendors give a discount).
+        [159] = 5, [1179] = 25, [1205] = 100, [1645] = 400, [1708] = 200, [2320] = 10, [2321] = 100, [2324] = 25,
+        [2325] = 1000, [2594] = 1500, [2596] = 120, [2604] = 50, [2605] = 100, [2678] = 2, [2692] = 40, [2723] = 50,
+        [2880] = 100, [3371] = 4, [3372] = 40, [3466] = 2000, [3713] = 160, [3857] = 500, [4289] = 50, [4291] = 500,
+        [4340] = 350, [4341] = 500, [4342] = 2500, [4399] = 200, [4400] = 2000, [4470] = 38, [4536] = 5, [4605] = 25,
+        [6217] = 124, [6260] = 50, [6261] = 1000, [6530] = 100, [8343] = 2000, [8766] = 800, [8925] = 500, [10284] = 200,
+        [10290] = 2500, [10647] = 2000, [10648] = 500, [11291] = 4500, [14341] = 5000, [17034] = 200, [17035] = 400,
+        [18256] = 6000, [18567] = 150000,
     }
     -- Below this share of its usual price on earlier days, today's cheapest
     -- one is likely a lone bargain: the rest will cost more.
@@ -1558,6 +1567,7 @@ do
             table.sort(before)
             local usual = before[math.floor(#before / 2) + 1]
             a.bargain = usual ~= nil and each < usual * BARGAIN
+            a.usual = usual
         end
         seen[id] = a
         return a
@@ -1575,6 +1585,17 @@ do
         end
         if not a then return nil end
         return a.each * n, "auc", a.listed and a.listed < n and a.listed or nil, a.days, n > 1 and a.bargain or nil
+    end
+
+    -- For the Leveling view, which buys many: copper for one of an item (the
+    -- usual price when today's cheapest is a lone bargain), "vendor" or
+    -- "auc", and the auction price's age in days. nil = no price.
+    function ns.MatEach(id)
+        local a, vendor = Auction(id), VENDOR[id]
+        local each = a and (a.bargain and a.usual or a.each)
+        if vendor and (not each or vendor <= each or not a.days or a.days > MAX_DAYS) then return vendor, "vendor" end
+        if each then return each, "auc", a.days end
+        return nil
     end
 
     -- A mat saved without its item id: the same mat in another recipe has it.

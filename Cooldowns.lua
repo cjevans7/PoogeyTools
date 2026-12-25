@@ -116,6 +116,7 @@ local function OthersTradeSkill()
     end
     return false
 end
+ns.OthersTradeSkill = OthersTradeSkill   -- also used by Leveling.lua
 
 -- Whether this character knows Alchemy (any rank), checked by spell so it
 -- works in every client language. True when the game can't tell, so a real

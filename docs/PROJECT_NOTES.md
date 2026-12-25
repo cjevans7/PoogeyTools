@@ -42,6 +42,14 @@ Main areas (one line each; README has the detail):
   buy call-outs from Auctionator's own 21 days of daily low prices. Nothing
   extra is saved. The crit elixirs share one game effect, so only the
   cheapest counts as a buy.
+- **Leveling view** (`Leveling.lua`, `LevelData.lua`, Dec 24, on the Characters
+  tab): replaces the part of the Crafter's Journal addon the owner used, the
+  cheapest route to level a profession. Own code and data: that addon has no
+  license, so never copy from it. `LevelData.lua` was generated from the
+  client's tables (wago.tools: SkillLineAbility, SpellReagents, SpellEffect,
+  ItemSparse, ItemEffect) plus trainer and vendor facts from Wowhead's Forever
+  profession lists. `ns.LevelingCore` is the route maths without the game, so
+  it can be run in any Lua 5.1+ for checking.
 - **Raid mode** (`RaidMode.lua`, Dec 23): two icons (potion and rune
   cooldowns) the owner toggles for raids, with a line under them only for
   consumable buffs that are missing or under 10 minutes (his pick: no title,
