@@ -61,6 +61,16 @@ Main areas (one line each; README has the detail):
   combat (show, don't calculate), so comparisons with the best kill come
   after it. Raid lockouts (`Cooldowns.lua`) are on Characters > Cooldowns
   and in the icons' tooltip.
+- **Raid logs** (`RaidLogs.lua`, `RaidLogs.ps1`, Dec 24): the owner asked for
+  "log performance" that arrives on a /reload, like a guildmate's own tool.
+  Addons can't read files, so `Get-Raid-Logs.bat` reads the combat logs and
+  writes `RaidLogData.lua`. Run by hand on purpose: he had an earlier
+  background helper removed. Percentiles come from the Warcraft Logs v2 API
+  (`forever.warcraftlogs.com/api/v2/client`) with his own key, which must be
+  opted in on his profile page there. That half was built from other
+  projects' findings and tested against a fake server, not yet with a key;
+  the character lookup (`serverSlug` = the ruleset, "pvp") is a guess, with
+  pasting a report link as the fallback.
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).

@@ -52,6 +52,8 @@ LevelData.lua
 Leveling.lua
 RaidMode.lua
 RaidFight.lua
+RaidLogData.lua
+RaidLogs.lua
 MoveFrames.lua
 Options.lua
 Settings.lua

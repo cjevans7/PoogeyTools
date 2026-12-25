@@ -272,6 +272,19 @@ end
 -- Table tabs are drawn by a builder into the shared scroll area. Panel tabs
 -- (Gold, Sales, Settings...) bring their own frame instead.
 local builders = { rep = BuildRep, cd = BuildCooldowns }
+
+-- Stands in for a new view: a new file only loads when the game starts, not
+-- on /reload.
+local function NeedsRestart(parent, what)
+    local f = CreateFrame("Frame", nil, parent)
+    ns.Skin.DarkBg(f)
+    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("CENTER")
+    fs:SetText(what .. " is new: close the game and start it again once to load it.")
+    ns.Skin.Font(fs)
+    return f
+end
+
 local panelTabs = {
     gold = { create = function(parent) return ns.CreateGoldPanel(parent) end,
              refresh = function() ns.RefreshGoldPanel() end },
@@ -287,18 +300,16 @@ local panelTabs = {
              refresh = function() ns.RefreshBankPanel() end },
     consumables = { create = function(parent) return ns.CreateConsumablesPanel(parent) end,
                     refresh = function() ns.RefreshConsumablesPanel() end },
+    raidlogs = { create = function(parent)
+                     if ns.CreateRaidLogsPanel then return ns.CreateRaidLogsPanel(parent) end
+                     return NeedsRestart(parent, "Raid logs")
+                 end,
+                 refresh = function() if ns.RefreshRaidLogsPanel then ns.RefreshRaidLogsPanel() end end },
     recipes = { create = function(parent) return ns.CreateRecipeBookPanel(parent) end,
                 refresh = function() ns.RefreshRecipeBookPanel() end },
     level = { create = function(parent)
                   if ns.CreateLevelingPanel then return ns.CreateLevelingPanel(parent) end
-                  -- A new file only loads when the game starts, not on /reload.
-                  local f = CreateFrame("Frame", nil, parent)
-                  ns.Skin.DarkBg(f)
-                  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                  fs:SetPoint("CENTER")
-                  fs:SetText("Leveling is new: close the game and start it again once to load it.")
-                  ns.Skin.Font(fs)
-                  return f
+                  return NeedsRestart(parent, "Leveling")
               end,
               refresh = function() if ns.RefreshLevelingPanel then ns.RefreshLevelingPanel() end end },
     guide = { create = function(parent) return ns.CreateGuidePanel(parent) end,
@@ -338,7 +349,9 @@ local TAB_LIST = {
     { "sales", "Sales", 54, setting = "salesTabView", views = {
         { "sales", "Sales", 50, "Your work log: hours, trade gold, sessions and customers." },
         { "demand", "Demand", 62, "Which enchants people ask for in trade chat, and how often you've given them." } } },
-    { "consumables", "Consumables", 88 },
+    { "consumables", "Consumables", 88, setting = "consumeView", views = {
+        { "consumables", "Consumables", 84, "What to bring for your class, how many you have, and when the auction house price is good." },
+        { "raidlogs", "Raid logs", 64, "Your boss kills from your combat logs: times, group DPS, your DPS and Warcraft Logs percentiles." } } },
     { "group", "Raid Builder", 94 },
     { "guide", "Guide", 50 },
     { "settings", "Settings", 66 },
@@ -346,7 +359,7 @@ local TAB_LIST = {
 local TAB_TIPS = {
     chars = "Choose Gold, Rep, Cooldowns, Bank, Recipes or Leveling on the right.",
     sales = "Review work, customers and earnings, or choose Demand on the right.",
-    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now.",
+    consumables = "What to bring for your class, how many you have, and when the auction house price is good. Green: something is cheap now. Choose Raid logs on the right for your boss kills.",
     group = "Find dungeon groups, recruit raiders, read crew whispers and track loot.",
     guide = "Read short walkthroughs and look up commands and key bindings.",
     settings = "Change messages, automatic actions, windows and privacy, link accounts, and get help.",

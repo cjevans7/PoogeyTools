@@ -163,8 +163,26 @@ characters in, or straight away from your other account once linked.
     worse), plus the lockout after a kill. Your best kill is the one with the
     highest group DPS; your own best can come from another kill. Bests are
     kept per character, start with the first kill while raid mode is on, and
-    a wipe never counts.
+    a wipe never counts. For a boss without one yet, your **Raid logs** are
+    used.
   - Hover either icon for the raids this character is saved to.
+- **Raid logs** (Consumables tab, **Raid logs** button): every raid boss in
+  your combat logs, with kills, last kill, the time and group DPS of your
+  best kill, your own best and your Warcraft Logs percentile. Hover a boss
+  for everyone's DPS or HPS and deaths in the newest kill.
+  - **To fill it:** after a raid, double-click `Get-Raid-Logs.bat` in the
+    `PoogeyTools` addon folder, then `/reload`. It runs only when you start
+    it. It reads the logs the game saved on this PC, so type `/combatlog`
+    before the raid (or let the Archon app turn it on).
+  - **Percentiles (optional)** need your own free Warcraft Logs key and logs
+    uploaded as public. In that window type `K`, press Enter and follow the
+    steps: make a client at <https://www.warcraftlogs.com/api/clients/>, copy
+    its ID and secret into the window, and opt in to the new API rate limits
+    at <https://forever.warcraftlogs.com/profile>. A kill gets its percentile
+    once Warcraft Logs has ranked it, so run it again later if some are missing.
+  - The key is stored encrypted for your Windows user, outside the addon
+    folder. It's never in the addon, its saved data, PC sync or GitHub. Never
+    paste it into a chat. `K` also lets you change or remove it.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is
@@ -1695,6 +1713,11 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   one from the last 2 days plus 4 earlier days with a price. Each of your
   accounts has its own scans. Price now is the single cheapest listing, so
   check how many there are at that price. Mail isn't counted.
+- Raid logs: only pulls logged on this PC, by a character of yours, and they
+  aren't shared with your other PC or account. Results stay after you delete
+  old log files. Updating from a release zip empties the view until you run
+  `Get-Raid-Logs.bat` again. Numbers can differ a little from the game's own meter and
+  from Warcraft Logs.
 - Bank view: a bank is only saved when you open it on that character, so
   it shows what was there then. Mail, the keyring and equipped items
   aren't counted. Items with random bonuses ("of the Monkey", "of the

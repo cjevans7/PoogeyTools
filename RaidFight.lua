@@ -16,6 +16,7 @@
 -- Saved: chars[key].raidBests["encounter-difficulty"] = {
 --   name, time (seconds), groupDps, at (epoch)   the best kill: highest group DPS
 --   dps, hps                                     your own bests, from any kill }
+-- A boss with nothing saved yet is compared with your combat logs instead.
 
 local _, ns = ...
 local api = ns.API
@@ -42,14 +43,23 @@ local function Healing()
     local list = ns.ConsumableList and ns.ConsumableList(class)
     return list ~= nil and list[1] == "healing"
 end
+ns.RaidHealing = Healing
 
 ---------------------------------------------------------------------------
 -- Saved bests
 ---------------------------------------------------------------------------
+-- What to compare with: the meter's own bests, and only what those don't
+-- have from your combat logs (RaidLogs.lua). The two may count a little
+-- differently, so a log number never replaces a meter one, and a best
+-- kill's time and group DPS always come from the same place.
 local function BestOf(f)
     local all = ns.CurrentChar().raidBests
     local b = type(all) == "table" and all[f.id .. "-" .. f.diff]
-    return type(b) == "table" and b or {}
+    b = type(b) == "table" and b or {}
+    local log = ns.RaidLogBoss and ns.RaidLogBoss(f.id, f.diff)
+    if not log then return b end
+    local kill = Num(b.groupDps) and b or Num(log.groupDps) and Num(log.time) and log or b
+    return { time = kill.time, groupDps = kill.groupDps, dps = Num(b.dps) or log.dps, hps = Num(b.hps) or log.hps }
 end
 
 -- A kill's numbers, any of them nil. The best kill keeps its own time and
@@ -467,6 +477,9 @@ local function DrawResult(p)
         if p.deaths then Row("Deaths", p.deaths > 0 and ("|cffff5050" .. p.deaths .. "|r") or "0") end
     end
     if p.kill then
+        local log = ns.RaidLogBoss and ns.RaidLogBoss(p.id, p.diff)
+        local pct = log and Num(p.healing and log.parseHps or not p.healing and log.parse or nil)
+        if pct then Row("Best percentile so far", ns.ParseText(pct), 40) end
         if p.saved and not best.time then Row("|cff888888First kill: this is now your best|r", nil, 1) end
         local lock = ns.CurrentLockout and ns.CurrentLockout()
         if lock then

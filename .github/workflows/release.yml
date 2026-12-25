@@ -46,11 +46,15 @@ jobs:
           mkdir -p out/PoogeyTools
           lua=$(tr -d '\r' < PoogeyTools.toc | grep -E '^[[:space:]]*[^#[:space:]].*\.lua[[:space:]]*$' | xargs)
           [ -n "$lua" ] || { echo "No .lua files listed in the .toc"; exit 1; }
-          files="PoogeyTools.toc Bindings.xml README.md migrate-from-altledger.ps1 $lua"
+          files="PoogeyTools.toc Bindings.xml README.md Get-Raid-Logs.bat RaidLogs.ps1 migrate-from-altledger.ps1 $lua"
           for f in $files; do
-            # Made on each PC by PCSync.ps1 (gitignored): the zip gets an empty one.
+            # Made on each PC (PCSync.ps1, RaidLogs.ps1; gitignored): the zip gets empty ones.
             if [ "$f" = PCSyncData.lua ]; then
               printf 'local _, ns = ...\nns.pcSyncInbox = {}\n' > "out/PoogeyTools/$f"
+              continue
+            fi
+            if [ "$f" = RaidLogData.lua ]; then
+              printf 'local _, ns = ...\nns.raidLogs = {}\n' > "out/PoogeyTools/$f"
               continue
             fi
             [ -f "$f" ] || { echo "Missing file to package: $f"; exit 1; }

@@ -26,19 +26,25 @@ $version = (Select-String -Path $toc -Pattern '^## Version:\s*(.+)$').Matches[0]
 $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matches[0].Groups[1].Value
 
 # The .toc lists every Lua file the game loads; ship those plus the .toc,
-# Bindings.xml (the game loads it by name, it isn't in the .toc), README and
-# the one-time AltLedger migration script.
+# Bindings.xml (the game loads it by name, it isn't in the .toc), README, the
+# raid logs reader and the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'Get-Raid-Logs.bat', 'RaidLogs.ps1', 'migrate-from-altledger.ps1') + $luaFiles
 
-# PCSyncData.lua is made on each PC by PCSync.ps1 and holds that PC's other
-# PCs' data: never ship it. The zip gets an empty one instead.
-$stubName = 'PCSyncData.lua'
-$stub = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
-[IO.File]::WriteAllText($stub, "local _, ns = ...`nns.pcSyncInbox = {}`n")
+# Made on each PC, with that PC's own data (PCSync.ps1, RaidLogs.ps1): never
+# ship them. The zip gets empty ones instead.
+$stubs = @{
+    'PCSyncData.lua' = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+    'RaidLogData.lua' = "local _, ns = ...`nns.raidLogs = {}`n"
+}
+$stubFiles = @{}
+foreach ($name in $stubs.Keys) {
+    $stubFiles[$name] = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
+    [IO.File]::WriteAllText($stubFiles[$name], $stubs[$name])
+}
 
 foreach ($f in $files) {
-    if ($f -eq $stubName) { continue }
+    if ($stubs.ContainsKey($f)) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
 # Poogey Raid's files come from its own .toc: a file in PoogeyRaid\ if it's
@@ -50,7 +56,7 @@ foreach ($f in (Get-Content $raidTocPath | Where-Object { $_ -match '^\s*[^#\s].
     $from = if (Test-Path (Join-Path $src $own)) { $own } else { $f }
     $raidFiles += ,@($from, ("PoogeyRaid/" + $f))
 }
-$tracked = @($files | Where-Object { $_ -ne $stubName }) +
+$tracked = @($files | Where-Object { -not $stubs.ContainsKey($_) }) +
     @($raidFiles | ForEach-Object { $_[0] })
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
@@ -106,7 +112,7 @@ try {
     try {
         foreach ($f in $files) {
             $entry = 'PoogeyTools/' + ($f -replace '\\', '/')
-            $from = if ($f -eq $stubName) { $stub } elseif ($f -eq $webStubName) { $webStub } else { Join-Path $src $f }
+            $from = if ($stubs.ContainsKey($f)) { $stubFiles[$f] } else { Join-Path $src $f }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $entry)
         }
     }
@@ -122,7 +128,7 @@ $releaseJson = '{"releases":[{"name":"PoogeyTools","version":"' + $version + '",
     '.zip","nolib":false,"metadata":[' + $meta + ']}]}'
 [IO.File]::WriteAllText($json, $releaseJson)
 
-Remove-Item -LiteralPath $stub -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath @($stubFiles.Values) -ErrorAction SilentlyContinue
 Write-Output "Built $zip ($($files.Count) files) and release.json"
 
 # Poogey Raid: the raid-only addon for friends. Its Crew.lua is the one in
