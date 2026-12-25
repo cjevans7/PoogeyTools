@@ -1904,6 +1904,77 @@ function api.WeaponEnchantLeft()
 end
 
 ---------------------------------------------------------------------------
+-- The game's own damage meter (RaidFight.lua). In combat the amounts in a
+-- session are secret: hand them to a widget, never compare or add them.
+---------------------------------------------------------------------------
+-- One fight's list for "DamageDone", "HealingDone" or "Deaths": the current
+-- one, or by session id. A table with combatSources, or nil.
+function api.MeterSession(kind, id)
+    local M = C_DamageMeter
+    local kinds, sessions = Enum and Enum.DamageMeterType, Enum and Enum.DamageMeterSessionType
+    if not (M and kinds and sessions and kinds[kind]) then return nil end
+    local ok, s
+    if id then
+        if not M.GetCombatSessionFromID then return nil end
+        ok, s = pcall(M.GetCombatSessionFromID, id, kinds[kind])
+    else
+        if not (M.GetCombatSessionFromType and sessions.Current) then return nil end
+        ok, s = pcall(M.GetCombatSessionFromType, sessions.Current, kinds[kind])
+    end
+    if not ok or api.IsSecret(s) or type(s) ~= "table" then return nil end
+    if api.IsSecret(s.combatSources) or type(s.combatSources) ~= "table" then return nil end
+    return s
+end
+
+-- How long the current fight has lasted by the meter, or nil.
+function api.MeterSeconds()
+    local M, sessions = C_DamageMeter, Enum and Enum.DamageMeterSessionType
+    if not (M and M.GetSessionDurationSeconds and sessions and sessions.Current) then return nil end
+    local ok, v = pcall(M.GetSessionDurationSeconds, sessions.Current)
+    if not ok or api.IsSecret(v) or type(v) ~= "number" then return nil end
+    return v
+end
+
+-- The fights it remembers: { { id =, seconds = or nil when hidden }, ... }.
+function api.MeterSessions()
+    local out = {}
+    local M = C_DamageMeter
+    if not (M and M.GetAvailableCombatSessions) then return out end
+    local ok, list = pcall(M.GetAvailableCombatSessions)
+    if not ok or api.IsSecret(list) or type(list) ~= "table" then return out end
+    for _, s in ipairs(list) do
+        local id, seconds = s.sessionID, s.durationSeconds
+        if api.IsSecret(seconds) or type(seconds) ~= "number" then seconds = nil end
+        if not api.IsSecret(id) and type(id) == "number" then
+            out[#out + 1] = { id = id, seconds = seconds }
+        end
+    end
+    return out
+end
+
+-- The first boss unit there is, and whether there are more; nil = none.
+function api.BossUnit()
+    local first
+    for i = 1, 5 do
+        local ok, there = pcall(UnitExists, "boss" .. i)
+        if ok and not api.IsSecret(there) and there then
+            if first then return first, true end
+            first = "boss" .. i
+        end
+    end
+    return first, false
+end
+
+-- Writes a unit's health as "41%" on a font string. The number may be
+-- secret, so it goes straight there. False when the game won't give it.
+function api.SetHealthPercent(fs, unit)
+    if not (UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100) then return false end
+    return (pcall(function()
+        fs:SetFormattedText("%d%%", UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+    end))
+end
+
+---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
 local function Has(path)

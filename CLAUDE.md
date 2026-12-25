@@ -205,6 +205,7 @@ it describes changes.
 | `Consumables.lua` | Consumables tab: guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |
 | `Leveling.lua`, `LevelData.lua` | Leveling view (Characters tab): cheapest route of recipes from your skill to 300, and its shopping list. The route is kept in `chars[key].levelRoute` until New route is pressed. `LevelData.lua` is plain data (8 professions, field list at the top); vendor mat prices are in `VENDOR` in `TradeMats.lua` |
 | `RaidMode.lua` | Raid mode: potion and rune cooldown icons on screen, and lines for consumable buffs missing or under 10 minutes (`/poogey raidmode`). Rows come from the Consumables list; a new list item needs a line in its `ITEMS` table |
+| `RaidFight.lua` | Raid mode's boss panel: clock, boss health, group DPS, rank and deaths from the game's own damage meter, then the pull against your best kill (`chars[key].raidBests`). Amounts are secret in combat: display only |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions), shared with linked accounts |
 | `RaidGroups.lua` | planned raid groups 1-8 on the raid plan (also ships in Poogey Raid): Fill groups by role and class, Move raid into them (click only), `/poogey raid groups`; the data and sync are in `RaidPlan.lua` |

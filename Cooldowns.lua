@@ -290,6 +290,90 @@ ns.On("PLAYER_LOGIN", function()
 end)
 
 ---------------------------------------------------------------------------
+-- 5. Raid lockouts: what this character is saved to, kept per character as
+--      chars[key].lockouts = { [instance .. ":" .. difficulty] = {
+--        name, size (players), done, total (bosses), reset (time()), id } }
+--    The game's list can be empty before the server has answered, so it only
+--    ever adds or updates; one goes away when its reset time has passed.
+--    Shown on Characters > Cooldowns and by raid mode. Not synced.
+---------------------------------------------------------------------------
+do
+    local function Plain(v, kind) return not api.IsSecret(v) and type(v) == kind and v or nil end
+
+    ns.On("UPDATE_INSTANCE_INFO", function()
+        if not (ns.db and GetNumSavedInstances and GetSavedInstanceInfo) then return end
+        local c, now, changed = ns.CurrentChar(), time(), false
+        if type(c.lockouts) ~= "table" then c.lockouts = {} end
+        for k, l in pairs(c.lockouts) do
+            if type(l) ~= "table" or type(l.reset) ~= "number" or l.reset <= now then
+                c.lockouts[k] = nil
+                changed = true
+            end
+        end
+        local okN, n = pcall(GetNumSavedInstances)
+        for i = 1, okN and Plain(n, "number") or 0 do
+            local ok, name, _, reset, diff, locked, _, _, isRaid, size, _, total, done, _, id = pcall(GetSavedInstanceInfo, i)
+            name, reset = Plain(name, "string"), Plain(reset, "number")
+            if ok and name and reset and reset > 0 and Plain(locked, "boolean")
+                and (api.IsSecret(isRaid) or isRaid ~= false) then
+                id = Plain(id, "number")
+                local key = (id or name) .. ":" .. (Plain(diff, "number") or 0)
+                local l = c.lockouts[key] or {}
+                size, total, done = Plain(size, "number"), Plain(total, "number"), Plain(done, "number")
+                -- The seconds left are rounded: a small shift is the same reset.
+                if l.done ~= done or l.total ~= total or not l.reset or math.abs(l.reset - (now + reset)) > 120 then
+                    changed = true
+                    l.reset = now + reset
+                end
+                l.name, l.size, l.total, l.done, l.id = name, size, total, done, id
+                c.lockouts[key] = l
+            end
+        end
+        if changed and ns.RefreshUI then ns.RefreshUI() end
+    end)
+
+    local function Ask()
+        if RequestRaidInfo then pcall(RequestRaidInfo) end
+    end
+    ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(4, Ask) end)
+    ns.On("ENCOUNTER_END", function(_, _, _, _, _, success)
+        if api.IsSecret(success) or success ~= 1 then return end
+        C_Timer.After(2, Ask)
+        C_Timer.After(10, Ask)
+    end)
+
+    -- A character's lockouts that still count, the soonest reset first:
+    -- { { title = "Hyjal (20)", bosses = "4/13" or nil, left = seconds, id = }, ... }
+    function ns.Lockouts(c)
+        local out, now = {}, time()
+        for _, l in pairs(type(c.lockouts) == "table" and c.lockouts or {}) do
+            if type(l) == "table" and type(l.name) == "string" and type(l.reset) == "number" and l.reset > now then
+                local total, done = tonumber(l.total) or 0, tonumber(l.done) or 0
+                out[#out + 1] = { left = l.reset - now, id = l.id,
+                    title = l.name .. (type(l.size) == "number" and l.size > 0 and (" (" .. l.size .. ")") or ""),
+                    bosses = total > 0 and (done .. "/" .. total) or nil }
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.left ~= b.left then return a.left < b.left end
+            return a.title < b.title
+        end)
+        return out
+    end
+
+    -- The lockout of the instance you're in, or nil.
+    function ns.CurrentLockout()
+        if not GetInstanceInfo then return nil end
+        local ok, _, _, _, _, _, _, _, here = pcall(GetInstanceInfo)
+        if not ok or not Plain(here, "number") then return nil end
+        for _, l in ipairs(ns.Lockouts(ns.CurrentChar())) do
+            if l.id == here then return l end
+        end
+        return nil
+    end
+end
+
+---------------------------------------------------------------------------
 -- Report
 ---------------------------------------------------------------------------
 function ns.FormatRemaining(seconds)

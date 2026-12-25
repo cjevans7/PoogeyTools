@@ -557,7 +557,7 @@ local function Build(parent)
         end
     end))
     Tip(raid, { "Raid mode", "Shows or hides two icons on screen with your potion and rune cooldowns, and a line under them for any flask, elixir, food or weapon oil "
-        .. "that's missing or has under 10 minutes left.", "It's for the character you're playing and follows the list picked here. Also: /poogey raidmode." })
+        .. "that's missing or has under 10 minutes left. On a boss it adds how the group is doing, and after the pull how that compares with your best kill.", "It's for the character you're playing and follows the list picked here. Also: /poogey raidmode." })
     ns.Skin.Button(raid)
     panel.raid = raid
     ns.RefreshRaidModeButton()

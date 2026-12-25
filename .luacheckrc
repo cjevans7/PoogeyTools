@@ -49,6 +49,9 @@ read_globals = {
     "C_TooltipInfo",   -- newer engines only; existence-checked in Compat.lua (api.LinkEffectText)
 
     -- Functions
+    "C_DamageMeter", "UnitHealthPercent", "CurveConstants",   -- the game's own meter and boss health: only via api.Meter* / api.SetHealthPercent, existence-checked
+    "AbbreviateNumbers", "CreateAbbreviateConfig",   -- RaidFight.lua, existence-checked and tested before use
+    "GetNumSavedInstances", "GetSavedInstanceInfo", "RequestRaidInfo", "GetInstanceInfo",   -- lockouts (Cooldowns.lua), existence-checked
     "C_UnitAuras", "C_Secrets", "GetWeaponEnchantInfo",   -- your own buffs: only via api.PlayerBuff / api.WeaponEnchantLeft, existence-checked
     "Ambiguate", "ChatFrame_AddMessageEventFilter", "ChatFrame_OpenChat",
     "ChatFrame_SendTell", "ChatFrameUtil", "ChatEdit_InsertLink", "CollapseFactionHeader", "CreateFrame",

@@ -51,6 +51,7 @@ Consumables.lua
 LevelData.lua
 Leveling.lua
 RaidMode.lua
+RaidFight.lua
 MoveFrames.lua
 Options.lua
 Settings.lua

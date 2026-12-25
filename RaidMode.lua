@@ -5,6 +5,9 @@
 -- when lines come and go. The buffs come from the list picked on the Consumables
 -- tab (ns.ConsumableList). It only shows things: nothing is used or sent.
 --
+-- RaidFight.lua adds the boss fight panel, drawn on this file's tick and
+-- placed between the icons and the lines.
+--
 --   /poogey raidmode     turn on / off (also the button on the Consumables tab)
 --
 -- In combat this client hides buffs from addons. So the end time of each
@@ -294,6 +297,13 @@ local function IconTip(self)
     elseif hidden and api.InCombat() then
         GameTooltip:AddLine(HIDDEN_NOTE, 0.7, 0.7, 0.7, true)
     end
+    local locks = ns.Lockouts and ns.Lockouts(ns.CurrentChar()) or {}
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(#locks > 0 and "Saved to" or "Not saved to any raid", 1, 0.82, 0)
+    for _, l in ipairs(locks) do
+        GameTooltip:AddDoubleLine(l.title .. (l.bosses and ("  " .. l.bosses) or ""),
+            "resets in " .. ns.FormatRemaining(l.left), 1, 1, 1, 0.7, 0.7, 0.7)
+    end
     GameTooltip:AddLine("Drag to move. Shift-right-click to turn raid mode off.", 0.5, 0.8, 1, true)
     GameTooltip:Show()
 end
@@ -305,19 +315,29 @@ local function Label(parent, font)
     return fs
 end
 
--- The lines hang under the icons, or above them low on the screen, and
--- line up with their right side when they'd run off the right edge.
+-- The boss fight panel and then the lines hang under the icons, or above
+-- them low on the screen, and line up with their right side when they'd run
+-- off the right edge. The fight panel is next to the icons, so lines coming
+-- and going don't move it.
+local FIGHT_ROOM = 160   -- the fight panel's tallest, so it never changes sides in a fight
 local function PlaceLines()
     local bottom, left, edge = win:GetBottom(), win:GetLeft(), UIParent:GetRight()
-    local up = bottom ~= nil and bottom < 8 * ROW_H + 16
+    local up = bottom ~= nil and bottom < 8 * ROW_H + 16 + (ns.RaidFightRefresh and FIGHT_ROOM or 0)
     local right = left ~= nil and edge ~= nil and left + WIDTH > edge
     local side = right and "RIGHT" or "LEFT"
-    win.panel:ClearAllPoints()
-    if up then
-        win.panel:SetPoint("BOTTOM" .. side, win, "TOP" .. side, 0, GAP)
-    else
-        win.panel:SetPoint("TOP" .. side, win, "BOTTOM" .. side, 0, -GAP)
+    local near = win
+    local function Hang(f)
+        f:ClearAllPoints()
+        if up then
+            f:SetPoint("BOTTOM" .. side, near, "TOP" .. side, 0, GAP)
+        else
+            f:SetPoint("TOP" .. side, near, "BOTTOM" .. side, 0, -GAP)
+        end
+        near = f
     end
+    local fight = ns.RaidFightPanel and ns.RaidFightPanel()
+    if fight then Hang(fight) end
+    Hang(win.panel)
 end
 
 local function SavePosition()
@@ -469,7 +489,9 @@ local function Refresh()
         win.panel:SetHeight(lines * ROW_H + 6)
         win.panel:SetShown(lines > 0)
     end
+    if ns.RaidFightRefresh and ns.RaidFightRefresh(win) then PlaceLines() end
 end
+function ns.RaidModeRefresh() Refresh() end   -- RaidFight.lua, when a pull starts or ends
 
 local function Build()
     -- The size is fixed, so the icons stay put when lines come and go.
@@ -527,6 +549,10 @@ function ns.RaidModeOn() return On() end
 
 function ns.SetRaidMode(on)
     if not ns.db then return end
+    if on and not ns.RaidFightRefresh then
+        -- A new file only loads when the game starts, not on /reload.
+        ns.Print("raid mode's boss fight panel is new: close the game and start it again once to load it.")
+    end
     ns.CurrentChar().raidMode = on and true or nil
     -- Something not up when last seen may have been used while this was off.
     for key, m in pairs(memory) do
@@ -573,10 +599,12 @@ function ns.RaidModeDebugInfo()
     return (On() and "on" or "off") .. "  buffs hidden now: " .. tostring(api.BuffsHidden())
         .. "  main hand: " .. tostring(api.WeaponEnchantLeft())
         .. "  mana potion cooldown: " .. tostring(start) .. " / " .. tostring(duration) .. " / " .. tostring(enable)
+        .. "  " .. (ns.RaidFightDebugInfo and ns.RaidFightDebugInfo() or "boss fight panel not loaded")
+        .. ", lockouts " .. #ns.Lockouts(ns.CurrentChar())
         .. (#unmapped > 0 and ("  not shown: " .. table.concat(unmapped, ", ")) or "")
 end
 
-ns.AddCommand("raidmode", "turn raid mode on or off: potion and rune cooldowns, and which consumable buffs are missing or running out", function(arg)
+ns.AddCommand("raidmode", "turn raid mode on or off: potion and rune cooldowns, missing buffs, and how the group is doing on a boss", function(arg)
     arg = strtrim(arg or ""):lower()
     local on
     if arg == "on" then on = true elseif arg == "off" then on = false else on = not On() end

@@ -152,11 +152,25 @@ characters in, or straight away from your other account once linked.
     and go. Low on the screen the lines go above them. Shift-right-click
     an icon to turn raid mode off. It's remembered per character, so it comes back after
     a /reload until you turn it off. Classes without a list yet only get the
-    two icons.
+    two icons and the boss panel.
+  - **On a boss** a panel appears by the icons: the fight clock, the boss's
+    health, **Group DPS**, your place in the damage list (healing if you
+    picked the Healing list) and deaths. The bar under Group DPS is full when
+    the group keeps up with your best kill of that boss; there's no bar until
+    you have one.
+  - **After the pull** it shows for 5 minutes how it went against your best
+    kill: time, group DPS and your own DPS or HPS (green is better, red is
+    worse), plus the lockout after a kill. Your best kill is the one with the
+    highest group DPS; your own best can come from another kill. Bests are
+    kept per character, start with the first kill while raid mode is on, and
+    a wipe never counts.
+  - Hover either icon for the raids this character is saved to.
 - **Cooldowns:** open each crafter's profession window once so the addon can
   see their recipes. After that, crafting updates the timer immediately.
   Tiles on the Cooldowns view (Characters tab) show how many are **ready now**, when the **next** one is
   ready, and how many **crafters** have one.
+  Below them, **Raid lockouts** lists what every character on this account is
+  saved to: bosses killed and when it resets. Log in each one once to fill it in.
 - **Rep view** (Characters tab, **Rep** button): tracks the main rep grinds out of the box: Argent Dawn,
   Timbermaw Hold, Cenarion Circle, Thorium Brotherhood, Zandalar Tribe,
   Brood of Nozdormu, Hydraxian Waterlords, Shen'dralar, Wintersaber Trainers,
@@ -1551,7 +1565,7 @@ These are the ones worth knowing. Nearly everything else has a button.
 | `/ptrade [name]` (or `/poogey trade`) | Bring up Conversations, your trade window (on that player, if you name one). Never closes it |
 | `/poogey de` (or `/poogey disenchant`) | Open or close the Disenchant window |
 | `/poogey raid` | Open Raid Builder. Use `/poogey raid status` for a summary in chat. Plan commands include `bd\|hyjal\|ony [time]`, `time`, `note`, `end` (guests leave only), `coming\|maybe\|no\|clear <name>`, `with <names>`, `alone <name>`, `sr 0\|1\|2\|3`, `hr <text>\|clear`, `slots <tanks> <heals> <dps>\|reset`, `need <class> [class]\|off <class>\|clear`, `groups [suggest [all]\|move\|<name> <number>]`, `offer\|join <text>`, `shared on\|off`, `ad <text>`, `post [now]`, `channel <n>`, `archive\|restore <name>`, `names`, `name <first> <last>`, `setclass <name> <class>`, `lookup <name>` (one /who for their class), `test [off]` (made-up players to try the screens). Poogey Raid: `/praid raid ...` |
-| `/poogey raidmode` | Turn raid mode on or off (potion and rune cooldowns, and which consumable buffs are missing or running out) |
+| `/poogey raidmode` | Turn raid mode on or off (potion and rune cooldowns, missing consumable buffs, and how the group is doing on a boss) |
 | `/poogey settings` | Open Settings: everything you can change, and a button for each odd job |
 | `/poogey help [all]` | List the everyday commands in chat (`all`: every command) |
 
@@ -1843,6 +1857,13 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   oil when you use one. A buff that's removed early in a fight still shows
   until the fight ends, and after a /reload in combat it can't show buffs
   until then (a grey line says so).
+- Raid mode on a boss: the numbers are the game's own damage meter. During
+  combat addons may show them but not calculate with them, so the exact
+  comparison only comes when combat ends. If you go straight on into other
+  mobs, a pull can end without numbers; then only the time counts. After a
+  /reload in a fight the panel waits for the next pull. A hunter's Feign
+  Death can count as a death. Bests and raid lockouts aren't shared with
+  your other account yet.
 - Addons can't set raid markers on this client, so the star is never put
   on automatically: the addon only reminds you, and the key binding or
   the `/click` macro from `/poogey star` sets it (not during a `/reload` in

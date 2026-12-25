@@ -48,10 +48,10 @@ local SECTIONS = {
         steps = {
             "Open the *Characters* tab and pick a view at the top right: *Gold*, *Rep*, *Cooldowns*, *Bank*, *Recipes* or *Leveling*.",
             "*Gold* lists every character, richest first. *Rep* shows the big grinds; tick *All factions* for every faction anyone has met.",
-            "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up.",
+            "*Cooldowns*: open each crafter's profession window once. After that you get an alert, and a *Cooldowns ready* box, when one is up. Below them: which raids each character is saved to.",
             "*Bank*: open the bank once on each character. Then search every bank and bag from anywhere.",
             "*Recipes*: open Enchanting once. *Missing* shows where to get recipes. *Leveling*: pick a profession, and it lists the cheapest recipes to craft up to 300 and what to buy.",
-            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts potion and rune cooldowns and missing buffs on screen.",
+            "*Consumables* (its own tab): what a Priest should bring, how many you have, and a green *buy now* when the price is good. *Raid mode* there puts potion and rune cooldowns, missing buffs and, on a boss, how the group is doing on screen.",
         },
         more = {
             "Hide or delete a character under *Settings* > Characters.",
@@ -60,6 +60,7 @@ local SECTIONS = {
             "*Bank*: click *Space* for free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted.",
             "*Consumables*: pick *Shadow* or *Healing*. Under *buy the cheapest*, every item does the same job. The usual price comes from your Auctionator scans of the last 21 days and needs 5 days with a price, so scan often. Turn the chat line off in *Settings* > Alerts and sounds.",
             "*Raid mode* (or `/poogey raidmode`): potion and rune icons, dark with a countdown while on cooldown. A line under them means a buff is missing or has under 10 minutes left. Hover an icon for all buffs, drag to move, Shift-right-click to close. The game hides buffs in combat, so there times count on from before the fight.",
+            "*Raid mode* on a boss: clock, boss health, group DPS, your rank and deaths. The bar is full when the group keeps up with your best kill. After the pull it compares the numbers with that kill for 5 minutes. Bests are per character and start with the first kill with raid mode on. Hover an icon for the raids you're saved to.",
             "*Leveling*: scan with Auctionator first. The route stays put until you press *New route*, so mats you bought stay useful. *Auctionator list* puts what's left to buy in a shopping list. Crafts are an average: green recipes can take more.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
             "Characters from your other account update whenever the accounts sync.",

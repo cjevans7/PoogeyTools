@@ -236,6 +236,29 @@ local function BuildCooldowns()
             first = false
         end
     end
+    -- What each character is saved to (Cooldowns.lua).
+    local locks, others = {}, false
+    for _, e in ipairs(ns.SortedChars()) do
+        if e.c.account ~= ns.db.accountId then others = true end
+        for i, l in ipairs(ns.Lockouts(e.c)) do
+            locks[#locks + 1] = {
+                i == 1 and CharLabel(e) or "",
+                l.title .. (l.bosses and ("  " .. l.bosses) or ""),
+                ns.FormatRemaining(l.left),
+            }
+        end
+    end
+    if #locks > 0 then
+        if #rows == 0 then
+            rows[1] = { "No cooldowns yet. Open a profession window on each crafter once.", span = true }
+        end
+        rows[#rows + 1] = { "", span = true }
+        rows[#rows + 1] = { "|cff66bbffRaid lockouts|r  (bosses killed, and when it resets)", span = true }
+        for _, r in ipairs(locks) do rows[#rows + 1] = r end
+        if others then
+            rows[#rows + 1] = { "|cff888888Characters on your other account aren't listed here: log in there to see theirs.|r", span = true }
+        end
+    end
     SetTiles({
         { ready, "ready now", { "Ready now", "Cooldowns you can use right now, on every character." } },
         { nextAt and ns.FormatRemaining(nextAt - now) or "-", "next ready",
@@ -308,7 +331,7 @@ local TAB_LIST = {
     { "chars", "Characters", 84, setting = "charsView", views = {
         { "gold", "Gold", 44, "Every character's gold, with the total across both accounts." },
         { "rep", "Rep", 40, "Every character's reputation with the watched factions." },
-        { "cd", "Cooldowns", 76, "Profession cooldowns on every character, and when they're ready." },
+        { "cd", "Cooldowns", 76, "Profession cooldowns on every character and when they're ready, and which raids each one is saved to." },
         { "bank", "Bank", 46, "Every character's bank and bags, with a search." },
         { "recipes", "Recipes", 60, "Enchanting recipes you have and are missing, and where to get the missing ones." },
         { "level", "Leveling", 64, "The cheapest recipes to craft to raise a profession, and what to buy for them." } } },

@@ -56,6 +56,11 @@ Main areas (one line each; README has the detail):
   no full list on screen; the icons never move). This client hides buffs from addons in combat
   (`C_Secrets`), so end times are remembered from before the fight and own
   casts fill the rest; item cooldowns stay readable.
+  On a boss, `RaidFight.lua` (Dec 24) adds a panel with the group's live
+  numbers from the client's own meter (`C_DamageMeter`): those are secret in
+  combat (show, don't calculate), so comparisons with the best kill come
+  after it. Raid lockouts (`Cooldowns.lua`) are on Characters > Cooldowns
+  and in the icons' tooltip.
 - **Raid Builder tab**: a group finder built from LFG chat, plus the raid crew
   screens (shared whispers and raid plan with friends who run Poogey Tools
   or the separate `PoogeyRaid` addon in the `PoogeyRaid/` folder).
@@ -189,7 +194,8 @@ by hand.
   still has to run `Set-Up-Auto-Update.bat` and `Set-Up-PC-Sync.bat`, so
   the two PCs may behave differently until then.
 - The recipe checklist (`/poogey book`) is not synced between accounts yet;
-  it would need a new Sync field.
+  it would need a new Sync field. The same goes for raid lockouts and
+  boss bests.
 - Most of the raid crew, raid plan and Raid Builder > Loot work (Dec 17-18) is
   on `live` but not yet tested in game, and not in a release.
 
