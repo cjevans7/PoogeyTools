@@ -1874,17 +1874,19 @@ function ns.ChatsSetCompact(compact)
 end
 
 -- The toolbar's Enchanting button: says whether your Enchanting window is
--- open, and opens it when it isn't (only from your click). It keeps its
--- place and size in every state. On ns, so Build gets no extra upvalues.
+-- open, and opens it when it isn't (only from your click). Closed is solid
+-- red, and pulses for a few seconds when it closes on the clock. It keeps
+-- its place and size in every state. On ns, so Build gets no extra upvalues.
 function ns.CreateEnchantingButton(parent, width, height)
-    local b, known, drawn
-    local waited = 0
+    local b, known, drawn, wash, edges, pulse
+    local waited, pulseLeft = 0, 0
+    local PULSE_FOR = 5   -- seconds, then it stays solid
 
     -- "open", "none" (this character has no Enchanting) or "closed"; and the
     -- open window. The skill list is only read again when `check` is set.
     local function State(check)
         local open, frame = ns.API.EnchantingOpen()
-        if open then return "open", frame end
+        if open then known = true; return "open", frame end
         if check and known ~= true then
             local skills = ns.API.ProfessionSkills()
             known = skills and skills[333] ~= nil   -- nil: not loaded yet, so can't tell
@@ -1906,15 +1908,24 @@ function ns.CreateEnchantingButton(parent, width, height)
     local function Draw(check)
         local state, frame = State(check)
         -- The game window can still move just after it opens (MoveFrames.lua).
-        local now = state .. (state == "open" and Covered(frame) and "+" or "")
+        local red = state == "closed" and known == true   -- not before the skills have loaded
+        local st = red and ns.GphState and ns.GphState()
+        local working = st and st.running
+        local now = state .. (state == "open" and Covered(frame) and "+" or "") .. (red and "!" or "") .. (working and "*" or "")
         if now == drawn then return end
         drawn = now
+        wash:SetShown(red)
+        for _, side in ipairs(edges) do side:SetShown(red) end
+        pulseLeft = working and PULSE_FOR or 0
+        if pulse then
+            if working then pulse:Play() else pulse:Stop() end
+        end
         b:SetText(state == "open" and "|cff40ff40Enchanting open|r"
-            or state == "none" and "|cff888888No Enchanting|r" or "Open Enchanting")
+            or state == "none" and "|cff888888No Enchanting|r" or "Enchanting closed")
         if GameTooltip:GetOwner() == b and GameTooltip:IsShown() then b:GetScript("OnEnter")(b) end
     end
 
-    b = Btn(parent, "Open Enchanting", width, height, function()
+    b = Btn(parent, "Enchanting closed", width, height, function()
         local state, frame = State(true)
         if state == "open" then
             if Covered(frame) then
@@ -1929,6 +1940,26 @@ function ns.CreateEnchantingButton(parent, width, height)
         end
         Draw()
     end)
+    -- Under the label, over the button's own look.
+    wash = b:CreateTexture(nil, "BORDER", nil, -1)
+    wash:SetTexture("Interface\\Buttons\\WHITE8x8")
+    wash:SetVertexColor(0.85, 0.08, 0.05, 0.85)
+    wash:SetPoint("TOPLEFT", 1, -1)
+    wash:SetPoint("BOTTOMRIGHT", -1, 1)
+    wash:Hide()
+    edges = ns.Skin.Edge(b)
+    for i, side in ipairs(edges) do
+        side:SetVertexColor(1, 0.35, 0.3, 1)
+        if i <= 2 then side:SetHeight(2) else side:SetWidth(2) end
+        side:Hide()
+    end
+    if wash.CreateAnimationGroup then
+        pulse = wash:CreateAnimationGroup()
+        local a = pulse:CreateAnimation("Alpha")
+        if a.SetFromAlpha then a:SetFromAlpha(1); a:SetToAlpha(0.35) elseif a.SetChange then a:SetChange(-0.65) end
+        a:SetDuration(0.5)
+        if pulse.SetLooping then pulse:SetLooping("BOUNCE") end
+    end
     Tip(b, "Enchanting window", function()
         local state, frame = State()
         if state == "open" then
@@ -1942,10 +1973,14 @@ function ns.CreateEnchantingButton(parent, width, height)
     -- Runs only while Conversations is on screen. There's no event for every
     -- way the window can change (another profession, its overview page).
     b:SetScript("OnUpdate", ns.Safe(function(_, elapsed)
+        if pulseLeft > 0 then
+            pulseLeft = pulseLeft - elapsed
+            if pulseLeft <= 0 and pulse then pulse:Stop() end
+        end
         waited = waited + elapsed
         if waited < 0.3 then return end
         waited = 0
-        Draw()
+        Draw(known == nil)
     end))
     b.Draw = Draw
     return b
@@ -2086,11 +2121,11 @@ local function Build()
         end)
     end
 
-    win.enchBtn = ns.CreateEnchantingButton(win, 116, 22)
+    win.enchBtn = ns.CreateEnchantingButton(win, 124, 22)
     win.enchBtn:SetPoint("TOPLEFT", 334, -27)   -- just right of the mats
 
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 454, -24)
+    status:SetPoint("TOPLEFT", 462, -24)
     status:SetPoint("TOPRIGHT", win.mode, "TOPLEFT", -4, 3)
     status:SetHeight(14)
     status:EnableMouse(true)
