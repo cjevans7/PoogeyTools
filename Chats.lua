@@ -1589,6 +1589,8 @@ Refresh = function()
         auto = (win.compact and "" or auto .. "   ") .. "|cffffbd59Crew text on|r"
     end
     win.auto:SetText(auto)
+    local age = ns.AHPricesAge and ns.AHPricesAge()
+    win.ahAge:SetText(age and ((age.old and "|cffff9955" or "|cff888888") .. "AH prices: " .. age.text .. "|r") or "")
     if win.DrawParts then win.DrawParts() end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.TitleText then
@@ -2006,7 +2008,8 @@ local function Build()
 
     local status = CreateFrame("Frame", nil, win)
     status:SetPoint("TOPLEFT", 334, -24)
-    status:SetPoint("BOTTOMRIGHT", win.mode, "BOTTOMLEFT", -4, -3)
+    status:SetPoint("TOPRIGHT", win.mode, "TOPLEFT", -4, 3)
+    status:SetHeight(14)
     status:EnableMouse(true)
     win.auto = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.auto:SetPoint("LEFT")
@@ -2028,6 +2031,31 @@ local function Build()
             .. "Shout-out after an enchant in your group: " .. OnOff(ns.TradeSettings().shoutAuto ~= false
                 and strtrim(ns.TradeSettings().shoutLine or "") ~= "")
             .. ". Change it in Settings > Your messages."
+    end)
+
+    -- Under it: how old the auction prices are (ns.AHPricesAge, TradeMats.lua).
+    local ahLine = CreateFrame("Frame", nil, win)
+    ahLine:SetPoint("TOPLEFT", status, "BOTTOMLEFT")
+    ahLine:SetPoint("TOPRIGHT", status, "BOTTOMRIGHT")
+    ahLine:SetHeight(14)
+    ahLine:EnableMouse(true)
+    win.ahAge = ahLine:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.ahAge:SetPoint("LEFT")
+    win.ahAge:SetPoint("RIGHT", -8, 0)
+    win.ahAge:SetJustifyH("RIGHT")
+    if win.ahAge.SetWordWrap then win.ahAge:SetWordWrap(false) end
+    ns.Skin.Font(win.ahAge)
+    Tip(ahLine, "Auction house prices", function()
+        local age = ns.AHPricesAge and ns.AHPricesAge()
+        if not age then return nil end
+        if age.off then return "The mats costs need the Auctionator addon and a scan at the auction house." end
+        local t = age.at and ("Your last full Auctionator scan started " .. date("%a %d %b, %H:%M", age.at) .. ", on this PC and account.")
+            or age.none and "No auction prices for your mats at this auction house yet."
+            or "The newest price of your mats at this auction house is " .. age.text .. "."
+        if age.old then t = t .. " |cffff9955Scan again at the auction house.|r" end
+        return t .. "\n\nThe mats costs in Recipes and in what you send come from it. Prices more than "
+            .. ns.COST_MAX_DAYS .. " days old aren't sent to buyers. "
+            .. "Each mat has its own age: one you searched for since may be newer."
     end)
 
     -- Left: filters, then the people.

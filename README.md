@@ -291,6 +291,9 @@ characters in, or straight away from your other account once linked.
     blocked auto-invites. **Crew text on** shows while recruiting whispers are
     being shared (in Compact it takes the place of **Off the clock**). Hover
     it for all of it, whisper history included.
+  - Under that, **AH prices: 3h old** says how long ago your last full
+    Auctionator scan was, in Full and Compact. It turns orange when it's time to
+    scan again: prices more than 3 days old aren't sent to buyers. Hover it for the day and time.
   - Next to **Break** are four icons with a number: how many **Frayed
     Abomination Stitching**, **Stratholme Holy Water**, **Blood of Heroes** and
     **Skin of Shadow** this character has left in its bags. They bind when
@@ -1830,6 +1833,10 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   fit in it are named in chat so you can send them from the Recipe sender.
 - A recipe you Shift-click into the game's own chat box doesn't get its mats
   cost added; the addon stays out of that box because touching it can break it in dungeons.
+- The age of your AH prices in Conversations counts from when Auctionator started its last full scan,
+  so a scan you cancelled counts too. It's for this PC and WoW account. If the
+  last scan was clearly at another auction house, it shows how many days old
+  this one's prices are (Auctionator keeps only the day of each price).
 - Mats costs in the Recipe sender need the Auctionator addon and an auction
   house scan, and your Enchanting window opened once. They don't count mats
   you or the buyer already have. Auctionator keeps only the cheapest price of each item, so

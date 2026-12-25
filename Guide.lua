@@ -99,7 +99,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank.",
+            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. *AH prices* (top right) is the age of your last scan; orange = scan again.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",

@@ -1687,6 +1687,67 @@ do
         return ns.ShortMoney(cost.total) .. (cost.atLeast and "+" or ""), nil, cost.auc or false
     end
 
+    local matDays, matKnown, matAt   -- see FreshestMat
+    ns.On("PLAYER_LOGIN", function()
+        if ns.OnAHPrices then ns.OnAHPrices(function() matAt = nil end) end   -- new prices: look again
+    end)
+
+    -- When Auctionator last started a full scan (it keeps the time for every
+    -- way it scans, for the whole account), or nil.
+    local function ScanTime()
+        local a = _G["Auctionator"]
+        local st = type(a) == "table" and type(a.SavedState) == "table" and a.SavedState or nil
+        local last
+        for _, k in ipairs({ "TimeOfLastReplicateScan", "TimeOfLastBrowseScan", "TimeOfLastGetAllScan" }) do
+            local t = st and Price(st[k])
+            if t and t <= time() + 60 and (not last or t > last) then last = t end
+        end
+        return last
+    end
+
+    -- Days since any of your enchants' mats got a price here, and whether
+    -- any mats are known at all. Read again every 10 seconds.
+    local function FreshestMat()
+        if matAt and GetTime() - matAt < 10 then return matDays, matKnown end
+        matDays, matKnown, matAt = nil, false, GetTime()
+        for _, list in pairs(Mats()) do
+            for _, r in ipairs(type(list) == "table" and list or {}) do
+                local id = type(r) == "table" and tonumber(r.id)
+                if id then
+                    matKnown = true
+                    local a = Auction(id)
+                    if a and a.days and (not matDays or a.days < matDays) then matDays = a.days end
+                end
+            end
+        end
+        return matDays, matKnown
+    end
+
+    -- How old your auction prices are, for Conversations: { text = "3h old",
+    -- old = true when it's time to scan again (buyers aren't told prices
+    -- this old), at = when the scan started or nil, none = no prices here,
+    -- off = no Auctionator }.
+    -- The scan time counts for every character, the prices only for this
+    -- auction house: when those are clearly older (the last scan was
+    -- somewhere else, or failed), their day counts instead.
+    function ns.AHPricesAge()
+        if not (ns.HasAHPrices and ns.HasAHPrices()) then return { text = "Auctionator is off", off = true } end
+        local at = ScanTime()
+        local days, known = FreshestMat()
+        if not days and (known or not at) then
+            return { text = at and "none here" or "no scan yet", old = true, none = true }
+        end
+        local scanDays = at and math.floor(time() / 86400) - math.floor(at / 86400)
+        -- One day of slack: Auctionator works out its day at login.
+        if not at or (days and days > scanDays + 1) then
+            return { text = days == 0 and "from today" or days == 1 and "1 day old" or days .. " days old", old = days > MAX_DAYS }
+        end
+        local s = math.max(0, time() - at)
+        local text = s < 60 and "just scanned" or s < 3600 and math.floor(s / 60) .. "m old"
+            or s < 86400 and math.floor(s / 3600) .. "h old" or math.floor(s / 86400) .. "d old"
+        return { text = text, old = math.max(scanDays, days or 0) > MAX_DAYS, at = at }
+    end
+
     -- For /poogey debug.
     function ns.EnchantCostDebug()
         return "mats prices: " .. (ns.HasAHPrices and ns.HasAHPrices() and "Auctionator found" or "Auctionator not loaded")
