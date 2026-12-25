@@ -628,7 +628,7 @@ local function Build(parent)
 
     y = y - 6
     SubHeading("Fix something")
-    Action("Reset game windows", "Put the trade and Enchanting windows back where the game puts them.",
+    Action("Reset game windows", "Put the trade and Enchanting windows and the Leveling arrow back where they started.",
         "For when you dragged one somewhere awkward.", "resetwindows")
     Action("Learned recipe names", "List the names the Recipe sender picked up from buyers.", "Shows them in chat.", "aliases")
     Action("Forget learned names", "Start those over.", "Asks first.", "aliases clear",

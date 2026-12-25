@@ -51,8 +51,12 @@ Main areas (one line each):
   license, so never copy from it. `LevelData.lua` was generated from the
   client's tables (wago.tools: SkillLineAbility, SpellReagents, SpellEffect,
   ItemSparse, ItemEffect) plus trainer and vendor facts from Wowhead's Forever
-  profession lists. `ns.LevelingCore` is the route maths without the game, so
-  it can be run in any Lua 5.1+ for checking.
+  profession lists. `ns.Leveling` is the maths without frames, so
+  it can be run in any Lua 5.1+ for checking. Redone Dec 25 because he found
+  the first page a spreadsheet: one "do this now" card, the rest quiet below,
+  a skill to stop at, and an arrow (`LevelArrow.lua`) that follows the current
+  task. Its places come from pfQuest (MIT), so NPCs new in Forever have none;
+  Wowhead blocks bulk lookups.
 - **Raid mode** (`RaidMode.lua`, Dec 23): two icons (potion and rune
   cooldowns) the owner toggles for raids, with a line under them only for
   consumable buffs that are missing or under 10 minutes (his pick: no title,

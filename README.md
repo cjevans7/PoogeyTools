@@ -45,8 +45,12 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
   bag from anywhere. **Space** shows free slots. **Disenchant** opens the
   Disenchant window.
 - **Recipes:** the Enchanting recipes you have and are missing, and where to get them.
-- **Leveling:** the cheapest recipes to craft from your skill to 300, and a
-  shopping list. The route stays put until you press **New route**.
+- **Leveling:** the cheapest way to raise a profession. Pick the profession and
+  the skill to **Stop at**. The card says what to do now (learn, buy, train,
+  craft), and **After that** is the rest of the route. **Show arrow** puts an
+  arrow on your screen to the trainer, auction house, vendor or bank you need,
+  and it moves on when that's done. The route stays put until you press **New
+  route**. Can't get a recipe? **Can't get it**, or the **X** on its line, leaves it out.
 
 ### Selling enchants (Conversations)
 
@@ -248,7 +252,7 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 | `/poogey bank [search]` | Open the Bank view on the Characters tab (every character's bank and bags), optionally searching |
 | `/poogey consumables` | Open Consumables on the Raid tab (what to bring, how many you have, and what's cheap now) |
 | `/poogey work` | Clock in or out (same as the Clock in button) |
-| `/poogey resetwindows` | Put the game's trade and Enchanting windows back where the game normally puts them (after you dragged them) |
+| `/poogey resetwindows` | Put the game's trade and Enchanting windows and the Leveling arrow back where they started (after you dragged them) |
 | `/poogey star` | Show how to put the star raid marker on yourself (key binding or macro) |
 | `/poogey adforget` | Forget this character's enchants and Recipes checklist (if you dropped Enchanting) |
 | `/poogey demand [reset]` | Open Enchants on the Sales tab (`reset`, typed twice: erase what people asked for) |
@@ -306,6 +310,8 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 - **Disenchant** results come from classic tables, so this server may differ.
   Gear you wore before Dec 24, 2026 isn't known: right-click old swap gear once.
 - **Leveling** counts are averages: with bad luck you need a few more crafts. No Mining.
+  The arrow points in a straight line and only knows classic trainers and
+  vendors, not ones new in WoW Forever. It has none in dungeons.
 - **Consumables** only has a Priest list so far (from December 2026 guides).
 - **Raid mode:** the game hides buffs and meter numbers from addons in combat.
   Buff times count on from before the fight, and comparisons come after it.

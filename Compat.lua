@@ -111,6 +111,31 @@ function api.SpellIcon(spellID)
     return old and (old(spellID)) or nil
 end
 
+-- Where you stand: yards north, yards west and the continent, or nil when the
+-- game won't say (in a dungeon, or a secret value).
+function api.PlayerSpot()
+    if type(UnitPosition) ~= "function" then return nil end
+    local ok, x, y, _, continent = pcall(UnitPosition, "player")
+    if not ok or api.IsSecret(x) or api.IsSecret(y) or api.IsSecret(continent) then return nil end
+    if type(x) ~= "number" or type(y) ~= "number" or type(continent) ~= "number" then return nil end
+    return x, y, continent
+end
+
+-- Which way you face: 0 is north, growing to the left. nil when unknown.
+function api.Facing()
+    if type(GetPlayerFacing) ~= "function" then return nil end
+    local ok, f = pcall(GetPlayerFacing)
+    if not ok or api.IsSecret(f) or type(f) ~= "number" then return nil end
+    return f
+end
+
+-- A map's name in the game's language, or nil.
+function api.MapName(id)
+    if not (C_Map and C_Map.GetMapInfo) then return nil end
+    local ok, info = pcall(C_Map.GetMapInfo, id)
+    return ok and type(info) == "table" and info.name or nil
+end
+
 -- Returns start, duration (GetTime() based), like the classic API.
 -- Returns nil when the game won't tell us right now (secret values).
 function api.SpellCooldown(spellID)
@@ -2090,6 +2115,8 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "'  UnitFullName realm='" .. tostring(fullRealm) .. "'  "
         .. (ns.RealmIsSurname() and "realm is treated as the surname" or "realm is a real realm"))
 
+    local px, py, continent = api.PlayerSpot()
+    line("position", px and string.format("%.0f, %.0f on %s, facing %.2f", px, py, tostring(continent), api.Facing() or -1) or "not given here")
     line("region and ruleset", tostring(api.Region()) .. " / " .. tostring(api.Ruleset()))
     line("rep API", "C_Reputation.GetFactionDataByIndex=" .. Has("C_Reputation.GetFactionDataByIndex")
         .. "  GetFactionInfo=" .. Has("GetFactionInfo"))

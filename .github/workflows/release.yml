@@ -46,7 +46,7 @@ jobs:
           mkdir -p out/PoogeyTools
           lua=$(tr -d '\r' < PoogeyTools.toc | grep -E '^[[:space:]]*[^#[:space:]].*\.lua[[:space:]]*$' | xargs)
           [ -n "$lua" ] || { echo "No .lua files listed in the .toc"; exit 1; }
-          files="PoogeyTools.toc Bindings.xml README.md Get-Raid-Logs.bat RaidLogs.ps1 migrate-from-altledger.ps1 $lua"
+          files="PoogeyTools.toc Bindings.xml LevelArrow.tga README.md Get-Raid-Logs.bat RaidLogs.ps1 migrate-from-altledger.ps1 $lua"
           for f in $files; do
             # Made on each PC (PCSync.ps1, RaidLogs.ps1; gitignored): the zip gets empty ones.
             if [ "$f" = PCSyncData.lua ]; then

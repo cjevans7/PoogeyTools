@@ -29,7 +29,7 @@ $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matche
 # Bindings.xml (the game loads it by name, it isn't in the .toc), README, the
 # raid logs reader and the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'Get-Raid-Logs.bat', 'RaidLogs.ps1', 'migrate-from-altledger.ps1') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'LevelArrow.tga', 'README.md', 'Get-Raid-Logs.bat', 'RaidLogs.ps1', 'migrate-from-altledger.ps1') + $luaFiles
 
 # Made on each PC, with that PC's own data (PCSync.ps1, RaidLogs.ps1): never
 # ship them. The zip gets empty ones instead.

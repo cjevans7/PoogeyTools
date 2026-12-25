@@ -49,7 +49,10 @@ Disenchant.lua
 Bank.lua
 Consumables.lua
 LevelData.lua
+LevelPlaces.lua
 Leveling.lua
+LevelArrow.lua
+LevelPage.lua
 RaidMode.lua
 RaidFight.lua
 RaidReview.lua

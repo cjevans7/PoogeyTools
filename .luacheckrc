@@ -76,6 +76,8 @@ read_globals = {
     "GetTradeSkillNumReagents", "GetTradeSkillReagentInfo", "GetTradeSkillReagentItemLink",
     "GetTradeTargetItemInfo", "GetTradeTargetItemLink", "GetTradePlayerItemInfo", "GetTradePlayerItemLink",
     "GetItemInfo",
+    -- The Leveling arrow (existence-checked in Compat.lua)
+    "UnitPosition", "GetPlayerFacing", "C_Map",
     "TradeFrame", "TRADE_ENCHANT_SLOT",
     -- Opening a trade from a row click (existence-checked in Compat.lua)
     "InitiateTrade", "CheckInteractDistance", "UnitIsPlayer", "UnitIsAFK", "UnitIsDND", "GetGameTime",

@@ -1,6 +1,8 @@
 -- PoogeyTools: Leveling
 -- The Leveling view (Characters tab): the cheapest recipes to craft to raise
--- a profession from where you are to 300, and what to buy for them.
+-- a profession from where you are to 300 (or the skill you stop at), and what
+-- to do for each. This file finds the route and the tasks; LevelPage.lua draws
+-- them and LevelArrow.lua points at the place for the current one.
 --
 -- How a route is found: every recipe's mats are priced once (ns.MatEach in
 -- TradeMats.lua: Auctionator, or a vendor). Then, skill point by skill
@@ -15,10 +17,15 @@
 -- under you after you've bought mats. Saved per character, optional:
 --   c.levelRoute = { [skill line id] = { from = skill, at = time(),
 --       steps = { { id = recipe spell id or 0, to = skill }, ... },
---       craft = { [item id] = true } } }     mats to craft, not buy
+--       craft = { [item id] = true },        mats to craft, not buy
+--       stop = skill,                        where it ends (nil = 300)
+--       got = recipe spell id } }            the step whose mats you had
+--   c.levelStop = { [skill line id] = skill } where you want to stop (nil = 300)
+--   c.levelSkip                              see Skips below
+--   c.levelArrow = skill line id             the arrow is on, for this one
 -- (id 0 = nothing with a price raises you there.) It isn't synced.
--- Settings: levelProf = skill line id shown last, levelAll = true for the
--- whole route in the shopping list (nil = the next step).
+-- Settings: levelProf = skill line id shown last, levelAll = true to show the
+-- mats of the whole route instead of the steps, levelArrowWindow = its spot.
 -- The recipes themselves are plain data in LevelData.lua.
 
 local _, ns = ...
@@ -29,7 +36,6 @@ local SWITCH = 1000          -- copper: how much cheaper a change of recipe must
 local TRIP = 20000           -- copper: the same for going to a recipe vendor
 local GAP = 1e12             -- a skill point nothing with a price gives
 local FORMULA_DAYS = 3       -- a recipe's auction price older than this isn't trusted
-local ROW_H = ns.Skin.ROW_H
 
 local PROFS = { 171, 164, 185, 333, 202, 129, 165, 197 }
 -- A spell with the profession's name, for the game's own word for it.
@@ -150,8 +156,10 @@ local function Costing(prof, level, env)
     return C
 end
 
--- `now`: your real skill, when the route starts later than that.
-local function FindRoute(prof, from, env, now)
+-- `now`: your real skill, when the route starts later than that. `stop`: the
+-- skill it ends at.
+local function FindRoute(prof, from, env, now, stop)
+    stop = stop or MAX_SKILL
     local usable = {}
     -- Priced as you'd craft it: at the skill you have, or learn it at.
     for _, r in ipairs(Book(prof).list) do
@@ -174,7 +182,7 @@ local function FindRoute(prof, from, env, now)
     -- best[s] = cheapest to reach s; by[s] = with which recipe, crafting it since start[s].
     local best, by, start = { [from] = 0 }, {}, {}
     local run, since = {}, {}
-    for s = from, MAX_SKILL - 1 do
+    for s = from, stop - 1 do
         local nextBest, nextBy, nextStart = best[s] + GAP, nil, s
         for i, u in ipairs(usable) do
             local p = u.C.Points(u.r, u.subs, s)
@@ -190,7 +198,7 @@ local function FindRoute(prof, from, env, now)
         best[s + 1], by[s + 1], start[s + 1] = nextBest, nextBy, nextStart
     end
     -- Walk back from the end.
-    local steps, craft, s = {}, {}, MAX_SKILL
+    local steps, craft, s = {}, {}, stop
     while s > from do
         local u = by[s]
         local first = steps[1]
@@ -204,7 +212,7 @@ local function FindRoute(prof, from, env, now)
             s = start[s]
         end
     end
-    return { from = from, steps = steps, craft = craft }
+    return { from = from, steps = steps, craft = craft, stop = stop < MAX_SKILL and stop or nil }
 end
 
 -- The route from a skill on, with today's prices: a list of
@@ -391,9 +399,6 @@ local function Env(prof, craft, has)
     return env
 end
 
--- For testing outside the game.
-ns.LevelingCore = { Book = Book, FindRoute = FindRoute, Walk = Walk, Shopping = Shopping, Costing = Costing }
-
 local function Routes(create)
     local c = ns.CurrentChar()
     if type(c.levelRoute) ~= "table" then
@@ -401,6 +406,14 @@ local function Routes(create)
         c.levelRoute = {}
     end
     return c.levelRoute
+end
+
+-- The skill you want to stop at.
+local function StopOf(prof)
+    local t = ns.CurrentChar().levelStop
+    local n = type(t) == "table" and t[prof]
+    if type(n) == "number" and n >= 2 and n < MAX_SKILL and n % 1 == 0 then return n end
+    return MAX_SKILL
 end
 
 -- The saved route, if it's whole and still covers this skill.
@@ -414,7 +427,7 @@ local function SavedRoute(prof, skill)
         if st.id ~= 0 and not Book(prof).byID[st.id] then return nil end
         last = st.to
     end
-    if last ~= MAX_SKILL then return nil end
+    if last ~= (t.stop or MAX_SKILL) then return nil end
     if type(t.craft) ~= "table" then t.craft = {} end
     return t
 end
@@ -423,11 +436,41 @@ end
 -- says): only to look at, never saved, so they can't replace a real one.
 local looking = {}
 
-local function NewRoute(prof, skill, has, now)
-    local t = FindRoute(prof, skill, Env(prof, nil, has), now)
+local function NewRoute(prof, skill, has, now, stop)
+    local t = FindRoute(prof, skill, Env(prof, nil, has), now, stop or StopOf(prof))
     t.at = time()
     if has then Routes(true)[prof] = t else looking[prof] = t end
     return t
+end
+
+-- Keeps these steps of a route and works out the rest, from skill `at` on.
+local function Continue(prof, skill, old, keep, craft, at, stop)
+    local t = NewRoute(prof, at, true, skill, stop)
+    t.from, t.got = old and old.from or at, old and old.got
+    if #keep > 0 and t.steps[1] and t.steps[1].id == keep[#keep].id then keep[#keep] = nil end   -- one line, not two
+    for i = #keep, 1, -1 do table.insert(t.steps, 1, keep[i]) end
+    for id in pairs(craft) do t.craft[id] = true end
+end
+
+-- Another skill to stop at (above yours). The steps up to there stay.
+local function SetStop(prof, skill, stop, has)
+    local c = ns.CurrentChar()
+    if type(c.levelStop) ~= "table" then c.levelStop = {} end
+    c.levelStop[prof] = stop < MAX_SKILL and stop or nil
+    looking[prof] = nil
+    local old = has and SavedRoute(prof, skill)
+    if not old then return end   -- made when it's shown
+    local was = old.stop or MAX_SKILL
+    if stop > was then
+        Continue(prof, skill, old, old.steps, old.craft, math.max(skill, was), stop)
+    elseif stop < was then
+        local steps = {}
+        for _, st in ipairs(old.steps) do
+            steps[#steps + 1] = { id = st.id, to = math.min(st.to, stop) }
+            if st.to >= stop then break end
+        end
+        old.steps, old.stop = steps, stop
+    end
 end
 
 -- Leaves a recipe out and works out the rest again from the first step that
@@ -457,12 +500,8 @@ local function SkipRecipe(prof, skill, r)
         for by in pairs(st.to > skill and subs or {}) do craft[by.out] = true end
         at = math.max(at, st.to)
     end
-    if at >= MAX_SKILL then return end
-    local t = NewRoute(prof, at, true, skill)
-    t.from = old and old.from or at
-    if #keep > 0 and t.steps[1] and t.steps[1].id == keep[#keep].id then keep[#keep] = nil end   -- one line, not two
-    for i = #keep, 1, -1 do table.insert(t.steps, 1, keep[i]) end
-    for id in pairs(craft) do t.craft[id] = true end
+    local stop = old and old.stop or old and MAX_SKILL or StopOf(prof)
+    if at < stop then Continue(prof, skill, old, keep, craft, at, stop) end
 end
 
 local function ProfName(prof) return api.SpellName(PROF_SPELL[prof]) or PROF_NAME[prof] end
@@ -519,12 +558,8 @@ end)
 ns.On("AUCTION_HOUSE_CLOSED", PricesChanged)
 
 ---------------------------------------------------------------------------
--- Panel
+-- What to do for a step, one thing at a time
 ---------------------------------------------------------------------------
-local panel
-local drawnSig
-local data = {}   -- what's drawn: prof, name, skill, cap, rows, all, shop, ...
-
 local function Money(c)
     c = math.floor((tonumber(c) or 0) + 0.5)
     local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
@@ -534,41 +569,18 @@ local function Money(c)
     return c .. "|cffb87333c|r"
 end
 
-local function ItemText(id)
-    local i = ns.BankItemInfo and ns.BankItemInfo(id) or {}
-    local c = i.q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[i.q]
-    local hex = type(c) == "table" and type(c.hex) == "string" and c.hex or "|cffffffff"
-    return i.name and (hex .. i.name .. "|r") or "|cff888888loading...|r", i.icon, i.name, i.link
-end
-
-local function Text(parent, template)
-    local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-    ns.Skin.Font(fs)
-    fs:SetJustifyH("LEFT")
-    if fs.SetWordWrap then fs:SetWordWrap(false) end
-    return fs
-end
-
-local function Tip(f, src)
-    f:EnableMouse(true)
-    f:SetScript("OnEnter", function(self)
-        local l = src
-        if type(src) == "function" then l = src(self) end
-        if type(l) ~= "table" then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(l[1], 1, 0.82, 0)
-        for n = 2, #l do GameTooltip:AddLine(l[n], 1, 1, 1, true) end
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-end
-
--- How many of an item this character has, bags and bank.
-local function Own(id)
+-- How many of an item are in this character's bags, and in the bank.
+local function InBags(id)
     local e = ns.InvOf and ns.InvOf(ns.CharKey())
-    if type(e) ~= "table" then return 0 end
-    return (type(e.bags) == "table" and tonumber(e.bags[id]) or 0) + (type(e.bank) == "table" and tonumber(e.bank[id]) or 0)
+    return type(e) == "table" and type(e.bags) == "table" and tonumber(e.bags[id]) or 0
 end
+
+local function InBank(id)
+    local e = ns.InvOf and ns.InvOf(ns.CharKey())
+    return type(e) == "table" and type(e.bank) == "table" and tonumber(e.bank[id]) or 0
+end
+
+local function Own(id) return InBags(id) + InBank(id) end
 
 -- The rod an enchant needs that you don't have (a better one does too).
 local function MissingRod(r)
@@ -579,491 +591,192 @@ local function MissingRod(r)
     return RODS[r.rod]
 end
 
--- Where a recipe you don't know comes from: a short tag, and a sentence.
-local function LearnText(r)
-    if Known(r) or r.src == "A" then return nil end
+-- The rank to train when your skill can't go past `cap`.
+local function RankAfter(cap)
+    for i, r in ipairs(RANKS) do
+        if cap <= r[1] then return i end
+    end
+end
+
+-- Tasks are { key =, text =, done = true or nil, items = { { id =, n =, cost = } },
+--   note = "one more line", place = where (for LevelArrow.lua):
+--   { kind = "trainer", cap = } { kind = "sold", items } { kind = "npc", ids = } "auction" "bank" }
+local function RankTask(prof, i, before)
+    local places = ns.LEVEL_PLACES or {}
+    local t = { key = "rank" .. i, text = "Train " .. RANKS[i][2] .. (before and (" before " .. RANKS[i][1]) or "") }
+    local need = places.rank and places.rank[prof] and places.rank[prof][i] or 0
+    if need > 0 then
+        t.place = { kind = "trainer", cap = need }
+    elseif i == 2 and places.book and places.book[prof] then
+        local book = places.book[prof]
+        if InBags(book) > 0 then
+            t.text = t.text .. ": use the book in your bags"
+        else
+            t.text = t.text .. ": a vendor sells the book"
+            t.items = { { id = book, n = 1 } }
+            t.place = { kind = "sold", items = t.items }
+        end
+    elseif i == 3 and places.quest and places.quest[prof] then
+        t.text = t.text .. ": it's a quest"
+        t.place = { kind = "npc", ids = places.quest[prof] }
+    end
+    return t
+end
+
+local function LearnTask(r, main)
+    local name = api.SpellName(r.id) or "the recipe"
+    local t = { key = "learn" .. r.id, text = main and "Learn the recipe" or ("Learn " .. name) }
+    if Known(r) then
+        t.done = true
+        return t
+    end
+    if r.item > 0 and InBags(r.item) > 0 then
+        t.text = t.text .. ": use it from your bags"
+        return t
+    elseif r.item > 0 and InBank(r.item) > 0 then
+        t.text, t.place = t.text .. ": it's in your bank", { kind = "bank" }
+        return t
+    end
     local cost, _, auction = LearnCost(r)
     if auction then
-        return "|cff66bbffAH|r", "You don't know it yet. Its recipe was on the auction house for " .. Money(cost)
-            .. " (your last Auctionator scan). Check it's still there before you buy the mats."
+        t.text, t.place = t.text .. ": buy it at the auction house", { kind = "auction" }
+        t.items = { { id = r.item, n = 1, cost = cost } }
+    elseif r.src == "T" then
+        t.text, t.place = t.text .. " from a trainer, about " .. Money(r.fee), { kind = "trainer", cap = r.learn }
+    elseif r.src == "V" then
+        t.text = t.text .. ": a vendor sells it"
+        t.items = { { id = r.item, n = 1, cost = r.fee } }
+        t.place = { kind = "sold", items = t.items }
+    elseif r.src == "S" and r.item > 0 then
+        t.text, t.place = t.text .. ": look for it at the auction house", { kind = "auction" }
+        t.items = { { id = r.item, n = 1 } }
+        t.note = "There's no fresh price for it. Not there? Leave it out."
+    else
+        t.note = "Where it comes from isn't in the addon's list. Look it up, or leave it out."
     end
-    if r.src == "T" then
-        return "|cffffd100Trainer|r", "You don't know it yet. A trainer teaches it from skill " .. r.learn .. " for about " .. Money(r.fee) .. "."
-    end
-    if r.src == "V" then
-        return "|cffff8040Vendor|r", "You don't know it yet. A vendor sells the recipe for about " .. Money(r.fee)
-            .. ". Some have only one at a time, and some sell to one faction. Look the recipe up on Wowhead to see who."
-    end
-    if r.src == "Q" then
-        return "|cffff8040?|r", "You don't know it yet, and where it's taught isn't in the addon's list. Ask a trainer, or look it up on Wowhead."
-    end
-    return "|cffff8040Not known|r", "You don't know it yet, and there's no fresh auction price for its recipe. Press New route for one without it."
+    return t
 end
 
-local function StepEnter(self)
-    local e = self.data
-    if not e then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if e.rank then
-        GameTooltip:AddLine("Train " .. e.rank[2], 1, 0.82, 0)
-        GameTooltip:AddLine("Your skill stops at " .. e.rank[1] .. " until you learn the next rank from a trainer (or its book).", 1, 1, 1, true)
-        GameTooltip:Show()
-        return
+-- Whether n crafts of a recipe are possible with what `own` says you have.
+local function CanCraft(r, skill, env, own)
+    for _, row in ipairs((Shopping({ { r = r, crafts = 1 } }, skill, env, own))) do
+        if row.buy > 0 then return false end
     end
-    if e.skipped then
-        GameTooltip:AddLine("Skipped recipes", 1, 0.82, 0)
-        for _, r in ipairs(e.skipped) do GameTooltip:AddLine(api.SpellName(r.id) or "?", 1, 1, 1) end
-        GameTooltip:AddLine("Click to choose one to use again. That works out a new route from your skill now. A recipe you learn counts again by itself.", 0.5, 0.5, 0.5, true)
-        GameTooltip:Show()
-        return
-    end
-    if not e.r then
-        GameTooltip:AddLine("Nothing with a price", 1, 0.82, 0)
-        GameTooltip:AddLine("No recipe you can get has a price for all its mats here. Do a full Auctionator scan at the auction house, then press New route.", 1, 1, 1, true)
-        if data.skips and #data.skips > 0 then
-            GameTooltip:AddLine("You skipped some recipes. Bringing one back (last line of this list) may fill it.", 1, 1, 1, true)
-        end
-        GameTooltip:Show()
-        return
-    end
+    return true
+end
+
+-- The tasks for one step of a route, in order. `has`: you have the profession.
+local function StepTasks(prof, route, e, skill, cap, env, has)
+    local tasks = {}
+    local function Add(t) tasks[#tasks + 1] = t end
     local r = e.r
-    if not pcall(GameTooltip.SetHyperlink, GameTooltip, "spell:" .. r.id) then
-        GameTooltip:AddLine(api.SpellName(r.id) or "?", 1, 0.82, 0)
+    local rank = has and RankAfter(cap) or nil
+    if not has then
+        Add({ key = "start", text = "Learn " .. ProfName(prof) .. " from a trainer", place = { kind = "trainer", cap = 0 } })
+    elseif rank and skill >= cap then
+        Add(RankTask(prof, rank))
     end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("From " .. e.from .. " to " .. e.to .. ": about " .. e.crafts .. " crafts", 1, 0.82, 0)
-    if data.C then
-        for _, m in ipairs(r.mats) do
-            local each, by = data.C(r).Unit(m[1])
-            GameTooltip:AddDoubleLine(m[2] .. " x " .. ItemText(m[1]), each and (Money(each) .. " each" .. (by and ", crafted" or "")) or "no price",
-                1, 1, 1, 0.8, 0.8, 0.8)
+    if not r then
+        Add({ key = "gap", text = "No recipe with a price from " .. e.from .. " to " .. e.to,
+            note = "Do a full Auctionator scan, then press New route." })
+        return tasks
+    end
+
+    -- The recipe, and those for mats you craft yourself.
+    if r.src ~= "A" then Add(LearnTask(r, true)) end   -- A: comes with the profession
+    local subs = {}
+    for by in pairs(env.costing(math.max(skill, r.learn)).Subs(r, 1, {})) do
+        if by.src ~= "A" and not Known(by) then subs[#subs + 1] = by end
+    end
+    table.sort(subs, function(a, b) return a.id < b.id end)
+    for _, by in ipairs(subs) do Add(LearnTask(by)) end
+
+    -- Crafts are an average. So once you've had all the mats, bad luck only
+    -- sends you shopping again when you can't craft even one more.
+    local rows = Shopping({ e }, skill, env, Own)
+    local missing = false
+    for _, row in ipairs(rows) do missing = missing or row.buy > 0 end
+    if not missing then
+        route.got = r.id
+    elseif route.got == r.id and not CanCraft(r, skill, env, Own) then
+        route.got = nil
+    end
+    local got = route.got == r.id
+
+    local bank, auction, vendor, first = {}, {}, {}, {}
+    local fetch = not (got and CanCraft(r, skill, env, InBags))
+    for _, row in ipairs(rows) do
+        local n = math.min(InBank(row.id), math.max(0, row.need - InBags(row.id)))
+        if fetch and n > 0 then bank[#bank + 1] = { id = row.id, n = n } end
+        if row.buy > 0 and not got then
+            local list = row.vendor and vendor or auction
+            list[#list + 1] = { id = row.id, n = row.buy, cost = row.cost }
+        end
+        if row.make then
+            local _, by = env.costing(math.max(skill, r.learn)).Unit(row.id)
+            -- Once you've had the mats: only when what you hold of it isn't
+            -- enough for one more craft, or its own mats are there.
+            local short = false
+            for _, m in ipairs(r.mats) do
+                if m[1] == row.id then short = Own(row.id) < m[2] end
+            end
+            if by and (not got or short or CanCraft(by, skill, env, InBags)) then
+                first[#first + 1] = { id = row.id, n = row.make * by.n }
+            end
         end
     end
-    local p = math.floor(Chance(r, e.from) * 100 + 0.5)
-    local q = math.floor(Chance(r, e.to - 1) * 100 + 0.5)
-    GameTooltip:AddLine("Chance of a point: about " .. p .. "%" .. (q ~= p and (", down to " .. q .. "% at the end") or "")
-        .. ". With bad luck you need a few more.", 1, 1, 1, true)
-    if e.cost then
-        GameTooltip:AddLine("Cost: about " .. Money(e.cost) .. (e.fee and e.fee > 0 and (", with " .. Money(e.fee) .. " to learn it") or "")
-            .. ". What you could sell the results for isn't counted.", 1, 1, 1, true)
-    else
-        GameTooltip:AddLine("One of its mats has no price now.", 1, 0.5, 0.25, true)
+    if #bank > 0 then Add({ key = "bank", text = "Get from your bank", items = bank, place = { kind = "bank" } }) end
+    if #auction > 0 then
+        Add({ key = "auction", text = "Buy at the auction house", items = auction, place = { kind = "auction" },
+            note = "Bought it already? It's in your mailbox." })
     end
-    local _, long = LearnText(r)
-    if long then GameTooltip:AddLine(long, 1, 1, 1, true) end
+    if #vendor > 0 then
+        Add({ key = "vendor", text = "Buy from a vendor", items = vendor, place = { kind = "sold", items = vendor } })
+    end
+    if #bank + #auction + #vendor == 0 then Add({ key = "mats", text = "You have the mats", done = true }) end
     local rod = MissingRod(r)
-    if rod then GameTooltip:AddLine("Needs a " .. ItemText(rod) .. " (or a better rod). You don't have one in your bags or bank.", 1, 0.5, 0.25, true) end
-    GameTooltip:Show()
+    if rod then Add({ key = "rod", text = "Get the rod it needs (a better one works too)", items = { { id = rod, n = 1 } } }) end
+
+    -- A rank can be trained some time before you need it.
+    local soon = rank and skill < cap and cap < e.to and RankTask(prof, rank, true) or nil
+    if soon and skill >= cap - 25 then Add(soon); soon = nil end
+    if #first > 0 then Add({ key = "first", text = "Craft these first", items = first }) end
+    Add({ key = "craft", text = "Craft about " .. e.crafts .. " " .. (api.SpellName(r.id) or "") })
+    if soon then Add(soon) end
+    return tasks
 end
 
-local function ShopEnter(self)
-    local row = self.data
-    if not row then return end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    if not pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. row.id) then GameTooltip:AddLine((ItemText(row.id))) end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Need " .. row.need .. ", you have " .. row.have .. " in bags and bank.", 1, 1, 1, true)
-    if row.make then
-        GameTooltip:AddLine("Craft it " .. row.make .. " times first: that's cheaper than buying it. Its mats are on this list.", 0.4, 0.73, 1, true)
-    elseif row.buy > 0 then
-        GameTooltip:AddLine("Buy " .. row.buy .. (row.cost and (" for about " .. Money(row.cost) .. (row.vendor and ", from a vendor" or "")) or ". No price seen") .. ".",
-            1, 1, 1, true)
-    end
-    GameTooltip:AddLine("Shift-click: put its link in the chat box you're typing in.", 0.5, 0.5, 0.5, true)
-    GameTooltip:Show()
-end
-
-local function MakeRow(list, rows, i, cells, enter)
-    local row = CreateFrame("Button", nil, list)
-    row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("RIGHT", list, "RIGHT", 0, 0)
-    row.now = row:CreateTexture(nil, "BACKGROUND")
-    row.now:SetTexture("Interface\\Buttons\\WHITE8x8")
-    row.now:SetVertexColor(1, 0.82, 0.2, 0.12)
-    row.now:SetAllPoints()
-    row.now:Hide()
-    row.hl = row:CreateTexture(nil, "BORDER")
-    row.hl:SetTexture("Interface\\Buttons\\WHITE8x8")
-    row.hl:SetVertexColor(1, 1, 1, 0.06)
-    row.hl:SetAllPoints()
-    row.hl:Hide()
-    row.cells = {}
-    for c = 1, cells do row.cells[c] = Text(row) end
-    row:SetScript("OnEnter", function(self) self.hl:Show(); enter(self) end)
-    row:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
-    ns.Skin.Fonts(row, 1)
-    rows[i] = row
-    return row
-end
-
-local function Place(fs, row, x, w, text, right)
-    fs:ClearAllPoints()
-    fs:SetPoint("LEFT", row, "LEFT", x, 0)
-    fs:SetWidth(math.max(1, w))
-    fs:SetJustifyH(right and "RIGHT" or "LEFT")
-    fs:SetText(text)
-end
-
-local function Rerouted()
-    drawnSig = nil
-    GameTooltip:Hide()
-    ns.RefreshUI()
-end
-
--- The X on a step you'd still have to learn, and the click on the
--- "Skipped" line at the end.
-local lastSkip = 0
-local function StepButtons(row)
-    local x = CreateFrame("Button", nil, row, "UIPanelCloseButton")
-    x:SetSize(ROW_H, ROW_H)
-    x:SetPoint("RIGHT", 0, 0)
-    x:SetScript("OnClick", ns.Safe(function()
-        local e = row.data
-        -- The list moves under the mouse: a double click must not skip two.
-        if not e or not e.r or not data.known or GetTime() - lastSkip < 0.6 then return end
-        lastSkip = GetTime()
-        SkipRecipe(data.prof, data.skill, e.r)
-        Rerouted()
-    end))
-    Tip(x, function()
-        local e = row.data
-        if not e or not e.r then return nil end
-        return { "Skip this recipe", "Can't get " .. (api.SpellName(e.r.id) or "it") .. "? This leaves it out and works out the rest of the route without it.",
-            "Steps before it stay the same. To bring it back, click Skipped at the end of the list." }
-    end)
-    ns.Skin.Close(x)
-    row.x = x
-    row:SetScript("OnClick", ns.Safe(function(self)
-        local e = self.data
-        if not e or not e.skipped then return end
-        local prof, choices = data.prof, {}
-        if #e.skipped > 1 then choices[1] = { "All of them", 0 } end
-        for _, r in ipairs(e.skipped) do choices[#choices + 1] = { api.SpellName(r.id) or "?", r.id } end
-        ns.Skin.Choose(self, choices, function(id)
-            local t = Skips(prof)
-            if not t or data.prof ~= prof or not data.known then return end
-            if id == 0 then wipe(t) else t[id] = nil end
-            knownVer = knownVer + 1
-            if data.skill < MAX_SKILL then NewRoute(prof, data.skill, true) end
-            Rerouted()
-        end)
-    end))
-end
-
--- Writes what's left to buy to an Auctionator shopping list (click only).
-local function SendList()
-    local a = _G["Auctionator"]
-    local v1 = type(a) == "table" and type(a.API) == "table" and a.API.v1
-    if type(v1) ~= "table" or type(v1.CreateShoppingList) ~= "function" or type(v1.ConvertToSearchString) ~= "function" then
-        ns.Print("the shopping list needs the Auctionator addon.")
-        return
-    end
-    local terms, waiting = {}, 0
-    for _, row in ipairs(data.shop or {}) do
-        if row.buy > 0 and not row.vendor then
-            local _, _, name = ItemText(row.id)
-            if name then
-                local ok, term = pcall(v1.ConvertToSearchString, "PoogeyTools", { searchString = name, isExact = true, quantity = row.buy })
-                if ok and type(term) == "string" then terms[#terms + 1] = term end
-            else
-                waiting = waiting + 1
-            end
-        end
-    end
-    if waiting > 0 then
-        ns.Print("some item names are still loading. Click again in a moment.")
-    elseif #terms == 0 then
-        ns.Print("nothing to buy at the auction house for this.")
-    else
-        local ok = pcall(v1.CreateShoppingList, "PoogeyTools", "Poogey Tools", terms)
-        ns.Print(ok and ("Auctionator's shopping list \"Poogey Tools\" now has " .. #terms .. (#terms == 1 and " item." or " items."))
-            or "Auctionator didn't take the list. Open its Shopping tab at the auction house once and try again.")
-    end
-end
-
-local function Scroll(name)
-    local scroll = CreateFrame("ScrollFrame", name, panel, "UIPanelScrollFrameTemplate")
-    local list = CreateFrame("Frame", nil, scroll)
-    list:SetSize(1, 1)
-    scroll:SetScrollChild(list)
-    ns.Skin.Scroll(scroll)
-    return scroll, list
-end
-
-local function Button(width, label, tip, click)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    b:SetSize(width, 22)
-    b:SetText(label)
-    b:SetScript("OnClick", ns.Safe(click))
-    Tip(b, tip)
-    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
-    ns.Skin.Button(b)
-    return b
-end
-
-local function Build(parent)
-    panel = CreateFrame("Frame", nil, parent)
-    ns.Skin.DarkBg(panel)
-
-    panel.pick = Button(170, "", { "Profession", "Choose which profession to level. The ones this character has come first, with their skill." }, function(self)
-        local skills = api.ProfessionSkills() or {}
-        local choices = {}
-        for pass = 1, 2 do
-            for _, p in ipairs(PROFS) do
-                local k = skills[p]
-                if (pass == 1) == (k ~= nil) then
-                    choices[#choices + 1] = { k and (ProfName(p) .. "  " .. k[1]) or ("|cff888888" .. ProfName(p) .. "|r"), p, p == data.prof }
-                end
-            end
-        end
-        ns.Skin.Choose(self, choices, function(p)
-            pickedNow = p
-            ns.db.settings.levelProf = p
-            ns.RefreshUI()
-        end)
-    end)
-    panel.pick:SetPoint("TOPLEFT", 4, -4)
-    ns.Skin.ChoiceButton(panel.pick)
-
-    panel.fresh = Button(90, "New route", { "New route", "Works out the cheapest route again from your skill now, with your latest auction prices and the recipes you know. Recipes you skipped stay out.",
-        "Your route never changes by itself, so mats you bought for it stay useful." }, function()
-        if data.prof and data.skill < MAX_SKILL then
-            NewRoute(data.prof, data.skill, data.known)
-            drawnSig = nil
-            if panel.left.SetVerticalScroll then panel.left:SetVerticalScroll(0) end
-            ns.RefreshUI()
-        end
-    end)
-    panel.fresh:SetPoint("TOPRIGHT", -4, -4)
-
-    panel.sum = Text(panel, ns.Skin.HEAD_SMALL)
-    panel.sum:SetPoint("LEFT", panel.pick, "RIGHT", 10, 0)
-    panel.sum:SetPoint("RIGHT", panel.fresh, "LEFT", -8, 0)
-    panel.hint = Text(panel)
-    panel.hint:SetPoint("TOPLEFT", 6, -31)
-    panel.hint:SetPoint("RIGHT", -6, 0)
-    panel.hint:SetTextColor(0.6, 0.6, 0.6)
-
-    panel.nextOnly = Button(80, "Next step", { "Next step", "The shopping list covers only the recipe you're on. Best for most professions: nothing is left over if your luck is good." }, function()
-        ns.db.settings.levelAll = nil
-        ns.RefreshUI()
-    end)
-    panel.whole = Button(90, "Whole route", { "Whole route", "The shopping list covers everything from your skill now to " .. MAX_SKILL .. "." }, function()
-        ns.db.settings.levelAll = true
-        ns.RefreshUI()
-    end)
-    panel.whole:SetPoint("TOPRIGHT", -4, -48)
-    panel.nextOnly:SetPoint("RIGHT", panel.whole, "LEFT", -2, 0)
-
-    panel.send = Button(150, "Auctionator list", { "Auctionator list", "Puts what's left to buy in an Auctionator shopping list called \"Poogey Tools\" (it replaces the one from last time).",
-        "At the auction house, Auctionator starts searching for it right away. Vendor items aren't on it." }, SendList)
-    panel.send:SetPoint("BOTTOMRIGHT", -4, 4)
-    panel.shopSum = Text(panel)
-    panel.shopSum:SetPoint("RIGHT", panel.send, "LEFT", -8, 0)
-
-    panel.leftHead = Text(panel, ns.Skin.HEAD_SMALL)
-    panel.leftHead:SetPoint("TOPLEFT", 6, -53)
-    panel.leftHead:SetText("Craft")
-    panel.rightHead = Text(panel, ns.Skin.HEAD_SMALL)
-    panel.rightHead:SetText("Get")
-
-    panel.left, panel.leftList = Scroll("PoogeyToolsLevelScroll")
-    panel.right, panel.rightList = Scroll("PoogeyToolsLevelShopScroll")
-    panel.steps, panel.shop = {}, {}
-    panel.empty = Text(panel.leftList)
-    panel.empty:SetPoint("TOPLEFT", 4, -4)
-    if panel.empty.SetWordWrap then panel.empty:SetWordWrap(true) end
-    return panel
-end
-
-function ns.CreateLevelingPanel(parent)
-    return panel or Build(parent)
-end
-
-local freshKey, freshTotal, freshGap   -- what a new route would cost (and its points without a price), and what that was worked out from
-
--- Skill points in a list of steps with no recipe or no price.
-local function GapPoints(steps)
-    local n = 0
-    for _, e in ipairs(steps) do
-        if not e.cost then n = n + e.to - e.from end
-    end
-    return n
-end
-
--- Works out everything that's drawn.
-local function Update(prof, skill, cap)
-    local route
-    if data.known then route = SavedRoute(prof, skill) else route = looking[prof] end
-    local env
-    if skill >= MAX_SKILL then
-        data.steps, data.total, data.better = {}, 0, nil
-    else
-        route = route or NewRoute(prof, skill, data.known)
-        env = Env(prof, route.craft, data.known)
-        data.steps, data.total = Walk(prof, route, skill, env)
-        -- Would a new route be clearly cheaper? Only asked again when
-        -- something it depends on has changed.
-        local key = table.concat({ prof, skill, priceVer, knownVer }, "|")
-        if key ~= freshKey then
-            local free = Env(prof, nil, data.known)
-            local steps, sum = Walk(prof, FindRoute(prof, skill, free), skill, free)
-            freshKey, freshTotal, freshGap = key, sum, GapPoints(steps)
-        end
-        -- Only when it leaves no more points without a price: a gap adds
-        -- nothing to the total, so it would look cheaper than it is.
-        local total = freshTotal
-        data.better = (freshGap <= GapPoints(data.steps) and data.total > total * 1.1 and data.total - total > 5000) and (data.total - total) or nil
-    end
-    data.C = env and function(r) return env.costing(math.max(skill, r.learn)) end or nil
-    data.gap, data.noRecipe, data.days = false, false, nil
-    for _, e in ipairs(data.steps) do
-        if not e.r or not e.cost then data.gap = true end
-        if not e.r then data.noRecipe = true end
-        for _, m in ipairs(e.r and e.r.mats or {}) do
-            local _, from, days = Each(m[1])
-            if from == "auc" and days and days > (data.days or -1) then data.days = days end
-        end
-    end
-    -- The rows: the steps, with the next ranks to train in between.
-    data.rows = {}
-    local n = 1
-    for _, e in ipairs(data.steps) do
-        while RANKS[n] and RANKS[n][1] < e.to do
-            if RANKS[n][1] >= cap then data.rows[#data.rows + 1] = { rank = RANKS[n] } end
-            n = n + 1
-        end
-        data.rows[#data.rows + 1] = e
-    end
-    data.skips = data.known and SkippedList(prof) or {}
-    if #data.skips > 0 and skill < MAX_SKILL then data.rows[#data.rows + 1] = { skipped = data.skips } end
-    local list = data.steps
-    if not ns.db.settings.levelAll then list = { data.steps[1] } end
-    data.shop, data.shopTotal = {}, 0
-    if env then data.shop, data.shopTotal = Shopping(list, skill, env, Own) end
-end
-
-local function Hint(skills)
-    if not (ns.HasAHPrices and ns.HasAHPrices()) then return "|cffff8040Prices need the Auctionator addon.|r" end
-    if not skills then return "|cffff8040Your professions haven't loaded yet.|r" end
-    if not data.known then return "This character doesn't have " .. data.name .. ". This is the route from 1." end
-    if data.skill >= MAX_SKILL then return "" end
-    if data.better then return "|cff40ff40A new route would be about " .. Money(data.better) .. " cheaper with today's prices.|r Press New route to switch." end
-    if data.noRecipe and #data.skips > 0 then return "|cffff8040Part of the route has no recipe. Bring back a skipped one, or scan the auction house and press New route.|r" end
-    if data.gap then return "|cffff8040Some mats have no price. Do a full Auctionator scan at the auction house, then press New route.|r" end
-    if data.days and data.days >= 3 then return "|cffff8040Some prices are " .. data.days .. " days old. Scan the auction house, then press New route.|r" end
-    local e = ns.InvOf and ns.InvOf(ns.CharKey())
-    if not (type(e) == "table" and type(e.bank) == "table") then return "|cffff8040Open your bank once to count what's in it.|r" end
-    return "Crafts are an average: with bad luck you need a few more. Prices are the cheapest ones from your last scan."
-end
-
-function ns.RefreshLevelingPanel()
-    if not panel or not panel:IsShown() or not ns.db then return end
+-- For the arrow: what to do now for a profession, wherever you are. Never
+-- makes a route. Returns nil when there's none yet (or the game hasn't said
+-- your skill), else the first task that isn't done (nil at the end of the
+-- route), and the skill it stops at.
+local function TaskNow(prof)
     local skills = api.ProfessionSkills()
-    local prof = Shown(skills or {})
     local k = skills and skills[prof]
-    local skill, cap = k and k[1] or 1, k and k[2] or 0
-    local _, invVer = nil, 0
-    if ns.InvOf then _, invVer = ns.InvOf(ns.CharKey()) end
-    local wide = math.floor(panel:GetWidth() + 0.5)
-    local sig = table.concat({ prof, skill, cap, tostring(k ~= nil), tostring(skills ~= nil), priceVer, knownVer, nameVer, invVer or 0, wide,
-        tostring(ns.db.settings.levelAll) }, "|")
-    if sig == drawnSig then return end
-    drawnSig = sig
-
-    data.prof, data.name, data.skill, data.known = prof, ProfName(prof), skill, k ~= nil
-    -- Not before the game has told us the skill: it would save a route from 1.
-    local ready = skills ~= nil and #Book(prof).list > 0
-    if ready then
-        Update(prof, skill, cap)
-    else
-        data.steps, data.rows, data.shop, data.total, data.shopTotal, data.better, data.gap, data.skips = {}, {}, {}, 0, 0, nil, false, {}
+    if not k then return nil end
+    local route = SavedRoute(prof, k[1])
+    if not route then return nil end
+    local stop = route.stop or MAX_SKILL
+    if k[1] >= stop then return stop end
+    local env = Env(prof, route.craft, true)
+    local e = Walk(prof, route, k[1], env)[1]
+    if not e then return nil end
+    for _, t in ipairs(StepTasks(prof, route, e, k[1], k[2], env, true)) do
+        if not t.done then return stop, t, e end
     end
-
-    panel.pick:SetText(data.name)
-    panel.sum:SetText(ready and (skill >= MAX_SKILL and (skill .. ": done!")
-        or (skill .. " to " .. MAX_SKILL .. "   about " .. Money(data.total) .. (data.gap and " and what has no price" or ""))) or "")
-    panel.hint:SetText(Hint(skills))
-    panel.fresh:SetEnabled(ready and skill < MAX_SKILL)
-    ns.Skin.SetSelected(panel.nextOnly, not ns.db.settings.levelAll)
-    ns.Skin.SetSelected(panel.whole, ns.db.settings.levelAll == true)
-
-    -- Left: the route. Right: the shopping list.
-    local leftW = math.floor((wide - 12) * 0.56)
-    panel.left:ClearAllPoints()
-    panel.left:SetPoint("TOPLEFT", 4, -72)
-    panel.left:SetPoint("BOTTOM", 0, 6)
-    panel.left:SetWidth(leftW - 24)
-    panel.right:ClearAllPoints()
-    panel.right:SetPoint("TOPLEFT", leftW + 10, -72)
-    panel.right:SetPoint("BOTTOMRIGHT", -26, 30)
-    panel.rightHead:ClearAllPoints()
-    panel.rightHead:SetPoint("TOPLEFT", leftW + 12, -53)
-    panel.shopSum:SetWidth(math.max(1, wide - leftW - 180))
-    panel.leftList:SetWidth(leftW - 24)
-    local rightW = wide - leftW - 36
-    panel.rightList:SetWidth(math.max(1, rightW))
-
-    local w = leftW - 24
-    for i, e in ipairs(data.rows) do
-        local row = panel.steps[i] or MakeRow(panel.leftList, panel.steps, i, 5, StepEnter)
-        row.data = e
-        if not row.x then StepButtons(row) end
-        row.x:SetShown(e.r ~= nil and data.known and LearnText(e.r) ~= nil)
-        row.now:SetShown(e == data.steps[1])
-        local c = row.cells
-        local costX = w - 70 - ROW_H   -- room for the X on every row, so prices line up
-        local nameW = costX - 66 - 44 - 62 - 4
-        if e.rank then
-            Place(c[1], row, 4, 62, "|cffffd100" .. e.rank[1] .. "|r")
-            Place(c[2], row, 66, w - 70, "|cffffd100Train " .. e.rank[2] .. " before you get here|r")
-            for n = 3, 5 do c[n]:SetText("") end
-        elseif e.skipped then
-            Place(c[1], row, 4, w - 8, "|cff888888Skipped: " .. #e.skipped .. (#e.skipped == 1 and " recipe" or " recipes") .. ". Click to bring back.|r")
-            for n = 2, 5 do c[n]:SetText("") end
-        elseif not e.r then
-            Place(c[1], row, 4, 62, e.from .. " - " .. e.to)
-            Place(c[2], row, 66, w - 70, "|cffff8040No recipe with a price|r")
-            for n = 3, 5 do c[n]:SetText("") end
-        else
-            local tag = LearnText(e.r)
-            Place(c[1], row, 4, 62, e.from .. " - " .. e.to)
-            Place(c[2], row, 66, nameW, api.SpellName(e.r.id) or "?")
-            Place(c[3], row, 66 + nameW, 44, "x" .. e.crafts, true)
-            Place(c[4], row, 66 + nameW + 50, 60, MissingRod(e.r) and "|cffff8040Rod|r" or tag or "")
-            Place(c[5], row, costX, 66, e.cost and Money(e.cost) or "?", true)
-        end
-        row:Show()
-    end
-    for i = #data.rows + 1, #panel.steps do panel.steps[i].data = nil; panel.steps[i]:Hide() end
-    panel.leftList:SetHeight(math.max(1, #data.rows * ROW_H))
-    panel.empty:SetWidth(math.max(100, w - 8))
-    panel.empty:SetText(ready and skill >= MAX_SKILL and ("|cff888888" .. data.name .. " is at " .. MAX_SKILL .. ". Pick another profession at the top left.|r") or "")
-
-    for i, s in ipairs(data.shop) do
-        local row = panel.shop[i] or MakeRow(panel.rightList, panel.shop, i, 3, ShopEnter)
-        row.data = s
-        if not row.icon then
-            row.icon = row:CreateTexture(nil, "ARTWORK")
-            row.icon:SetSize(ROW_H - 4, ROW_H - 4)
-            row.icon:SetPoint("LEFT", 2, 0)
-            row:SetScript("OnClick", ns.Safe(function(self)
-                local _, _, _, link = ItemText(self.data and self.data.id or 0)
-                if link and HandleModifiedItemClick then pcall(HandleModifiedItemClick, link) end
-            end))
-        end
-        local name, icon = ItemText(s.id)
-        row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-        local c = row.cells
-        Place(c[1], row, ROW_H + 2, rightW - ROW_H - 142, name)
-        Place(c[2], row, rightW - 138, 72, s.make and ("|cff66bbffcraft " .. s.make .. "|r")
-            or (s.buy > 0 and ("buy " .. s.buy) or "|cff40ff40have it|r"), true)
-        Place(c[3], row, rightW - 64, 60, s.make and "" or (s.buy > 0 and (s.cost and Money(s.cost) or "?") or ""), true)
-        row:Show()
-    end
-    for i = #data.shop + 1, #panel.shop do panel.shop[i].data = nil; panel.shop[i]:Hide() end
-    panel.rightList:SetHeight(math.max(1, #data.shop * ROW_H))
-    panel.shopSum:SetText(#data.shop > 0 and ("To buy: about " .. Money(data.shopTotal)) or "")
-    panel.send:SetEnabled(#data.shop > 0)
+    return stop
 end
+
+-- Goes up when prices, known recipes or item names change.
+local function Versions() return priceVer, knownVer, nameVer end
+local function RecipesChanged() knownVer = knownVer + 1 end
+
+ns.Leveling = {
+    MAX_SKILL = MAX_SKILL, PROFS = PROFS, PROF_NAME = PROF_NAME, RANKS = RANKS,
+    Book = Book, Chance = Chance, FindRoute = FindRoute, Walk = Walk, Shopping = Shopping, Env = Env,
+    Each = Each, Known = Known, LearnCost = LearnCost, Skips = Skips, SkippedList = SkippedList,
+    StopOf = StopOf, SetStop = SetStop, SavedRoute = SavedRoute, NewRoute = NewRoute, SkipRecipe = SkipRecipe, looking = looking,
+    ProfName = ProfName, Shown = Shown, Money = Money, Own = Own, MissingRod = MissingRod,
+    StepTasks = StepTasks, TaskNow = TaskNow, Versions = Versions, RecipesChanged = RecipesChanged,
+    Pick = function(prof) pickedNow = prof; ns.db.settings.levelProf = prof end,
+}
