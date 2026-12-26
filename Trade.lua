@@ -83,13 +83,15 @@ local function S()
     if t.shoutLine == nil then
         local off = t.partyShout == ""
         for i = 2, 5 do off = off and (t["partyShout" .. i] or "") == "" end
-        t.shoutLine = off and "" or "{me} gave {enchant} to {name}! {item}"
-        t.shoutItem = true
+        t.shoutLine = off and "" or "{me} enchanted {name}'s {item} with {enchant}!"
+        t.shoutWords = true
     end
-    -- Once: the line from before {item} existed gets it, unless you changed it.
-    if not t.shoutItem then
-        t.shoutItem = true
-        if t.shoutLine == "{me} gave {enchant} to {name}!" then t.shoutLine = "{me} gave {enchant} to {name}! {item}" end
+    -- Once: either earlier wording becomes this one, unless you changed it.
+    if not t.shoutWords then
+        t.shoutWords = true
+        if (t.shoutLine == "{me} gave {enchant} to {name}!" and not t.shoutItem) or t.shoutLine == "{me} gave {enchant} to {name}! {item}" then
+            t.shoutLine = "{me} enchanted {name}'s {item} with {enchant}!"
+        end
     end
     if t.partyReady == nil then
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
@@ -2046,7 +2048,8 @@ ACTIONS.tip = {
     end,
 }
 -- The party shout-out for someone you enchanted, with first and last names
--- and the item linked: "Poogey Tools gave Crusader to Bob Smith! [Mallet]".
+-- and the item linked: "Poogey Tools enchanted Bob Smith's [Mallet] with
+-- Crusader!".
 -- One line in Settings ({me}, {enchant}, {name}, {item}).
 -- When: once right after each trade in which you put an enchant on anyone,
 -- in your group or not (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
@@ -2087,8 +2090,8 @@ do
     end
 
     -- The line for `name`, the enchant labels in `list` and the `items` they
-    -- went on, or nil (blank line, no enchants). Too long for chat: items
-    -- drop off the end first, then enchants ("+ 2 more"). A link is never cut.
+    -- went on, or nil (blank line, no enchants). Too long for chat: the
+    -- items go first ("Bob's items"), then enchants ("+ 2 more"). A link is never cut.
     local function Message(name, list, items)
         if type(name) ~= "string" or type(list) ~= "table" or #list == 0 then return nil end
         local tpl = ChatPlain(strtrim(S().shoutLine or ""))
@@ -2100,14 +2103,18 @@ do
             for i = 1, keep do parts[i] = ChatPlain(list[i]) end
             for i = 1, keepItems do links[i] = ItemText(items[i]) end
             local what = table.concat(parts, " + ") .. (keep < #list and (" + " .. (#list - keep) .. " more") or "")
-            local subs = { me = me, name = them, enchant = what, item = table.concat(links, " ") }
-            local msg = strtrim((tpl:gsub("{(%a+)}", function(k) return subs[k:lower()] end)))
+            local subs = { me = me, name = them, enchant = what, item = table.concat(links, " + ") }
+            local line = tpl
+            if subs.item == "" then   -- not known, or no room: "Bob's item"
+                line = line:gsub("'s {[iI][tT][eE][mM]}", #list > 1 and "'s items" or "'s item")
+            end
+            local msg = strtrim((line:gsub("{(%a+)}", function(k) return subs[k:lower()] end)))
             return #msg <= 255 and msg or nil
         end
-        for keepItems = #items, 0, -1 do
-            local msg = Fill(#list, keepItems)
-            if msg then return msg end
-        end
+        -- All the items or none: some of them would read as if every
+        -- enchant went on those.
+        local whole = Fill(#list, #items) or Fill(#list, 0)
+        if whole then return whole end
         for keep = #list - 1, 1, -1 do
             local msg = Fill(keep, 0)
             if msg then return msg end
