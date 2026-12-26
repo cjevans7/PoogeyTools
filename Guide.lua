@@ -96,7 +96,7 @@ local SECTIONS = {
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
             "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. Other whispers sit above the reply box. Alt-click a name to finish them without a message.",
-            "Under the Board: *Recipes* (search and send), *Trades* (your history with them) and *Group*. *Compact* hides the right side, *Full* brings it back.",
+            "Under the Board: your *group*, always there with a *Trade* button each (scroll for the rest of a raid). Below it: *Recipes* (search and send) and *Trades* (your history with them). *Compact* hides the right side, *Full* brings it back.",
         },
         more = {
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* finishes them. Right-click for the rest.",

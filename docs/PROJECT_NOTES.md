@@ -26,8 +26,10 @@ Main areas (one line each):
   recipe checklist (`/poogey book`) for every character on both accounts.
 - **Conversations window** (no tab of its own): work mode for selling enchants.
   Layout since Dec 22 ("Tidy", his pick): people list left; four step
-  buttons, chat and canned whispers in the middle; Board top right with
-  Recipes / Trades / Group tabs under it (`settings.chatsTab`). Compact hides
+  buttons, chat and canned whispers in the middle; Board top right, his
+  group under it (always visible since Dec 25, he asked; half the Board's old
+  space, sized by the window only), then Recipes / Trades tabs
+  (`settings.chatsTab`). Compact hides
   the right column and puts two slim Board posts under the list.
   The toolbar counts four bind-on-pickup crafting mats in the bags (Dec 24;
   the item list is `parts` in `Build`, Chats.lua). Beside them, a button

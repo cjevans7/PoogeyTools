@@ -27,10 +27,10 @@ local LIST_W = 268
 local ROW_H = 34
 local PARTY = "\001party"      -- the Party entry's key (never a player name)
 local CLICK_GAP = 1.5          -- seconds: a double-click sends once
--- The Board, always on: tall rows with the whole post at the top right
--- (Full), two slim rows under the people list (Compact).
+-- The Board, always on: at the top right (Full; tall rows with the whole post
+-- when two of them fit, else slim ones), two slim rows under the people list (Compact).
 local BOARD_ROWS, BOARD_ROW_H, BOARD_SLIM_H = 12, 58, 36
-local PANEL_H, TAB_H = 250, 22 -- Recipes / Trades / Group, under the Board (Full)
+local PANEL_H, TAB_H = 250, 22 -- Recipes / Trades, under the Board and the group (Full)
 
 local win                      -- the window, made on first use
 local mini                     -- the minimized bar (ns.MinimizeChats), made on first use
@@ -874,7 +874,7 @@ end
 -- How many Board rows there's room for.
 local function BoardFit()
     if win.compact then return 2 end
-    return math.max(1, math.min(BOARD_ROWS, math.floor(((win.board:GetHeight() or 0) - 22) / BOARD_ROW_H)))
+    return win.board.fit or 1   -- LayoutRight works it out
 end
 
 -- The Board, always on screen: the newest posts. It doesn't redraw while the mouse is over it, so a new post
@@ -931,10 +931,11 @@ local function DrawBoard()
     end
 end
 
--- The Group tab: who's in your group, in the same fixed spots (so nobody
--- moves under your mouse), with a Trade button each. Its rows are made in
--- Build.
-local GROUP_ROWS = 7
+-- The group box, always on in Full: who's in your group, in the same fixed
+-- spots (so nobody moves under your mouse), with a Trade button each. Its rows
+-- are made in BuildGroup; LayoutRight says how many show (box.fit), and the
+-- mouse wheel scrolls to the rest of a raid (box.offset).
+local GROUP_ROWS, GROUP_STEP = 7, 27
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local function DrawGroup()
     local box = win.group
@@ -946,13 +947,26 @@ local function DrawGroup()
     if not okL or type(list) ~= "table" then list = {} end
     ns.chatsGroupHeld = nil
     local grouped = #list > 0
-    box.head:SetText(grouped and ("Your group (" .. (#list + 1) .. ")") or "Your group")
+    -- By slot, not by place in the list: someone who left stays an empty spot
+    -- while you aim, so the next one down can't slide under your click.
+    local bySlot, last = {}, 0
+    for i, m in ipairs(list) do
+        local slot = tonumber(m.slot) or i
+        bySlot[slot] = m
+        if slot > last then last = slot end
+    end
+    local fit = box.fit or 4
+    box.far = math.max(0, last - fit)
+    if okM and over then box.far = math.max(box.far, box.offset or 0) end   -- no jump up while you aim, either
+    box.offset = math.max(0, math.min(box.far, box.offset or 0))
+    box.head:SetText((grouped and ("Group (" .. (#list + 1) .. ")") or "Your group")
+        .. (box.far > 0 and ("  |cff888888" .. (box.offset + 1) .. "-" .. math.max(box.offset + 1, math.min(last, box.offset + fit)) .. "|r") or ""))
     box.empty:SetShown(not grouped)
     box.leave:SetShown(grouped)
     box.book:SetShown(grouped)
     box.ready:SetShown(grouped and ns.TradeReady and (ns.TradeReady()) and true or false)   -- 4+ in the group, a message set
     for i, row in ipairs(box.rows) do
-        local m = list[i] or nil
+        local m = i <= fit and bySlot[box.offset + i] or nil
         row.entry = m
         if m then
             local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
@@ -984,7 +998,6 @@ local function DrawGroup()
             row:Hide()
         end
     end
-    box.more:SetText(#list > GROUP_ROWS and ("+" .. (#list - GROUP_ROWS) .. " more in your raid") or "")
 end
 
 -- The Trades tab, for whoever is picked: one card per job, newest first,
@@ -1507,11 +1520,11 @@ BuildHistory = function(parent)
 end
 end -- do (Trades tab)
 
--- The tabs under the Board: one of them shows, the rest are hidden.
-local TABS = { "recipes", "trades", "group" }
+-- The tabs at the bottom right: one of them shows, the other is hidden.
+-- (An older version could save "group" here; that reads as Recipes.)
+local TABS = { "recipes", "trades" }
 local function CurrentTab()
-    local t = Settings().chatsTab
-    return (t == "trades" or t == "group") and t or "recipes"
+    return Settings().chatsTab == "trades" and "trades" or "recipes"
 end
 
 local function DrawTabs()
@@ -1520,15 +1533,7 @@ local function DrawTabs()
         ns.Skin.SetSelected(win.tabs[key], key == tab)
         win.tabFrames[key]:SetShown(key == tab)
     end
-    -- How many are in your group; green while Heads-up is on offer there.
-    local n = #GroupNames()
-    local label = n > 0 and ("Group " .. (n + 1)) or "Group"
-    if n > 0 and ns.TradeReady and (ns.TradeReady()) then label = "|cff40ff40" .. label .. "|r" end
-    win.tabs.group:SetText(label)
-    if tab == "group" then DrawGroup() elseif tab == "trades" then DrawHistory() end
-    -- Keeps Trade.lua's list of who's in your group fresh (To: and the
-    -- right-click menu use it) while its tab is hidden.
-    if tab ~= "group" and ns.TradeGroupList then ns.TradeGroupList() end
+    if tab == "trades" then DrawHistory() end
 end
 
 -- Puts the Recipe sender in its tab, for whoever is picked. While another
@@ -1567,6 +1572,7 @@ Refresh = function()
     DrawButtons()
     DrawMessages()
     if not win.compact then
+        DrawGroup()   -- also keeps Trade.lua's list of who's in your group fresh (To:, the right-click menu)
         DrawTabs()
     end
     DrawBoard()
@@ -1803,19 +1809,12 @@ local function SavePos(self)
     Settings().chatsWindow = { point, relPoint, x, y }
 end
 
--- Where the Board sits and how its rows look: at the top of the right
--- column with the whole post (Full), or slim under the people list (Compact).
-local function LayoutBoard(compact)
+-- How the Board's rows look: the whole post on tall rows, or slim ones.
+local function StyleBoard(slim)
     local board = win.board
-    board:ClearAllPoints()
-    if compact then
-        board:SetPoint("TOPLEFT", win.listArea, "BOTTOMLEFT", 0, -16)
-        board:SetSize(LIST_W, 20 + 2 * BOARD_SLIM_H)
-    else
-        board:SetPoint("TOPLEFT", win.basketArea, "TOPLEFT", 0, 0)
-        board:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMRIGHT", 0, PANEL_H + TAB_H + 10)
-    end
-    local h = compact and BOARD_SLIM_H or BOARD_ROW_H
+    if board.slim == slim then return end
+    board.slim = slim
+    local h = slim and BOARD_SLIM_H or BOARD_ROW_H
     for i, row in ipairs(board.rows) do
         row:ClearAllPoints()
         row:SetHeight(h)
@@ -1825,15 +1824,15 @@ local function LayoutBoard(compact)
         for _, b in ipairs(row.acts) do
             b:ClearAllPoints()
             if prev then b:SetPoint("RIGHT", prev, "LEFT", -3, 0)
-            elseif compact then b:SetPoint("RIGHT", -3, 0)
+            elseif slim then b:SetPoint("RIGHT", -3, 0)
             else b:SetPoint("TOPRIGHT", -3, -4) end
             prev = b
         end
         for _, fs in ipairs({ row.name, row.age, row.text }) do fs:ClearAllPoints() end
-        row.age:SetPoint("TOPRIGHT", prev, "TOPLEFT", -4, compact and 6 or -5)
-        row.name:SetPoint("TOPLEFT", 6, compact and -3 or -8)
+        row.age:SetPoint("TOPRIGHT", prev, "TOPLEFT", -4, slim and 6 or -5)
+        row.name:SetPoint("TOPLEFT", 6, slim and -3 or -8)
         row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
-        if compact then
+        if slim then
             row.text:SetPoint("BOTTOMLEFT", 6, 3)
             row.text:SetPoint("RIGHT", prev, "LEFT", -4, 0)
             row.text:SetHeight(14)
@@ -1842,8 +1841,42 @@ local function LayoutBoard(compact)
             row.text:SetPoint("TOPRIGHT", -6, -29)
             row.text:SetHeight(26)   -- two lines; the tooltip has a longer post
         end
-        if row.text.SetWordWrap then row.text:SetWordWrap(not compact) end
-        if row.text.SetMaxLines then row.text:SetMaxLines(compact and 1 or 2) end
+        if row.text.SetWordWrap then row.text:SetWordWrap(not slim) end
+        if row.text.SetMaxLines then row.text:SetMaxLines(slim and 1 or 2) end
+    end
+    board.drawn = nil
+end
+
+-- The right column (Full): the Board and the group share what's above the
+-- tabs, half each. It goes by the window's height only, never by who's in your
+-- group, so nothing moves while you work. The group always has room for a full
+-- party; Board posts turn slim when two tall ones don't fit.
+local function LayoutRight()
+    if win.compact ~= false then return end
+    local above = win:GetHeight() - 62 - (PANEL_H + TAB_H + 10)   -- 62: the toolbar and the bottom edge (basketArea)
+    local least, most = 24 + 4 * GROUP_STEP, 24 + GROUP_ROWS * GROUP_STEP
+    local h = math.max(least, math.min(most, math.floor((above - 6) / 2)))
+    win.group:SetHeight(h)
+    win.group.fit = math.floor((h - 24) / GROUP_STEP)
+    local space = above - 6 - h - 22 + 0.5   -- the Board's rows; the half pixel covers rounding
+    local slim = space < 2 * BOARD_ROW_H
+    StyleBoard(slim)
+    win.board.fit = math.max(1, math.min(BOARD_ROWS, math.floor(space / (slim and BOARD_SLIM_H or BOARD_ROW_H))))
+    win.board.drawn = nil
+end
+
+-- Where the Board sits: on top of the group in the right column (Full), or
+-- under the people list (Compact).
+local function LayoutBoard(compact)
+    local board = win.board
+    board:ClearAllPoints()
+    if compact then
+        board:SetPoint("TOPLEFT", win.listArea, "BOTTOMLEFT", 0, -16)
+        board:SetSize(LIST_W, 20 + 2 * BOARD_SLIM_H)
+        StyleBoard(true)
+    else
+        board:SetPoint("TOPLEFT", win.basketArea, "TOPLEFT", 0, 0)
+        board:SetPoint("BOTTOMRIGHT", win.group, "TOPRIGHT", 0, 6)
     end
     board.drawn = nil
 end
@@ -1858,6 +1891,7 @@ function ns.ChatsSetCompact(compact)
     if compact and ns.RecipeSenderRelease then ns.RecipeSenderRelease() end
     win.basketArea:SetShown(not compact)
     win.panel:SetShown(not compact)
+    win.group:SetShown(not compact)
     -- Held by the window, not the list (that shifts for the Archive's search box).
     win.right:ClearAllPoints()
     win.right:SetPoint("TOPLEFT", win, "TOPLEFT", 16 + LIST_W, -54)
@@ -1867,7 +1901,8 @@ function ns.ChatsSetCompact(compact)
     if compact then
         ns.Skin.ResizeMode(win, 844, 420, "chatsCompactSize", 844, 480)   -- 844: the toolbar has to fit
     else
-        ns.Skin.ResizeMode(win, 1060, 540, "chatsSize", 1060, 600)
+        ns.Skin.ResizeMode(win, 1060, 576, "chatsSize", 1060, 600)
+        LayoutRight()   -- after the size is set
         EmbedSender()
     end
     SizeSteps()
@@ -2046,6 +2081,124 @@ function ns.CreateAutoButton(parent, width, height)
     return b
 end
 
+-- The group box between the Board and the tabs, made once in Build on its
+-- background `box` (filled by DrawGroup, sized by LayoutRight).
+local function BuildGroup(box)
+    box:EnableMouse(true)
+    box:EnableMouseWheel(true)
+    box:SetScript("OnMouseWheel", ns.Safe(function(self, delta)
+        local o = math.max(0, math.min(self.far or 0, (self.offset or 0) + (delta > 0 and -1 or 1)))
+        if o == self.offset then return end
+        self.offset = o
+        GameTooltip:Hide()   -- someone else is under the mouse now
+        DrawGroup()
+    end))
+    box:SetScript("OnLeave", ns.Safe(function() DrawGroup() end))   -- close gaps once you're done aiming
+    box.head = box:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
+    box.head:SetPoint("TOPLEFT", 6, -5)
+    ns.Skin.Font(box.head)
+    -- Group buttons in the header: Leave, Book (your Enchanting link to
+    -- party chat), Heads-up (once you're 4+). All only from a click.
+    box.leave = Btn(box, "Leave", 46, 18, function()
+        if not StaticPopup_Show then return end
+        if ns.API.InCombat() then ns.Print("can't leave the group in combat.") return end
+        StaticPopup_Show("POOGEYTOOLS_LEAVE")
+    end)
+    box.leave:SetPoint("TOPRIGHT", -4, -2)
+    Tip(box.leave, "Leave group", "Leave your group: the game asks you to confirm first. Not in combat.")
+    box.book = Btn(box, "Book", 42, 18, function(self)
+        if not ns.API.InGroup() then return end
+        GameTooltip:Hide()
+        local link = ns.EnchantLink and ns.EnchantLink()
+        if not link then
+            ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, then press Book again.")
+            return
+        end
+        if self.sentAt and GetTime() - self.sentAt < 10 then return end   -- no double posts
+        local ok, err = pcall(ns.API.SendChat, link, ns.API.InRaid() and "RAID" or "PARTY")
+        if not ok then ns.ReportError("send book: " .. tostring(err)) return end
+        self.sentAt = GetTime()
+    end)
+    box.book:SetPoint("RIGHT", box.leave, "LEFT", -3, 0)
+    Tip(box.book, "Book", "Post your Enchanting link (your book) to party chat (raid chat in a raid), so the group can browse "
+        .. "your recipes. A second click within 10 seconds is ignored.")
+    box.ready = Btn(box, "|cff40ff40Heads-up|r", 66, 18, function()
+        GameTooltip:Hide()
+        if ns.TradeSendReady then ns.TradeSendReady() end
+    end)
+    box.ready:SetPoint("RIGHT", box.book, "LEFT", -3, 0)
+    Tip(box.ready, "Heads-up", function()
+        if not ns.TradeReady then return nil end
+        local _, tip = ns.TradeReady()
+        return tip
+    end)
+    box.head:SetWidth(126)   -- up to Heads-up
+    box.head:SetJustifyH("LEFT")
+    if box.head.SetWordWrap then box.head:SetWordWrap(false) end
+    box.empty = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.empty:SetPoint("TOPLEFT", 6, -26)
+    box.empty:SetText("You're not in a group.")
+    ns.Skin.Font(box.empty)
+    box.rows = {}
+    for i = 1, GROUP_ROWS do
+        local row = CreateFrame("Button", nil, box)
+        row:SetHeight(GROUP_STEP - 1)
+        row:SetPoint("TOPLEFT", 4, -22 - (i - 1) * GROUP_STEP)
+        row:SetPoint("TOPRIGHT", -4, -22 - (i - 1) * GROUP_STEP)
+        row.bg = row:CreateTexture(nil, "BACKGROUND")
+        row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+        row.bg:SetAllPoints()
+        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(20, 20)
+        row.icon:SetPoint("LEFT", 3, 0)
+        row.trade = Btn(row, "|cff4dccffTrade|r", 52, 20, function()
+            if row.entry and ns.TradeWithPlayer then ns.TradeWithPlayer(row.entry.name) end
+        end)
+        row.trade:SetPoint("RIGHT", -3, 0)
+        if row.trade.SetMotionScriptsWhileDisabled then row.trade:SetMotionScriptsWhileDisabled(true) end
+        Tip(row.trade, nil, function()
+            local m = row.entry
+            if not m then return nil end
+            if not m.online then return m.name .. " is offline." end
+            return "Open a trade with " .. m.name .. " (they must be close by)."
+        end)
+        row.stage = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.stage:SetPoint("RIGHT", row.trade, "LEFT", -6, 0)
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.name:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+        row.name:SetPoint("RIGHT", row.stage, "LEFT", -4, 0)
+        row.name:SetJustifyH("LEFT")
+        if row.name.SetWordWrap then row.name:SetWordWrap(false) end
+        for _, fs in ipairs({ row.name, row.stage }) do ns.Skin.Font(fs) end
+        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        row:SetScript("OnClick", ns.Safe(function(self, button)
+            local m = self.entry
+            if not m then return end
+            if button == "RightButton" then
+                if ns.TradeMenu then ns.TradeMenu(m.name) end
+            else
+                if IsAltKeyDown and IsAltKeyDown() then RemovePerson(m.name) return end
+                if ns.TradeModClick and ns.TradeModClick(m.name) then return end   -- Ctrl: invite, Shift: Enchanting link
+                Select(m.name, true)
+            end
+        end))
+        row:SetScript("OnEnter", function(self)
+            local m = self.entry
+            if not m then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine(ns.ClassColored(m.name, m.class))
+            if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
+            GameTooltip:AddLine("Click: open your conversation with them.", 0.5, 0.8, 1, true)
+            GameTooltip:AddLine("Right-click: the menu (Trade, Send recipes, Thanks...).", 0.5, 0.8, 1, true)
+            GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link. Alt-click: remove them (conversation, Requests, Board).", 0.5, 0.8, 1, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box.rows[i] = row
+    end
+end
+
 local function Build()
     win = CreateFrame("Frame", "PoogeyToolsChatsFrame", UIParent, "BasicFrameTemplateWithInset")
     win:SetSize(1060, 600)
@@ -2071,8 +2224,9 @@ local function Build()
     if win.CloseButton and win.CloseButton.HookScript then
         win.CloseButton:HookScript("PreClick", function() hideMeantAt = GetTime() end)
     end
-    -- Wide enough for the list, the chat and the Recipe sender column.
-    ns.Skin.MakeResizable(win, 1060, 540, "chatsSize", SavePos)
+    -- Wide enough for the list, the chat and the Recipe sender column; tall
+    -- enough for two Board posts above a full party.
+    ns.Skin.MakeResizable(win, 1060, 576, "chatsSize", SavePos)
 
     -- Minimize, next to the close X: a small bar instead (ns.MinimizeChats).
     win.minBtn = Btn(win, "_", 22, 18, function() if ns.MinimizeChats then ns.MinimizeChats() end end)
@@ -2080,11 +2234,16 @@ local function Build()
     Tip(win.minBtn, "Minimize", "Shrinks Conversations to a small, faint bar so you can play. You stay clocked in "
         .. "and whispers keep coming in; the bar shows unread and new Board posts. Click the bar to bring it back.")
 
-    -- The right column: the Board, then the tabs (win.panel, below).
+    -- The right column: the Board, your group, then the tabs (win.panel, below).
     win.basketArea = CreateFrame("Frame", nil, win)
     win.basketArea:SetPoint("TOPRIGHT", -10, -54)
     win.basketArea:SetPoint("BOTTOMRIGHT", -10, 8)
     win.basketArea:SetWidth(300)
+    win.basketArea:SetScript("OnSizeChanged", ns.Safe(function()
+        if win.compact ~= false then return end   -- Compact, or still being made
+        LayoutRight()
+        if win:IsShown() then DrawGroup(); DrawBoard() end
+    end))
 
     -- Toolbar across the top: the work buttons (as on the Trade board), and
     -- on the right the Trade settings this window doesn't have.
@@ -2110,7 +2269,7 @@ local function Build()
     win.setupBtn:SetPoint("TOPRIGHT", -34, -27)
 
     win.mode = TopBtn("Compact", 76, function() ns.ChatsSetCompact(not win.compact) end, function()
-        return win.compact and "Full view brings back the whole Board posts and the Recipes, Trades and Group tabs."
+        return win.compact and "Full view brings back the right column: the Board, your group, Recipes and Trades."
             or "Compact view hides the right column and keeps two Board posts under the list. Your chat and work stay open."
     end)
     win.mode:SetPoint("RIGHT", win.setupBtn, "LEFT", -4, 0)
@@ -2769,7 +2928,7 @@ local function Build()
     end)
     win.smf:SetFrameLevel(win.chatBg:GetFrameLevel() + 1)
 
-    -- Under the Board: the tabs and what they show. The Recipe sender sits
+    -- Under the group: the tabs and what they show. The Recipe sender sits
     -- in win.senderHost (RecipeBasket.lua, ns.RecipeSenderEmbed).
     win.panel = Solid("panel", function(fr)
         fr:SetFrameLevel(win:GetFrameLevel() + 2)
@@ -2782,8 +2941,6 @@ local function Build()
     for _, d in ipairs({
         { "recipes", "Recipes", 78, "The Recipe sender: search part of a name, then Send whispers the links to whoever is picked." },
         { "trades", "Trades", 72, "Every trade with whoever is picked: what you got, what you gave, and the recipes you sent." },
-        { "group", "Group", 78, "Who's in your group, with a Trade button each, plus Heads-up, Book and Leave. "
-            .. "Green: your group is big enough for a Heads-up." },
     }) do
         local b = Btn(win.panel, d[2], d[3], TAB_H, function() ns.ChatsShowTab(d[1]) end)
         if prevTab then b:SetPoint("LEFT", prevTab, "RIGHT", 3, 0) else b:SetPoint("BOTTOMLEFT", win.panel, "TOPLEFT", 0, 3) end
@@ -2794,117 +2951,16 @@ local function Build()
     win.senderHost = CreateFrame("Frame", nil, win.panel)
     win.senderHost:SetAllPoints(win.panel)
 
-    -- The Group tab (filled by DrawGroup).
-    local ROW = 26
-    local box = CreateFrame("Frame", nil, win.panel)
-    box:SetAllPoints(win.panel)
-    box:Hide()
-    win.group = box
-    box.head = box:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
-    box.head:SetPoint("TOPLEFT", 6, -5)
-    ns.Skin.Font(box.head)
-    -- Group buttons in the header: Leave, Book (your Enchanting link to
-    -- party chat), Heads-up (once you're 4+). All only from a click.
-    box.leave = Btn(box, "Leave", 46, 18, function()
-        if not StaticPopup_Show then return end
-        if ns.API.InCombat() then ns.Print("can't leave the group in combat.") return end
-        StaticPopup_Show("POOGEYTOOLS_LEAVE")
+    win.group = Solid("panel", function(fr)
+        fr:SetFrameLevel(win:GetFrameLevel() + 2)
+        fr:SetPoint("BOTTOMLEFT", win.basketArea, "BOTTOMLEFT", 0, PANEL_H + TAB_H + 10)
+        fr:SetPoint("BOTTOMRIGHT", win.basketArea, "BOTTOMRIGHT", 0, PANEL_H + TAB_H + 10)
+        fr:SetHeight(24 + 4 * GROUP_STEP)
     end)
-    box.leave:SetPoint("TOPRIGHT", -4, -2)
-    Tip(box.leave, "Leave group", "Leave your group: the game asks you to confirm first. Not in combat.")
-    box.book = Btn(box, "Book", 42, 18, function(self)
-        if not ns.API.InGroup() then return end
-        GameTooltip:Hide()
-        local link = ns.EnchantLink and ns.EnchantLink()
-        if not link then
-            ns.Print("no Enchanting link saved yet: open your Enchanting window once on this character, then press Book again.")
-            return
-        end
-        if self.sentAt and GetTime() - self.sentAt < 10 then return end   -- no double posts
-        local ok, err = pcall(ns.API.SendChat, link, ns.API.InRaid() and "RAID" or "PARTY")
-        if not ok then ns.ReportError("send book: " .. tostring(err)) return end
-        self.sentAt = GetTime()
-    end)
-    box.book:SetPoint("RIGHT", box.leave, "LEFT", -3, 0)
-    Tip(box.book, "Book", "Post your Enchanting link (your book) to party chat (raid chat in a raid), so the group can browse "
-        .. "your recipes. A second click within 10 seconds is ignored.")
-    box.ready = Btn(box, "|cff40ff40Heads-up|r", 66, 18, function()
-        GameTooltip:Hide()
-        if ns.TradeSendReady then ns.TradeSendReady() end
-    end)
-    box.ready:SetPoint("RIGHT", box.book, "LEFT", -3, 0)
-    Tip(box.ready, "Heads-up", function()
-        if not ns.TradeReady then return nil end
-        local _, tip = ns.TradeReady()
-        return tip
-    end)
-    box.more = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    box.more:SetPoint("BOTTOMLEFT", 6, 4)
-    box.empty = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    box.empty:SetPoint("TOPLEFT", 6, -26)
-    box.empty:SetText("You're not in a group.")
-    ns.Skin.Font(box.empty)
-    box.rows = {}
-    for i = 1, GROUP_ROWS do
-        local row = CreateFrame("Button", nil, box)
-        row:SetHeight(ROW)
-        row:SetPoint("TOPLEFT", 4, -22 - (i - 1) * (ROW + 2))
-        row:SetPoint("TOPRIGHT", -4, -22 - (i - 1) * (ROW + 2))
-        row.bg = row:CreateTexture(nil, "BACKGROUND")
-        row.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-        row.bg:SetAllPoints()
-        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(20, 20)
-        row.icon:SetPoint("LEFT", 3, 0)
-        row.trade = Btn(row, "|cff4dccffTrade|r", 52, 20, function()
-            if row.entry and ns.TradeWithPlayer then ns.TradeWithPlayer(row.entry.name) end
-        end)
-        row.trade:SetPoint("RIGHT", -3, 0)
-        if row.trade.SetMotionScriptsWhileDisabled then row.trade:SetMotionScriptsWhileDisabled(true) end
-        Tip(row.trade, nil, function()
-            local m = row.entry
-            if not m then return nil end
-            if not m.online then return m.name .. " is offline." end
-            return "Open a trade with " .. m.name .. " (they must be close by)."
-        end)
-        row.stage = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.stage:SetPoint("RIGHT", row.trade, "LEFT", -6, 0)
-        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        row.name:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-        row.name:SetPoint("RIGHT", row.stage, "LEFT", -4, 0)
-        row.name:SetJustifyH("LEFT")
-        if row.name.SetWordWrap then row.name:SetWordWrap(false) end
-        for _, fs in ipairs({ row.name, row.stage }) do ns.Skin.Font(fs) end
-        if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-        row:SetScript("OnClick", ns.Safe(function(self, button)
-            local m = self.entry
-            if not m then return end
-            if button == "RightButton" then
-                if ns.TradeMenu then ns.TradeMenu(m.name) end
-            else
-                if IsAltKeyDown and IsAltKeyDown() then RemovePerson(m.name) return end
-                if ns.TradeModClick and ns.TradeModClick(m.name) then return end   -- Ctrl: invite, Shift: Enchanting link
-                Select(m.name, true)
-            end
-        end))
-        row:SetScript("OnEnter", function(self)
-            local m = self.entry
-            if not m then return end
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine(ns.ClassColored(m.name, m.class))
-            if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
-            GameTooltip:AddLine("Click: open your conversation with them.", 0.5, 0.8, 1, true)
-            GameTooltip:AddLine("Right-click: the menu (Trade, Send recipes, Thanks...).", 0.5, 0.8, 1, true)
-            GameTooltip:AddLine("Ctrl-click: invite. Shift-click: whisper your Enchanting link. Alt-click: remove them (conversation, Requests, Board).", 0.5, 0.8, 1, true)
-            GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        box.rows[i] = row
-    end
+    BuildGroup(win.group)
 
     win.hist = BuildHistory(win.panel)   -- the Trades tab (filled by DrawHistory)
-    win.tabFrames = { recipes = win.senderHost, trades = win.hist, group = box }
+    win.tabFrames = { recipes = win.senderHost, trades = win.hist }
     ns.ChatsSetCompact(Settings().chatsCompact == true)
 end
 

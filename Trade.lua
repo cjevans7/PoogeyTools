@@ -1532,7 +1532,7 @@ local function SendReady()
     return true
 end
 
--- For Conversations' Group tab (Chats.lua): the heads-up button.
+-- For Conversations' group box (Chats.lua): the heads-up button.
 -- ns.TradeReady() -> shown, tooltip; ns.TradeSendReady() posts it (a click).
 function ns.TradeReady()
     local last = ""
@@ -1556,8 +1556,8 @@ local function ReadyRoster()
     end
     if readyNudged or not Working() or ReadyMessage() == "" then return end
     readyNudged = true
-    ns.Print("your group has " .. n .. " now: press |cff40ff40Heads-up|r on Conversations' Group tab "
-        .. "(or /poogey ready) to tell them to get their mats ready.")
+    ns.Print("your group has " .. n .. " now: press |cff40ff40Heads-up|r in Conversations (Full view) "
+        .. "or type /poogey ready to tell them to get their mats ready.")
 end
 ns.On("GROUP_ROSTER_UPDATE", ReadyRoster)
 ns.On("PARTY_MEMBERS_CHANGED", ReadyRoster)

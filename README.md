@@ -56,8 +56,9 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 
 1. `/poogey in` clocks you in and opens **Conversations**. The **Board** catches
    buyers in chat, and whispers land in the list on the left.
-2. Click **Got you** or **Ask** on a post, or a name to chat. **Recipes** under
-   the Board sends recipes, with what the mats cost.
+2. Click **Got you** or **Ask** on a post, or a name to chat. **Recipes** at
+   the bottom right sends recipes, with what the mats cost. Your group is
+   always listed under the Board, with a **Trade** button each.
 3. If **Enchanting closed** is red at the top, click it to open Enchanting (green means open). Then trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
    shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is,
