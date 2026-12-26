@@ -69,7 +69,7 @@ local SECTIONS = {
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
-            "If *Enchanting closed* is red at the top, click it to open Enchanting. Then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. If you're in a group, party or raid chat then gets \"you gave X to them!\".",
+            "If *Enchanting closed* is red at the top, click it to open Enchanting. Then trade. When they put in their item, the *enchant popup* lists your enchants for it: click one, then *Accept trade*. If you're in a group, party or raid chat then gets \"you gave X to them!\" with their item linked.",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },

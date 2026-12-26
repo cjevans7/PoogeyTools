@@ -83,7 +83,13 @@ local function S()
     if t.shoutLine == nil then
         local off = t.partyShout == ""
         for i = 2, 5 do off = off and (t["partyShout" .. i] or "") == "" end
-        t.shoutLine = off and "" or "{me} gave {enchant} to {name}!"
+        t.shoutLine = off and "" or "{me} gave {enchant} to {name}! {item}"
+        t.shoutItem = true
+    end
+    -- Once: the line from before {item} existed gets it, unless you changed it.
+    if not t.shoutItem then
+        t.shoutItem = true
+        if t.shoutLine == "{me} gave {enchant} to {name}!" then t.shoutLine = "{me} gave {enchant} to {name}! {item}" end
     end
     if t.partyReady == nil then
         t.partyReady = "Thanks for your patience, everyone! Get your mats out and be ready to trade, "
@@ -1074,6 +1080,7 @@ local function TradeName()
     if type(realm) == "string" and realm ~= "" and not n:find("-", 1, true) then
         n = n .. "-" .. realm:gsub("[%s%-]", "")   -- chat drops spaces from realm names
     end
+    ns.API.NoteName(n)   -- the last name, in case the next line drops it
     return ShortName(n)
 end
 ns.TradePartnerName = TradeName
@@ -2038,8 +2045,9 @@ ACTIONS.tip = {
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it in Settings.)"
     end,
 }
--- The party shout-out for someone you enchanted: "Poogey gave Crusader to
--- Bob!". One line in Settings ({me}, {enchant}, {name}).
+-- The party shout-out for someone you enchanted, with first and last names
+-- and the item linked: "Poogey Tools gave Crusader to Bob Smith! [Mallet]".
+-- One line in Settings ({me}, {enchant}, {name}, {item}).
 -- When: once right after each trade in which you put an enchant on anyone,
 -- in your group or not (that trade's enchant; Ledger.lua calls ns.TradeShoutTrade
 -- when the trade you accepted goes through; switch in Settings), and from
@@ -2055,26 +2063,54 @@ do
     end
 
     local function Enchants(name)
-        if not ns.LedgerEnchantsSince then return {} end
+        if not ns.LedgerEnchantsSince then return {}, {} end
         return ns.LedgerEnchantsSince(name, time() - SHOUT_BACK)
     end
 
     local function Short(n) return (tostring(n):match("^[^%-%s]+")) or tostring(n) end
 
-    -- The line for `name` and the enchant labels in `list`, or nil (blank
-    -- line, no enchants). Too long for chat: enchants drop off the end ("+ 2 more").
-    local function Message(name, list)
+    -- "First Last" for both. The last name is where other clients have a
+    -- realm (ns.RealmIsSurname); there it's just the name.
+    local function MyName()
+        return ns.CharFullName(ns.CurrentChar()) or "I"
+    end
+    local function TheirName(name)
+        if not ns.RealmIsSurname() then return Short(name) end
+        return (tostring(ns.API.WhisperName(name)):gsub("%-", " ", 1))
+    end
+
+    -- An item as chat takes it: its link untouched, or its plain name.
+    local function ItemText(item)
+        if item:find("^|c.-|Hitem:.-|h%[.+%]|h|r$") then return item end
+        if item:find("|H", 1, true) then return ChatPlain(item:match("|h%[(.+)%]|h") or "") end
+        return ChatPlain(item)
+    end
+
+    -- The line for `name`, the enchant labels in `list` and the `items` they
+    -- went on, or nil (blank line, no enchants). Too long for chat: items
+    -- drop off the end first, then enchants ("+ 2 more"). A link is never cut.
+    local function Message(name, list, items)
         if type(name) ~= "string" or type(list) ~= "table" or #list == 0 then return nil end
         local tpl = ChatPlain(strtrim(S().shoutLine or ""))
         if tpl == "" then return nil end
-        local me, them = ChatPlain(Short(UnitName("player") or "I")), ChatPlain(Short(name))
-        for keep = #list, 1, -1 do
-            local parts = {}
+        items = type(items) == "table" and items or {}
+        local me, them = ChatPlain(MyName()), ChatPlain(TheirName(name))
+        local function Fill(keep, keepItems)
+            local parts, links = {}, {}
             for i = 1, keep do parts[i] = ChatPlain(list[i]) end
+            for i = 1, keepItems do links[i] = ItemText(items[i]) end
             local what = table.concat(parts, " + ") .. (keep < #list and (" + " .. (#list - keep) .. " more") or "")
-            local subs = { me = me, name = them, enchant = what }
-            local msg = tpl:gsub("{(%a+)}", function(k) return subs[k:lower()] end)
-            if #msg <= 255 then return msg end
+            local subs = { me = me, name = them, enchant = what, item = table.concat(links, " ") }
+            local msg = strtrim((tpl:gsub("{(%a+)}", function(k) return subs[k:lower()] end)))
+            return #msg <= 255 and msg or nil
+        end
+        for keepItems = #items, 0, -1 do
+            local msg = Fill(#list, keepItems)
+            if msg then return msg end
+        end
+        for keep = #list - 1, 1, -1 do
+            local msg = Fill(keep, 0)
+            if msg then return msg end
         end
         return nil   -- the line alone is too long for chat
     end
@@ -2114,10 +2150,10 @@ do
 
     -- Posts it. `log` (optional): its `result` says what happened, for
     -- /poogey tradelog.
-    local function Post(name, list, log)
+    local function Post(name, list, items, log)
         log = log or {}
         if not ns.API.InGroup() then log.result = "not posted: you're not in a party or raid" return false end
-        local msg = Message(name, list)
+        local msg = Message(name, list, items)
         if not msg then log.result = "not posted: the line is blank or too long" return false end
         Watch(log)   -- before sending: the line can come straight back
         local ok, err = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
@@ -2139,7 +2175,8 @@ do
         run = function(e)
             local last = shoutAt[e.name]
             if last and GetTime() - last < 3 then return end   -- double-click
-            Post(e.name, Enchants(e.name))
+            local list, items = Enchants(e.name)
+            Post(e.name, list, items)
         end,
         tip = function(e)
             local msg = Preview(e.name)
@@ -2151,18 +2188,18 @@ do
     }
 
     -- Ledger.lua: a trade you accepted just went through and you put
-    -- `enchant` on `name`'s item. One post per trade (a repeat within 3s is
+    -- `enchant` on `name`'s `item` (its link). One post per trade (a repeat within 3s is
     -- the same trade), only while you're in a group. Never errors.
     -- Returns a table whose `result` says what happened (it can change for a
     -- few seconds, until the line shows up in chat).
-    function ns.TradeShoutTrade(name, enchant)
+    function ns.TradeShoutTrade(name, enchant, item)
         local log = { auto = true }
         local ok, err = pcall(function()
             if S().shoutAuto == false then log.result = "switched off in Settings" return end
             local last = shoutAt[name]
             if last and GetTime() - last < 3 then log.result = "not posted: just posted for them" return end
             log.result = "sent"
-            Post(name, { enchant }, log)
+            Post(name, { enchant }, { item }, log)
         end)
         if not ok then log.result = "error: " .. tostring(err) end
         return log

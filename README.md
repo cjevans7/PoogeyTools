@@ -60,7 +60,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    the Board sends recipes, with what the mats cost.
 3. If **Enchanting closed** is red at the top, click it to open Enchanting (green means open). Then trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
-   shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is.
+   shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is,
+   with first and last names and their item linked.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
    Changing layers? Click **Auto on** at the top to switch auto-invite and auto-decline

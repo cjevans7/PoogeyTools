@@ -384,7 +384,7 @@ local function Build(parent)
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
     Row("Shout-out", "Posted to party or raid chat after each enchant you do, for anyone, and by Shout. Needs you in a party or raid. "
-        .. "{me} = you, {name} = them, {enchant} = what you put on. Blank = never posted.", "shoutLine")
+        .. "{me} = you, {name} = them (first and last names), {enchant} = what you put on, {item} = their item, linked. Blank = never posted.", "shoutLine")
     Check("Post the shout-out to my party or raid after every enchant",
         function() return S().shoutAuto ~= false end, function(v) S().shoutAuto = v end,
         "Once, right after the trade goes through (the one you accepted). Off: only the Shout button posts it.")

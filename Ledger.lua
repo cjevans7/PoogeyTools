@@ -181,7 +181,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     -- Only with their item still in the slot (gave.on), so an enchant they
     -- took back out is never announced.
     if type(s.gave) == "table" and type(s.gave.enchant) == "string" and s.gave.on and ns.TradeShoutTrade then
-        last.shout = ns.TradeShoutTrade(name, s.gave.enchant)
+        last.shout = ns.TradeShoutTrade(name, s.gave.enchant, s.gave.on)
     end
 end)
 
@@ -280,10 +280,11 @@ end
 
 -- For the party shout-out (Trade.lua): the enchants you put on `name`'s
 -- items in trades since `since` (a time()), oldest first, each named once.
+-- Second result: those items (links), each once.
 function ns.LedgerEnchantsSince(name, since)
-    local out, seenLabel = {}, {}
+    local out, items, seenLabel = {}, {}, {}
     local led = Ledger(false)
-    if not led or type(name) ~= "string" then return out end
+    if not led or type(name) ~= "string" then return out, items end
     local list = {}
     for key, l in pairs(led) do
         if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
@@ -301,8 +302,13 @@ function ns.LedgerEnchantsSince(name, since)
             seenLabel[e.gave.enchant] = true
             out[#out + 1] = e.gave.enchant
         end
+        local on = e.gave.on
+        if type(on) == "string" and on ~= "" and not seenLabel["item:" .. on] then
+            seenLabel["item:" .. on] = true
+            items[#items + 1] = on
+        end
     end
-    return out
+    return out, items
 end
 
 -- For the Archive search (Chats.lua): the people with a trade or recipe
