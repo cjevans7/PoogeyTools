@@ -2276,12 +2276,19 @@ local function Build()
 
     -- How many of the crafting materials that bind to you are left in your
     -- bags (nobody can trade you more). The bank is only in the tooltip: you
-    -- can't craft from it. win.DrawParts runs with every Refresh.
+    -- can't craft from it. win.DrawParts runs with every Refresh. Clicking
+    -- one opens My BoP prices (BopPrices.lua) under them.
+    ns.bopCounts = CreateFrame("Frame", nil, win)
+    ns.bopCounts:SetPoint("TOPLEFT", 160, -27)
+    ns.bopCounts:SetSize(170, 22)
+    ns.Skin.Edge(ns.bopCounts, "popEdge")
     local parts = {}
     for i, d in ipairs(ns.BOP_MATS or {}) do   -- TradeMats.lua
-        local f = CreateFrame("Frame", nil, win)
+        local f = CreateFrame("Button", nil, win)
         f.id, f.item = d[1], d[2]
         f:SetSize(40, 22)
+        f:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        f:SetScript("OnClick", ns.Safe(function(self) if ns.ToggleBopPrices then ns.ToggleBopPrices(self) end end))
         f:SetPoint("TOPLEFT", 164 + (i - 1) * 42, -27)   -- just right of Break
         f:EnableMouse(true)
         f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -2332,6 +2339,7 @@ local function Build()
             return "|cffffd100" .. (ns.BankItemInfo and ns.BankItemInfo(self.id).name or self.item) .. "|r"
                 .. "\nIn your bags: " .. (n or "can't be read right now") .. "\n" .. bank
                 .. "\n\nBinds when picked up, so only what this character carries can be used."
+                .. "\nClick to set what you ask for yours, per enchant."
         end)
     end
 

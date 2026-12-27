@@ -177,7 +177,7 @@ end
 -- them. A link is never left out to make room for a price.
 local MAX_MSG = 255
 
--- Prices go in messages unless switched off (Settings > Mats prices).
+-- Prices go in messages unless switched off (Settings > Your messages).
 local function SayCosts()
     local s = ns.TradeSettings and ns.TradeSettings()
     return type(s) ~= "table" or s.sendCost ~= false
@@ -1529,7 +1529,7 @@ end
 -- your last auction house scan (ns.AHPrice, ns.AHHistory in Disenchant.lua),
 -- or a vendor's for the few mats one sells for less. Mats that bind when
 -- picked up can't be bought: you set one price per enchant for those
--- (Settings > Mats prices).
+-- (My BoP prices, BopPrices.lua).
 ---------------------------------------------------------------------------
 do
     -- What a vendor asks for one, in copper, on this client.
@@ -1662,7 +1662,7 @@ do
         return BopPrice(recipe) ~= nil and not Auction(id) and not VENDOR[id]
     end
 
-    -- For Settings: every saved recipe with mats that bind to you, by name:
+    -- For My BoP prices: every saved recipe with mats that bind to you, by name:
     -- { recipe, name = "Gloves - Arcane Power", id = the first such mat's,
     -- mats = "1 Skin of Shadow, 2 Blood of Heroes" }.
     function ns.BopEnchants()
@@ -1810,8 +1810,8 @@ do
             return nil, "mats not known yet, open your Enchanting window once"
         end
         if #cost.unset > 0 then
-            return nil, "set your price for the BoP mats in " .. (ns.EnchantLabel and ns.EnchantLabel(cost.unset[1]) or cost.unset[1])
-                .. " first (Settings > Mats prices)"
+            return nil, "you haven't set your BoP price for " .. (ns.EnchantLabel and ns.EnchantLabel(cost.unset[1]) or cost.unset[1])
+                .. " (click the mat counts at the top of Conversations)"
         end
         local mine = {}
         for _, l in ipairs(cost.lines) do

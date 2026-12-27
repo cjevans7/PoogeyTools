@@ -213,6 +213,7 @@ it describes changes.
 | `RaidReview.lua` | Raid mode's Boss report window: everyone live on a boss, and after the pull against their own usual, with kicks, dispels and deaths. Pulls are saved in `chars[key].raidPulls` (packed text, pruned) |
 | `RaidLogs.lua` | Raid logs view (Raid tab): browse every boss pull (players, abilities, deaths) from `RaidLogData.lua` (made per PC, gitignored; packagers and updaters add an empty stub). Also gives `RaidFight.lua` a best kill for bosses the meter has none for |
 | `RaidLogs.ps1`, `Get-Raid-Logs.bat` | run by hand after a raid: reads the game's combat logs, and Warcraft Logs percentiles if the user set up a key, and writes `RaidLogData.lua`. Its cache and the encrypted key are in `%LOCALAPPDATA%\PoogeyTools`; the key must never reach the repo, the addon folder, saved data or any output |
+| `BopPrices.lua` | My BoP prices: one price per enchant for its mats that bind to you (`settings.trade.bopPrice`), opened from the mat counts in Conversations |
 | `Ledger.lua` | trade ledger per character and player (`chars[key].ledger`): what each trade swapped and recipes sent; shown in Conversations |
 | `Sales.lua` | Sales tab: work log per character and service (hours, trade gold per day/hour, sessions) and the Enchants table, shared with linked accounts |
 | `TradeDemand.lua` | what buyers ask for, week by week (`askLog`: counting, sync), the chart under Sales > Enchants, and the shared weeks bar (`ns.Period`) |

@@ -57,8 +57,11 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 1. `/poogey in` clocks you in and opens **Conversations**. The **Board** catches
    buyers in chat, and whispers land in the list on the left.
 2. Click **Got you** or **Ask** on a post, or a name to chat. **Recipes** at
-   the bottom right sends recipes, with what the mats cost (you set the price
-   for mats that bind to you, like Skin of Shadow: Settings > Mats prices). Your group is
+   the bottom right sends recipes, with what the mats cost. That
+   includes your own price for mats that bind to you, like Skin of Shadow.
+   Set those per enchant under **My BoP prices**: click the mat counts at the top, or
+   right-click the recipe. Type `10`, `2g 50s` or `free`; until you set one, that
+   recipe goes out without a price. Your group is
    always listed under the Board, with a **Trade** button each.
 3. If **Enchanting closed** is red at the top, click it to open Enchanting (green means open). Then trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
@@ -118,10 +121,8 @@ Right-click a row to never disenchant that item.
 
 ### Settings
 
-Eight sections: **Your messages** (what each button says, breaks, whisper
-history), **Mats prices** (whether buyers are told what mats cost, and, for
-each enchant with mats that bind when picked up, what you ask for yours: type
-`10`, `2g 50s` or `free`; until you set it, that recipe goes out without a price), **Board**, **Automatic** (invites, popups, floating windows,
+Seven sections: **Your messages** (what each button says, breaks, whisper
+history), **Board**, **Automatic** (invites, popups, floating windows,
 tooltips), **Alerts and sounds**, **Raid crew**, **Characters** and
 **Accounts & tools**.
 

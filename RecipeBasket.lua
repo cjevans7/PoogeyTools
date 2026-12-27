@@ -26,7 +26,9 @@
 --     buyer (a fully sent basket has already emptied itself).
 --   * Shows what each recipe's mats cost to buy, and the whole basket's
 --     (ns.EnchantCost, TradeMats.lua). The price goes in the message too,
---     unless that's switched off in Settings > Mats prices.
+--     unless that's switched off in Settings > Your messages.
+--   * Right-click a recipe with mats that bind to you to change your price
+--     for them (My BoP prices, BopPrices.lua).
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -90,6 +92,19 @@ local function CostOf(recipes)
     return ns.EnchantCost and #recipes > 0 and ns.EnchantCost(recipes) or nil
 end
 
+-- Right-click on a recipe: your price for its mats that bind to you, if it
+-- has any. True when the click was a right-click, whatever it did.
+local function BopClick(button, r, from)
+    if button ~= "RightButton" then return false end
+    local cost = r and CostOf({ r })
+    if cost and cost.own and ns.ToggleBopPrices then ns.ToggleBopPrices(from, r) end
+    return true
+end
+local function BopTip(r)
+    local cost = CostOf({ r })
+    return cost and cost.own and "\nRight-click to change your BoP price for it." or ""
+end
+
 local function AllRecipes()
     local out = {}
     for i, it in ipairs(items) do out[i] = it.r end
@@ -115,7 +130,7 @@ local function CostLines(cost)
         t = t .. "\n  What you ask for yours  " .. (cost.own > 0 and Coins(cost.own) or "free")
     end
     for _, r in ipairs(cost.unset) do
-        t = t .. "\n|cffff9933No price set for your mats in " .. Label(r) .. ": Settings > Mats prices.|r"
+        t = t .. "\n|cffff9933No BoP price set for " .. Label(r) .. ".|r"
     end
     if cost.unknown > 0 then
         t = t .. "\n|cffff9933" .. cost.unknown .. " more with mats not known yet: open your Enchanting window once.|r"
@@ -889,7 +904,9 @@ local function Build()
         if c.text.SetWordWrap then c.text:SetWordWrap(false) end
         ns.Skin.Font(c.text)
         ns.Skin.Font(c.mark)
-        c:SetScript("OnClick", ns.Safe(function(self)
+        c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        c:SetScript("OnClick", ns.Safe(function(self, button)
+            if BopClick(button, items[self.index] and items[self.index].r, self) then return end
             if IsControlKeyDown() then
                 if items[self.index] then SendOne(items[self.index].r) end
                 return
@@ -905,7 +922,7 @@ local function Build()
                 t = t .. "\n|cffff9933No link saved: goes as its mats in plain text.|r"
             end
             if it.guess then t = t .. "\n|cff999999Spotted in what they wrote.|r" end
-            return t .. "\nClick to take it out of the basket (sends nothing).\n" .. OneTip() .. CostLines(CostOf({ it.r }))
+            return t .. "\nClick to take it out of the basket (sends nothing).\n" .. OneTip() .. BopTip(it.r) .. CostLines(CostOf({ it.r }))
         end)
         c:Hide()
         f.chips[i] = c
@@ -965,7 +982,9 @@ local function Build()
         if b.text.SetWordWrap then b.text:SetWordWrap(false) end
         ns.Skin.Font(b.text)
         -- A row is a person or a recipe, as it was drawn.
-        b:SetScript("OnClick", ns.Safe(function(self)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", ns.Safe(function(self, button)
+            if BopClick(button, self.recipe, self) then return end
             if self.person then
                 PickPerson(self.person)
             elseif self.recipe and IsControlKeyDown() then
@@ -983,7 +1002,7 @@ local function Build()
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
-            return self.recipe .. "\nClick to add it to the basket (sends nothing yet).\n" .. OneTip() .. CostLines(CostOf({ self.recipe }))
+            return self.recipe .. "\nClick to add it to the basket (sends nothing yet).\n" .. OneTip() .. BopTip(self.recipe) .. CostLines(CostOf({ self.recipe }))
         end)
         b:Hide()
         f.rows[i] = b

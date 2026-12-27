@@ -91,7 +91,7 @@ local SECTIONS = {
         button = { "Open Conversations", "trade" },
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
-            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank. A red *Enchanting closed* means your Enchanting window isn't open: click it to open it (green = open). *Auto on* switches auto-invite and auto-decline off for now. *AH prices* (top right) is the age of your last scan; orange = scan again.",
+            "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank, click for *My BoP prices*: what you ask for yours, per enchant, so buyers are told the full cost. A red *Enchanting closed* means your Enchanting window isn't open: click it to open it (green = open). *Auto on* switches auto-invite and auto-decline off for now. *AH prices* (top right) is the age of your last scan; orange = scan again.",
             "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
@@ -102,7 +102,7 @@ local SECTIONS = {
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* finishes them. Right-click for the rest.",
             "The *_* button shrinks the window to a small bar that shows new whispers; click the bar to bring it back. Escape does the same while you're clocked in. The X closes it.",
             "*Archive*: everyone you finished with. Search by name, something they said, or an item. A new whisper brings them back.",
-            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line. Enchants with mats that bind to you: set your price under *Settings* > Mats prices, so buyers get the full cost.",
+            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line. *Right-click* one with mats that bind to you to change your price.",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
             "Choose what reaches the Board in *Settings* > Board. Stop saving whispers in *Settings* > Your messages.",
         },
