@@ -184,7 +184,7 @@ local function Build()
     ns.Skin.Close(close)
     for i, text in ipairs({
         "What you ask for your own mats, per enchant. Enter saves, Tab goes to the next. Orange = no price yet.",
-        "Buyers read: (mats ~44g, incl. 10g for my Skin of Shadow)",
+        "Buyers read: (mats ~34g on AH, plus 10g for my Skin of Shadow, for a total of ~44g)",
     }) do
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         fs:SetPoint("TOPLEFT", 10, -12 - i * 15)

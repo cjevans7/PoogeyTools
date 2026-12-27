@@ -57,8 +57,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 1. `/poogey in` clocks you in and opens **Conversations**. The **Board** catches
    buyers in chat, and whispers land in the list on the left.
 2. Click **Got you** or **Ask** on a post, or a name to chat. **Recipes** at
-   the bottom right sends recipes, with what the mats cost. That
-   includes your own price for mats that bind to you, like Skin of Shadow.
+   the bottom right sends recipes, with what the mats cost, then
+   your own price for mats that bind to you (like Skin of Shadow), then the total.
    Set those per enchant under **My BoP prices**: click the mat counts at the top, or
    right-click the recipe. Type `10`, `2g 50s` or `free`; until you set one, that
    recipe goes out without a price. Your group is

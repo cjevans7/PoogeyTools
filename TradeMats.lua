@@ -188,16 +188,14 @@ local function SlotOf(name) return name:match("^Enchant (.-) %- ") or name end
 -- What goes behind a recipe for its mats' cost, fullest wording first (always
 -- three), or nil and why there's no price:
 --   " (mats ~34g on AH)"
---   " (mats ~44g, incl. 10g for my Skin of Shadow)"   with one that binds to you
+--   " (mats ~34g on AH, plus 10g for my Skin of Shadow, for a total of ~44g)"
 -- `all`: "both" or "all 3" when it's one price for several recipes.
 local function CostForms(names, all)
-    local text, why, ah, mine = ns.EnchantCostSay(names)
-    if not text then return nil, why end
-    local bare = " (mats ~" .. text .. (all and (" for " .. all) or "")
-    if mine then
-        return { bare .. ", " .. mine .. ")", bare .. (all and "," or "") .. " incl. my BoP mats)", bare .. ")" }
-    end
-    return { bare .. ((ah and not all) and " on AH)" or ")"), bare .. ")", bare .. ")" }
+    local costs, why = ns.EnchantCostSay(names, all)
+    if not costs then return nil, why end
+    local out = {}
+    for i, text in ipairs(costs) do out[i] = " (mats " .. text .. ")" end
+    return out
 end
 
 -- The recipes' texts (`pieces`, for the recipe names `sent`) as one
@@ -272,18 +270,19 @@ end
 -- Anything else (items, a "Formula: ..." scroll, a recipe without a price)
 -- goes in as it is. When a link no longer fits, the prices in the box make
 -- room for it.
-local function LinkCost(text)
+local function LinkCost(text, room)
     if not SayCosts() or not text:find("|H", 1, true) or text:find("|Hitem:", 1, true) then return "" end
     local name = text:match("%[(.-)%]")
     name = name and name:gsub("^Enchanting: ", "")
     if not MatsFor(name) then return "" end
-    local forms = CostForms({ name })
-    return forms and forms[1] or ""
+    for _, form in ipairs(CostForms({ name }) or {}) do
+        if #form <= room then return form end
+    end
+    return ""
 end
 function ns.InsertChatLink(edit, text)
     local now = edit:GetText() or ""
-    local add = ns.db and LinkCost(text) or ""
-    if #now + #text + #add > MAX_MSG then add = "" end
+    local add = ns.db and LinkCost(text, MAX_MSG - #now - #text) or ""
     if #now + #text > MAX_MSG then
         local bare = now:gsub(" %(mats ~[^%)]*%)", "")
         if bare ~= now and #bare + #text <= MAX_MSG then edit:SetText(bare) end
@@ -298,11 +297,16 @@ function ns.EnchantCostList(names, room)
     local out = ""
     if not SayCosts() then return out end
     for _, name in ipairs(names) do
-        local cost, _, _, mine = ns.EnchantCostSay({ name })
-        if cost then
-            local add = (out == "" and " Mats cost: " or ", ") .. (ns.EnchantLabel and ns.EnchantLabel(name) or name) .. " ~" .. cost
-            if mine and #out + #add + #mine + 3 <= room then add = add .. " (" .. mine .. ")" end
-            if #out + #add <= room then out = out .. add end
+        local costs, _, bop = ns.EnchantCostSay({ name })
+        if costs then
+            local head = (out == "" and " Mats cost: " or ", ") .. (ns.EnchantLabel and ns.EnchantLabel(name) or name) .. " "
+            -- With your own mats in it, the fullest wording that fits.
+            for _, text in ipairs(bop and { "(" .. costs[1] .. ")", "(" .. costs[2] .. ")", costs[3] } or { costs[3] }) do
+                if #out + #head + #text <= room then
+                    out = out .. head .. text
+                    break
+                end
+            end
         end
     end
     return out
@@ -1689,17 +1693,21 @@ do
         return out
     end
 
-    -- Your price for one enchant's as text you can type back in: "12g 50s",
-    -- "free", "" when not set.
-    function ns.BopPriceText(recipe)
-        local c = BopPrice(recipe)
-        if not c then return "" end
-        if c == 0 then return "free" end
+    -- Copper to the last coin, in plain text: "12g 50s".
+    local function Exact(c)
         local parts = {}
         for _, p in ipairs({ { math.floor(c / 10000), "g" }, { math.floor(c % 10000 / 100), "s" }, { c % 100, "c" } }) do
             if p[1] > 0 then parts[#parts + 1] = p[1] .. p[2] end
         end
         return table.concat(parts, " ")
+    end
+
+    -- Your price for one enchant's as text you can type back in: "12g 50s",
+    -- "free", "" when not set.
+    function ns.BopPriceText(recipe)
+        local c = BopPrice(recipe)
+        if not c then return "" end
+        return c == 0 and "free" or Exact(c)
     end
 
     -- Saves it from typed text: "10" (gold), "2.5", "2g 50s", "80s", "free"
@@ -1798,13 +1806,15 @@ do
         return g .. "g" .. (s > 0 and (" " .. s .. "s") or "")
     end
 
-    -- The cost of these recipes' mats as told to someone else, and true as
-    -- the third value when auction prices are in it. The fourth: your part of
-    -- it, for mats that bind to you ("incl. 10g for my Skin of Shadow"). Only a price that
-    -- holds up: nil and why when a mat has none, too few are for sale (it
-    -- would come out too low), or the scan is old. "34g+" when it could
-    -- cost more (today's cheapest one is far below its usual price).
-    function ns.EnchantCostSay(recipes)
+    -- What these recipes' mats cost as told to someone else: three wordings,
+    -- fullest first, and true as the third value when mats that bind to you
+    -- are in it. What's bought and what you ask for yours are always told
+    -- apart, then the total of the two as shown. Only a price that holds up:
+    -- nil and why when a mat has none, too few are for sale (it would come
+    -- out too low), or the scan is old. "34g+" when it could cost more
+    -- (today's cheapest one is far below its usual price).
+    -- `all`: "both" or "all 3", said with the price of several recipes.
+    function ns.EnchantCostSay(recipes, all)
         local cost = ns.EnchantCost(recipes)
         if cost.unknown > 0 or #cost.lines == 0 then
             return nil, "mats not known yet, open your Enchanting window once"
@@ -1826,12 +1836,29 @@ do
             end
         end
         if cost.total <= 0 then return nil, "its mats cost nothing" end
-        local part
-        if #mine > 0 then
-            mine = table.concat(mine, " + ")
-            part = cost.own > 0 and ("incl. " .. ns.ShortMoney(cost.own) .. " for my " .. mine) or ("my " .. mine .. " free")
+        all = all and (" for " .. all) or ""
+        local own, more = cost.own or 0, cost.atLeast and "+" or ""
+        local buy = cost.total - own
+        local text = "~" .. (buy > 0 and ns.ShortMoney(buy) or "") .. more .. all
+        local where = cost.auc and all == "" and " on AH" or ""
+        if #mine == 0 then return { text .. where, text, text }, nil, false end
+        mine = table.concat(mine, " + ")
+        if own == 0 then
+            return { text .. where .. ", my " .. mine .. " free", text .. ", my BoP mats free", text }, nil, true
         end
-        return ns.ShortMoney(cost.total) .. (cost.atLeast and "+" or ""), nil, cost.auc or false, part
+        local ask = Exact(own)
+        if buy <= 0 then
+            text = "~" .. ask .. all .. (all ~= "" and "," or "")
+            return { text .. " for my " .. mine, text .. " for my BoP mats", text .. " for my BoP mats" }, nil, true
+        end
+        -- The total of the two as they read (ShortMoney rounds).
+        local unit = buy >= 100000 and 10000 or buy >= 100 and 100 or 1
+        local total = "~" .. Exact(math.max(1, math.floor(buy / unit + 0.5)) * unit + own) .. more
+        return {
+            text .. where .. ", plus " .. ask .. " for my " .. mine .. ", for a total of " .. total,
+            text .. ", plus " .. ask .. " for my BoP mats, total " .. total,
+            text .. " plus " .. ask .. " BoP = " .. total,
+        }, nil, true
     end
 
     local matDays, matKnown, matAt   -- see FreshestMat
