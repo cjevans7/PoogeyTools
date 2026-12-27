@@ -26,7 +26,7 @@
 --     buyer (a fully sent basket has already emptied itself).
 --   * Shows what each recipe's mats cost to buy, and the whole basket's
 --     (ns.EnchantCost, TradeMats.lua). The price goes in the message too,
---     unless that's switched off in Settings > Your messages.
+--     unless that's switched off in Settings > Mats prices.
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -79,7 +79,10 @@ end
 -- A cost as shown: "+" when it could be more (a mat has no price, or is
 -- far cheaper than usual right now); nil when none has.
 local function CostText(cost)
-    if not cost or cost.total <= 0 then return nil end
+    if not cost then return nil end
+    if cost.total <= 0 then   -- all of it your own mats, given away
+        return #cost.lines > 0 and cost.missing == 0 and cost.unknown == 0 and "free" or nil
+    end
     return Coins(cost.total) .. ((cost.missing > 0 or cost.unknown > 0 or cost.atLeast) and "+" or "")
 end
 
@@ -99,12 +102,20 @@ local function CostLines(cost)
     if #cost.lines == 0 then
         return "\n|cff999999Mats not known yet: open your Enchanting window once.|r"
     end
-    local t = "\n\n|cffffd100Mats to buy:|r " .. (CostText(cost) or "|cff999999no price|r")
+    local t = "\n\n|cffffd100Mats:|r " .. (CostText(cost) or "|cff999999no price|r")
+    local noScan = false   -- a mat you'd buy has no price
     for _, l in ipairs(cost.lines) do
+        if not l.cost and not l.bop then noScan = true end
         t = t .. "\n  " .. l.n .. "x " .. l.name .. "  "
-            .. (l.cost and Coins(l.cost) or "|cffff9933no price|r")
+            .. (l.cost and Coins(l.cost) or l.bop and "|cff999999yours, binds to you|r" or "|cffff9933no price|r")
             .. (l.from == "vendor" and " |cff999999(vendor)|r" or "")
             .. (l.listed and (" |cffff9933(only " .. l.listed .. " for sale)|r") or "")
+    end
+    if cost.own and (cost.own > 0 or #cost.unset == 0) then
+        t = t .. "\n  What you ask for yours  " .. (cost.own > 0 and Coins(cost.own) or "free")
+    end
+    for _, r in ipairs(cost.unset) do
+        t = t .. "\n|cffff9933No price set for your mats in " .. Label(r) .. ": Settings > Mats prices.|r"
     end
     if cost.unknown > 0 then
         t = t .. "\n|cffff9933" .. cost.unknown .. " more with mats not known yet: open your Enchanting window once.|r"
@@ -119,7 +130,7 @@ local function CostLines(cost)
     if cost.atLeast then
         t = t .. "\n|cffff9933One of these is far cheaper than usual right now: more than one will likely cost more.|r"
     end
-    if cost.total <= 0 then
+    if cost.total <= 0 and noScan then
         t = t .. "\n|cff999999Prices need the Auctionator addon and an auction house scan.|r"
     end
     return t .. "\n|cff999999Doesn't count mats in your bags or theirs.|r"
@@ -856,7 +867,7 @@ local function Build()
     headHit:EnableMouse(true)
     Tip(headHit, function()
         if #items == 0 then return nil end
-        return "What the mats for the whole basket cost to buy. Only you see this. Bought together, the cheapest ones "
+        return "What the mats for the whole basket cost, with your price for the ones that bind to you. Only you see this. Bought together, the cheapest ones "
             .. "run out sooner, so it can be more than the recipes added up." .. CostLines(CostOf(AllRecipes()))
     end)
     f.empty = Small("Empty: search below, or Shift-click a recipe.", true)

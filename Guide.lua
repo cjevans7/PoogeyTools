@@ -102,7 +102,7 @@ local SECTIONS = {
             "On any name: *Ctrl-click* invites, *Shift-click* whispers your Enchanting link, *Alt-click* finishes them. Right-click for the rest.",
             "The *_* button shrinks the window to a small bar that shows new whispers; click the bar to bring it back. Escape does the same while you're clocked in. The X closes it.",
             "*Archive*: everyone you finished with. Search by name, something they said, or an item. A new whisper brings them back.",
-            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line.",
+            "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line. Enchants with mats that bind to you: set your price under *Settings* > Mats prices, so buyers get the full cost.",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
             "Choose what reaches the Board in *Settings* > Board. Stop saving whispers in *Settings* > Your messages.",
         },

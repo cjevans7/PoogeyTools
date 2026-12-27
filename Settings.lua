@@ -1,7 +1,7 @@
 -- PoogeyTools: Settings
 -- The Settings tab of the main window: a list of sections on the left, one
--- section showing at a time (Your messages, Board, Automatic, Alerts and
--- sounds, Raid crew, Characters, Accounts & tools). /poogey
+-- section showing at a time (Your messages, Mats prices, Board, Automatic,
+-- Alerts and sounds, Raid crew, Characters, Accounts & tools). /poogey
 -- settings and the Settings button in Conversations open it.
 --
 -- To add a setting, add its line under the Page(...) it belongs to in Build.
@@ -22,6 +22,8 @@ local boxes, checks = {}, {}
 local charRows = {}
 local charTop = 0                -- y of the first character row
 local charSig                    -- what the character list last drew
+local bopPage, bopTop, bopSig    -- the same for the list on Mats prices
+local bopRows = {}
 local hiddenText, realmCheck, besideCheck
 
 local LABEL_W = 124              -- the name column in front of an edit box
@@ -211,6 +213,105 @@ local function DrawChars()
 end
 
 ---------------------------------------------------------------------------
+-- Your price per enchant for its mats that bind to you (last in its section,
+-- like the characters). The list comes from ns.BopEnchants (TradeMats.lua).
+---------------------------------------------------------------------------
+local function GetBopRow(i)
+    local row = bopRows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, bopPage)
+    row:SetHeight(ROW_H)
+    row:SetPoint("TOPLEFT", bopPage, "TOPLEFT", 6, bopTop - (i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", bopPage, "TOPRIGHT", -12, bopTop - (i - 1) * ROW_H)
+    row:EnableMouse(true)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(18, 18)
+    row.icon:SetPoint("LEFT")
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.name:SetWidth(176)
+    row.name:SetJustifyH("LEFT")
+    if row.name.SetWordWrap then row.name:SetWordWrap(false) end
+
+    local eb = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+    row.box = eb
+    eb:SetSize(64, 20)
+    eb:SetPoint("LEFT", row.name, "RIGHT", 10, 0)
+    eb:SetAutoFocus(false)
+    eb:SetMaxLetters(20)
+    eb.Get = function() return row.recipe and ns.BopPriceText(row.recipe) or "" end
+    eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- losing focus saves
+    eb:SetScript("OnEscapePressed", function(self) self:SetText(self.Get()); self:ClearFocus() end)
+    eb:SetScript("OnEditFocusLost", ns.Safe(function(self)
+        local text = self:GetText() or ""
+        if not row.recipe or text == self.Get() then return end
+        if not ns.SetBopPrice(row.recipe, text) then
+            ns.Print("can't read \"" .. text .. "\" as a price, so nothing changed. Type gold (10 or 2.5), or like 2g 50s, or free.")
+        end
+        self:SetText(self.Get())
+        if ns.RefreshUI then ns.RefreshUI() end
+    end))
+    boxes[#boxes + 1] = eb
+
+    row.has = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.has:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+    row.has:SetPoint("RIGHT")
+    row.has:SetJustifyH("LEFT")
+    if row.has.SetWordWrap then row.has:SetWordWrap(false) end
+
+    local function Text()
+        return "Your mats in it: " .. (row.mats or "") .. ".\n\nWhat you ask for all of those together, on top of the mats from the "
+            .. "auction house. Type gold (10 or 2.5), or like 2g 50s. free = no charge. Blank = not set: this recipe goes out without a price."
+    end
+    for _, fr in ipairs({ row, eb }) do
+        fr:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+            GameTooltip:AddLine(row.title or "", 1, 0.82, 0)
+            GameTooltip:AddLine(Text(), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        fr:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    ns.Skin.Edit(eb)
+    ns.Skin.Font(row.name)
+    ns.Skin.Font(row.has)
+    bopRows[i] = row
+    return row
+end
+
+local function DrawBop()
+    if not bopPage or not bopPage:IsShown() or not ns.BopEnchants then return end
+    -- Never while you type a price: the rows could move under it.
+    for _, row in ipairs(bopRows) do if row.box:HasFocus() then return end end
+    local list = ns.BopEnchants()
+    local sig = {}
+    for i, m in ipairs(list) do
+        m.icon = ns.BankItemInfo and ns.BankItemInfo(m.id).icon
+        m.price = ns.BopPriceText(m.recipe)
+        sig[i] = m.recipe .. ":" .. m.price .. ":" .. tostring(m.icon) .. ":" .. m.mats
+    end
+    sig = table.concat(sig, "|")
+    if sig == bopSig then return end
+    bopSig = sig
+    for i, m in ipairs(list) do
+        local row = GetBopRow(i)
+        row.recipe, row.title, row.mats = m.recipe, m.name, m.mats
+        row.icon:SetTexture(m.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        row.name:SetText(m.price == "" and ("|cffff9933" .. m.name .. "|r") or m.name)
+        row.box:SetText(m.price)
+        row.has:SetText(m.mats)
+        row:Show()
+    end
+    for i = #list + 1, #bopRows do
+        bopRows[i].recipe = nil
+        bopRows[i]:Hide()
+    end
+    bopPage.none:SetShown(#list == 0)
+    bopPage:SetHeight(-bopTop + math.max(#list, 1) * ROW_H + 12)
+    if shownPage and shownPage.frame == bopPage then content:SetHeight(bopPage:GetHeight()) end
+end
+
+---------------------------------------------------------------------------
 -- The sections
 ---------------------------------------------------------------------------
 local function Build(parent)
@@ -261,7 +362,7 @@ local function Build(parent)
         b:SetSize(NAV_W, NAV_H)
         b:SetPoint("TOPLEFT", 4, -4 - #pages * NAV_STEP)
         b:SetText(title)
-        b:SetScript("OnClick", ns.Safe(function() ShowPage(id) end))
+        b:SetScript("OnClick", ns.Safe(function() ShowPage(id); ns.RefreshSettingsPanel() end))
         TipOn(b, title, tip)
         ns.Skin.Button(b)
         pages[#pages + 1] = { id = id, title = title, frame = f, button = b }
@@ -388,10 +489,6 @@ local function Build(parent)
     Check("Post the shout-out to my party or raid after every enchant",
         function() return S().shoutAuto ~= false end, function(v) S().shoutAuto = v end,
         "Once, right after the trade goes through (the one you accepted). Off: only the Shout button posts it.")
-    Check("Say what the mats cost when I send recipes",
-        function() return S().sendCost ~= false end, function(v) S().sendCost = v end,
-        "Adds \"(mats ~34g on AH)\" behind each recipe, from your last auction house scan (Auctionator). "
-            .. "Left out when a mat has no price, too few are for sale, or the scan is over 3 days old. Off: only you see the cost.")
 
     ------------------------------------------------------------------ breaks
     y = y - 6
@@ -421,6 +518,21 @@ local function Build(parent)
         end,
         "Saves Conversations separately for each character. Turning this off asks first. "
             .. "Trade requests can still keep recent lines. Raid crew sharing has its own switches in the Raid crew section.")
+
+    ------------------------------------------------------------- mats prices
+    Page("prices", "Mats prices", "What buyers are told the mats cost, and your price for the mats that bind to you.")
+    bopPage = f
+    Check("Say what the mats cost when I send recipes",
+        function() return S().sendCost ~= false end, function(v) S().sendCost = v end,
+        "Adds \"(mats ~34g on AH)\" behind each recipe, from your last auction house scan (Auctionator) and your prices below. "
+            .. "Left out when a mat has no price, too few are for sale, or the scan is over 3 days old. Off: only you see the cost.")
+    y = y - 6
+    SubHeading("My BoP mats")
+    Note("Some enchants take mats that bind when picked up, so buyers pay you for yours. Set one price per enchant; Enter saves.")
+    Note("Orange = no price yet. They'll read: (mats ~44g, incl. 10g for my Skin of Shadow)")
+    bopTop = y - 4   -- the list goes here (DrawBop), last on its page
+    bopPage.none = Note("None found yet. Open your Enchanting window once and they're listed here.")
+    bopPage.none:Hide()   -- DrawBop decides
 
     ------------------------------------------------------------------- board
     Page("board", "Board", "Which chat posts count as buyers.")
@@ -683,4 +795,5 @@ function ns.RefreshSettingsPanel()
     hiddenText:SetText(#names == 0 and "Nobody hidden as a repeat poster this session."
         or ("Hidden this session (" .. #names .. "): " .. table.concat(names, ", ")))
     DrawChars()
+    DrawBop()
 end

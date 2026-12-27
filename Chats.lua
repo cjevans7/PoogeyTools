@@ -2278,12 +2278,7 @@ local function Build()
     -- bags (nobody can trade you more). The bank is only in the tooltip: you
     -- can't craft from it. win.DrawParts runs with every Refresh.
     local parts = {}
-    for i, d in ipairs({
-        { 12735, "Frayed Abomination Stitching" },
-        { 13180, "Stratholme Holy Water" },
-        { 12938, "Blood of Heroes" },
-        { 12753, "Skin of Shadow" },
-    }) do
+    for i, d in ipairs(ns.BOP_MATS or {}) do   -- TradeMats.lua
         local f = CreateFrame("Frame", nil, win)
         f.id, f.item = d[1], d[2]
         f:SetSize(40, 22)

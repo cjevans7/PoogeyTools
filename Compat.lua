@@ -1589,6 +1589,17 @@ function api.ItemEquipLoc(item)
         or Try(GetItemInfo, 9)
 end
 
+-- How an item binds, as the game numbers it: 0 it doesn't, 1 when picked
+-- up, 2 when equipped, 3 when used, 4 quest item. nil when the item isn't
+-- loaded yet (asking makes the game load it).
+function api.ItemBind(id)
+    local info = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+    if not info then return nil end
+    local ok, bind = pcall(function() return (select(14, info(id))) end)
+    if not ok or api.IsSecret(bind) then return nil end
+    return tonumber(bind)
+end
+
 ---------------------------------------------------------------------------
 -- Bags, item details, loot and equipment sets (Disenchant.lua). All
 -- existence-checked: each returns nil / 0 / false when the client can't say.
