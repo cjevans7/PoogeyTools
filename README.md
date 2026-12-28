@@ -83,7 +83,7 @@ Enchanting link, Alt-click to finish them, right-click for the rest.
 
 On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Thanks**...): a click sends it
 straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
-**Clear**, above your party chat, empties what's shown there (whispers and trades stay).
+With **Party** picked, the buttons under the chat post to party chat instead (raid chat in a raid). **Clear**, above your party chat, empties what's shown there (whispers and trades stay).
 
 Change every message in Settings > Your messages, and what runs by itself in Settings > Automatic.
 

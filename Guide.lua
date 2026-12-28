@@ -95,7 +95,7 @@ local SECTIONS = {
             "*List* (left): everyone you're talking to, coloured by status. A green *Waiting* wants your answer, a red *NEW* is unread; the buttons above filter the list.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
-            "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. *Location*, under the chat, whispers where you're standing. On any message button, *Shift-click* edits it before sending and *right-click* changes the wording for good.",
+            "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. *Location*, under the chat, whispers where you're standing. With *Party* picked, the buttons under the chat post to your party. On any message button, *Shift-click* edits it before sending and *right-click* changes the wording for good.",
             "Under the Board: your *group*, with a *Trade* button each. Below it: *Recipes* (search and send) and *Trades* (your history with them). *Compact* hides the right side.",
         },
         more = {

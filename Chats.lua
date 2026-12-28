@@ -683,6 +683,17 @@ local BUTTONS = {
 }
 local STEP_GAP = 4
 
+-- With Party picked, the canned whispers go to party chat instead (raid
+-- chat in a raid): which of your messages (Settings) each one posts. Nil for
+-- the steps, or when that message is blank.
+local PARTY_SAYS = { ask = "ask", cru = "crusader", price = "price", tip = "tipAsk", where = "whereMsg" }
+local function PartyText(key)
+    local field = PARTY_SAYS[key]
+    local text = field and ns.db and ns.TradeSettings and ns.TradeSettings()[field]
+    text = type(text) == "string" and strtrim(text) or ""
+    return text ~= "" and text or nil
+end
+
 -- Which action a button runs right now (Cru: either Crusader action;
 -- the rest: their own action).
 local function ButtonAction(b)
@@ -702,9 +713,13 @@ end
 local function DrawButtons()
     local person = selected and selected ~= PARTY and ns.TradeAction
     local nextKey = person and NextStep(selected)
+    local toParty = selected == PARTY
     for _, b in ipairs(win.buttons) do
-        b:SetShown(person and true or false)
-        if person then
+        b:SetShown((person or (toParty and PARTY_SAYS[b.def.key])) and true or false)
+        if toParty then
+            b:SetText(b.def.text)
+            if ns.API.InGroup() and PartyText(b.def.key) then b:Enable() else b:Disable() end
+        elseif person then
             local def = b.def
             local ok = ns.TradeAction(ButtonAction(b), selected)
             local label = def.text
@@ -1674,7 +1689,9 @@ local function EditClick(key, name, button)
         return true
     end
     if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
-    local text = ns.TradeActionText and ns.TradeActionText(key, name)
+    local text
+    if name == PARTY then text = PartyText(key)
+    else text = ns.TradeActionText and ns.TradeActionText(key, name) end
     if not text then
         ns.Print("that button has no message to edit yet. Right-click it to write one.")
     elseif #text > 255 then
@@ -1858,8 +1875,30 @@ local function Send()
     win.edit:ClearFocus()   -- your keys go back to the game
 end
 
+-- A canned message posted to party or raid chat, from a click with Party
+-- picked. The whole group reads it, so a second click within 10 seconds
+-- is ignored.
+local PARTY_GAP = 10
+local function RunPartyButton(b, button)
+    local key = b.def.key
+    if not PARTY_SAYS[key] or EditClick(key, PARTY, button) then return end
+    local text = PartyText(key)
+    if not text or not ns.API.InGroup() then return end
+    local guard, now = "party:" .. key, GetTime()
+    if lastClick[guard] and now - lastClick[guard] < PARTY_GAP then return end
+    GameTooltip:Hide()
+    local ok, err = pcall(ns.API.SendChat, text, ns.API.InRaid() and "RAID" or "PARTY")
+    if not ok then
+        ns.Print("couldn't send that: " .. tostring(err))
+        return
+    end
+    lastClick[guard] = now
+    RefreshSoon()
+end
+
 local function RunButton(b, button)
-    if not selected or selected == PARTY then return end
+    if not selected then return end
+    if selected == PARTY then RunPartyButton(b, button) return end
     local key = ButtonAction(b)
     if EditClick(key, selected, button) then return end
     local guard = key .. ":" .. selected
@@ -2893,7 +2932,14 @@ local function Build()
         end
         if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
         Tip(b, nil, function(self)
-            if not selected or selected == PARTY then return nil end
+            if not selected then return nil end
+            if selected == PARTY then
+                local text = PartyText(def.key)
+                if not text then return "Not right now. No message set for it (Settings > Your messages)." end
+                if not ns.API.InGroup() then return "Not right now. You're not in a group." end
+                return MessageTip(def.key, "Post to " .. (ns.API.InRaid() and "raid" or "party") .. " chat right now:\n\"" .. text
+                    .. "\"\nA second click within 10 seconds is ignored.")
+            end
             local key = ButtonAction(self)
             local ok, _, tip = ns.TradeAction(key, selected)
             if ok and key == "inv" and not ns.API.InGroupWith(selected) and not ns.API.InCombat() then
