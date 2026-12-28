@@ -76,7 +76,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    off without a Break; click it again (amber **Auto off**) when you're done.
    Losing buyers to faster enchanters? Click **Inviter off** next to it, so it says
    **Inviter on**: anyone who clearly asks for an enchant you know, or for an
-   enchanter, gets an invite the moment they post. Hover a Board post to see whether it
+   enchanter, gets an invite the moment they post. Anyone who seems to want one-hand Spell or
+   Healing Power gets none until you know both. Hover a Board post to see whether it
    counts and why not. The post they were invited for stays in their conversation.
 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your

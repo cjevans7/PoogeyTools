@@ -178,14 +178,45 @@ local function LacksRare()
     end
     return false
 end
+-- Does this bit of a message ask for spell or healing power, and does it say
+-- what for?
+local function CasterPart(part)
+    local said = " " .. tostring(part):gsub("[^%w]+", " "):gsub("(%d)(%a)", "%1 %2") .. " "
+    if not HasAny(said, CASTER) then return false, false end
+    return true, HasAny(said, OTHER_SLOT) or said:find(" 2 h ", 1, true) ~= nil
+end
 -- "LF 30sp enchant" reads as nothing by itself. Corrected to one you have, it
 -- could still be the weapon one for the next person who writes it.
 local function FixedCaster(fixed)
     for _, part in pairs(fixed) do
-        local said = " " .. tostring(part):gsub("[^%w]+", " "):gsub("(%d)(%a)", "%1 %2") .. " "
-        if HasAny(said, CASTER) and not HasAny(said, OTHER_SLOT) and not said:find(" 2 h ", 1, true) then return LacksRare() end
+        local caster, slot = CasterPart(part)
+        if caster and not slot then return LacksRare() end
     end
     return false
+end
+-- "LF crusader and 30sp enchant": the spell power has no slot, so it's most
+-- likely the weapon one. Every spell or healing ask in the message has to be
+-- read as an enchant for something else ("enchant bracers, healing power"),
+-- or there's no invite. Lifted once you know both one-hand enchants.
+local function LooseCaster(text, wants)
+    local loose, slotted, have, school = 0, 0, 0, 0
+    local function Count(part)
+        local caster, slot = CasterPart(part)
+        if caster and slot then slotted = slotted + 1 elseif caster then loose = loose + 1 end
+    end
+    local s = text:gsub("[%.!%?]+%s", ","):gsub(" and ", ","):gsub(" also ", ","):gsub(" plus ", ","):gsub("%+%s", ",")
+    for part in s:gmatch("[^,;&|]+") do
+        -- "bracer sp/healing" is one ask, "crusader/30sp" is two.
+        local together = true
+        for bit in part:gmatch("[^/]+") do if not CasterPart(bit) then together = false end end
+        if together then Count(part) else for bit in part:gmatch("[^/]+") do Count(bit) end end
+    end
+    if loose + slotted == 0 then return false end
+    for _, w in ipairs(wants) do
+        if not RARE[w] and (w:find("Spell ?[Pp]ower") or w:find("Healing", 1, true)) then have = have + 1
+        elseif w:find(" Power", 1, true) then school = school + 1 end   -- "shadow spell power gloves"
+    end
+    return (slotted > have + school or (loose > 0 and (slotted > 0 or loose > have))) and LacksRare()
 end
 
 -- Is this someone who wants an enchant from you? `raw` is the chat line as
@@ -217,7 +248,7 @@ function ns.BuyerAsk(raw)
 
     local wants, dropped, fixed = {}, {}, {}
     if ns.EnchantsIn then wants, dropped, fixed = ns.EnchantsIn(text) end
-    local unread, known, rare = false, false, StillRare(dropped) or FixedCaster(fixed)
+    local unread, known, rare = false, false, StillRare(dropped) or FixedCaster(fixed) or LooseCaster(text, wants)
     for _, w in ipairs(wants) do
         local k = ns.EnchantKnown and ns.EnchantKnown(w)
         -- "Need 100g for riding" isn't about the gloves.

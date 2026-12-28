@@ -46,6 +46,8 @@ Main areas (one line each):
   **Inviter** (`AutoInvite.lua`, Dec 28; its on/off button is beside Auto, he asked): invites
   buyers the moment they post. He loses customers to faster inviters, but finds inviting
   the wrong people worse, so unclear posts get none. A plain "LF enchanter" does (he said yes).
+  Nobody asking for one-hand Spell or Healing Power gets one, not even beside an enchant he has (his call);
+  a "30sp" or "healing" with no slot counts as one until he knows both.
   **Enchant corrections** (`EnchantFix.lua`, Dec 28): he fixes a misread message in game; the same
   words read right from then on, and he sends the list so the word lists in `TradeAds.lua` can be fixed.
   A change of mind at the trade isn't a misread, so it isn't remembered. A one-hand Spell or Healing Power
