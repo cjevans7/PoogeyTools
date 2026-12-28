@@ -55,7 +55,7 @@ local SECTIONS = {
         },
         more = {
             "Hide or delete a character, or choose the *Rep* factions, in *Settings* > Characters.",
-            "*Cooldowns ready* box: drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. *Settings* > Alerts and sounds brings it back.",
+            "*Cooldowns ready* box: click a line to make it (you need the mats, and Mooncloth needs a moonwell). Drag it anywhere, close it with its X, right-click a line to stop showing that cooldown. *Settings* > Alerts and sounds brings it back.",
             "*Bank*: *Space* shows free slots per character. *AH value* needs Auctionator. Mail, keyring and worn gear aren't counted. *Disenchant* there opens the Disenchant window.",
             "*Recipes*: a blue *AH* means the formula can be bought, an orange *BoP* means you must get it yourself. Right-click a recipe to hide it.",
             "*Leveling*: scan with Auctionator first. The route stays put until you press *New route*. *Can't get it* (or the *X* on a line) skips a recipe, and *Auctionator list* makes a shopping list.",

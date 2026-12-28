@@ -31,7 +31,7 @@ local function ReadyCooldowns()
     local now, list, seen = time(), {}, {}
     for _, e in ipairs(ns.SortedChars()) do
         for cdKey, cd in pairs(e.c.cooldowns or {}) do
-            if cd.readyAt <= now then
+            if cd.readyAt <= now and not (ns.IsFreeTransmute and ns.IsFreeTransmute(cd)) then
                 local id = CdId(e.key, cdKey, cd)
                 if not seen[id] then
                     seen[id] = true
@@ -96,6 +96,8 @@ end
 -- "Cooldowns ready" box: stays on screen while any cooldown is ready, until
 -- you close it. It comes back when a cooldown that wasn't in it becomes
 -- ready, and at every login. Lines go away once the cooldown is used.
+-- A left click on a line makes the thing (CooldownCraft.lua; guarded, as a
+-- /reload right after an update doesn't load a new file yet).
 ---------------------------------------------------------------------------
 local MAX_LINES = 6
 local LINE_H = 16
@@ -171,7 +173,10 @@ local function LineTooltip(self)
         GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 0.7, 0.7, 0.7)
     else
         GameTooltip:AddLine(l.name .. " is ready on " .. CharLabel(l))
-        GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 1, 1, 1)
+        local does, uses = "Click: open the Cooldowns view (Characters tab).", nil
+        if ns.CraftCooldownTip then does, uses = ns.CraftCooldownTip(l) end
+        GameTooltip:AddLine(does, 1, 1, 1, true)
+        if uses then GameTooltip:AddLine(uses, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine("Right-click: stop showing " .. l.name .. " for this character here"
             .. " (/poogey cdbox unhide brings it back).", 1, 1, 1, true)
     end
@@ -191,7 +196,11 @@ local function LineClick(self, button)
         ns.RefreshReadyBox()
         return
     end
-    OpenCooldowns()
+    if not l or l.more or not ns.CraftCooldown then
+        OpenCooldowns()
+    elseif button == "LeftButton" and not ns.CooldownRowFresh(self) then
+        ns.CraftCooldown(l)
+    end
 end
 
 local function CreateBox()
@@ -221,7 +230,7 @@ local function CreateBox()
     box:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Cooldowns ready")
-        GameTooltip:AddLine("Click: open the Cooldowns view (Characters tab).", 1, 1, 1)
+        GameTooltip:AddLine("Click a line below to make it. Click here: open the Cooldowns view (Characters tab).", 1, 1, 1, true)
         GameTooltip:AddLine("Drag to move. /poogey cdbox reset puts it back at the top.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -270,7 +279,10 @@ local function CreateBox()
         b.text:SetJustifyH("LEFT")
         if b.text.SetWordWrap then b.text:SetWordWrap(false) end   -- one line each; the tooltip has it in full
         b:SetScript("OnClick", LineClick)
-        b:SetScript("OnEnter", LineTooltip)
+        b:SetScript("OnEnter", ns.Safe(function(self)
+            LineTooltip(self)
+            if ns.CooldownRowEnter then ns.CooldownRowEnter(self) end   -- Salt Shaker only
+        end))
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         box.rows[i] = b
     end
@@ -294,6 +306,9 @@ local function FillBox(lines)
     end
     for i, b in ipairs(box.rows) do
         local l = slots[i]
+        -- A line that wasn't here a moment ago ignores clicks briefly, so one
+        -- meant for something else doesn't craft.
+        if not box:IsShown() or (l and l.lk) ~= (b.line and b.line.lk) then b.freshAt = GetTime() end
         b.line = l
         if l and l.more then
             b.text:SetText("|cffaaaaaa+" .. #l.more .. " more|r")

@@ -384,6 +384,25 @@ local function RecipeReagents(recipeID)
     return #list > 0 and list or nil
 end
 
+-- One recipe's mats by its id, { {id, name, count}, ... }, also while the
+-- profession window is closed. nil when the game hasn't loaded them (asking
+-- loads them for next time).
+function api.RecipeMats(recipeID)
+    if not T then return nil end
+    local ok, list = pcall(RecipeReagents, recipeID)
+    return ok and list or nil
+end
+
+-- Opens the profession on this recipe and makes one of it. Call ONLY from a
+-- click: this client refuses crafting from a timer. With the window closed
+-- the same click still makes one (never more, so only ever ask for one).
+-- False when this client can't; true only means the game was asked.
+function api.CraftOne(recipeID)
+    if api.InCombat() or not (T and T.CraftRecipe) then return false end
+    if T.OpenRecipe then pcall(T.OpenRecipe, recipeID) end
+    return (pcall(T.CraftRecipe, recipeID, 1))
+end
+
 local function NewTradeSkillReagents()
     local out = {}
     for _, recipeID in ipairs(T.GetAllRecipeIDs() or {}) do
@@ -2182,6 +2201,9 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     line("profession API", "GetTradeSkillInfo=" .. Has("GetTradeSkillInfo")
         .. "  C_TradeSkillUI.GetAllRecipeIDs=" .. Has("C_TradeSkillUI.GetAllRecipeIDs")
         .. "  C_TradeSkillUI.GetRecipeCooldown=" .. Has("C_TradeSkillUI.GetRecipeCooldown"))
+    line("craft from the ready box", "C_TradeSkillUI.OpenRecipe=" .. Has("C_TradeSkillUI.OpenRecipe")
+        .. "  C_TradeSkillUI.CraftRecipe=" .. Has("C_TradeSkillUI.CraftRecipe")
+        .. "  last: " .. (ns.lastCraftInfo or "none yet"))
     line("last profession scan", ns.cdScanInfo and ns.cdScanInfo.result or "?")
     line("cooldown fixes", string.format("%d saved repaired at login, %d bad readings skipped",
         ns.cdRepaired or 0, ns.cdBadReads or 0))

@@ -24,6 +24,8 @@ Main areas (one line each):
 
 - **Characters tab**: gold, reputation, cooldowns, bank contents, Enchanting
   recipe checklist (`/poogey book`) for every character on both accounts.
+  A click on a line of the Cooldowns ready box crafts it (Dec 27, he asked;
+  `CooldownCraft.lua`); a click must never only open a window.
 - **Conversations window** (no tab of its own): work mode for selling enchants.
   Layout since Dec 22 ("Tidy", his pick): people list left; four step
   buttons, chat and canned whispers in the middle; Board top right, his

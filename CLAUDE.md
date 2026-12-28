@@ -198,6 +198,7 @@ it describes changes.
 | `Skin.lua` | optional atrocityEssentials skinning, resize grip |
 | `QuickChat.lua` | the addon's own small whisper/party chat bar, used where opening the game's chat box would taint it |
 | `Gold.lua`, `Reputation.lua`, `Cooldowns.lua` | per-character tracking |
+| `CooldownCraft.lua` | a click on a Cooldowns ready line crafts it (your click only, one at a time); secure cover button for the Salt Shaker |
 | `UI.lua` | main window and tabs |
 | `Notify.lua` | cooldown alerts |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |

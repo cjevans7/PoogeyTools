@@ -88,10 +88,25 @@ function ns.FixCooldownReadyAt(readyAt)
     return readyAt
 end
 
-local function Store(key, label, readyAt)
+-- spellID (optional): the recipe, so the ready box can craft it
+-- (CooldownCraft.lua). Not synced; a known one is kept when none is given.
+local function Store(key, label, readyAt, spellID)
     local c = ns.CurrentChar()
     c.cooldowns = c.cooldowns or {}
-    c.cooldowns[key] = { name = label, readyAt = math.floor(readyAt) }
+    local old = c.cooldowns[key]
+    c.cooldowns[key] = { name = label, readyAt = math.floor(readyAt),
+        spellID = spellID or (type(old) == "table" and old.spellID) or nil }
+end
+
+-- Seconds until a craft is ready when the game says it's still on cooldown
+-- (saved then too), or nil when it's ready or the game won't say.
+function ns.CraftCooldownLeft(name, spellID)
+    local start, duration = api.SpellCooldown(spellID)
+    if not (start and duration and duration > 2 and start > 0) then return nil end
+    local readyAt = ReadyAtFromStart(start, duration)
+    if not readyAt then return nil end
+    Store(name, name, readyAt, spellID)
+    return readyAt - time()
 end
 
 ---------------------------------------------------------------------------
@@ -148,12 +163,12 @@ local function ScanTradeSkill()
         local name, remaining = r.name, SaneRemaining(r.remaining or 0)
         -- remaining is nil for an unusable reading: keep what we had.
         if remaining and remaining > 0 then
-            Store(name, name, now + remaining)
+            Store(name, name, now + remaining, r.spellID)
             stored = stored + 1
         elseif remaining and (IsAlwaysTracked(name) or (c.cooldowns and c.cooldowns[name]))
             and not (name:find("^Transmute") and not KnowsAlchemy()) then
             -- Ready (or a recipe we tracked earlier that's now off cooldown).
-            Store(name, name, 0)
+            Store(name, name, 0, r.spellID)
             stored = stored + 1
         end
     end
@@ -190,7 +205,18 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
         -- Ignore the 1.5s global cooldown; only real craft cooldowns count.
         if start and duration and duration > 2 then
             local readyAt = ReadyAtFromStart(start, duration)
-            if readyAt then Store(name, name, readyAt) end
+            if readyAt then Store(name, name, readyAt, spellID) end
+            if name:find("^Transmute") then
+                -- What the ready box's Transmute line makes next time.
+                local me = ns.CurrentChar()
+                me.lastTransmute = name
+                -- Transmutes that share this cooldown aren't ready now either.
+                local others = {}
+                for _, cd in pairs(me.cooldowns) do
+                    if cd.name ~= name and cd.name:find("^Transmute") and cd.spellID then others[cd.name] = cd.spellID end
+                end
+                for other, id in pairs(others) do ns.CraftCooldownLeft(other, id) end
+            end
         end
     end))
 end)
@@ -203,7 +229,7 @@ local function ScanSpells()
             local readyAt = ReadyAtFromStart(start, duration)
             if readyAt then
                 local name = api.SpellName(spellID) or ("Spell " .. spellID)
-                Store(name, name, readyAt)
+                Store(name, name, readyAt, spellID)
             end
         end
     end

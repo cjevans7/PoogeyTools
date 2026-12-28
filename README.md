@@ -39,8 +39,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 - **Rep:** the big reputation grinds. Tick **All factions** for every faction
   anyone has met. Choose the list in Settings > Characters.
 - **Cooldowns:** open each crafter's profession window once. You get an alert
-  and a **Cooldowns ready** box when one is up. Below them: which raids each
-  character is saved to.
+  and a **Cooldowns ready** box when one is up: click a line there to make it.
+  Below them: which raids each character is saved to.
 - **Bank:** open the bank once on each character, then search every bank and
   bag from anywhere. **Space** shows free slots. **Disenchant** opens the
   Disenchant window.
