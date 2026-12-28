@@ -46,12 +46,12 @@ Main areas (one line each):
   **Inviter** (`AutoInvite.lua`, Dec 28; its on/off button is beside Auto, he asked): invites
   buyers the moment they post. He loses customers to faster inviters, but finds inviting
   the wrong people worse, so unclear posts get none. A plain "LF enchanter" does (he said yes).
-  Nobody asking only for one-hand Spell or Healing Power gets one; beside an enchant he has
-  ("crusader and 30sp") they do (his call, Dec 28).
+  Nobody asking for one-hand Spell or Healing Power gets one, not even beside an enchant he has (his final word, Dec 28);
+  a "30sp" or "healing" with no slot counts as one until he knows both.
   **Enchant corrections** (`EnchantFix.lua`, Dec 28): he fixes a misread message in game; the same
   words read right from then on, and he sends the list so the word lists in `TradeAds.lua` can be fixed.
-  A change of mind at the trade isn't a misread, so it isn't remembered. Someone who only asks for one-hand Spell or Healing Power
-  still gets no invite after a correction, unless their words name another slot.
+  A change of mind at the trade isn't a misread, so it isn't remembered. A one-hand Spell or Healing Power
+  ask he can't do still gets no invite after a correction, unless their words name another slot.
   Names show first and last (Dec 28, picked for him; `ns.PlayerFullName`, for show only: keys stay as they
   were). Message buttons work as on the Raid tab: Shift-click edits first, right-click opens Settings.
   With Party picked, the five under the chat post to party or raid chat instead (Dec 28, he asked; click only).

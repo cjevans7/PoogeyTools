@@ -157,11 +157,10 @@ end
 local RIDING = Phrases([[glove, gloves, hands, enchant, ench, enchanter, chant]])
 
 -- The one-hand spell power and healing power enchants are rare and dear. The
--- owner doesn't have them and wants nobody invited who only asks for those.
--- Beside an enchant he does have ("crusader and 30sp") they do get one: his
--- call, Dec 28. Learning them lifts this by itself.
+-- owner doesn't have them and wants nobody invited who asks for one, not even
+-- beside an enchant he does have. Learning them lifts this by itself.
 local RARE = { ["Enchant Weapon - Spell Power"] = true, ["Enchant Weapon - Healing Power"] = true }
-local CASTER = Phrases([[sp, spell, spells, spellpower, spelldamage, spelldmg, heal, healing, healpower, healingpower]])
+local CASTER = Phrases([[sp, spell, spells, spellpower, spellpwr, spellpow, spelldamage, spelldam, spelldmg, heal, healing, healpower, healingpower]])
 -- A correction of yours (EnchantFix.lua) that says "that isn't spell power"
 -- only counts here when their words name another slot ("sp to bracer").
 local OTHER_SLOT = Phrases([[bracer, bracers, wrist, wrists, neck, necklace, amulet, 2h, 2 h, two hand, two handed, 2 hand, 2 handed, staff,
@@ -179,13 +178,45 @@ local function LacksRare()
     end
     return false
 end
--- "LF 30sp enchant" reads as nothing by itself. Corrected to one you have, it
--- could still be the weapon one for the next person who writes it, so that
--- reading doesn't count. `part`: the words a correction read it from, or nil.
-local function FixedCaster(part)
-    if part == nil then return false end
+-- Does this bit of a message ask for spell or healing power, and does it say
+-- what for?
+local function CasterPart(part)
     local said = " " .. tostring(part):gsub("[^%w]+", " "):gsub("(%d)(%a)", "%1 %2") .. " "
-    return HasAny(said, CASTER) and not HasAny(said, OTHER_SLOT) and not said:find(" 2 h ", 1, true) and LacksRare()
+    if not HasAny(said, CASTER) then return false, false end
+    return true, HasAny(said, OTHER_SLOT) or said:find(" 2 h ", 1, true) ~= nil
+end
+-- "LF 30sp enchant" reads as nothing by itself. Corrected to one you have, it
+-- could still be the weapon one for the next person who writes it.
+local function FixedCaster(fixed)
+    for _, part in pairs(fixed) do
+        local caster, slot = CasterPart(part)
+        if caster and not slot then return LacksRare() end
+    end
+    return false
+end
+-- "LF crusader and 30sp enchant": the spell power has no slot, so it's most
+-- likely the weapon one. Every spell or healing ask in the message has to be
+-- read as an enchant for something else ("enchant bracers, healing power"),
+-- or there's no invite. Lifted once you know both one-hand enchants.
+local function LooseCaster(text, wants)
+    local loose, slotted, have, school = 0, 0, 0, 0
+    local function Count(part)
+        local caster, slot = CasterPart(part)
+        if caster and slot then slotted = slotted + 1 elseif caster then loose = loose + 1 end
+    end
+    local s = text:gsub("[%.!%?]+%s", ","):gsub(" and ", ","):gsub(" also ", ","):gsub(" plus ", ","):gsub("%+%s", ",")
+    for part in s:gmatch("[^,;&|]+") do
+        -- "bracer sp/healing" is one ask, "crusader/30sp" is two.
+        local together = true
+        for bit in part:gmatch("[^/]+") do if not CasterPart(bit) then together = false end end
+        if together then Count(part) else for bit in part:gmatch("[^/]+") do Count(bit) end end
+    end
+    if loose + slotted == 0 then return false end
+    for _, w in ipairs(wants) do
+        if not RARE[w] and (w:find("Spell ?[Pp]ower") or w:find("Healing", 1, true)) then have = have + 1
+        elseif w:find(" Power", 1, true) then school = school + 1 end   -- "shadow spell power gloves"
+    end
+    return (slotted > have + school or (loose > 0 and (slotted > 0 or loose > have))) and LacksRare()
 end
 
 -- Is this someone who wants an enchant from you? `raw` is the chat line as
@@ -217,21 +248,19 @@ function ns.BuyerAsk(raw)
 
     local wants, dropped, fixed = {}, {}, {}
     if ns.EnchantsIn then wants, dropped, fixed = ns.EnchantsIn(text) end
-    local unread, known, rare = false, false, StillRare(dropped)
+    local unread, known, rare = false, false, StillRare(dropped) or FixedCaster(fixed) or LooseCaster(text, wants)
     for _, w in ipairs(wants) do
         local k = ns.EnchantKnown and ns.EnchantKnown(w)
         -- "Need 100g for riding" isn't about the gloves.
         local riding = w:find("Riding", 1, true) and not HasAny(words, RIDING) and not text:find("[enchant", 1, true)
         if k == false and RARE[w] then rare = true end
-        if FixedCaster(fixed[w]) then rare = true
-        elseif k == nil then unread = true
-        elseif k and not riding then known = true end
+        if k == nil then unread = true elseif k and not riding then known = true end
     end
+    if rare then return false, "wants an enchant you don't have" end
     if known then
         if MaybeGear(text, words) then return false, "could be after an item, not an enchant" end
         return true
     end
-    if rare then return false, "wants an enchant you don't have" end
     if unread then return false, "open your Enchanting window once, so I know what you can do" end
     if #wants > 0 then return false, "wants an enchant you don't have" end
     if not PlainAsk(words) then return false, "isn't clearly asking for an enchant" end
