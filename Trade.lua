@@ -114,6 +114,7 @@ local function S()
     end
     if t.lunchMinutes == nil then t.lunchMinutes = 30 end
     if t.sound == nil then t.sound = true end
+    if t.whisperSound == nil then t.whisperSound = t.sound end   -- one switch until Dec 2026 (Notify.lua plays it)
     if t.expire == nil then t.expire = 15 end
     return t
 end
@@ -228,7 +229,7 @@ end
 local function Alert()
     if not S().sound or GetTime() - lastSound < SOUND_GAP then return end
     lastSound = GetTime()
-    pcall(PlaySound, SOUNDKIT and SOUNDKIT.TELL_MESSAGE or 3081)
+    ns.PlaySound(SOUNDKIT and SOUNDKIT.TELL_MESSAGE or 3081)
 end
 
 local function Changed()
@@ -974,7 +975,6 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     MergeWants(req, TagsIn(text))
     AddLine(req, text, false)
     if AsksInvite(text) then AutoInvite(name, sender, req) end
-    Alert()
     Changed()
 end)
 
@@ -1774,7 +1774,7 @@ local function OnPartyChat(event, text, sender, ...)
         local s = S()
         if Working() and s.partySound ~= false and GetTime() - lastPartySound >= SOUND_GAP then
             lastPartySound = GetTime()
-            pcall(PlaySound, SOUNDKIT and SOUNDKIT.MAP_PING or 3175)
+            ns.PlaySound(SOUNDKIT and SOUNDKIT.MAP_PING or 3175)
         end
     end
 end

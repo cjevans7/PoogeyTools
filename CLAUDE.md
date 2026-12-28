@@ -206,7 +206,7 @@ it describes changes.
 | `Gold.lua`, `Reputation.lua`, `Cooldowns.lua` | per-character tracking |
 | `CooldownCraft.lua` | a click on a Cooldowns ready line crafts it (your click only, one at a time); secure cover button for the Salt Shaker |
 | `UI.lua` | main window and tabs |
-| `Notify.lua` | cooldown alerts |
+| `Notify.lua` | cooldown alerts, and every sound: `ns.PlaySound`, the invite and whisper sounds, Keep WoW quiet (game sound settings off, ours on the Master channel; set only from its tick box and again at login while on) |
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode behind Conversations: Board posts, requests, canned whispers, right-click menu (no window of its own) |
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |

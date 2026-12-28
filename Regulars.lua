@@ -239,7 +239,7 @@ local function Milestone(name, old, new)
     end
     if hit then
         ns.Print("|cffffd100" .. STAR .. " " .. name .. " just hit visit " .. Ordinal(hit) .. "!|r " .. CHEERS[hit])
-        pcall(PlaySound, SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 888)
+        ns.PlaySound(SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 888)
     end
 end
 

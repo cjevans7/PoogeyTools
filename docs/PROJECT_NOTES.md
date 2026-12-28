@@ -49,6 +49,8 @@ Main areas (one line each):
   Names show first and last (Dec 28, picked for him; `ns.PlayerFullName`, for show only: keys stay as they
   were). Message buttons work as on the Raid tab: Shift-click edits first, right-click opens Settings.
   With Party picked, the five under the chat post to party or raid chat instead (Dec 28, he asked; click only).
+- **Sounds** (`Notify.lua`, Dec 28): he plays with WoW muted and asked to hear invites, and maybe
+  whispers (he wasn't sure, so each has a switch). Keep WoW quiet replaces the Windows mute.
 - **Sales tab**: hours worked, gold per hour/day per service, and Enchants
   (sold, asked for and the change, in one table with a week-by-week chart;
   the separate Demand view went into it on Dec 25).

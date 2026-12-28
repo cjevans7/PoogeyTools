@@ -2,8 +2,134 @@
 -- A chat summary of ready cooldowns at login, and an on-screen alert (with
 -- optional sound) when a cooldown on any alt becomes ready while you play,
 -- and a small "Cooldowns ready" box that stays up until you close it.
+-- Also the addon's sounds: the invite and whisper ones, and "Keep WoW
+-- quiet", which silences the game but not addons.
 
 local _, ns = ...
+local api = ns.API
+
+---------------------------------------------------------------------------
+-- Sounds
+-- An addon can only play sound through the game: nothing gets past WoW being
+-- muted in Windows, or the game's own "Enable Sound" being off. So for
+-- someone who plays with the sound off, Keep WoW quiet turns off each kind
+-- of game sound instead, and ours go out on the Master channel, which none
+-- of those switches touch.
+---------------------------------------------------------------------------
+local INVITE_SOUND = SOUNDKIT and SOUNDKIT.IG_PLAYER_INVITE or 880
+local WHISPER_SOUND = SOUNDKIT and SOUNDKIT.TELL_MESSAGE or 3081
+local INVITE_GAP, WHISPER_GAP = 1, 4   -- seconds between two of the same
+local KINDS = { "Sound_EnableSFX", "Sound_EnableMusic", "Sound_EnableAmbience", "Sound_EnableDialog" }
+local QUIET = {   -- what Keep WoW quiet sets; the old values are in settings.quietOld
+    Sound_EnableAllSound = "1", Sound_EnableSoundWhenGameIsInBG = "1",
+    Sound_EnableSFX = "0", Sound_EnableMusic = "0", Sound_EnableAmbience = "0", Sound_EnableDialog = "0",
+}
+local lastInvite, lastWhisper = 0, 0
+
+function ns.QuietGame()
+    return ns.db ~= nil and ns.db.settings.quietGame == true
+end
+
+-- Every sound of the addon goes through here. Returns true if it played.
+function ns.PlaySound(kit)
+    local ok, will
+    if ns.QuietGame() then
+        ok, will = pcall(PlaySound, kit, "Master")
+    else
+        ok, will = pcall(PlaySound, kit)
+    end
+    return ok and will ~= false
+end
+
+local function ApplyQuiet()
+    for name, value in pairs(QUIET) do
+        if api.GetCVar(name) ~= value then api.SetCVar(name, value) end
+    end
+end
+
+-- Only from the tick box in Settings.
+function ns.SetQuietGame(on)
+    local s = ns.db.settings
+    if on then
+        -- Remember how it was, unless it's silent already: the other account
+        -- shares the game's settings, so that would be our own doing.
+        local old, silent = {}, true
+        for name in pairs(QUIET) do old[name] = api.GetCVar(name) end
+        for _, name in ipairs(KINDS) do
+            if old[name] ~= "0" then silent = false end
+        end
+        if not silent then s.quietOld = old end
+        s.quietGame = true
+        ApplyQuiet()
+        ns.Print("WoW is quiet now and Poogey Tools still plays its sounds. If WoW is muted in the Windows volume mixer, unmute it there. Do the same on your other account.")
+        return
+    end
+    s.quietGame = nil
+    local old = type(s.quietOld) == "table" and s.quietOld or nil
+    s.quietOld = nil
+    if old then
+        for name in pairs(QUIET) do
+            if old[name] == "0" or old[name] == "1" then api.SetCVar(name, old[name]) end
+        end
+        ns.Print("your old WoW sound settings are back. Untick it on your other account too.")
+    else
+        -- Nothing remembered: at least don't leave the game silent.
+        api.SetCVar("Sound_EnableSFX", "1")
+        api.SetCVar("Sound_EnableDialog", "1")
+        ns.Print("WoW's sound effects and voices are back on. Music and ambience are in the game's Sound options.")
+    end
+end
+
+-- Again at login: with two accounts open, the last one closed saves the sound
+-- settings for both.
+ns.On("PLAYER_LOGIN", function()
+    if ns.QuietGame() then ApplyQuiet() end
+end)
+
+-- Any invite you send, clicked or by the Inviter. A post-hook: the invite
+-- itself is untouched. Invite all makes one sound.
+local function OnInviteSent()
+    if not ns.db or ns.db.settings.inviteSound == false or GetTime() - lastInvite < INVITE_GAP then return end
+    lastInvite = GetTime()
+    ns.PlaySound(INVITE_SOUND)
+end
+if hooksecurefunc then
+    if InviteUnit then pcall(hooksecurefunc, "InviteUnit", ns.Safe(OnInviteSent)) end
+    if C_PartyInfo and C_PartyInfo.InviteUnit then
+        pcall(hooksecurefunc, C_PartyInfo, "InviteUnit", ns.Safe(OnInviteSent))
+    end
+end
+
+-- Doesn't look at who or what: both can be secret. Off the clock the game's
+-- own whisper sound does it, unless that's been silenced.
+local function OnWhisper()
+    if not ns.db or not ns.TradeSettings().whisperSound then return end
+    if not (ns.QuietGame() or (ns.TradeWorking and ns.TradeWorking())) then return end
+    if GetTime() - lastWhisper < WHISPER_GAP then return end
+    lastWhisper = GetTime()
+    ns.PlaySound(WHISPER_SOUND)
+end
+ns.On("CHAT_MSG_WHISPER", OnWhisper)
+ns.On("CHAT_MSG_BN_WHISPER", OnWhisper)
+
+-- The Test the sounds button in Settings.
+function ns.TestSounds()
+    if api.GetCVar("Sound_EnableAllSound") == "0" then
+        ns.Print("the game's sound is off, so no addon can be heard. Tick Keep WoW quiet in Settings > Alerts and sounds, or press Ctrl+S.")
+        return
+    end
+    if tonumber(api.GetCVar("Sound_MasterVolume") or "") == 0 then
+        ns.Print("the game's Master Volume is at zero, so no addon can be heard. Turn it up in the game's Sound options.")
+        return
+    end
+    if not ns.QuietGame() and api.GetCVar("Sound_EnableSFX") == "0" then
+        ns.Print("the game's sound effects are off, and Poogey Tools goes with them. Tick Keep WoW quiet in Settings > Alerts and sounds to hear it anyway.")
+        return
+    end
+    ns.PlaySound(INVITE_SOUND)
+    C_Timer.After(1.5, ns.Safe(function() ns.PlaySound(WHISPER_SOUND) end))
+    ns.Print("playing the invite sound, then the whisper sound. Heard nothing? Right-click the speaker icon in Windows, open the volume mixer and unmute World of Warcraft.")
+end
 
 local CHECK_INTERVAL = 30   -- seconds between ready checks
 local alerted = {}          -- cooldowns already announced this session
@@ -75,7 +201,7 @@ local function Alert(r)
     end
     ns.Print(msg .. ".")
     if Enabled("alertSound") then
-        PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959)
+        ns.PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959)
     end
 end
 

@@ -532,9 +532,19 @@ local function Build(parent)
 
     ------------------------------------------------------------------ alerts
     Page("alerts", "Alerts and sounds", "Sounds, cooldown alerts and chat notices.")
-    Check("Sound for new Board posts and whispers while working",
+    Check("Keep WoW quiet: only play addon sounds",
+        function() return ns.QuietGame ~= nil and ns.QuietGame() end, function(v) if ns.SetQuietGame then ns.SetQuietGame(v) end end,
+        "For playing with the sound off. Turns off the game's own music, effects (combat, spells, whispers), ambience and voices, so you still hear Poogey Tools, also while WoW is in the background. "
+            .. "Other addons' alerts, such as boss warnings, may still play. WoW must not be muted in the Windows volume mixer. "
+            .. "Tick or untick it on both accounts. It's set again each time you log in; untick it to get your old sound settings back. Still silent with this off? Tick and untick it once.")
+    GCheck("Sound when an invite goes out", "inviteSound",
+        "Plays when you or the Inviter invite someone. Inviting several at once makes one sound.")
+    Check("Sound when someone whispers me",
+        function() return S().whisperSound end, function(v) S().whisperSound = v end,
+        "Plays for every whisper while you're clocked in. With Keep WoW quiet on it plays off the clock too, as the game's own whisper sound is off then.")
+    Check("Sound for new Board posts and group requests while working",
         function() return S().sound end, function(v) S().sound = v end,
-        "A short sound when someone new posts on the Board or whispers you.")
+        "A short sound when someone new posts on the Board, invites you, or asks to join your group.")
     do
         local get, set = TradeOn("partySound")
         Check("Sound for party chat from others while working", get, set,
@@ -551,6 +561,9 @@ local function Build(parent)
     GCheck("Tell me when a newer Poogey Tools is out", "updateNotice", "One chat line and a gold Update! note in this window when your other account or another player runs a newer version.")
 
     y = y - 6
+    Action("Test the sounds", "Plays the invite sound, then the whisper sound.",
+        "Plays both, even if they're switched off above, and says in chat what to check if you hear nothing.",
+        function() if ns.TestSounds then ns.TestSounds() end end)
     Action("Show the box now", "Brings the Cooldowns ready box back after you closed it.",
         "Opens the Cooldowns ready box again, if a cooldown is ready.", "cdbox")
     Action("Show hidden cooldowns", "Undoes every right-click \"stop showing\" in that box.",

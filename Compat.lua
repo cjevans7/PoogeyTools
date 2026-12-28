@@ -924,6 +924,22 @@ function api.Region()
     return ({ us = "us", eu = "eu", kr = "kr", tw = "tw" })[portal]
 end
 
+-- A game setting (console variable) as text; nil when it can't be read.
+function api.GetCVar(name)
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    if not get then return nil end
+    local ok, v = pcall(get, name)
+    if not ok or api.IsSecret(v) or type(v) ~= "string" then return nil end
+    return v
+end
+
+-- Sets one. True if the call went through.
+function api.SetCVar(name, value)
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if not set then return false end
+    return (pcall(set, name, value))
+end
+
 -- "normal", "pvp", "roleplay" or "roleplay-pvp" (Warcraft Logs' names for
 -- them); nil when the game rules can't be read, or on any other ruleset.
 function api.Ruleset()

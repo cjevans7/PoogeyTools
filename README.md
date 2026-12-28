@@ -138,6 +138,12 @@ history), **Board**, **Automatic** (invites, popups, floating windows,
 tooltips), **Alerts and sounds**, **Raid crew**, **Characters** and
 **Accounts & tools**.
 
+**Playing with the sound off?** An addon can't be heard while WoW is muted in
+Windows. Tick **Keep WoW quiet** in Alerts and sounds on both accounts, then
+unmute WoW in the Windows volume mixer. The game stays silent, but you hear
+invites, whispers and the other Poogey Tools sounds. To undo it, untick it on
+both accounts. Do that before removing the addon, or turn Sound Effects back on in the game's Sound options.
+
 ## Two WoW accounts
 
 WoW saves addon data per account, so each account only sees its own
