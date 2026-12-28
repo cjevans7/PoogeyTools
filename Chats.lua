@@ -67,6 +67,8 @@ local function ShortName(name)
     return (name:gsub("%-.*$", ""))
 end
 local function Short(name) return name:match("^[^%-]+") or name end
+-- First and last name for show, cut at the edge where it doesn't fit.
+local function FullName(name) return ns.PlayerFullName(name, Short(name)) end
 
 local function ClassOf(guid)
     if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return nil end
@@ -481,9 +483,9 @@ local function Unanswered(name)
     local c = Convo(name)
     local last = c and c.msgs[#c.msgs]
     if ns.TradeIsDone and ns.TradeIsDone(name) then return false end
-    if type(last) == "table" then return not last[3] end
-    local key = ns.TradeStageOf and ns.TradeStageOf(name)
-    return key == "new"
+    -- Everyone labelled Waiting, also when they invited you after your last line.
+    if ns.TradeStageOf and ns.TradeStageOf(name) == "new" then return true end
+    return type(last) == "table" and not last[3]
 end
 
 -- { key, name, t, unread } for the list, newest first; the Party entry on top.
@@ -759,9 +761,9 @@ local function DrawHeader()
     if ns.TradeStageOf then key, label, r, g, b = ns.TradeStageOf(selected) end
     local stage = key and string.format("  |cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255),
         math.floor(b * 255), label) or ""
-    if not key and Unanswered(selected) then stage = "  |cffffd100Waiting|r" end
+    if not key and Unanswered(selected) then stage = "  |cff40ff40Waiting|r" end
     if archived then stage = "  |cff888888archived " .. date("%d %b", archived) .. "|r" end
-    win.title:SetText(ns.ClassColored(selected, c and c.class) .. stage)
+    win.title:SetText(ns.ClassColored(ns.PlayerFullName(selected), c and c.class) .. stage)
     local wants = ns.TradeBuyer and (ns.TradeBuyer(selected)) or {}
     local names = {}
     for _, w in ipairs(wants) do names[#names + 1] = ns.EnchantLabel and ns.EnchantLabel(w) or w end
@@ -778,10 +780,10 @@ local function DrawHeader()
     win.to:SetText("To " .. Short(selected) .. ":")
 end
 
--- " 2 NEW" in bright red after a name, or nothing.
+-- "2 NEW" in bright red beside a name, or nothing.
 local function NewTag(n)
     n = tonumber(n) or 0
-    return n > 0 and ("  |cffff3b30" .. n .. " NEW|r") or ""
+    return n > 0 and ("|cffff3b30" .. n .. " NEW|r") or ""
 end
 
 local function DrawList()
@@ -809,11 +811,12 @@ local function DrawList()
         if not p then
             row:Hide()
         else
+            row.tag:SetText(NewTag(p.unread))
             local r, g, b, label = 0.6, 0.6, 0.6, nil
             local preview
             if p.party then
                 r, g, b = 0.67, 0.67, 1
-                row.name:SetText("|cffaaaaffParty|r" .. NewTag(p.unread))
+                row.name:SetText("|cffaaaaffParty|r")
                 local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
                 local e = plog[#plog]
                 preview = type(e) == "table" and ((e.own and "You" or Short(e.name)) .. ": " .. tostring(e.text)) or "Party and raid chat"
@@ -827,8 +830,7 @@ local function DrawList()
                         label, r, g, b = "Invited", 0.4, 0.75, 1
                     end
                 end
-                row.name:SetText(ns.ClassColored(Short(p.name), p.class)
-                    .. NewTag(p.unread))
+                row.name:SetText(ns.ClassColored(FullName(p.name), p.class))
                 local ca = Convo(p.name)
                 if ca and tonumber(ca.arch) then   -- in the Archive: when it was put there
                     label, r, g, b = "archived " .. date("%d %b", tonumber(ca.arch)), 0.55, 0.55, 0.55
@@ -947,7 +949,7 @@ local function DrawBoard()
         if p then
             local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
             if p.invited and not p.party then text = "|cff40ff40invited|r " .. text end
-            row.name:SetText(ns.ClassColored(Short(p.name), p.class))
+            row.name:SetText(ns.ClassColored(FullName(p.name), p.class))
             row.text:SetText("|cffcccccc" .. text .. "|r")
             row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
             for _, b in ipairs(row.acts) do
@@ -1012,7 +1014,7 @@ local function DrawGroup()
             else
                 row.icon:Hide()
             end
-            local label = m.online and ns.ClassColored(Short(m.name), m.class) or ("|cff777777" .. Short(m.name) .. "|r")
+            local label = m.online and ns.ClassColored(FullName(m.name), m.class) or ("|cff777777" .. FullName(m.name) .. "|r")
             if m.level then label = label .. " |cff888888" .. m.level .. "|r" end
             row.name:SetText(label)
             local key, stage, r, g, b
@@ -1504,7 +1506,7 @@ DrawHistory = function()
     if trades > 0 then bits[#bits + 1] = Count(trades, "trade") end
     if enchants > 0 then bits[#bits + 1] = Count(enchants, "enchant") end
     if recipes > 0 then bits[#bits + 1] = Count(recipes, "recipe") .. " sent" end
-    h.head:SetText(Short(selected))
+    h.head:SetText(FullName(selected))
     h.gold:SetText(paid > 1 and (GREY .. "in all|r  " .. Money(got, gave)) or "")   -- with one, its card says it
     h.total:SetText("|cff888888" .. (#bits > 0 and table.concat(bits, " · ") or "No trades yet.") .. "|r")
     local sig = table.concat(parts, "\001") .. "\001" .. math.floor(h.list:GetHeight() or 0) .. "x" .. math.floor(h.list:GetWidth() or 0)
@@ -1660,6 +1662,37 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
+-- A message button clicked to edit (Shift: its message goes in the reply
+-- box, nothing is sent) or to reword (right: Settings). True when the click
+-- was one of those, so the caller sends nothing. Trade has no message.
+local function EditClick(key, name, button)
+    if key == "inv" then return button == "RightButton" end
+    if button == "RightButton" then
+        GameTooltip:Hide()
+        if ns.ShowTradeSettings then ns.ShowTradeSettings("messages") end
+        return true
+    end
+    if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    local text = ns.TradeActionText and ns.TradeActionText(key, name)
+    if not text then
+        ns.Print("that button has no message to edit yet. Right-click it to write one.")
+    elseif #text > 255 then
+        ns.Print("that message is too long for the reply box. Right-click the button to shorten it.")
+    else
+        if name ~= selected then Select(name) end
+        win.edit:SetText(text)
+        win.edit:SetFocus()
+        win.thanksFor = key == "thanks" and name or nil   -- Send: that was their thank-you
+    end
+    return true
+end
+-- The tooltip for one: what it sends, then those two clicks.
+local function MessageTip(key, tip)
+    if key == "inv" or type(tip) ~= "string" then return tip end
+    return (tip:gsub("\n%(Change it in Settings%.%)$", "")) .. "\n\nShift-click: put the message in the reply box to edit first, replacing what's there"
+        .. (key == "thanks" and " (sending it counts as their thank-you, but doesn't finish them)" or "") .. ". Right-click: change the wording for good."
+end
+
 local function Tip(frame, title, text)
     frame:SetScript("OnEnter", function(self)
         local t = type(text) == "function" and text(self) or text
@@ -1819,13 +1852,15 @@ local function Send()
         ns.Print("couldn't send that: " .. tostring(err))
         return
     end
+    if win.thanksFor and win.thanksFor == selected and ns.TradeThanked then ns.TradeThanked(selected) end
     win.edit:SetText("")
     win.edit:ClearFocus()   -- your keys go back to the game
 end
 
-local function RunButton(b)
+local function RunButton(b, button)
     if not selected or selected == PARTY then return end
     local key = ButtonAction(b)
+    if EditClick(key, selected, button) then return end
     local guard = key .. ":" .. selected
     local now = GetTime()
     if lastClick[guard] and now - lastClick[guard] < CLICK_GAP then return end
@@ -2263,7 +2298,8 @@ local function BuildGroup(box)
             local m = self.entry
             if not m then return end
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine(ns.ClassColored(m.name, m.class))
+            GameTooltip:AddLine(ns.ClassColored(ns.PlayerFullName(m.name), m.class))
+            if m.level then GameTooltip:AddLine("Level " .. m.level, 0.7, 0.7, 0.7) end
             if not m.online then GameTooltip:AddLine("Offline", 0.6, 0.6, 0.6) end
             GameTooltip:AddLine("Click: open your conversation with them.", 0.5, 0.8, 1, true)
             GameTooltip:AddLine("Right-click: the menu (Trade, Send recipes, Thanks...).", 0.5, 0.8, 1, true)
@@ -2486,7 +2522,7 @@ local function Build()
     win.filters = {}
     local defs = {
         { "all", "All", 40, "Everyone you've whispered with lately, plus open Requests. After " .. KEEP_DAYS .. " quiet days they move to the Archive." },
-        { "unanswered", "Waiting", 60, "Only people whose last line is theirs: they're waiting on you." },
+        { "unanswered", "Waiting", 60, "Everyone waiting for your answer: the last line is theirs, or they invited you or asked to join." },
         { "board", "Board", 52, "Buyers posting in chat (trade, say, yell) with your watch words, newest first, while "
             .. "you're clocked in. Green means new posts. Click one to see the post and talk to them." },
         { "party", "Party", 48, "Your party chat and the people in your group." },
@@ -2594,10 +2630,11 @@ local function Build()
         row.acts = {}
         for _, a in ipairs({ { "ask", "Ask", 50 }, { "gotyou", "Got you", 56 } }) do
             local key0 = a[1]
-            local b = Btn(row, a[2], a[3], 22, function()
+            local b = Btn(row, a[2], a[3], 22, function(_, button)
                 local p = row.post
                 if not p then return end
                 local key = (key0 == "ask" and p.party) and "inv" or key0
+                if EditClick(key, p.name, button) then return end
                 local now = GetTime()
                 if now - (lastClick[key .. p.name] or 0) < CLICK_GAP then return end   -- a double-click sends once
                 lastClick[key .. p.name] = now
@@ -2617,13 +2654,14 @@ local function Build()
                 end
             end)
             b.key = key0
+            if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
             if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
             Tip(b, nil, function()
                 local p = row.post
                 if not p or not ns.TradeAction then return nil end
                 local key = (key0 == "ask" and p.party) and "inv" or key0
                 local ok, _, tip = ns.TradeAction(key, p.name)
-                if ok then return tip end
+                if ok then return MessageTip(key, tip) end
                 if key == "ask" then return "No Ask message set. Write one on the Settings tab to use this." end
                 return "Not right now (their request may be done, or no message is set in Settings)."
             end)
@@ -2657,7 +2695,7 @@ local function Build()
             local p = self.post
             if not p then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+            GameTooltip:AddLine(ns.ClassColored(ns.PlayerFullName(p.name), p.class))
             GameTooltip:AddLine(tostring(p.party and "Joined your group" or (p.channel or "Board"))
                 .. (p.time > 0 and (", " .. Age(p.time) .. " ago") or ""), 0.7, 0.7, 0.7)
             if not p.party and p.text then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
@@ -2723,13 +2761,15 @@ local function Build()
         row.age = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.age:SetPoint("TOPRIGHT", -4, -4)
         row.age:SetJustifyH("RIGHT")
-        row.name:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
+        row.tag = row:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)   -- "2 NEW": never cut by a long name
+        row.tag:SetPoint("RIGHT", row.age, "LEFT", -4, 0)
+        row.name:SetPoint("RIGHT", row.tag, "LEFT", -4, 0)
         row.preview = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.preview:SetPoint("BOTTOMLEFT", 8, 3)
         row.preview:SetPoint("BOTTOMRIGHT", -4, 3)
         row.preview:SetJustifyH("LEFT")
         row.preview:SetTextColor(0.75, 0.75, 0.75)
-        for _, fs in ipairs({ row.name, row.age, row.preview }) do
+        for _, fs in ipairs({ row.name, row.tag, row.age, row.preview }) do
             if fs.SetWordWrap then fs:SetWordWrap(false) end
             ns.Skin.Font(fs)
         end
@@ -2761,7 +2801,7 @@ local function Build()
                 GameTooltip:AddLine("Your party and raid chat (since your last /reload or Clear). Click to read it and "
                     .. "type to your party.", 1, 1, 1, true)
             else
-                GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
+                GameTooltip:AddLine(ns.ClassColored(ns.PlayerFullName(p.name), p.class))
                 local key, label, r, g, b, tip
                 if ns.TradeStageOf then key, label, r, g, b, tip = ns.TradeStageOf(p.name) end
                 if key then GameTooltip:AddLine(label .. ": " .. (tip or ""), r, g, b, true) end
@@ -2825,9 +2865,9 @@ local function Build()
     win.buttons = {}
     local prevStep, prevSay
     for _, def in ipairs(BUTTONS) do
-        local b = Btn(right, def.text, def.w or 110, def.step and 32 or 24, function(self) RunButton(self) end)
+        local b = Btn(right, def.text, def.w or 110, def.step and 32 or 24, function(self, button) RunButton(self, button) end)
         b.def = def
-        b:SetScript("PreClick", function(self, button) self.lastButton = button end)
+        if def.key ~= "inv" and b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         if def.step then
             if prevStep then b:SetPoint("LEFT", prevStep, "RIGHT", STEP_GAP, 0)
             else b:SetPoint("TOPLEFT", win.sub, "BOTTOMLEFT", 0, -6) end
@@ -2859,7 +2899,7 @@ local function Build()
                 return "Open a trade with " .. selected .. ". Stand near them: your click targets them first. "
                     .. "(If only their first name is known, target them yourself.) Ctrl-click their name to invite."
             end
-            if ok then return tip end
+            if ok then return MessageTip(key, tip) end
             local why = {
                 inv = "They're offline.",
                 gotyou = "Their request is done.",
@@ -2902,6 +2942,7 @@ local function Build()
     Tip(e, "Reply", "Type and press Enter to send it to who's selected. Shift-click an item or recipe to link it. "
         .. "Escape gives your keys back to the game; Escape again closes the window. /commands work too (/pt ty, /p hi, /w Name hi, /invite, /dance...), except casting, targeting and using items.")
     ns.Skin.Edit(e)
+    e:HookScript("OnTextChanged", function(self) if self:GetText() == "" then win.thanksFor = nil end end)
 
     -- The conversation.
     local bg = right:CreateTexture(nil, "BACKGROUND")

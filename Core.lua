@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612282108
+ns.BUILD = 202612282109
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -131,6 +131,15 @@ function ns.CharFullName(c, key)
         return name .. " " .. c.realm
     end
     return name
+end
+
+-- Another player's name for show: "Bob Stone" when the last name is known,
+-- else what we have. Where the second part is a real realm: `plain`, or the
+-- name as it is. Never a key: whispers, links and saved data keep theirs.
+function ns.PlayerFullName(name, plain)
+    if type(name) ~= "string" or ns.API.IsSecret(name) then return name end
+    if not ns.RealmIsSurname() then return plain or name end
+    return (ns.API.WhisperName(name):gsub("%-", " ", 1))
 end
 
 ---------------------------------------------------------------------------

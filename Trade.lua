@@ -925,9 +925,19 @@ function ns.TradeJustDone(name)
 end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
-    if not Working() or AnySecret(text, sender, (select(10, ...))) then return end
+    if AnySecret(text, sender, (select(10, ...))) then return end
     local name = ShortName(sender)
     if not name then return end
+    if not Working() then
+        -- Off the clock nothing is added, but an open request you had
+        -- answered is waiting on you again.
+        local open = FindRequest(name, ClassFromGUID((select(10, ...))))
+        if open and open.status == "replied" and not (ns.GroupContact and ns.GroupContact(sender)) then
+            open.status = "new"
+            Changed()
+        end
+        return
+    end
     -- Someone you whispered from the Group tab: their reply is about the
     -- group, not an enchant (Group.lua handles it, invite included).
     if ns.GroupContact and ns.GroupContact(sender) then return end
@@ -1085,7 +1095,10 @@ ns.On("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
         boardShiftAt = GetTime()
     end
     if not Working() then
-        if post then Changed() end
+        local open = FindRequest(name)   -- answered off the clock: not waiting any more
+        local answered = open and open.status == "new"
+        if answered then open.status = "replied" end
+        if post or answered then Changed() end
         return
     end
     local reqs = Requests()
@@ -1677,7 +1690,7 @@ end
 -- Sorted by rank: what needs you first.
 local STAGES = {
     intrade = { "In trade", 0.3, 0.8, 1, 1, "The trade window is open with them right now." },
-    new = { "New", 0.25, 1, 0.25, 2, "They whispered and you haven't answered yet." },
+    new = { "Waiting", 0.25, 1, 0.25, 2, "They're waiting for your answer." },   -- the red "N NEW" is unread lines
     mats = { "Mats in", 1, 0.55, 0.1, 3, "They traded you mats, but their enchant isn't on yet. "
         .. "Trade again and put it on." },
     gold = { "Paid", 1, 0.82, 0, 4, "They sent gold, but no enchant has gone on yet." },
@@ -1909,6 +1922,7 @@ function OpenRecipePicker(name, from)
 end
 end -- do (Recipe sender hooks)
 
+-- `text` (the message buttons): what a click sends, for editing first.
 local ACTIONS = {
     -- Trade, in your group or not. (The key is from when this button was
     -- Invite for people outside the group.)
@@ -1938,6 +1952,7 @@ local ACTIONS = {
             return kind ~= "party" and strtrim(S().ask or "") ~= "" and (kind == "board" or e.status ~= "done")
         end,
         run = function(e) Ask(e.name) end,
+        text = function() return S().ask end,
         tip = function(e) return "Whisper " .. e.name .. " right now:\n\"" .. strtrim(S().ask or "") .. "\"" end,
     },
     -- Mats + tip: your price message (Setup), for anyone asking what an enchant costs.
@@ -1954,6 +1969,7 @@ local ACTIONS = {
             ns.TradePriceSoon(e.name, true)
             Whisper(msg, e.name)
         end,
+        text = function() return S().price end,
         tip = function(e)
             return "Whisper " .. e.name .. " your price right now:\n\"" .. strtrim(S().price or "") .. "\"\n(Change it in Settings.)"
         end,
@@ -1965,6 +1981,7 @@ local ACTIONS = {
             return (kind == "board" or (kind == "requests" and e.status ~= "done")) and WantsCrusader(e)
         end,
         run = function(e) SendCrusader(e.name) end,
+        text = function() return S().crusader end,
         tip = function(e)
             return "Whisper " .. e.name .. " your Crusader price right now:\n\""
                 .. strtrim(S().crusader or "") .. "\"\n(Change it in Settings.)"
@@ -1977,6 +1994,7 @@ local ACTIONS = {
             return kind == "board" or e.status ~= "done"
         end,
         run = function(e) GotYou(e.name) end,
+        text = function() return S().reply end,
         tip = function(e)
             local reply = strtrim(S().reply or "")
             if reply == "" then
@@ -2107,6 +2125,7 @@ ACTIONS.cruAny = {
         return not ACTIONS.cru.ok(e, kind)
     end,
     run = function(e) SendCrusader(e.name) end,
+    text = ACTIONS.cru.text,
     tip = ACTIONS.cru.tip,
 }
 
@@ -2126,6 +2145,7 @@ ACTIONS.tip = {
         lastAsk["tip:" .. e.name] = now
         Whisper(msg, e.name)
     end,
+    text = function() return S().tipAsk end,
     tip = function(e)
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it in Settings.)"
     end,
@@ -2161,8 +2181,7 @@ do
         return ns.CharFullName(ns.CurrentChar()) or "I"
     end
     local function TheirName(name)
-        if not ns.RealmIsSurname() then return Short(name) end
-        return (tostring(ns.API.WhisperName(name)):gsub("%-", " ", 1))
+        return ns.PlayerFullName(name, Short(name))
     end
 
     -- An item as chat takes it: its link untouched, or its plain name.
@@ -2268,6 +2287,11 @@ do
             local list, items = Enchants(e.name)
             Post(e.name, list, items)
         end,
+        -- It goes to your group, not to them: a /command for the reply box.
+        text = function(e)
+            local msg = Preview(e.name)
+            return msg and ((ns.API.InRaid() and "/ra " or "/p ") .. msg)
+        end,
         tip = function(e)
             local msg = Preview(e.name)
             local last = shoutAt[e.name]
@@ -2312,6 +2336,7 @@ ACTIONS.thanks = {
         Requests()[e.name] = nil
         Closed.Note(e.name)
     end,
+    text = Thanks,
     tip = function(e)
         local thanks = Thanks()
         local what = (thanks ~= "" and not e.thanked) and ("Whisper " .. e.name .. " your thank-you right now:\n\""
@@ -2409,6 +2434,19 @@ do
         local k = kind == "loose" and "board" or kind
         if not a.ok(e, k) then return false end
         return true, a.label(e, k), a.tip(e, k, true)
+    end
+
+    -- The message a click on it would send, to edit first; nil if it has none.
+    function ns.TradeActionText(key, name)
+        if not ns.TradeAction(key, name) or not ACTIONS[key].text then return nil end
+        local text = ACTIONS[key].text((Target(name)))
+        text = type(text) == "string" and strtrim(text) or ""
+        return text ~= "" and text or nil
+    end
+    -- You sent them your (edited) thank-you by hand: Thanks won't send another.
+    function ns.TradeThanked(name)
+        local req = FindRequest(name)
+        if req then req.thanked = true end
     end
 
     -- Runs it (from a click in Chats only). Chats has its own double-click
@@ -2780,7 +2818,9 @@ function ns.TradeClockedOut()
 end
 
 -- Opens the Settings page in the main window, in front of Conversations.
-function ns.ShowTradeSettings()
+-- `page` (optional): the section to show, like "messages".
+function ns.ShowTradeSettings(page)
+    if page and ns.ShowSettingsPage then ns.ShowSettingsPage(page) end
     if ns.ShowTab then ns.ShowTab("settings") end
     local main = _G.PoogeyToolsFrame
     if main and main.Raise and main:IsShown() then main:Raise() end

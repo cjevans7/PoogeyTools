@@ -46,6 +46,8 @@ Main areas (one line each):
   **Inviter** (`AutoInvite.lua`, Dec 28; its on/off button is beside Auto, he asked): invites
   buyers the moment they post. He loses customers to faster inviters, but finds inviting
   the wrong people worse, so unclear posts get none. A plain "LF enchanter" does (he said yes).
+  Names show first and last (Dec 28, picked for him; `ns.PlayerFullName`, for show only: keys stay as they
+  were). Message buttons work as on the Raid tab: Shift-click edits first, right-click opens Settings.
 - **Sales tab**: hours worked, gold per hour/day per service, and Enchants
   (sold, asked for and the change, in one table with a week-by-week chart;
   the separate Demand view went into it on Dec 25).

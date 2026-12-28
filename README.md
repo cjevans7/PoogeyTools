@@ -40,6 +40,7 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
   anyone has met. Choose the list in Settings > Characters.
 - **Cooldowns:** open each crafter's profession window once. You get an alert
   and a **Cooldowns ready** box when one is up: click a line there to make it.
+  Grey lines are on another character: log in there first.
   Below them: which raids each character is saved to.
 - **Bank:** open the bank once on each character, then search every bank and
   bag from anywhere. **Space** shows free slots. **Disenchant** opens the
@@ -78,6 +79,12 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.
+**Waiting** (green) means they want your answer; a red **NEW** counts messages you haven't read.
+
+On any message button (**Got you**, **Ask**, **Mats + tip**, **Thanks**...): a click sends it
+straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
+**Clear**, above your party chat, empties what's shown there (whispers and trades stay).
+
 Change every message in Settings > Your messages, and what runs by itself in Settings > Automatic.
 
 ### Sales

@@ -230,7 +230,7 @@ local function CreateBox()
     box:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Cooldowns ready")
-        GameTooltip:AddLine("Click a line below to make it. Click here: open the Cooldowns view (Characters tab).", 1, 1, 1, true)
+        GameTooltip:AddLine("Click a bright line below to make it; grey ones are on another character. Click here: open the Cooldowns view (Characters tab).", 1, 1, 1, true)
         GameTooltip:AddLine("Drag to move. /poogey cdbox reset puts it back at the top.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -312,6 +312,10 @@ local function FillBox(lines)
         b.line = l
         if l and l.more then
             b.text:SetText("|cffaaaaaa+" .. #l.more .. " more|r")
+            b:Show()
+        elseif l and l.key ~= ns.CharKey() then
+            -- Another character's: a click can't make it from here.
+            b.text:SetText("|cff777777" .. l.name .. "  -  " .. ns.CharFullName(l.c, l.key) .. " (log in)|r")
             b:Show()
         elseif l then
             b.text:SetText(l.name .. "  |cffaaaaaa-|r  " .. CharLabel(l))

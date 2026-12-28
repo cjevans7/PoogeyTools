@@ -495,7 +495,7 @@ local function Build(parent)
                 .. "and never while you're in a raid or a dungeon. Hover a Board post to see what it would do. Sends no whisper. The same switch as Inviter at the top of Conversations.")
         get, set = TradeOn("autoDecline")
         Check("Decline group invites while I work", get, set,
-            "Turns the invite down for you and brings their row up as New so you can Ask what they need. Your own characters still get through. With this off (or on a break) you get the game's normal popup, and the inviter is still put in Conversations.")
+            "Turns the invite down for you and brings their row up as Waiting so you can Ask what they need. Your own characters still get through. With this off (or on a break) you get the game's normal popup, and the inviter is still put in Conversations.")
         get, set = TradeOn("starSelf")
         Check("Remind me to put the star marker on myself when a group forms", get, set,
             "A chat line when you invite someone or a group forms while you work. Addons can't place the star: see /poogey star.")
@@ -667,6 +667,11 @@ end
 ---------------------------------------------------------------------------
 function ns.CreateSettingsPanel(parent)
     return host or Build(parent)
+end
+
+-- Picks a section; the tab itself is opened by the caller.
+function ns.ShowSettingsPage(id)
+    if host then ShowPage(id) else G().settingsPage = id end
 end
 
 -- Runs every second while the tab is showing: cheap, and never touches a
