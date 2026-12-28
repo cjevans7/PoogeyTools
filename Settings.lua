@@ -375,13 +375,14 @@ local function Build(parent)
 
     ---------------------------------------------------------------- messages
     Page("messages", "Your messages", "What each button whispers or posts, what people are told while you're away, and whisper history.")
-    Note("With Party picked in Conversations, the buttons under the chat post to your group. Press Enter to save.")
+    Note("With Party picked in Conversations, the buttons under the chat post to your group (Missing only whispers). Press Enter to save.")
     Row("Got you", "Whispered straight away when you click Got you. Blank: Got you only opens a whisper to them.", "reply")
     Row("Ask", "Sent when you click Ask, to find out what enchant they want. Blank = Ask sends nothing.", "ask")
     Row("Mats + tip", "Your price line, sent by Mats + tip when they ask what it costs. Blank = none.", "price")
     Row("Crusader price", "Sent by Crusader price in Conversations, or /poogey cru. Blank = none.", "crusader")
     Row("Tip", "A friendly tip nudge, sent by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
     Row("Location", "Where to find you, sent by Location in Conversations. Change it when you stand somewhere else. Blank = none.", "whereMsg")
+    Row("Missing", "Whispered by Missing in Conversations when they're short on mats. {enchant} = what they asked for, {mats} = what's missing and how many. Blank = none.", "missMsg")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
     Row("Shout-out", "Posted to party or raid chat after each enchant you do, for anyone, and by Shout. Needs you in a party or raid. "

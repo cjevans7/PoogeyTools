@@ -675,11 +675,12 @@ local BUTTONS = {
     { key = "inv", text = "Trade", step = true, color = "4dccff" },
     { key = "shout", text = "Shout", step = true, color = "ffbd59" },   -- party chat, not a whisper
     { key = "thanks", text = "Thanks", step = true, color = "70ef94" },
-    { key = "ask", w = 44, text = "Ask" },
-    { key = "cru", w = 104, text = "Crusader price", alt = "cruAny" },
-    { key = "price", w = 80, text = "Mats + tip" },
-    { key = "tip", w = 96, text = "Tip reminder" },
-    { key = "where", w = 72, text = "Location" },
+    { key = "ask", w = 38, text = "Ask" },
+    { key = "cru", w = 98, text = "Crusader price", alt = "cruAny" },
+    { key = "price", w = 74, text = "Mats + tip" },
+    { key = "tip", w = 88, text = "Tip reminder" },
+    { key = "where", w = 66, text = "Location" },
+    { key = "missing", w = 62, text = "Missing", color = "ffbd59" },   -- last: hidden with Party picked
 }
 local STEP_GAP = 4
 
@@ -2959,6 +2960,7 @@ local function Build()
                 shout = "Needs you in a party or raid, an enchant you gave them in a trade in the last 3 hours, "
                     .. "and a shout-out line under Settings > Your messages.",
             }
+            if def.key == "missing" and ns.TradeMissingWhy then why.missing = ns.TradeMissingWhy(selected) end
             return "Not right now. " .. (why[def.key] or "")
         end)
         -- Trade with someone outside your group: the click targets them too.

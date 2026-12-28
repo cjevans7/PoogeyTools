@@ -278,6 +278,51 @@ function ns.LedgerFor(name)
     return out
 end
 
+-- For the Missing button (ns.BuyerMissing, TradeMats.lua): what's left of
+-- the mats `name` handed you in trades since `since` (a time()), as
+-- { [item name] = how many }. Second result: false when that isn't certain
+-- (an item that never loaded, or an enchant whose mats weren't noted).
+local handedFor = {}   -- { name, rev, list }: Conversations asks every second
+function ns.LedgerHanded(name, since)
+    if handedFor.name ~= name or handedFor.rev ~= revision then
+        handedFor.name, handedFor.rev, handedFor.list = name, revision, ns.LedgerFor(name)
+    end
+    local left, sure = {}, true
+    local function Each(list, fn)
+        for _, s in ipairs(type(list) == "table" and list or {}) do
+            if type(s) == "string" then
+                local n, rest = s:match("^(%d+)x (.+)$")
+                rest = rest or s
+                local link = rest:match("|H(item:[^|]+)|h")
+                local item
+                if link then item = rest:match("|h%[(.-)%]|h")
+                else item = rest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+                if link and (not item or item == "") then item = ns.API.ItemDetails(link).name end
+                fn(item, tonumber(n) or 1)
+            end
+        end
+    end
+    local function Off(item, n)
+        if item then left[item] = math.max(0, (left[item] or 0) - n) end
+    end
+    for _, e in ipairs(handedFor.list) do   -- oldest first
+        if type(e.raw) == "table" and e.t >= Num(since) then
+            local got = type(e.raw.got) == "table" and e.raw.got or {}
+            local gave = type(e.raw.gave) == "table" and e.raw.gave or {}
+            if gave.enchant and type(gave.spent) ~= "table" then sure = false end
+            -- What came in first: they may pay you back in the same trade
+            -- for an enchant done with your own mats.
+            Each(got.items, function(item, n)
+                if not item or item == "" or item == "an item" then sure = false return end
+                left[item] = (left[item] or 0) + n
+            end)
+            Each(gave.spent, Off)
+            Each(gave.items, Off)
+        end
+    end
+    return left, sure
+end
+
 -- For the party shout-out (Trade.lua): the enchants you put on `name`'s
 -- items in trades since `since` (a time()), oldest first, each named once.
 -- Second result: those items (links), each once.

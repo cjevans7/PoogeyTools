@@ -77,6 +77,7 @@ local function S()
     if t.whereMsg == nil then
         t.whereMsg = "I'm on the rock across the street from the auction house, near the Warsong emissaries :)"
     end
+    if t.missMsg == nil then t.missMsg = "For {enchant} you're still missing: {mats}" end
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
@@ -2172,6 +2173,52 @@ ACTIONS.where = {
         return "Whisper " .. e.name .. " where to find you right now:\n\"" .. strtrim(S().whereMsg or "") .. "\"\n(Change it in Settings.)"
     end,
 }
+-- "Missing": which mats they still owe you and how many, for the enchants
+-- they asked for (the count is ns.BuyerMissing in TradeMats.lua).
+do
+    -- The whisper for `name`, or nil and why there's none. Too many mats for
+    -- one whisper: the last ones become "and 2 more".
+    local function Line(name)
+        local tpl = strtrim((tostring(S().missMsg or ""):gsub("|", "")))
+        if tpl == "" then return nil, "No Missing message set (Settings > Your messages)." end
+        if not ns.BuyerMissing then return nil end
+        local list, info = ns.BuyerMissing(name)
+        if not list then return nil, info end
+        for keep = #list, 1, -1 do
+            local parts = {}
+            for i = 1, keep do parts[i] = list[i].n .. "x " .. list[i].name end
+            local subs = { enchant = table.concat(info, " + "),
+                mats = table.concat(parts, ", ") .. (keep < #list and (" and " .. (#list - keep) .. " more") or "") }
+            local msg = strtrim((tpl:gsub("{(%a+)}", function(k) return subs[k:lower()] end)))
+            if #msg <= 255 then return msg end
+        end
+        return nil, "Your Missing message is too long (Settings > Your messages)."
+    end
+    ACTIONS.missing = {
+        label = function() return "Missing" end,
+        ok = function(e, kind)
+            return kind ~= "party" and (kind == "board" or e.status ~= "done") and Line(e.name) ~= nil
+        end,
+        run = function(e)
+            local msg = Line(e.name)
+            local now, key = GetTime(), "missing:" .. e.name
+            if not msg or (lastAsk[key] and now - lastAsk[key] < 3) then return end
+            lastAsk[key] = now
+            Whisper(msg, e.name)
+        end,
+        text = function(e) return (Line(e.name)) end,
+        tip = function(e)
+            return "Whisper " .. e.name .. " which mats they still owe you, right now:\n\"" .. (Line(e.name) or "")
+                .. "\"\nCounts what's in the open trade and what they gave you in the last 3 hours, not your own bags. "
+                .. "Mats only you can supply are left out.\n(Change it in Settings.)"
+        end,
+    }
+    -- Why the button is grey.
+    function ns.TradeMissingWhy(name)
+        local _, why = Line(name)
+        return why or "Their request is done."
+    end
+end
 -- The party shout-out for someone you enchanted, with first and last names
 -- and the item linked: "Poogey Tools enchanted Bob Smith's [Mallet] with
 -- Crusader!".
@@ -2402,7 +2449,7 @@ end
 
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
--- Mats + tip, Tip reminder, Location), so the menu only lists the rest.
+-- Mats + tip, Tip reminder, Location, Missing), so the menu only lists the rest.
 local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
@@ -2436,7 +2483,7 @@ end
 do
     -- Actions that need nothing but a name (for someone on neither list).
     local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true,
-        shout = true, where = true }
+        shout = true, where = true, missing = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.

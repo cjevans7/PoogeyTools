@@ -66,7 +66,8 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    always listed under the Board, with a **Trade** button each.
 3. If **Enchanting closed** is red at the top, click it to open Enchanting (green means open). Then trade. The **enchant popup** lists your enchants for the
    item they put in: click one, then **Accept trade**. The **mats helper**
-   shows what's still missing. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is,
+   shows what's still missing. **Missing**, under the chat, turns gold when they've put in too little:
+   a click whispers them which mats they still owe and how many. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is,
    with first and last names and their item linked.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
@@ -81,7 +82,7 @@ On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.
 **Waiting** (green) means they want your answer; a red **NEW** counts messages you haven't read.
 
-On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Thanks**...): a click sends it
+On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Missing**, **Thanks**...): a click sends it
 straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
 With **Party** picked, the buttons under the chat post to party chat instead (raid chat in a raid). **Clear**, above your party chat, empties what's shown there (whispers and trades stay).
 

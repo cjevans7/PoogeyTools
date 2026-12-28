@@ -1795,6 +1795,102 @@ do
         return out
     end
 
+    -- The Missing button (Trade.lua): the mats `name` still owes you for the
+    -- enchants they asked for, as { { name, n }, ... } and those enchants'
+    -- labels; or nil and why not. Counts what's in the open trade and what
+    -- they handed over in the last 3 hours, not your own bags. Mats that
+    -- bind to you are left out: only you can bring those.
+    local HANDED_BACK = 3 * 3600
+    local function Missing(name)
+        local got = ns.TradeGotten and ns.TradeGotten(name) or {}
+        local wants, slots, asked, unknown = {}, {}, 0, nil
+        for _, recipe in ipairs(ns.TradeWantsFor and ns.TradeWantsFor(name) or {}) do
+            asked = asked + 1
+            if not got[recipe] then
+                local label = ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe
+                if ns.EnchantKnown and ns.EnchantKnown(recipe) == false then
+                    unknown = label
+                else
+                    local slot = SlotOf(recipe)
+                    if slots[slot] then   -- "crusader or fiery": one job, not two
+                        return nil, "They named two enchants for the same slot (" .. slots[slot] .. " and " .. label
+                            .. "), so it can't tell which mats they need."
+                    end
+                    slots[slot] = label
+                    wants[#wants + 1] = { recipe = recipe, label = label }
+                end
+            end
+        end
+        if #wants == 0 then
+            if unknown then return nil, unknown .. " isn't in your enchant list." end
+            return nil, asked > 0 and "They have every enchant they asked for." or "They haven't named an enchant yet."
+        end
+
+        local lines, byMat = {}, {}
+        for _, w in ipairs(wants) do
+            local list = MatsFor(w.recipe)
+            if not list then return nil, "The mats for " .. w.label .. " aren't known yet: open Enchanting once." end
+            for _, r in ipairs(list) do
+                if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+                    local id = tonumber(r.id) or IdFor(r.name)
+                    local bop = id and IsBop(id, w.recipe) or false
+                    for _, d in ipairs(ns.BOP_MATS) do bop = bop or d[2] == r.name end
+                    if not bop then
+                        local line = byMat[r.name]
+                        if not line then
+                            line = { name = r.name, id = id, n = 0, by = {} }
+                            byMat[r.name] = line
+                            lines[#lines + 1] = line
+                        end
+                        line.n = line.n + (tonumber(r.count) or 1)
+                        line.by[w.label] = true
+                    end
+                end
+            end
+        end
+
+        local partner = TradeFrame and TradeFrame:IsShown() and ns.TradePartnerName and ns.TradePartnerName()
+        local trading = partner and ns.SamePerson and ns.SamePerson(partner, name) or false
+        local offered
+        if trading then
+            local loading
+            offered, loading = Offered()
+            if loading then return nil, "The game is still loading what they put in. Try again in a second." end
+        end
+        local handed, sure = {}, true
+        if ns.LedgerHanded then handed, sure = ns.LedgerHanded(name, time() - HANDED_BACK) end
+        if not sure then
+            return nil, "It can't tell how much is left of the mats they gave you earlier. See Trades for what they handed over."
+        end
+        local out, short, any = {}, {}, trading
+        for _, line in ipairs(lines) do
+            local had = handed[line.name] or 0
+            if had > 0 then any = true end
+            if offered then had = had + ((line.id and offered.ids[line.id]) or offered.names[line.name] or 0) end
+            if had < line.n then
+                out[#out + 1] = { name = line.name, n = line.n - had }
+                for label in pairs(line.by) do short[label] = true end
+            end
+        end
+        if not any then return nil, "Open a trade with them first: it counts what they put in." end
+        if #out == 0 then return nil, "They're not missing anything." end
+        local labels = {}
+        for _, w in ipairs(wants) do if short[w.label] then labels[#labels + 1] = w.label end end
+        return out, labels
+    end
+    -- Kept for the current frame: one redraw asks more than once.
+    local missSeen, missAt = {}, nil
+    function ns.BuyerMissing(name)
+        if type(name) ~= "string" or not ns.db then return nil, "Pick someone first." end
+        if missAt ~= GetTime() then wipe(missSeen); missAt = GetTime() end
+        local m = missSeen[name]
+        if not m then
+            m = { Missing(name) }
+            missSeen[name] = m
+        end
+        return m[1], m[2]
+    end
+
     -- A cost in plain text, short: "34g", "3g 40s", "40s", "35c".
     function ns.ShortMoney(c)
         if c < 100 then return math.max(1, math.floor(c + 0.5)) .. "c" end
