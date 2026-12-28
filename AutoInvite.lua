@@ -219,6 +219,16 @@ local function LooseCaster(text, wants)
     return (slotted > have + school or (loose > 0 and (slotted > 0 or loose > have))) and LacksRare()
 end
 
+-- The owner sells in Orgrimmar: a post that names only Undercity or Thunder
+-- Bluff gets no invite; "org or uc" does, "uc, not org" doesn't.
+local OTHER_CITY = Phrases([[uc, undercity, under city, tb, thunder bluff, thunderbluff]])
+local ORG = Phrases([[org, orgrimmar, orgrimar, orgri, ogri, og]])
+local NOT_ORG = Phrases([[not org, not orgrimmar, not og, not in org, not in orgrimmar, not in og, no org, instead of org,
+    cant get to org, cant come to org, cant make it to org, cant go to org]])
+local function OnlyOtherCity(words)
+    return HasAny(words, OTHER_CITY) and (not HasAny(words, ORG) or HasAny(words, NOT_ORG))
+end
+
 -- Is this someone who wants an enchant from you? `raw` is the chat line as
 -- it came. Returns true, or false and the reason in a few words.
 function ns.BuyerAsk(raw)
@@ -245,6 +255,7 @@ function ns.BuyerAsk(raw)
     if item and HasAny(words, { " wtb ", " buying " }) then return false, "wants an item, mats or another service" end
 
     if not HasAny(words, ASK) then return false, "isn't clearly asking for an enchant" end
+    if OnlyOtherCity(words) then return false, "wants it in Undercity or Thunder Bluff" end
 
     local wants, dropped, fixed = {}, {}, {}
     if ns.EnchantsIn then wants, dropped, fixed = ns.EnchantsIn(text) end

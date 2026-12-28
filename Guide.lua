@@ -76,7 +76,7 @@ local SECTIONS = {
         },
         more = {
             "*Break*: click for a short break (tells your group, sets /afk), Shift-click for a long one (sets /dnd). Both pause work. Press *Back* when you return.",
-            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites to you are declined. At the top, *Inviter off* turns on inviting clear buyers the moment they post, and *Auto on* switches all of it off for now.",
+            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites to you are declined. At the top, *Inviter off* turns on inviting clear buyers the moment they post (not if they only say UC or TB), and *Auto on* switches all of it off for now.",
             "*Enchant popup* and tag colours: green = you have the mats, blue = needs the mats they put in, gold = short of mats, red = missing mats, or an enchant you don't know. Already enchanted? Click the same row again to replace it.",
             "In a group, each enchant posts a shout-out: \"Poogey Smith enchanted Bob Stone's [item] with Crusader!\". *Shout* posts it again. *Tip?* on the popup whispers a polite nudge when they've put in no gold.",
             "Regulars get a gold star from their 2nd visit.",

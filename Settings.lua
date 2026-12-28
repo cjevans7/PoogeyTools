@@ -517,7 +517,7 @@ local function Build(parent)
             function() return S().autoInvitePosts == true end, function(v) S().autoInvitePosts = v and true or nil end,
             "For posts that clearly ask for an enchant you know, or for an enchanter (\"LF crusader\", \"LF enchanter\"). Adverts, group posts, "
                 .. "item buyers, unclear posts and most non-English ones are left on the Board. Once per person in 30 minutes, not again after they decline, "
-                .. "and never while you're in a raid or a dungeon. Hover a Board post to see what it would do. Sends no whisper. The same switch as Inviter at the top of Conversations.")
+                .. "not when they only name Undercity or Thunder Bluff, and never while you're in a raid or a dungeon. Hover a Board post to see what it would do. Sends no whisper. The same switch as Inviter at the top of Conversations.")
         get, set = TradeOn("autoDecline")
         Check("Decline group invites while I work", get, set,
             "Turns the invite down for you and brings their row up as Waiting so you can Ask what they need. Your own characters still get through. With this off (or on a break) you get the game's normal popup, and the inviter is still put in Conversations.")

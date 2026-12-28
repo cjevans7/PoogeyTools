@@ -359,7 +359,8 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   Start roll; one made while they were loading has to be added by hand.
   Two hard reserves on one item block its rolls until one is removed.
 - **Auto-invite** reads whole words in short whispers, so "can I inv you?" still gets an invite.
-  From chat posts it skips anything unclear and most posts not in English, invites someone
+  From chat posts it skips anything unclear, anyone who names only Undercity or
+  Thunder Bluff ("org or uc" is fine), and most posts not in English, invites someone
   once per half hour, and never while you're in a raid or dungeon. The people it invites
   didn't whisper you first, so a few may mind.
 - **Mixed versions** still share characters, but newer features need both accounts updated.
