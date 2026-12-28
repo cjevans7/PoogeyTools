@@ -1633,7 +1633,7 @@ end
 ---------------------------------------------------------------------------
 -- Party chat: a copy of your party (and raid) chat for Conversations'
 -- Party view, so it isn't lost in the main chat window while you're busy.
--- Memory only: the last 50 lines, cleared by a /reload. Recorded whether
+-- Memory only: the last 50 lines, emptied by Clear or a /reload. Recorded whether
 -- you're working or not. Nothing here ever sends a message by itself.
 ---------------------------------------------------------------------------
 local PARTY_MAX = 50
@@ -2386,6 +2386,8 @@ do
 
     -- Party and raid chat lines (memory only, see the party chat strip).
     function ns.TradePartyLog() return partyLog end
+    -- Conversations' Clear button. Emptied in place: the recorder shares it.
+    function ns.TradePartyClear() wipe(partyLog) end
 
     -- The Board's posts for Conversations' Board filter: { name, time,
     -- text, channel, class, party, unseen }, newest first. Old ones expire

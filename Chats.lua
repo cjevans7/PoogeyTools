@@ -14,7 +14,7 @@
 --   * Trade.lua's own 12 lines per request (req.msgs) are left alone; they
 --     still feed the row tooltips. They're shown here for anyone recorded
 --     before this window existed. Party lines are Trade.lua's memory-only
---     log (a /reload clears them).
+--     log (Clear or a /reload empties it).
 -- Nothing is ever sent except from your Enter or a button click. It never
 -- opens the game's chat box (that taints it on this client).
 
@@ -584,7 +584,7 @@ local function DrawMessages(force)
     smf:Clear()
     if selected == PARTY then
         local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
-        if #plog == 0 then smf:AddMessage("|cff888888No party chat yet (a /reload clears it).|r") end
+        if #plog == 0 then smf:AddMessage("|cff888888No party chat to show. New lines appear here.|r") end
         for _, e in ipairs(plog) do
             if type(e) == "table" and type(e.text) == "string" then
                 local info = ChatTypeInfo and ChatTypeInfo[e.raid and "RAID" or "PARTY"]
@@ -704,8 +704,13 @@ local function DrawHeader()
     local archived = cs and tonumber(cs.arch)
     if win.restore then
         win.restore:SetShown(archived and true or false)
-        win.title:SetPoint("TOPRIGHT", archived and -76 or -2, 0)   -- clear of Restore
     end
+    if win.clearParty then
+        local plog = ns.TradePartyLog and ns.TradePartyLog()
+        win.clearParty:SetShown(selected == PARTY)
+        if type(plog) == "table" and #plog > 0 then win.clearParty:Enable() else win.clearParty:Disable() end
+    end
+    win.title:SetPoint("TOPRIGHT", (archived or selected == PARTY) and -76 or -2, 0)   -- room for Restore or Clear
     if selected == PARTY then
         local n = #GroupNames()
         win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
@@ -2674,7 +2679,7 @@ local function Build()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if p.party then
                 GameTooltip:AddLine("Party", 0.67, 0.67, 1)
-                GameTooltip:AddLine("Your party and raid chat (since your last /reload). Click to read it and "
+                GameTooltip:AddLine("Your party and raid chat (since your last /reload or Clear). Click to read it and "
                     .. "type to your party.", 1, 1, 1, true)
             else
                 GameTooltip:AddLine(ns.ClassColored(p.name, p.class))
@@ -2725,6 +2730,16 @@ local function Build()
     win.restore:SetPoint("TOPRIGHT", 0, 2)
     win.restore:Hide()
     Tip(win.restore, "Restore", "Bring them back from the Archive into your main list.")
+    -- Clear: same spot, only on the Party entry (DrawHeader shows it).
+    win.clearParty = Btn(right, "Clear", 70, 20, function()
+        if ns.TradePartyClear then ns.TradePartyClear() end
+        Refresh()
+    end)
+    win.clearParty:SetPoint("TOPRIGHT", 0, 2)
+    win.clearParty:Hide()
+    if win.clearParty.SetMotionScriptsWhileDisabled then win.clearParty:SetMotionScriptsWhileDisabled(true) end
+    Tip(win.clearParty, "Clear", "Empties the party and raid chat shown here, your current group's lines too. "
+        .. "It can't be undone. Whispers, trades and the game's own chat window are not touched.")
 
     -- The steps over the chat, the canned whispers over the reply box, all
     -- in fixed slots (they never move).

@@ -92,7 +92,7 @@ local SECTIONS = {
         summary = "Conversations is your trade window. What each part of it is for.",
         steps = {
             "*Clock in* and *Break* are at the top. The numbers beside them are the stitchings, holy water, Blood of Heroes and Skin of Shadow left in your bags; hover one for your bank, click for *My BoP prices*: what you ask for yours, per enchant, so buyers are told the full cost. A red *Enchanting closed* means your Enchanting window isn't open: click it to open it (green = open). *Auto on* switches auto-invite and auto-decline off for now. *AH prices* (top right) is the age of your last scan; orange = scan again.",
-            "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*.",
+            "*List* (left): everyone you're talking to, coloured by status. Green = new, orange = mats in, blue = in trade. The buttons above it filter: *All*, *Waiting*, *Board*, *Party*, *Archive*. *Clear*, above your party chat, empties it.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
             "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. Other whispers sit above the reply box. Alt-click a name to finish them without a message.",
