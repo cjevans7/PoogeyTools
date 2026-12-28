@@ -345,7 +345,12 @@ local function CallOutSoon(scanned)
 end
 
 ns.On("PLAYER_LOGIN", function()
-    if ns.OnAHPrices then ns.OnAHPrices(ns.Safe(function() CallOutSoon(true) end)) end
+    if ns.OnAHPrices then ns.OnAHPrices(ns.Safe(function(again)
+        -- again: known prices put back at login (AHShare.lua). Redraw only.
+        if not again then CallOutSoon(true) return end
+        Forget()
+        if ns.RefreshUI then ns.RefreshUI() end
+    end)) end
 end)
 ns.On("AUCTION_HOUSE_SHOW", function() CallOutSoon() end)
 ns.On("AUCTION_HOUSE_CLOSED", function() CallOutSoon() end)   -- in case Auctionator can't tell us about a scan
@@ -673,7 +678,7 @@ function ns.RefreshConsumablesPanel()
     panel.tileTips.deals = { "Good prices", "Consumables on this list at least 15% under their usual price, in a scan from today or yesterday. "
         .. "Where several do the same job, only the cheapest counts." }
     panel.tileTips.scan = { "Last scan", d.newest and ("The newest price on this list was seen " .. AgeText(d.newest) .. ".")
-        or "No prices yet.", "Prices come from Auctionator on this account. Scan on most days and the usual price gets more reliable." }
+        or "No prices yet.", "Prices come from Auctionator: your scans, and your linked account's newest one. Scan on most days and the usual price gets more reliable." }
 
     -- Columns: "What it does" takes what's left.
     local rest = 6 + PAD

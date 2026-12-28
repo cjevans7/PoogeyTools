@@ -352,6 +352,7 @@ end
 --   INV       one character's bank and bags (Bank.lua). HELLO's iHave lists
 --             the snapshots we hold ({ [key] = rev }); newer ones come back.
 --             Versions without it get no INV messages.
+--   AHOFFER / AHGET / AHPAGE   an Auctionator scan, asked for page by page (AHShare.lua)
 --   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" },
 --             plus optional p = { [name] = no-tips } (older versions ignore it).
 --             HELLO's rHave is the newest "last seen" we hold from that
@@ -457,6 +458,8 @@ handlers.HELLO = function(from, p)
             Send(from, page)
         end
     end
+    -- Last: the auction house scan we have (AHShare.lua). They ask for it if it's newer.
+    if ns.AHShareOffer then ns.AHShareOffer(from) end
 end
 
 handlers.SALES = function(from, p)
@@ -527,7 +530,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation, cooldowns, bank and bags, the Demand and Sales history, and your regular customers.",
+        .. "share every character's gold, reputation, cooldowns, bank and bags, the Demand and Sales history, auction house scans, and your regular customers.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)

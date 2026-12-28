@@ -1899,14 +1899,19 @@ do
 
     -- How old your auction prices are, for Conversations: { text = "3h old",
     -- old = true when it's time to scan again (buyers aren't told prices
-    -- this old), at = when the scan started or nil, none = no prices here,
+    -- this old), at = when the scan was or nil, by = who did it, when that's
+    -- known (a linked account's scan too, AHShare.lua), none = no prices here,
     -- off = no Auctionator }.
     -- The scan time counts for every character, the prices only for this
     -- auction house: when those are clearly older (the last scan was
     -- somewhere else, or failed), their day counts instead.
     function ns.AHPricesAge()
         if not (ns.HasAHPrices and ns.HasAHPrices()) then return { text = "Auctionator is off", off = true } end
-        local at = ScanTime()
+        local at, by = ScanTime(), nil
+        if ns.AHShareInfo then
+            local t, who = ns.AHShareInfo()
+            if t and t <= time() + 600 and t > (at or 0) then at, by = t, who end
+        end
         local days, known = FreshestMat()
         if not days and (known or not at) then
             return { text = at and "none here" or "no scan yet", old = true, none = true }
@@ -1919,7 +1924,7 @@ do
         local s = math.max(0, time() - at)
         local text = s < 60 and "just scanned" or s < 3600 and math.floor(s / 60) .. "m old"
             or s < 86400 and math.floor(s / 3600) .. "h old" or math.floor(s / 86400) .. "d old"
-        return { text = text, old = math.max(scanDays, days or 0) > MAX_DAYS, at = at }
+        return { text = text, old = math.max(scanDays, days or 0) > MAX_DAYS, at = at, by = by }
     end
 
     -- For /poogey debug.

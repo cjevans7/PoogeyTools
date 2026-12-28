@@ -49,6 +49,7 @@ Update.lua
 Errors.lua
 Keybinds.lua
 Disenchant.lua
+AHShare.lua
 Bank.lua
 Consumables.lua
 LevelData.lua

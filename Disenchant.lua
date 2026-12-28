@@ -166,8 +166,16 @@ function ns.AHHistory(id)
     return out, math.max(0, math.floor((time() - c) / 86400) - out[1].day)
 end
 
--- Runs fn whenever Auctionator has saved new prices (a scan or a search).
+-- Runs fn whenever Auctionator has saved new prices (a scan or a search), or
+-- a linked account's scan was put into it (AHShare.lua). fn(true) = only the
+-- prices from before, put back at login: nothing new to announce.
+local priceFns = {}
+function ns.AHPricesChanged(again)
+    for _, fn in ipairs(priceFns) do ns.Safe(fn)(again) end
+end
+
 function ns.OnAHPrices(fn)
+    priceFns[#priceFns + 1] = fn
     local a = AuctionatorAPI()
     if a and type(a.RegisterForDBUpdate) == "function" then pcall(a.RegisterForDBUpdate, CALLER, fn) end
 end

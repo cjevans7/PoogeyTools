@@ -144,7 +144,7 @@ The first sync sends every character and can take up to a minute. After
 that, whenever both accounts are online they find each other automatically
 (about 10 seconds after login), swap anything new, and keep each other
 updated live. Data synced earlier stays visible when the other account is
-offline. Banks and bags, Sales history (what people asked for included) and your regulars are shared the same way; the
+offline. Banks and bags, Sales history (what people asked for included), your regulars and your newest full Auctionator scan are shared the same way; the
 first time, sending all of it can take a few minutes in the background
 (Sales sends the newest 30 days at a time; older days follow at the next
 sync).
@@ -307,7 +307,9 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 
 - **English only:** recipes, enchants, posts and roles are read from English
   words. The green and red tags on a buyer are guesses and can be wrong.
-- **Prices** need the Auctionator addon and a recent scan. Each account has its own scans.
+- **Prices** need the Auctionator addon and a recent scan. One full
+  scan covers all your characters of that faction: linked accounts pass the newest one on when
+  both are online (a few minutes, plain items only, not "of the Bear" greens).
 - **Only what it saw:** banks are saved when you open them, whispers from when
   the addon is loaded. Mail, the keyring and worn gear aren't counted.
 - **Addons can't** place the star marker, cast, or open the game's chat box

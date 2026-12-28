@@ -183,7 +183,7 @@ local SECTIONS = {
         summary = "Share characters and sales between your two accounts and your PCs, and keep the addon up to date.",
         steps = {
             "*Link accounts*: log in on both, same realm and faction. On one, open *Settings* > Accounts & tools, type the other character's name, click *Link*, and accept the popup on the other.",
-            "From then on they find each other after login. Characters, banks, Sales and regulars are shared.",
+            "From then on they find each other after login. Characters, banks, Sales, regulars and your newest full Auctionator scan are shared.",
             "*Second PC*: link once from that PC too.",
             "*Updating*: a gold *Update!* note appears in this window when a newer version is out. Double-click *Update-PoogeyTools.bat* in the addon folder, then `/reload`.",
             "*Automatic updates*: double-click *Set-Up-Auto-Update.bat* once on each PC and pick 1.",

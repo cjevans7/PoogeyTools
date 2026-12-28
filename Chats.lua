@@ -2473,7 +2473,7 @@ local function Build()
         local age = ns.AHPricesAge and ns.AHPricesAge()
         if not age then return nil end
         if age.off then return "The mats costs need the Auctionator addon and a scan at the auction house." end
-        local t = age.at and ("Your last full Auctionator scan started " .. date("%a %d %b, %H:%M", age.at) .. ", on this PC and account.")
+        local t = age.at and ("The last full Auctionator scan " .. (age.by and "was " or "started ") .. date("%a %d %b, %H:%M", age.at) .. (age.by and ", by " .. age.by or "") .. ".")
             or age.none and "No auction prices for your mats at this auction house yet."
             or "The newest price of your mats at this auction house is " .. age.text .. "."
         if age.old then t = t .. " |cffff9955Scan again at the auction house.|r" end
