@@ -539,6 +539,25 @@ local function CreatePanel()
     f.text:SetPoint("TOPRIGHT", f.title, "BOTTOMRIGHT", 0, -6)
     f.text:SetJustifyH("LEFT")
     f.text:SetJustifyV("TOP")
+    -- Change: they want another enchant now, or it was read wrong.
+    f.title:SetPoint("TOPRIGHT", -74, -10)
+    if f.title.SetWordWrap then f.title:SetWordWrap(false) end
+    f.text:SetPoint("TOPRIGHT", f.title, "BOTTOMRIGHT", 64, -6)
+    local change = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    change:SetSize(60, 20)
+    change:SetPoint("TOPRIGHT", -8, -6)
+    change:SetText("Change")
+    change:SetScript("OnClick", ns.Safe(function()
+        if f.target and ns.EnchantFixOpen then ns.EnchantFixOpen(f.target, { trading = true }) end
+    end))
+    change:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Change what they asked for, when they want another enchant after all (or it was read wrong). "
+            .. "Pick the new one in the list that opens. Nothing is sent to them, and it doesn't put an enchant on their item.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    change:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(change)
     f:Hide()
     ns.Skin.Panel(f)
     ns.Skin.Fonts(f, 0)
@@ -616,6 +635,18 @@ UpdatePanel = function()
             lines[#lines + 1] = line
         end
     end
+    -- Always there with a buyer, so Change is too.
+    local buyer = not (ns.TradeIsOwnChar and (ns.TradeIsOwnChar(target) or ns.TradeIsOwnChar((target:gsub("%-.*$", "")))))
+    if #wants == 0 and buyer then
+        lines[#lines + 1] = "|cffffffffAsked for:|r |cff999999no enchant named yet|r"
+    end
+    -- What this trade will be saved as (Trades, Sales): the enchant that's
+    -- really on their item, whatever they asked for.
+    local slot7 = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+    local _, giving = ns.TradeGivenEnchant()
+    if giving and api.TradeTargetEnchant(slot7) then
+        lines[#lines + 1] = "|cffffffffYou're giving:|r |cff40ff40" .. giving .. "|r"
+    end
 
     -- Known enchants their mats could make (at least one reagent theirs).
     if AnyOffered(offered) then
@@ -665,7 +696,7 @@ UpdatePanel = function()
     end
 
     -- Nothing useful to say (no tags, and nothing their items could make).
-    local useful = #wants > 0
+    local useful = #wants > 0 or buyer
     for _, l in ipairs(lines) do
         if l:find("Their mats could make", 1, true) then useful = true end
     end
@@ -678,6 +709,12 @@ UpdatePanel = function()
     panel.text:SetText(table.concat(lines, "\n"))
     panel:SetHeight(panel.text:GetStringHeight() + panel.title:GetStringHeight() + 28)
     panel:Show()
+end
+
+-- What they want was changed (EnchantFix.lua): show it straight away.
+function ns.TradeMatsRedraw()
+    UpdatePanel()
+    UpdatePopup()
 end
 
 -- Always noted, so switching working (or the Setup box) on mid-trade

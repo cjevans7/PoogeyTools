@@ -547,11 +547,13 @@ local function AddFlags(key, name, source, tags)
     if not p then return false end
     local changed = false
     if not p.a then p.a, changed = true, true end
+    local no = type(p.no) == "table" and p.no or {}
     for _, r in ipairs(tags) do
         local f = p.e[r]
-        if type(f) ~= "string" then
+        local skip = no[r]   -- you said it was a misread (ns.DemandFix)
+        if type(f) ~= "string" and not skip then
             if CountKeys(p.e) < MAX_RECIPES then p.e[r], changed = source, true end
-        elseif not f:find(source, 1, true) then
+        elseif not skip and not f:find(source, 1, true) then
             p.e[r], changed = f .. source, true
         end
     end
@@ -562,6 +564,46 @@ local function AddFlags(key, name, source, tags)
         if key == WeekKey() then MarkPending(key, name) end
     end
     return changed
+end
+
+-- A misread you corrected (EnchantFix.lua): the ask moves from `wrong` to
+-- `right` (nil: they asked for nothing there) in the week it was written
+-- (`at`, nil = now). An enchant you gave them stays given. p.no keeps the
+-- login re-read of saved whispers from adding it back; never sent, and a
+-- linked account that has the ask already keeps it.
+function ns.DemandFix(name, wrong, right, at)
+    if type(name) ~= "string" or type(wrong) ~= "string" then return end
+    local key = WeekKey(tonumber(at))
+    local w = OwnWeek(key)
+    local p = w and w.who[name]
+    if w and type(p) ~= "table" then
+        for n, q in pairs(w.who) do
+            if type(n) == "string" and type(q) == "table" and n:gsub("[%s%-]", ""):lower() == name:gsub("[%s%-]", ""):lower() then
+                name, p = n, q
+                break
+            end
+        end
+    end
+    local logged = type(p) == "table" and type(p.e) == "table" and p.e[wrong]
+    -- The work session counts asks even with Record off here.
+    if key == WeekKey() and ns.SalesFixAsk and not (type(logged) == "string" and logged:find("g", 1, true)) then
+        ns.SalesFixAsk(name, wrong, right)
+    end
+    if not w or not Recording() then return end
+    if type(p) ~= "table" then return end
+    if type(p.e) ~= "table" or p.e[wrong] == nil then return end   -- never counted
+    if type(p.no) ~= "table" then p.no = {} end
+    p.no[wrong] = true
+    if right then p.no[right] = nil end
+    local f = type(p.e[wrong]) == "string" and p.e[wrong] or ""
+    local given = f:find("g", 1, true)
+    p.e[wrong] = given and "g" or nil
+    for _, source in ipairs(right and { "w", "b" } or {}) do
+        if f:find(source, 1, true) then AddFlags(key, name, source, { right }) end
+    end
+    w.rev = math.max(time(), Num(w.rev) + 1)
+    if key == WeekKey() then MarkPending(key, name) end
+    Changed()
 end
 
 -- Logs one ask. source: "b" (Board, saved but not counted) or "w"

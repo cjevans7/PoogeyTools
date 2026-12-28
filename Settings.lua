@@ -654,6 +654,9 @@ local function Build(parent)
     SubHeading("Fix something")
     Action("Reset game windows", "Put the trade and Enchanting windows and the Leveling arrow back where they started.",
         "For when you dragged one somewhere awkward.", "resetwindows")
+    Action("Enchant corrections", "Messages you said were read as the wrong enchant.",
+        "Opens them as text you can copy and send, so the reading itself can be fixed. You can also forget them all there.",
+        function() if ns.ShowEnchantFixes then ns.ShowEnchantFixes() end end)
     Action("Learned recipe names", "List the names the Recipe sender picked up from buyers.", "Shows them in chat.", "aliases")
     Action("Forget learned names", "Start those over.", "Asks first.", "aliases clear",
         "Forget every recipe name the Recipe sender has learned?")

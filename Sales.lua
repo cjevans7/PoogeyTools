@@ -448,6 +448,30 @@ function ns.SalesNoteAsk(name, tags)
     if not ok then ns.ReportError(err) end
 end
 
+-- You corrected what someone asked for (EnchantFix.lua): the running work
+-- session counts the right one instead. right: nil when it was none.
+function ns.SalesFixAsk(name, wrong, right)
+    local g = ns.db and Recording() and Gph()
+    local asked = g and g.segStart and type(g.asked) == "table" and g.asked
+    if not asked or type(name) ~= "string" then return end
+    if not asked[name] then   -- "Bob-Smith" and "Bob Smith" are one person
+        for n in pairs(asked) do
+            if type(n) == "string" and n:gsub("[%s%-]", ""):lower() == name:gsub("[%s%-]", ""):lower() then name = n; break end
+        end
+    end
+    local mine = asked[name]
+    local key = type(wrong) == "string" and wrong:sub(1, 60)
+    if type(mine) ~= "table" or not key or not mine[key] then return end
+    local sess, p = Session(g)
+    mine[key] = nil
+    if type(sess.d) == "table" and sess.d[key] then
+        local n = Num(sess.d[key]) - 1
+        sess.d[key] = n > 0 and n or nil
+    end
+    Touch(p)
+    if right then ns.SalesNoteAsk(name, { right }) end
+end
+
 -- Jobs: everything one buyer pays within JOB_TIME of their last trade
 -- counts toward the enchants they got, split evenly between them. Gold
 -- they sent before the enchant went on moves from Other to Enchants;

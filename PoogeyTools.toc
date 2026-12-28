@@ -28,6 +28,7 @@ TradeMats.lua
 RecipeBasket.lua
 BopPrices.lua
 Chats.lua
+EnchantFix.lua
 TradeClick.lua
 TradeDemand.lua
 Sales.lua

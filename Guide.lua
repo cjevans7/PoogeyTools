@@ -70,7 +70,7 @@ local SECTIONS = {
         steps = {
             "*Clock in* (`/poogey in`). Gold per hour starts and the Board starts catching buyers in chat.",
             "A buyer shows on the *Board* or whispers you. Click *Got you* or *Ask*, or click their name to chat.",
-            "If *Enchanting closed* is red at the top, click it. Then trade: when they put in their item, click an enchant on the *popup*, then *Accept trade*.",
+            "If *Enchanting closed* is red at the top, click it. Then trade: when they put in their item, click an enchant on the *popup*, then *Accept trade*. Changed their mind? *Change* on the mats panel.",
             "Click *Thanks*. It whispers your thank-you, marks them done and files them in the *Archive*.",
             "Stepping away? Press *Break*. Finished? *Clock out* (`/poogey out`).",
         },
@@ -95,7 +95,7 @@ local SECTIONS = {
             "*Clock in* and *Break* are at the top. Beside them: the mats only you can supply (click for *My BoP prices*), your Enchanting window (red = closed) and the automatic switches.",
             "*List* (left): everyone you're talking to, coloured by status. A green *Waiting* wants your answer, a red *NEW* is unread; the buttons above filter the list.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
-            "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags.",
+            "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags. Read as the wrong enchant? Click the grey enchant behind their message, or *Asked for* at the top, and pick the right one.",
             "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. *Location*, under the chat, whispers where you're standing. *Missing* turns gold when they're short on mats, and whispers which and how many. With *Party* picked, the buttons under the chat post to your party. On any message button, *Shift-click* edits it before sending and *right-click* changes the wording for good.",
             "Under the Board: your *group*, with a *Trade* button each. Below it: *Recipes* (search and send) and *Trades* (your history with them). *Compact* hides the right side.",
         },
@@ -105,7 +105,7 @@ local SECTIONS = {
             "*Archive*: everyone you finished with. Search by name, something they said, or an item. A new whisper brings them back.",
             "*Recipe sender*: search part of a name (\"crus\", \"+9 bracer\"), then *Send*. *Ctrl-click* a recipe sends just that one right away. *Mats + tip* sends your price line. *Right-click* one with mats that bind to you to change your price.",
             "The reply box runs /commands too (`/p hi`, `/invite`, emotes), but not casting or targeting.",
-            "Choose what reaches the Board in *Settings* > Board. Stop saving whispers in *Settings* > Your messages.",
+            "Your enchant corrections are remembered. *Settings* > Accounts & tools > *Enchant corrections* lists them to copy and send. Choose what reaches the Board in *Settings* > Board. Stop saving whispers in *Settings* > Your messages.",
         },
         commands = {
             { "/ptrade [name]", "bring it up from anywhere (also /poogey trade)" },

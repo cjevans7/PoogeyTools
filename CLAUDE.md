@@ -211,6 +211,7 @@ it describes changes.
 | `Trade.lua` | trade/enchanting work mode behind Conversations: Board posts, requests, canned whispers, right-click menu (no window of its own) |
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
 | `AutoInvite.lua` | auto-invite from chat posts: `ns.BuyerAsk` (the strict criteria, agreed with the owner) and the invite; Trade.lua calls it as a post reaches the Board |
+| `EnchantFix.lua` | corrections when a message is read as the wrong enchant: the picker (from Conversations, or Change under the trade window) and the list to copy. The reading side is `ns.EnchantFix*` in `TradeAds.lua` (saved in `settings.trade.enchantFixes`), the person's side is `ns.TradeFixWant` in `Trade.lua` |
 | `TradeClick.lua` | one-click Trade above the chat for someone outside your group: a secure button laid over it (by numbers, out of combat) runs `/targetexact` from your own click, then the trade opens |
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
 | `AHShare.lua` | passes the newest full Auctionator scan (plain items) to linked accounts and writes it into their Auctionator's live prices; our own copy in `ns.db.ahScans` is put back at login, because Auctionator only saves after an auction house visit |

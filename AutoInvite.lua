@@ -161,9 +161,29 @@ local RIDING = Phrases([[glove, gloves, hands, enchant, ench, enchanter, chant]]
 -- beside an enchant he does have. Learning them lifts this by itself.
 local RARE = { ["Enchant Weapon - Spell Power"] = true, ["Enchant Weapon - Healing Power"] = true }
 local CASTER = Phrases([[sp, spell, spells, spellpower, spelldamage, spelldmg, heal, healing, healpower, healingpower]])
+-- A correction of yours (EnchantFix.lua) that says "that isn't spell power"
+-- only counts here when their words name another slot ("sp to bracer").
+local OTHER_SLOT = Phrases([[bracer, bracers, wrist, wrists, neck, necklace, amulet, 2h, 2 h, two hand, two handed, 2 hand, 2 handed, staff,
+    glove, gloves, hands, boot, boots, chest, cloak, cape, back, shield, offhand, off hand]])
+local function StillRare(dropped)
+    for name, part in pairs(dropped) do
+        if RARE[name] and ns.EnchantKnown and ns.EnchantKnown(name) == false
+            and not HasAny(" " .. tostring(part):gsub("[^%w]+", " ") .. " ", OTHER_SLOT) then return true end
+    end
+    return false
+end
 local function LacksRare()
     for name in pairs(RARE) do
         if ns.EnchantKnown and ns.EnchantKnown(name) == false then return true end
+    end
+    return false
+end
+-- "LF 30sp enchant" reads as nothing by itself. Corrected to one you have, it
+-- could still be the weapon one for the next person who writes it.
+local function FixedCaster(fixed)
+    for _, part in pairs(fixed) do
+        local said = " " .. tostring(part):gsub("[^%w]+", " "):gsub("(%d)(%a)", "%1 %2") .. " "
+        if HasAny(said, CASTER) and not HasAny(said, OTHER_SLOT) and not said:find(" 2 h ", 1, true) then return LacksRare() end
     end
     return false
 end
@@ -195,8 +215,9 @@ function ns.BuyerAsk(raw)
 
     if not HasAny(words, ASK) then return false, "isn't clearly asking for an enchant" end
 
-    local wants = ns.EnchantsIn and ns.EnchantsIn(text) or {}
-    local unread, known, rare = false, false, false
+    local wants, dropped, fixed = {}, {}, {}
+    if ns.EnchantsIn then wants, dropped, fixed = ns.EnchantsIn(text) end
+    local unread, known, rare = false, false, StillRare(dropped) or FixedCaster(fixed)
     for _, w in ipairs(wants) do
         local k = ns.EnchantKnown and ns.EnchantKnown(w)
         -- "Need 100g for riding" isn't about the gloves.

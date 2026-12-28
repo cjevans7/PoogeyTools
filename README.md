@@ -69,6 +69,7 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    shows what's still missing. **Missing**, under the chat, turns gold when they've put in too little:
    a click whispers them which mats they still owe and how many. If you're in a party or raid, its chat gets your shout-out once, whoever the buyer is,
    with first and last names and their item linked.
+   They want something else after all? **Change** on the mats helper swaps the enchant for this trade.
 4. Click **Thanks**: a thank-you whisper (once per person), done, into the **Archive**.
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
    Changing layers? Click **Auto on** at the top to switch auto-invite and auto-decline
@@ -81,6 +82,11 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.
 **Waiting** (green) means they want your answer; a red **NEW** counts messages you haven't read.
+
+**Read as the wrong enchant?** Click the grey enchant behind their message (or **Asked for** at the top)
+and pick the right one. It fixes that buyer at once. With **Remember** ticked, the same words are read
+right next time, by the auto-inviter too. Settings > Accounts & tools > **Enchant corrections**
+lists them all, ready to copy and send, so they can be fixed for everyone.
 
 On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Missing**, **Thanks**...): a click sends it
 straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
@@ -320,7 +326,7 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 ## Known limits
 
 - **English only:** recipes, enchants, posts and roles are read from English
-  words. The green and red tags on a buyer are guesses and can be wrong.
+  words. The green and red tags on a buyer are guesses and can be wrong: correct them in Conversations.
 - **Prices** need the Auctionator addon and a recent scan. One full
   scan covers all your characters of that faction: linked accounts pass the newest one on when
   both are online (a few minutes, plain items only, not "of the Bear" greens).

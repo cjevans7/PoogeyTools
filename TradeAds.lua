@@ -107,7 +107,10 @@ local function SaveEnchants(names)
             end
         end
     end
-    if added > 0 then Changed() end
+    if added > 0 then
+        ns.enchantReadRev = (ns.enchantReadRev or 0) + 1   -- messages may read differently now
+        Changed()
+    end
 end
 
 -- A link fit to whisper: a hyperlink string short enough for one message.
@@ -422,6 +425,7 @@ function ns.RecipeAliasAdd(key, recipe)
     local old = list[key]
     if type(old) == "table" and old.r == recipe then old.t = time() return false end
     list[key] = { r = recipe, t = time() }
+    ns.enchantReadRev = ns.enchantReadRev + 1
     local n, oldestKey, oldestT = 0, nil, nil
     for k, v in pairs(list) do
         n = n + 1
@@ -444,6 +448,7 @@ function ns.RecipeAliasForget(recipe, plain)
             n = n + 1
         end
     end
+    if n > 0 then ns.enchantReadRev = ns.enchantReadRev + 1 end
     return n
 end
 
@@ -454,13 +459,18 @@ function ns.RecipeAliasDrop(key)
     local list = Aliases()
     if list[key] == nil then return false end
     list[key] = nil
+    ns.enchantReadRev = ns.enchantReadRev + 1
     return true
 end
 
 -- { {key, recipe}, ... } A-Z, for /poogey aliases. clear=true forgets all.
 function ns.RecipeAliasList(clear)
     if not ns.db then return {} end
-    if clear then S().recipeAliases = {} return {} end
+    if clear then
+        S().recipeAliases = {}
+        ns.enchantReadRev = ns.enchantReadRev + 1
+        return {}
+    end
     local out = {}
     for k, v in pairs(Aliases()) do
         if type(k) == "string" and type(v) == "table" and type(v.r) == "string" then out[#out + 1] = { k, v.r } end
@@ -819,12 +829,193 @@ do
     end
 end
 
+---------------------------------------------------------------------------
+-- Corrections (EnchantFix.lua is the window): you said what a wording really
+-- asks for. S().enchantFixes = { [key] = { y = { recipes it means },
+-- n = { recipes it doesn't }, was = { what it was read as at first },
+-- text = the message (never who wrote it), t = time() } }, at most MAX_FIXES.
+-- The key is the wording's own words, in order, without the ones that say
+-- nothing ("lf", "pls"). It has to be exactly those words, in one clause or
+-- the whole message: a correction never reaches further than what you saw.
+-- ns.enchantReadRev goes up whenever messages may read differently.
+---------------------------------------------------------------------------
+local FixFor
+ns.enchantReadRev = 0
+local function Reread() ns.enchantReadRev = ns.enchantReadRev + 1 end
+do
+    local MAX_FIXES, MAX_KEY, MAX_TEXT = 100, 120, 200
+    local FILLER = {}
+    for w in ([[lf lfe wtb iso looking for need needs needing want wants wanting to get buy buying can could would
+        anyone any1 anybody someone some1 somebody who u you your do does enchanter enchanters chanter enchant enchants ench
+        enchs chant chants enchanting enchantment pls plz please ty thx thanks hi hey hello yo sup bro man king dude sir
+        mate my the a an of on in with i im me got have has mats mat tip tips will pay it that this and or is are like
+        just also put here now atm]]):gmatch("%w+") do FILLER[w] = true end
+
+    local function Fixes()
+        local s = S()
+        if type(s.enchantFixes) ~= "table" then s.enchantFixes = {} end
+        return s.enchantFixes
+    end
+
+    -- nil when nothing is left to go by.
+    local function Key(text)
+        local list, real = {}, false
+        local function Take(w)
+            if FILLER[w] or w:find("^%d+g$") then return end
+            list[#list + 1] = w
+            if w:find("%a%a") then real = true end
+        end
+        for w in Canon((text:gsub("%b[]", " "):gsub("['`]", ""))):gmatch("%w+") do
+            local num, rest = w:match("^(%d+)(%a%a+)$")   -- "15agi" is "15 agi"
+            if num then Take(num) Take(rest) else Take(w) end
+        end
+        local key = table.concat(list, " ")
+        return real and #key <= MAX_KEY and key or nil
+    end
+
+    -- The correction for this wording: { y = list, n = set }, or nil.
+    function FixFor(text)
+        local list = ns.db and S().enchantFixes
+        if type(list) ~= "table" or next(list) == nil then return nil end
+        local key = Key(text)
+        local v = key and list[key]
+        if type(v) ~= "table" then return nil end
+        local out = { y = {}, n = {} }
+        for _, r in ipairs(type(v.y) == "table" and v.y or {}) do
+            if type(r) == "string" then out.y[#out.y + 1] = ns.EnchantNameNow(r) end
+        end
+        for _, r in ipairs(type(v.n) == "table" and v.n or {}) do
+            if type(r) == "string" then out.n[ns.EnchantNameNow(r)] = true end
+        end
+        return out
+    end
+
+    -- What to remember when `wrong` (nil: something was missed) was read from
+    -- `plain`: the clauses that read as it by themselves, else the whole
+    -- message. Empty when it came from a link, or no telling words are left.
+    function ns.EnchantFixKeys(plain, wrong)
+        local out, seen = {}, {}
+        if type(plain) ~= "string" then return out end
+        local text = plain:gsub("%b[]", " ")
+        local function Take(part)
+            local key = Key(part)
+            if key and not seen[key] then seen[key] = true; out[#out + 1] = key end
+        end
+        local function Reads(part)
+            for _, r in ipairs((ns.EnchantsIn(part))) do if r == wrong then return true end end
+            return false
+        end
+        if wrong then
+            for _, clause in ipairs((Clauses(text))) do
+                if Reads(clause) then Take(clause) end
+            end
+            if #out > 0 or not Reads(text) then return out end
+        end
+        Take(text)
+        return out
+    end
+
+    local function Without(list, r)
+        local out = {}
+        for _, x in ipairs(type(list) == "table" and list or {}) do
+            if type(x) == "string" and x ~= r then out[#out + 1] = x end
+        end
+        return out
+    end
+
+    -- Is that wording just the enchant's own name ("crusader")? Then it was
+    -- read right, and they more likely changed their mind.
+    function ns.EnchantFixPlainName(key, recipe)
+        if type(key) ~= "string" or type(recipe) ~= "string" then return false end
+        local name = " " .. Canon(recipe:lower()):gsub("[^%w]+", " ") .. " "
+        for w in key:gmatch("%S+") do
+            if not name:find(" " .. w .. " ", 1, true) then return false end
+        end
+        return true
+    end
+
+    -- Remembers it: from now on that wording isn't `wrong` and is `right`
+    -- (either can be nil). `message`: what they wrote, for your list.
+    function ns.EnchantFixLearn(keys, wrong, right, message)
+        if not ns.db or type(keys) ~= "table" then return end
+        message = ns.TradePlain(tostring(message or ""))
+        local list, was = Fixes(), (ns.EnchantsIn(message))   -- as read until now
+        if wrong then ns.RecipeAliasForget(wrong, message) end   -- a learned name may have caused it
+        for _, key in ipairs(keys) do
+            local v = type(list[key]) == "table" and list[key] or nil
+            if not v then
+                v = { was = Without(was) }
+                list[key] = v
+            end
+            if wrong then
+                v.y = Without(v.y, wrong)
+                v.n = Without(v.n, wrong)
+                v.n[#v.n + 1] = wrong
+            end
+            if right then
+                v.n = Without(v.n, right)
+                v.y = Without(v.y, right)
+                v.y[#v.y + 1] = right
+            end
+            v.text, v.t = message:sub(1, MAX_TEXT), time()
+            -- Corrected back to how it read at first: nothing to remember.
+            local first, same = {}, true
+            for _, r in ipairs(type(v.was) == "table" and v.was or {}) do first[r] = true end
+            for _, r in ipairs(type(v.n) == "table" and v.n or {}) do if first[r] then same = false end end
+            for _, r in ipairs(type(v.y) == "table" and v.y or {}) do if not first[r] then same = false end end
+            if same then list[key] = nil end
+        end
+        Reread()
+        local n = 0
+        for _ in pairs(list) do n = n + 1 end
+        while n > MAX_FIXES do
+            local oldest, oldestT
+            for k, v in pairs(list) do
+                local t = type(v) == "table" and tonumber(v.t) or 0
+                if not oldestT or t < oldestT then oldest, oldestT = k, t end
+            end
+            list[oldest] = nil
+            n = n - 1
+        end
+    end
+
+    -- Your corrections, newest first: { key, text, was, y, n, t }.
+    function ns.EnchantFixList()
+        local out = {}
+        for k, v in pairs(ns.db and Fixes() or {}) do
+            if type(k) == "string" and type(v) == "table" then
+                out[#out + 1] = { key = k, text = type(v.text) == "string" and v.text or k, t = tonumber(v.t) or 0,
+                    was = Without(v.was), y = Without(v.y), n = Without(v.n) }
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.t ~= b.t then return a.t > b.t end
+            return a.key < b.key
+        end)
+        return out
+    end
+    function ns.EnchantFixForget()
+        if not ns.db then return end
+        S().enchantFixes = {}
+        Reread()
+    end
+end
+
 -- `plain` is lowercased with colour codes and link codes removed (the
--- link's visible "[...]" text stays).
+-- link's visible "[...]" text stays). Second result: { [recipe] = words }, the
+-- guesses your corrections took out and the words they were read from. Third:
+-- the same for the ones a correction put in.
 function ns.EnchantsIn(plain)
-    if type(plain) ~= "string" then return {} end
-    local names, seen = {}, {}
-    local function Add(name)
+    if type(plain) ~= "string" then return {}, {}, {} end
+    local names, seen, dropped, fixed = {}, {}, {}, {}
+    local wholeFix, partFix, reading   -- your corrections for the message and for the clause being read, and that clause
+    local function Dropped(name)
+        if not ((wholeFix and wholeFix.n[name]) or (partFix and partFix.n[name])) then return false end
+        dropped[name] = reading
+        return true
+    end
+    local function Add(name, sure)
+        if not sure and Dropped(name) then return end
         if #names < MAX_WANTS and not seen[name] then
             seen[name] = true
             names[#names + 1] = name
@@ -848,6 +1039,8 @@ function ns.EnchantsIn(plain)
     end
     -- 2. and 3. Words, with links taken out so their words don't count twice.
     local text = plain:gsub("%b[]", " ")
+    wholeFix = FixFor(text)
+    for _, r in ipairs(wholeFix and wholeFix.y or {}) do Add(r, true); fixed[r] = text end
     -- Names you taught it in the recipe basket ("+10 bracers") count first,
     -- clause by clause like the catalogue: all of a name's words, as whole
     -- words. In a clause a name matched, the catalogue's guesses for that
@@ -859,15 +1052,19 @@ function ns.EnchantsIn(plain)
         end
     end
     local function Slot(r) return r:match("^Enchant (.-) %- ") or r end
-    local entries, any = AllEntries(), false
+    local entries, any = AllEntries(), wholeFix ~= nil
     local ReadAsk = AskReader()
     local function Match(part, whole, fresh)
         local hit, slots = false, {}
+        -- A corrected clause counts as read, whatever is left of it.
+        reading, partFix = part, not whole and FixFor(part) or nil
+        if partFix then hit = true end
+        for _, r in ipairs(partFix and partFix.y or {}) do Add(r, true); fixed[r] = fixed[r] or part end
         -- Slot words made the same once per clause, for the learned names
         -- (MatchText does its own, keeping "back" out of the slot check).
         local canonPart = Canon(part)
         for _, a in ipairs(aliases) do
-            if AliasMatches(canonPart, a[1]) then
+            if AliasMatches(canonPart, a[1]) and not Dropped(a[2]) then
                 Add(a[2])
                 slots[Slot(a[2])] = true
                 hit = true
@@ -898,7 +1095,7 @@ function ns.EnchantsIn(plain)
         if Match(clause, false, fresh[i]) then any = true end
     end
     if not any then Match(text, true) end
-    return names
+    return names, dropped, fixed
 end
 
 -- Short label for a recipe name ("Crusader", "Boots Stam").

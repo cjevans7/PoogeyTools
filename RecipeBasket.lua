@@ -589,7 +589,15 @@ local function SetTarget(name)
     missingAsks = {}
     local function Slot(r) return (r:match("^Enchant (.-) %- ") or ""):lower() end
     for _, w in ipairs(words) do
-        local found, slots = ns.EnchantsIn and ns.EnchantsIn(w) or {}, {}
+        local found, slots, gone = {}, {}, {}
+        if ns.EnchantsIn then found, gone = ns.EnchantsIn(w) end
+        -- Not what you corrected for them (EnchantFix.lua).
+        local function Kept(list) return ns.TradeKeepAsked and ns.TradeKeepAsked(name, list, w) or list end
+        local function TakenOff(r)
+            for _, k in ipairs(Kept({ r })) do if k == r then return false end end
+            return true
+        end
+        found = Kept(found)
         for _, r in ipairs(found) do
             Guess(r)
             if not ns.EnchantKnown or ns.EnchantKnown(r) ~= false then slots[Slot(r)] = true end
@@ -599,7 +607,9 @@ local function SetTarget(name)
         -- the tags above found nothing in that line; one you don't have is
         -- noted, unless the tags picked one you have for that slot.
         for _, a in ipairs(ns.RecipesAskedFor and ns.RecipesAskedFor(w) or {}) do
-            if a.have == true then
+            if gone[a.name] or TakenOff(a.name) then
+                a.have = nil   -- you said it isn't this one
+            elseif a.have == true then
                 if #found == 0 then Guess(a.name) end
             elseif a.have == false and not slots[a.slot] then
                 local seen = false
@@ -1129,6 +1139,27 @@ local function Build()
         picking = false
     end)
     f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
+end
+
+-- You corrected what someone asked for: `wrong` goes, `right` comes (either
+-- can be nil). What you sent, took out or added yourself stays as it is.
+function ns.RecipeSenderReread(name, wrong, right)
+    if not f or not target or target == PARTY_T or not ns.SamePerson(target, name) then return end
+    local was, sent, guardAt = {}, {}, lastSend
+    for _, it in ipairs(items) do
+        if it.r ~= wrong or not it.guess then was[#was + 1] = it; sent[it] = it.sent end
+    end
+    SetTarget(target)
+    lastSend = guardAt
+    local new
+    for _, it in ipairs(items) do if it.r == right then new = it end end
+    for _, it in ipairs(was) do
+        it.sent = sent[it]
+        if it.r == right then new = nil end
+    end
+    if new and #was < MAX_ITEMS then was[#was + 1] = new end
+    items = was
+    Draw()
 end
 
 -- New mats or prices: redraws it if it's on screen (not while you're

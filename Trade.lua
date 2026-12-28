@@ -803,7 +803,7 @@ local function OnPublic(label, text, sender, guid)
     if said and time() - said < (tonumber(s.expire) or 15) * 60 then
         local wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil
         if ns.DemandNote then ns.DemandNote(name, "b", wants) end
-        MergeWants(open, wants)
+        MergeWants(open, ns.TradeKeepAsked(name, wants, plain))
         AddPostLine(open, text)
         board[name], boardSeen[name] = nil, nil
         Changed()
@@ -814,7 +814,7 @@ local function OnPublic(label, text, sender, guid)
     board[name] = {
         name = name, text = text, channel = label, time = time(), word = word or "auto",
         class = ClassFromGUID(guid) or (board[name] and board[name].class),
-        wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil,
+        wants = ns.TradeKeepAsked(name, (TagsIn(text)), plain),
     }
     -- First, for speed: the invite, if they clearly want an enchant.
     if ns.AutoInvitePost then ns.Safe(ns.AutoInvitePost)(board[name], sender) end
@@ -882,6 +882,7 @@ do
     function Closed.Note(name)
         if type(name) == "string" then
             Closed.at[name] = GetTime()
+            if ns.TradeSkipsClear then ns.TradeSkipsClear(name) end
             if ns.ChatsArchive then ns.ChatsArchive(name) end   -- kept under Conversations' Archive
         end
     end
@@ -972,7 +973,7 @@ ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
     -- Enchant tags: from their Board post, and from what they whisper you
     -- (never from your own whispers: your ad would tag everything).
     if board[name] then MergeWants(req, board[name].wants) end
-    MergeWants(req, TagsIn(text))
+    MergeWants(req, ns.TradeKeepAsked(name, (TagsIn(text)), text))
     AddLine(req, text, false)
     if AsksInvite(text) then AutoInvite(name, sender, req) end
     Changed()
@@ -1329,6 +1330,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
         if recipe and wants then
             local asked = false
             for _, w in ipairs(wants) do if w == recipe then asked = true; break end end
+            asked = asked or ns.TradeSwapGiven(req, recipe)   -- they changed their mind
             if asked then
                 local got = Gotten(req) or {}
                 local again = got[recipe]       -- a re-do: doesn't reopen a closed row
@@ -1358,6 +1360,7 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if (money or 0) > 0 and ns.FormatMoney then bits[#bits + 1] = "got " .. ns.FormatMoney(money) end
     if partly then bits[#bits + 1] = #StillWanted(req) .. " more to do" end
     local note = #bits > 0 and (": " .. table.concat(bits, ", ")) or ""
+    if req.status == "done" then ns.TradeSkipsClear(req.name or name) end
     AddLine(req, "|cff00ff00(trade completed" .. note .. ")|r", false)
     Changed()
 end)
@@ -1517,7 +1520,7 @@ local function JoinedFromPost(name, class)
         reqs[name] = req
     end
     if ns.ChatsAskUsed then ns.ChatsAskUsed(name, at, text, post and post.channel) end
-    MergeWants(req, post and post.wants or TagsIn(text))
+    MergeWants(req, post and post.wants or ns.TradeKeepAsked(name, (TagsIn(text)), text))
     if key then board[key], boardSeen[key] = nil, nil; boardShiftAt = GetTime() end
     return true
 end
@@ -2547,6 +2550,109 @@ do
     function ns.TradeRequestLines(name)
         local req = type(name) == "string" and ns.db and FindRequest(name)
         return req and type(req.msgs) == "table" and req.msgs or nil
+    end
+
+    -- Corrections (EnchantFix.lua, and Change under the trade window).
+    -- skips: squashed name -> { no = { [recipe] = true }, yes = the same, old =
+    -- { [text] = true } }: what you took off them and what you put on, and
+    -- what they had written by then. The same words posted again don't undo
+    -- it; new words do. Kept until they're finished, or a /reload.
+    local skips = {}
+    function ns.TradeKeepAsked(name, names, text)
+        local s = type(name) == "string" and skips[Squash(name)]
+        if not s or type(text) ~= "string" or not s.old[Plain(text)] then return names end
+        local out, have = {}, {}
+        for _, n in ipairs(type(names) == "table" and names or {}) do
+            if not s.no[n] then out[#out + 1] = n; have[n] = true end
+        end
+        for n in pairs(s.yes) do if not have[n] then out[#out + 1] = n end end
+        return out
+    end
+    function ns.TradeSkipsClear(name)
+        if type(name) == "string" then skips[Squash(name)] = nil end
+    end
+    local function Skip(names, wrong, right, req, post)
+        for _, name in pairs(names) do
+            local key = Squash(name)
+            local s = skips[key] or { no = {}, yes = {}, old = {} }
+            skips[key] = s
+            if wrong then s.no[wrong], s.yes[wrong] = true, nil end
+            if right then s.no[right], s.yes[right] = nil, true end
+            for _, m in ipairs(req and type(req.msgs) == "table" and req.msgs or {}) do
+                if type(m) == "table" and not m[3] and type(m[2]) == "string" then s.old[Plain(m[2])] = true end
+            end
+            if post and type(post.text) == "string" then s.old[Plain(post.text)] = true end
+        end
+    end
+
+    -- They want `right`, not `wrong` (either can be nil: something missed, or
+    -- something they never asked for). trading: you're trading with them now,
+    -- so it's what they want next, whoever they are: someone on neither list
+    -- goes on Requests. Sends nothing, invites no one. True if it changed
+    -- something, else false and why (nil: nothing to change).
+    function ns.TradeFixWant(name, wrong, right, trading)
+        if type(name) ~= "string" or name == "" or not ns.db or wrong == right then return false end
+        local req, reqKey = FindRequest(name)
+        local post, postKey = FindPost(name)
+        if not req and not post then
+            if not trading or not right or IsOwnChar(name) then return false end
+            local reqs = Requests()
+            Trim(reqs, MAX_REQUESTS - 1, function(r) return r.status == "done" end)
+            req = { name = name, msgs = {}, status = "replied", time = time() }
+            reqs[name], reqKey = req, name
+        end
+        local changed, full = false, false
+        local function Fix(src, add)
+            local wants, had, have = Wants(src) or {}, false, false
+            for i = #wants, 1, -1 do
+                if wants[i] == wrong then
+                    had = true
+                    if right then wants[i] = right else table.remove(wants, i) end
+                    changed = true
+                end
+            end
+            for i = #wants, 1, -1 do   -- never the same one twice
+                if wants[i] == right then
+                    if have then table.remove(wants, i) end
+                    have = true
+                end
+            end
+            if right and not have and (add or had) then
+                if #wants < (ns.TradeMaxWants or 6) then wants[#wants + 1] = right; changed = true else full = true end
+            end
+            src.wants = wants
+        end
+        -- Something new to add: on their request, else on their post. One
+        -- that stood in for a tag they no longer have isn't added.
+        local add = wrong == nil or trading
+        if req then Fix(req, add) end
+        if post then Fix(post, add and not req) end
+        if req and trading and right then
+            -- What they want now isn't done already, whatever they had before.
+            for r in pairs(Gotten(req) or {}) do
+                if r == wrong or SlotOfRecipe(r) == SlotOfRecipe(right) then req.gotten[r] = nil end
+            end
+            if req.status == "done" then req.status, req.doneAt = "replied", nil end
+        end
+        Skip({ name, reqKey, postKey }, wrong, right, req, post)
+        if post and ns.BuyerAsk then post.ask, post.askWhy = ns.BuyerAsk(post.text) end   -- the row's tooltip only
+        Changed()
+        return changed, full and "they already have the most enchants a request can hold: take one off first" or nil
+    end
+
+    -- You cast `recipe` on their item, and they hadn't asked for it: it takes
+    -- the place of what they still wanted on that kind of item. False if
+    -- there was nothing like that.
+    function ns.TradeSwapGiven(req, recipe)
+        if not (ns.TradeGivenEnchant and select(3, ns.TradeGivenEnchant())) then return false end   -- only a guess
+        local slot, pick = SlotOfRecipe(recipe), nil
+        for _, w in ipairs((StillWanted(req))) do
+            local s = SlotOfRecipe(w)
+            if s == slot then pick = w; break end
+            if not pick and s:find("Weapon", 1, true) and slot:find("Weapon", 1, true) then pick = w end
+        end
+        if not pick or type(req.name) ~= "string" then return false end
+        return ns.TradeFixWant(req.name, pick, recipe)
     end
 
     -- Their Board post: text, channel, time (nil if none).

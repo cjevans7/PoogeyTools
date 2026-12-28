@@ -605,6 +605,7 @@ local function DrawMessages(force)
         lines = Lines(selected)
         local last = lines[#lines]
         sig = selected .. ":" .. #lines .. ":" .. tostring(last and last.t) .. ":" .. tostring(last and last.text)
+            .. ":" .. tostring(ns.enchantReadRev)   -- a correction: the tags behind their lines change
     else
         sig = "none"
     end
@@ -612,6 +613,7 @@ local function DrawMessages(force)
     local sameConvo = shownSig and selected and shownSig:sub(1, #selected + 1) == selected .. ":"
     local offset = sameConvo and smf.GetScrollOffset and smf:GetScrollOffset() or 0
     shownSig = sig
+    win.fixLines = {}   -- number in a tag's link -> the line it's behind
     smf:Clear()
     if selected == PARTY then
         local plog = ns.TradePartyLog and ns.TradePartyLog() or {}
@@ -637,6 +639,17 @@ local function DrawMessages(force)
         -- and pale blue text. A blank line whenever the
         -- speaker changes, so each turn reads as a block.
         local lastDay, lastOut
+        -- Behind each of their lines: the enchants read in it, in grey, or
+        -- "+" when none was. A click corrects it (EnchantFix.lua).
+        local function Tag(l)
+            local names = ns.EnchantsRead and ns.EnchantsRead(l.text)
+            if not names or (#names == 0 and not ns.EnchantFixCanAdd(l.text)) then return l.text end
+            local labels = {}
+            for i, n in ipairs(names) do labels[i] = ns.EnchantLabel and ns.EnchantLabel(n) or n end
+            win.fixLines[#win.fixLines + 1] = l
+            return l.text .. "  |cff" .. (#names > 0 and "999999" or "666666") .. "|Haddon:PoogeyTools:fix:" .. #win.fixLines .. "|h["
+                .. (#names > 0 and table.concat(labels, ", ") or "+") .. "]|h|r"
+        end
         for _, l in ipairs(lines) do
             local day = l.t > 0 and date("%a %d %b", l.t) or nil
             if day and day ~= lastDay and lastDay then
@@ -652,12 +665,12 @@ local function DrawMessages(force)
             elseif l.trade then
                 smf:AddMessage(stamp .. "|cffffd100" .. l.text .. "|r", 1, 0.82, 0)
             elseif l.board then
-                smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. l.text, 0.85, 0.85, 0.85)
+                smf:AddMessage(stamp .. "|cff999999[" .. l.board .. "]|r " .. theirs .. ": " .. Tag(l), 0.85, 0.85, 0.85)
             elseif out then
                 smf:AddMessage(stamp .. "|cff4da6ffYou:|r " .. l.text, 0.62, 0.80, 1)
             else
                 local r, g, b = Colour("WHISPER")
-                smf:AddMessage(stamp .. theirs .. ": " .. l.text, r, g, b)
+                smf:AddMessage(stamp .. theirs .. ": " .. Tag(l), r, g, b)
             end
         end
     else
@@ -759,6 +772,7 @@ local function DrawHeader()
         if type(plog) == "table" and #plog > 0 then win.clearParty:Enable() else win.clearParty:Disable() end
     end
     win.title:SetPoint("TOPRIGHT", (archived or selected == PARTY) and -76 or -2, 0)   -- room for Restore or Clear
+    win.fixHit:SetShown(selected ~= nil and selected ~= PARTY)
     if selected == PARTY then
         local n = #GroupNames()
         win.title:SetText("|cffaaaaffParty chat|r" .. (n > 0 and ("  |cff888888" .. (n + 1) .. " in your group|r") or ""))
@@ -2882,6 +2896,14 @@ local function Build()
         if fs.SetWordWrap then fs:SetWordWrap(false) end
         ns.Skin.Font(fs)
     end
+    -- "Asked for: ..." is a button: correct it (EnchantFix.lua).
+    win.fixHit = CreateFrame("Button", nil, right)
+    win.fixHit:SetAllPoints(win.sub)
+    win.fixHit:SetScript("OnClick", ns.Safe(function()
+        if selected and selected ~= PARTY and ns.EnchantFixOpen then ns.EnchantFixOpen(selected, { lines = Lines(selected) }) end
+    end))
+    Tip(win.fixHit, "What they asked for", "Wrong, or something missing? Click to correct it. Clicking the grey enchant behind one of "
+        .. "their messages does the same for that message.")
     -- Restore: an archived person back in the main list (DrawHeader shows it).
     win.restore = Btn(right, "Restore", 70, 20, function()
         if ns.ChatsUnarchive and selected then ns.ChatsUnarchive(selected) end
@@ -3017,7 +3039,13 @@ local function Build()
     end)
     smf:SetScript("OnHyperlinkClick", ns.Safe(function(self, link, text, button)
         local who = type(link) == "string" and link:match("^player:([^:]+)")
-        if who then
+        local fix = type(link) == "string" and link:match("^addon:PoogeyTools:fix:(%d+)")
+        if fix then
+            local l = win.fixLines and win.fixLines[tonumber(fix)]
+            if l and selected and selected ~= PARTY and ns.EnchantFixOpen then
+                ns.EnchantFixOpen(selected, { line = l, lines = Lines(selected) })
+            end
+        elseif who then
             local name = ShortName(who) or who
             if button == "RightButton" then
                 if ns.TradeMenu then ns.TradeMenu(name) end
@@ -3039,7 +3067,14 @@ local function Build()
         if type(link) ~= "string" then return end
         GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
         local who = link:match("^player:([^:]+)")
-        if who then
+        local fix = link:match("^addon:PoogeyTools:fix:(%d+)")
+        if fix then
+            local l = win.fixLines and win.fixLines[tonumber(fix)]
+            local names = l and ns.EnchantsRead and ns.EnchantsRead(l.text) or {}
+            for _, n in ipairs(names) do GameTooltip:AddLine("Read as " .. n, 1, 0.82, 0, true) end
+            GameTooltip:AddLine(#names > 0 and "Wrong? Click to pick the right one."
+                or "No enchant read here. Click if they did ask for one.", 1, 1, 1, true)
+        elseif who then
             GameTooltip:AddLine("Click to open your conversation with " .. Short(who) .. ".", 1, 1, 1, true)
         elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
             GameTooltip:Hide()
