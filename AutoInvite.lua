@@ -156,6 +156,18 @@ end
 
 local RIDING = Phrases([[glove, gloves, hands, enchant, ench, enchanter, chant]])
 
+-- The one-hand spell power and healing power enchants are rare and dear. The
+-- owner doesn't have them and wants nobody invited who asks for one, not even
+-- beside an enchant he does have. Learning them lifts this by itself.
+local RARE = { ["Enchant Weapon - Spell Power"] = true, ["Enchant Weapon - Healing Power"] = true }
+local CASTER = Phrases([[sp, spell, spells, spellpower, spelldamage, spelldmg, heal, healing, healpower, healingpower]])
+local function LacksRare()
+    for name in pairs(RARE) do
+        if ns.EnchantKnown and ns.EnchantKnown(name) == false then return true end
+    end
+    return false
+end
+
 -- Is this someone who wants an enchant from you? `raw` is the chat line as
 -- it came. Returns true, or false and the reason in a few words.
 function ns.BuyerAsk(raw)
@@ -184,13 +196,15 @@ function ns.BuyerAsk(raw)
     if not HasAny(words, ASK) then return false, "isn't clearly asking for an enchant" end
 
     local wants = ns.EnchantsIn and ns.EnchantsIn(text) or {}
-    local unread, known = false, false
+    local unread, known, rare = false, false, false
     for _, w in ipairs(wants) do
         local k = ns.EnchantKnown and ns.EnchantKnown(w)
         -- "Need 100g for riding" isn't about the gloves.
         local riding = w:find("Riding", 1, true) and not HasAny(words, RIDING) and not text:find("[enchant", 1, true)
+        if k == false and RARE[w] then rare = true end
         if k == nil then unread = true elseif k and not riding then known = true end
     end
+    if rare then return false, "wants an enchant you don't have" end
     if known then
         if MaybeGear(text, words) then return false, "could be after an item, not an enchant" end
         return true
@@ -198,6 +212,8 @@ function ns.BuyerAsk(raw)
     if unread then return false, "open your Enchanting window once, so I know what you can do" end
     if #wants > 0 then return false, "wants an enchant you don't have" end
     if not PlainAsk(words) then return false, "isn't clearly asking for an enchant" end
+    -- "LF healing enchant", "LF 30sp enchant": no slot, so most likely the weapon one.
+    if (HasAny(words, CASTER) or words:find(" %d+sp ")) and LacksRare() then return false, "wants an enchant you don't have" end
     -- Nothing named: only for someone who can enchant.
     if not next(type(ns.CurrentChar().enchants) == "table" and ns.CurrentChar().enchants or {}) then
         return false, "open your Enchanting window once, so I know what you can do"

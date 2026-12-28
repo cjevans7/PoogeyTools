@@ -200,6 +200,7 @@ local function MergeDupes(log)
             to.class = to.class or from.class
             local inv = math.max(tonumber(to.inv) or 0, tonumber(from.inv) or 0)
             to.inv = inv > 0 and inv or nil
+            if type(from.ask) == "table" and (type(to.ask) ~= "table" or (tonumber(from.ask[1]) or 0) > (tonumber(to.ask[1]) or 0)) then to.ask = from.ask end
             if not (tonumber(to.arch) and tonumber(from.arch)) then to.arch = nil end   -- active if either was
             log[k] = nil
             if selected == k then selected = into end
@@ -338,6 +339,23 @@ function ns.ChatsPing(name, class)
     RefreshSoon()
 end
 
+-- Trade.lua: the post you invited them for in the last hour: text, time.
+-- Not once you've started on it (or finished with them): that job is taken.
+function ns.ChatsAsk(name, class)
+    local c = Convo(name, false, class)
+    if c and type(class) == "string" and type(c.class) == "string" and c.class ~= class then return nil end
+    local ask = c and type(c.ask) == "table" and c.ask
+    if not ask or ask[4] or type(ask[2]) ~= "string" or time() - (tonumber(ask[1]) or 0) > 3600 then return nil end
+    return ask[2], tonumber(ask[1])
+end
+-- That post is a request now. Kept here too, as the Board lets go of it.
+function ns.ChatsAskUsed(name, at, text, channel)
+    local c = Convo(name)
+    if not c then return end
+    local old = type(c.ask) == "table" and c.ask[2] == text and c.ask[3]
+    c.ask = { at, text, channel or old or "Board", true }
+end
+
 -- Archive: someone you're finished with (Thanks, Alt-click, taken off
 -- Requests) leaves the main list but keeps their whole chat and trades,
 -- under the Archive filter. A new whisper from them brings them back.
@@ -347,6 +365,7 @@ function ns.ChatsArchive(name)
     if not c then return end
     c.arch, c.n = time(), nil
     c.t = c.t or time()
+    if type(c.ask) == "table" then c.ask[4] = true end
     RefreshSoon()
 end
 function ns.ChatsUnarchive(name)
@@ -426,6 +445,11 @@ local function Lines(name)
         return false
     end
     local first = out[1] and out[1].t or math.huge
+    -- The chat post you (or the Inviter) invited them for.
+    local ask = c and type(c.ask) == "table" and type(c.ask[2]) == "string" and c.ask or nil
+    if ask then
+        out[#out + 1] = { t = tonumber(ask[1]) or 0, text = ask[2], board = type(ask[3]) == "string" and ask[3] or "Board", i = #out }
+    end
     for _, m in ipairs(ns.TradeRequestLines and ns.TradeRequestLines(name) or {}) do
         if type(m) == "table" and type(m[2]) == "string" then
             local t = tonumber(m[1]) or 0
@@ -433,7 +457,8 @@ local function Lines(name)
             local note = not m[3] and m[2]:find("^|cff%x%x%x%x%x%x%(")
             -- Trades go in the Trades box on the right, not here.
             local trade = note and m[2]:find("trade completed", 1, true)
-            if not trade and (t < first or note) and not Has(m[2], m[3], t) then
+            local same = ask and not m[3] and m[2] == ask[2]   -- the request's copy of that post
+            if not trade and not same and (t < first or note) and not Has(m[2], m[3], t) then
                 out[#out + 1] = { t = t, text = m[2], out = m[3] and true or nil, note = note and true or nil, i = #out }
             end
         end
@@ -441,7 +466,7 @@ local function Lines(name)
     local post, channel, pt = nil, nil, nil
     if ns.TradeBoardPost then post, channel, pt = ns.TradeBoardPost(name) end
     local posted = false   -- Trade also copies the post into the request, at another time
-    for _, l in ipairs(out) do if not l.out and l.text == post then posted = true; break end end
+    for _, l in ipairs(out) do if not l.out and l.text == post and (not l.board or math.abs(l.t - (tonumber(pt) or 0)) < 1800) then posted = true; break end end
     if post and not posted then
         out[#out + 1] = { t = tonumber(pt) or 0, text = post, board = channel or "Board", i = #out }
     end
@@ -3315,6 +3340,11 @@ local function OnOutInvite(who)
     if not c and ns.TradeWorking and ns.TradeWorking() then c = Convo(name, true) end
     if not c then return end
     c.t, c.inv, c.arch = time(), time(), nil
+    -- What they posted, kept here: the Board drops it after a while.
+    if ns.TradeBoardPost then
+        local text, channel, at = ns.TradeBoardPost(name)
+        if text then c.ask = { at or time(), text, channel } end
+    end
     Prune()
     RefreshSoon()
 end

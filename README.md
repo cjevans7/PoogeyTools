@@ -74,7 +74,7 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
    Losing buyers to faster enchanters? Click **Inviter off** next to it, so it says
    **Inviter on**: anyone who clearly asks for an enchant you know, or for an
    enchanter, gets an invite the moment they post. Hover a Board post to see whether it
-   counts and why not.
+   counts and why not. The post they were invited for stays in their conversation.
 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.

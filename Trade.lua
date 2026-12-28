@@ -474,6 +474,27 @@ local function FindRequest(name, class)
     return loose, looseKey
 end
 
+-- Their Board post (never a "joined your group" row) and its key, however
+-- the name is spelled: chat says "Zyn Shore", invites and the group "Zyn-Shore"
+-- or just "Zyn" (then only when a single post fits, and not another class).
+local function FindPost(name, class)
+    if type(name) ~= "string" then return nil end
+    if board[name] and not board[name].party then return board[name], name end
+    local want, base = Squash(name), (name:match("^[^%s%-]+") or name):lower()
+    local realm = name:find("[%s%-]") ~= nil
+    local loose, looseKey, n = nil, nil, 0
+    for k, p in pairs(board) do
+        if not p.party then
+            if Squash(k) == want then return p, k end
+            if (k:match("^[^%s%-]+") or k):lower() == base and (not realm or not k:find("[%s%-]"))
+                    and not (type(class) == "string" and type(p.class) == "string" and class ~= p.class) then
+                loose, looseKey, n = p, k, n + 1
+            end
+        end
+    end
+    if n == 1 then return loose, looseKey end
+end
+
 -- Asked-for enchants a request has already been given in this job
 -- (req.gotten: { [recipe] = true }; reset when their tags start over).
 local function Gotten(req)
@@ -588,7 +609,7 @@ function ns.TradeWantsFor(name)
         end
     end
     AddAll(Wants(FindRequest(name)))
-    AddAll(Wants(board[name]))
+    AddAll(Wants((FindPost(name))))
     return out
 end
 
@@ -1432,8 +1453,8 @@ end -- do (star marker)
 
 
 -- Party joiners on the Board: while you're clocked in, whoever joins your
--- group gets a Board row ("joined your group"), unless they're already on
--- the Board or Requests, blocked, or one of your own characters. The row
+-- group goes on Requests with the post they were invited for, or else gets
+-- a Board row ("joined your group"), unless they're already on Requests, blocked, or one of your own characters. The row
 -- stays while they're in the group and goes when they leave (unless they
 -- posted in chat meanwhile, which makes it a normal post). Never sends
 -- anything. do ... end: keeps these off the file's top level.
@@ -1449,6 +1470,39 @@ local function Seed()
         local n = ShortName(m.name)
         if n then known[n] = true end
     end
+end
+-- Someone who posted what they want and then joined (the Inviter, or your
+-- own invite): they go on Requests with that post and its enchants, so
+-- their conversation, the group box and the mats helper all know it.
+-- A finished customer who posted again since starts over the same way; an open
+-- request is left alone. False when they're new and no post of theirs is known.
+local function JoinedFromPost(name, class)
+    local req = FindRequest(name, class)
+    if req and req.status ~= "done" then return true end
+    local post, key = FindPost(name, class)
+    local text, at = post and post.text, post and post.time
+    if not text and ns.ChatsAsk then text, at = ns.ChatsAsk(name, class) end   -- gone from the Board since
+    if type(text) ~= "string" then return req ~= nil end
+    at = tonumber(at) or time()
+    local closed = Closed.at[name]   -- finished with them since that post
+    if not req and closed and at <= time() - (GetTime() - closed) then return false end
+    if req then
+        if at <= (tonumber(req.doneAt) or 0) then return true end   -- the job you already did
+        ReopenForInvite(req)
+        if type(req.msgs) ~= "table" then req.msgs = {} end
+        AddPostLine(req, text)
+    else
+        local reqs = Requests()
+        Trim(reqs, MAX_REQUESTS - 1, function(r) return r.status == "done" end)
+        if key and key:find("[%s%-]") and not name:find("[%s%-]") then name = key end   -- the fuller name
+        req = { name = name, msgs = { { at, text } }, status = "new", time = time(),
+            class = class or (post and post.class) or nil }
+        reqs[name] = req
+    end
+    if ns.ChatsAskUsed then ns.ChatsAskUsed(name, at, text, post and post.channel) end
+    MergeWants(req, post and post.wants or TagsIn(text))
+    if key then board[key], boardSeen[key] = nil, nil; boardShiftAt = GetTime() end
+    return true
 end
 PartyJoined = function()
     if not ns.db then return end
@@ -1469,12 +1523,14 @@ PartyJoined = function()
         local name = ShortName(m.name)
         if name then
             here[name] = true
-            if not known[name] and hosting and not joinSettling and Working() and not board[name]
+            if not known[name] and hosting and not joinSettling and Working() and not (board[name] and board[name].party)
                 and not (ns.GroupContact and ns.GroupContact(m.name))
-                and not S().blocked[name] and not IsOwnChar(name) and not FindRequest(name) then
-                board[name] = { name = name, text = "joined your group", channel = "Party",
-                    time = time(), word = "joined", class = m.class, party = true }
-                boardSeen[name] = nil
+                and not S().blocked[name] and not IsOwnChar(name) then
+                if not JoinedFromPost(name, m.class) then
+                    board[name] = { name = name, text = "joined your group", channel = "Party",
+                        time = time(), word = "joined", class = m.class, party = true }
+                    boardSeen[name] = nil
+                end
                 added = true
             end
         end
@@ -1770,8 +1826,8 @@ end
 function ns.TradeBuyer(name)
     if type(name) ~= "string" or not ns.db then return {}, {} end
     local said = {}
-    local post = board[name]
-    if type(post) == "table" and type(post.text) == "string" and not post.party then
+    local post = FindPost(name)
+    if post and type(post.text) == "string" then
         said[#said + 1] = { t = tonumber(post.time) or 0, text = post.text }
     end
     local req = FindRequest(name)
@@ -1789,7 +1845,7 @@ function ns.TradeBuyer(name)
     local lines = {}
     for i = math.max(1, #said - 5), #said do lines[#lines + 1] = said[i].text end
     local wants = RecipeWants(name, nil, "party")
-    for _, w in ipairs(Wants(board[name]) or {}) do
+    for _, w in ipairs(Wants(post) or {}) do
         local have = false
         for _, x in ipairs(wants) do if x == w then have = true; break end end
         if not have and type(w) == "string" then wants[#wants + 1] = w end
@@ -2388,8 +2444,8 @@ do
 
     -- Their Board post: text, channel, time (nil if none).
     function ns.TradeBoardPost(name)
-        local p = type(name) == "string" and board[name]
-        if type(p) ~= "table" or p.party or type(p.text) ~= "string" then return nil end
+        local p = FindPost(name)
+        if not p or type(p.text) ~= "string" then return nil end
         return p.text, p.channel, p.time
     end
 
