@@ -159,6 +159,12 @@ it describes changes.
   A third (Dec 2026): **Invite all** (GroupRaid.lua) invites everyone
   marked Coming who isn't grouped yet: one invite each, one pass per
   click, only as many as the group has room for, never from an event.
+  A fourth (Dec 2026): **buyers' chat posts** (AutoInvite.lua) invites
+  someone whose post clearly asks for an enchant, straight from the chat
+  event. Off until switched on (Inviter in Conversations, or Settings); clocked in only; once per person in
+  30 minutes and not again after a decline; only as many as the party has
+  room for; never in a raid or dungeon; never a whisper. Unclear posts get
+  no invite: he cares more about not bothering people than about missing one.
 - No protected/secure functions from addon code (casting, targeting, moving,
   using items); they're blocked in combat and taint the UI.
 
@@ -204,6 +210,7 @@ it describes changes.
 | `GoldPerHour.lua` | gold-per-hour session and floating window |
 | `Trade.lua` | trade/enchanting work mode behind Conversations: Board posts, requests, canned whispers, right-click menu (no window of its own) |
 | `Chats.lua` | Conversations window: every whisper conversation (saved per character in `chars[key].chats`), party chat, reply box and Trade buttons; Board row clicks open it |
+| `AutoInvite.lua` | auto-invite from chat posts: `ns.BuyerAsk` (the strict criteria, agreed with the owner) and the invite; Trade.lua calls it as a post reaches the Board |
 | `TradeClick.lua` | one-click Trade above the chat for someone outside your group: a secure button laid over it (by numbers, out of combat) runs `/targetexact` from your own click, then the trade opens |
 | `RaidInbox.lua` | Raid Builder's private whisper inbox (crew store `inbox`, 2 hours, per character): feeds the Whispers view; never sent to anyone |
 | `Consumables.lua` | Consumables view (Raid tab): guide lists per class (`LISTS`, Priest so far), stock from `Bank.lua`, price now against usual from Auctionator's history (`ns.AHHistory` in `Disenchant.lua`), the local "good time to buy" line |

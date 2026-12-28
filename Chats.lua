@@ -231,7 +231,11 @@ local function Prune()
             log[k] = nil
         else
             local arch = tonumber(c.arch)
-            if not arch and (tonumber(c.t) or 0) < cutoff and k ~= selected and not waiting[k] then
+            local quiet = not arch and (tonumber(c.t) or 0) < cutoff and k ~= selected and not waiting[k]
+            if quiet and c.inv and (type(c.msgs) ~= "table" or #c.msgs == 0)
+                    and ns.LedgerFor and #(ns.LedgerFor(k) or {}) == 0 then
+                log[k] = nil   -- invited, never a word or a trade: nothing to keep
+            elseif quiet then
                 arch = tonumber(c.t) or now   -- quiet for a week: into the Archive
                 c.arch, c.n = arch, nil
             end
@@ -240,7 +244,7 @@ local function Prune()
                 if arch < trimAt and type(c.msgs) == "table" then
                     while #c.msgs > ARCHIVE_LINES do table.remove(c.msgs, 1) end
                 end
-            else
+            elseif log[k] then   -- not just dropped
                 n = n + 1
             end
         end
@@ -917,6 +921,7 @@ local function DrawBoard()
         row.post = p
         if p then
             local text = p.party and "|cff888888joined your group|r" or tostring(p.text or "")
+            if p.invited and not p.party then text = "|cff40ff40invited|r " .. text end
             row.name:SetText(ns.ClassColored(Short(p.name), p.class))
             row.text:SetText("|cffcccccc" .. text .. "|r")
             row.age:SetText((p.unseen and "|cff40ff40" or "|cff888888") .. (p.time > 0 and Age(p.time) or "") .. "|r")
@@ -1606,6 +1611,7 @@ Refresh = function()
     if win.DrawParts then win.DrawParts() end
     if win.enchBtn then win.enchBtn.Draw(true) end
     if win.autoBtn then win.autoBtn.Draw() end
+    if win.inviter then win.inviter.Draw() end
     if win.pause and ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if win.TitleText then
         local t = ns.TradeTitle and ns.TradeTitle()
@@ -1904,7 +1910,7 @@ function ns.ChatsSetCompact(compact)
     win.listArea:SetPoint("BOTTOMLEFT", 8, compact and (44 + 2 * BOARD_SLIM_H) or 24)   -- room for "N more" under it
     LayoutBoard(compact)
     if compact then
-        ns.Skin.ResizeMode(win, 844, 420, "chatsCompactSize", 844, 480)   -- 844: the toolbar has to fit
+        ns.Skin.ResizeMode(win, 932, 420, "chatsCompactSize", 932, 480)   -- 932: the toolbar has to fit
     else
         ns.Skin.ResizeMode(win, 1060, 576, "chatsSize", 1060, 600)
         LayoutRight()   -- after the size is set
@@ -2044,7 +2050,7 @@ function ns.CreateAutoButton(parent, width, height)
         local st = ns.GphState and ns.GphState()
         local offers = ns.GroupAutoInvite and ns.GroupAutoInvite()
             and " A yes to your raid offer still gets an invite (Settings > Raid crew)." or ""
-        if not st then return "You're off the clock, so \"inv\" whispers and group invites are already left alone." .. offers end
+        if not st then return "You're off the clock, so \"inv\" whispers, buyers' posts and group invites are already left alone." .. offers end
         if Off() then return nil end
         if not st.running then return "Your Break already has auto-invite and auto-decline off. They come back when you press Back." .. offers end
         if not AnyOn() then return "Auto-invite and auto-decline are switched off in Settings > Automatic and Raid crew." end
@@ -2081,6 +2087,46 @@ function ns.CreateAutoButton(parent, width, height)
         return "Click to switch them off for now, to change layers for example. Do it before you ask for an invite. "
             .. "You stay clocked in, and switching sends nothing to anyone.\n\n"
             .. "Also covers the invite for a yes to your raid offer. Which ones run is in Settings > Automatic and Raid crew."
+    end)
+    b.Draw = Draw
+    return b
+end
+
+-- The toolbar's Inviter button, beside Auto: switches inviting buyers from
+-- their chat posts (AutoInvite.lua) on and off. The same setting as the
+-- tick in Settings > Automatic, so it stays as you leave it.
+function ns.CreateInviterButton(parent, width, height)
+    local b
+    local function On() return ns.AutoInvitePostsOn and ns.AutoInvitePostsOn() or false end
+    -- Switched on, but not inviting right now: why. Or nil.
+    local function Held()
+        local st = ns.GphState and ns.GphState()
+        if not st then return "It starts when you clock in." end
+        if ns.GphAutoOff and ns.GphAutoOff() then return "Held by Auto off: click that button to let it run." end
+        if not st.running then return "Held while you're on a Break." end
+        if ns.TradeAutoState and select(3, ns.TradeAutoState()) then return "The game blocked an automatic invite, so it's stopped until you /reload." end
+        if ns.API.InRaid() or ns.API.InInstance() then return "It doesn't invite while you're in a raid or a dungeon." end
+        if not ns.API.CanInvite() then return "Your group is full, or you're not its leader." end
+        return nil
+    end
+    local function Draw()
+        b:SetText(not On() and "|cff888888Inviter off|r" or Held() and "|cffffd100Inviter on|r" or "|cff40ff40Inviter on|r")
+        if GameTooltip:GetOwner() == b and GameTooltip:IsShown() then b:GetScript("OnEnter")(b) end
+    end
+    b = Btn(parent, "Inviter", width, height, function()
+        ns.TradeSettings().autoInvitePosts = not On() or nil
+        local held = On() and Held()
+        ns.Print(On() and ("inviter on: clear enchant buyers get an invite the moment they post." .. (held and (" " .. held) or ""))
+            or "inviter off: buyers' posts only go on the Board.")
+        Draw()
+        if ns.RefreshUI then ns.RefreshUI() end   -- the tick in Settings
+    end)
+    Tip(b, "Inviter", function()
+        local what = "Invites people the moment they post that they want an enchant you know, or an enchanter. "
+            .. "Adverts, group posts and anything unclear are left on the Board: hover a post there to see what it would do."
+        if not On() then return "Switched off.\n\nClick to switch it on. " .. what end
+        local held = Held()
+        return (held and ("|cffffd100Switched on. " .. held .. "|r") or "Switched on.") .. "\n\n" .. what .. "\n\nClick to switch it off."
     end)
     b.Draw = Draw
     return b
@@ -2354,8 +2400,11 @@ local function Build()
     win.autoBtn = ns.CreateAutoButton(win, 80, 22)
     win.autoBtn:SetPoint("TOPLEFT", 462, -27)   -- just right of Enchanting
 
+    win.inviter = ns.CreateInviterButton(win, 84, 22)
+    win.inviter:SetPoint("TOPLEFT", 546, -27)   -- just right of Auto
+
     local status = CreateFrame("Frame", nil, win)
-    status:SetPoint("TOPLEFT", 546, -24)
+    status:SetPoint("TOPLEFT", 634, -24)
     status:SetPoint("TOPRIGHT", win.mode, "TOPLEFT", -4, 3)
     status:SetHeight(14)
     status:EnableMouse(true)
@@ -2368,12 +2417,13 @@ local function Build()
     Tip(status, "Trade and privacy", function()
         local function OnOff(v) return v and "|cff40ff40on|r" or "|cffaaaaaaoff|r" end
         local st = ns.GphState and ns.GphState()
-        local invite, decline, blocked
-        if ns.TradeAutoState then invite, decline, blocked = ns.TradeAutoState() end
-        return "Auto-invite: " .. (blocked and "|cffff9955blocked by the game|r" or OnOff(invite))
+        local decline, blocked, inv, posts, _
+        if ns.TradeAutoState then _, decline, blocked, inv, posts = ns.TradeAutoState() end
+        return (blocked and "Auto-invite: |cffff9955blocked by the game|r"
+                or ("Auto-invite, \"inv\" whispers: " .. OnOff(inv) .. "\nInviter (buyers' posts): " .. OnOff(posts)))
             .. "\nAuto-decline: " .. OnOff(decline)
-            .. (ns.GphAutoOff and ns.GphAutoOff() and "\n|cffff9955Both are off for now: click Auto off to turn them back on.|r" or "")
-            .. "\nBoth run only while you're clocked in; a Break or the Auto button pauses them. Change them in Settings > Automatic.\n\n"
+            .. (ns.GphAutoOff and ns.GphAutoOff() and "\n|cffff9955All off for now: click Auto off to turn them back on.|r" or "")
+            .. "\nThey run only while you're clocked in; a Break or the Auto button pauses them. Change them in Settings > Automatic.\n\n"
             .. "History: " .. OnOff(Keeping()) .. ". Saves Conversations per character. Trade requests are separate.\n"
             .. "Crew text: " .. (ns.CrewTalkSharing and ns.CrewTalkSharing() and (st and "paused while you're clocked in" or OnOff(true)) or OnOff(false))
             .. ". Shares recruiting whispers with saved crew outside work. Review Settings > Raid crew.\n"
@@ -2586,6 +2636,10 @@ local function Build()
             GameTooltip:AddLine(tostring(p.party and "Joined your group" or (p.channel or "Board"))
                 .. (p.time > 0 and (", " .. Age(p.time) .. " ago") or ""), 0.7, 0.7, 0.7)
             if not p.party and p.text then GameTooltip:AddLine(p.text, 1, 1, 1, true) end
+            if not p.party and p.ask ~= nil then
+                GameTooltip:AddLine(p.ask and "Auto-invite: a clear enchant buyer." .. (p.invited and " Invited." or "")
+                    or ("Auto-invite: no, " .. (p.askWhy or "unclear") .. "."), p.ask and 0.25 or 1, p.ask and 1 or 0.6, p.ask and 0.25 or 0.33, true)
+            end
             GameTooltip:AddLine("Click: talk to them here. Right-click: the menu. Alt-click: take the post off the Board. "
                 .. "Ctrl-click: invite. Shift-click: whisper your Enchanting link.",
                 0.5, 0.8, 1, true)

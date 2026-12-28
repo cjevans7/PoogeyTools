@@ -376,6 +376,7 @@ end
 local function Block(name)
     S().blocked[name] = true
     board[name], boardSeen[name] = nil, nil
+    if ns.AutoInviteSkip then ns.AutoInviteSkip(name) end
     ns.Print("blocked " .. name .. " from the Board. Undo with /poogey unblock " .. name .. " or in Settings.")
     Changed()
 end
@@ -385,6 +386,7 @@ local function Unblock(name)
     for n in pairs(blocked) do
         if n:lower() == name:lower() then
             blocked[n] = nil
+            if ns.AutoInviteUnskip then ns.AutoInviteUnskip(n) end
             ns.Print("unblocked " .. n .. ".")
             Changed()
             return true
@@ -638,11 +640,15 @@ local declinedAt = {}        -- name -> GetTime() of the last decline chat line
 local joinAt = {}            -- name -> GetTime() a join request was last noted
 local inviteBlocked          -- the game refused an auto-invite this session
 
--- The two Settings switches, including a client block for this session (not
--- whether a Break or the Auto button has them off right now).
+-- The Settings switches, including a client block for this session (not
+-- whether a Break or the Auto button has them off right now): any
+-- auto-invite, auto-decline, blocked, then auto-invite for "inv" whispers
+-- and for chat posts (AutoInvite.lua) apart.
 function ns.TradeAutoState()
     local s = S()
-    return s.autoInvite ~= false and not inviteBlocked, s.autoDecline ~= false, inviteBlocked
+    local inv = s.autoInvite ~= false and not inviteBlocked
+    local posts = s.autoInvitePosts == true and not inviteBlocked
+    return inv or posts, s.autoDecline ~= false, inviteBlocked, inv, posts
 end
 
 -- A short whisper that asks for an invite: "inv", "inv pls", "invite me?".
@@ -664,6 +670,8 @@ local function IsOwnChar(name)
     end
     return false
 end
+
+ns.TradeIsOwnChar = IsOwnChar
 
 -- Someone reaching out with a group invite or a join request is a new
 -- job, even if their last one was finished: reopen it as New so it's back
@@ -747,7 +755,9 @@ local function OnPublic(label, text, sender, guid)
 
     local plain = Plain(text)
     local word = FindIn(plain, List("words"))
-    if not word then return end
+    -- Auto-invite is on: a clear buyer counts without a watch word ("LF 15 agi gloves").
+    local function Sure() return ns.AutoInvitePostsOn and ns.AutoInvitePostsOn() and ns.BuyerAsk(text) end
+    if not word and not Sure() then return end
 
     if OverRepeatLimit(name) then
         autoHidden[name] = true
@@ -757,7 +767,7 @@ local function OnPublic(label, text, sender, guid)
     end
     local buyers = List("buyers", true)
     if Ignored(plain, buyers) then return end
-    if s.requireBuyer and #buyers > 0 and not FindIn(plain, buyers) then return end
+    if s.requireBuyer and #buyers > 0 and not FindIn(plain, buyers) and not Sure() then return end
 
     -- You're talking to them (request open, and you whispered them within the
     -- Board's expiry time): their reposts stay on Requests, not the Board.
@@ -776,10 +786,12 @@ local function OnPublic(label, text, sender, guid)
 
     local isNew = board[name] == nil
     board[name] = {
-        name = name, text = text, channel = label, time = time(), word = word,
+        name = name, text = text, channel = label, time = time(), word = word or "auto",
         class = ClassFromGUID(guid) or (board[name] and board[name].class),
         wants = ns.EnchantsIn and ns.EnchantsIn(plain) or nil,
     }
+    -- First, for speed: the invite, if they clearly want an enchant.
+    if ns.AutoInvitePost then ns.Safe(ns.AutoInvitePost)(board[name], sender) end
     -- Weekly demand log (TradeDemand.lua): each buyer counts once per week.
     if ns.DemandNote then ns.DemandNote(name, "b", board[name].wants) end
     -- Already talking to them: their new post's enchants go on the request.
@@ -880,6 +892,15 @@ do
         -- No words at all: only a heart or a smiley counts ("?" doesn't).
         return core or (words == 0 and (heart or smiley) and true) or false
     end
+end
+
+-- Finished with, or taken off Requests, in the last 15 minutes: an old post
+-- repeating isn't a new customer (AutoInvite.lua).
+function ns.TradeJustDone(name)
+    local at = Closed.at[name]
+    if at and GetTime() - at < Closed.GAP then return true end
+    local req = FindRequest(name)
+    return req ~= nil and req.status == "done" and time() - (tonumber(req.doneAt) or 0) < Closed.GAP
 end
 
 ns.On("CHAT_MSG_WHISPER", function(_, text, sender, ...)
@@ -1716,7 +1737,13 @@ end
 -- main button, the right-click menu and the Alt-click shortcut all go
 -- through these, so they behave the same everywhere.
 local function RemoveEntry(e, kind)
-    if kind == "board" then board[e.name] = nil else Requests()[e.name] = nil; Closed.Note(e.name) end
+    if kind == "board" then
+        board[e.name] = nil
+        if ns.AutoInviteSkip then ns.AutoInviteSkip(e.name) end
+    else
+        Requests()[e.name] = nil
+        Closed.Note(e.name)
+    end
 end
 
 local function MarkDone(e)
@@ -2399,7 +2426,8 @@ do
         for name, p in pairs(board) do
             if type(name) == "string" and type(p) == "table" then
                 out[#out + 1] = { name = name, time = tonumber(p.time) or 0, text = p.text, channel = p.channel,
-                    class = p.class, party = p.party, unseen = not boardSeen[name] }
+                    class = p.class, party = p.party, unseen = not boardSeen[name],
+                    ask = p.ask, askWhy = p.askWhy, invited = ns.AutoInvitedAt and ns.AutoInvitedAt(name) and true or nil }
             end
         end
         table.sort(out, function(a, b)
@@ -2425,6 +2453,7 @@ do
     function ns.TradeBoardRemove(name)
         if type(name) == "string" and board[name] then
             board[name], boardSeen[name] = nil, nil
+            if ns.AutoInviteSkip then ns.AutoInviteSkip(name) end
             Changed()
         end
     end

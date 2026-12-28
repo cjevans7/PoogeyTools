@@ -20,6 +20,7 @@ Notify.lua
 GoldPerHour.lua
 Trade.lua
 TradeAds.lua
+AutoInvite.lua
 RecipeData.lua
 RecipeBook.lua
 Brb.lua

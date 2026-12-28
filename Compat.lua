@@ -991,6 +991,13 @@ function api.CanInvite()
     return not (UnitIsGroupLeader or IsPartyLeader or IsRaidLeader)
 end
 
+-- True inside a dungeon, raid or battleground.
+function api.InInstance()
+    if not IsInInstance then return false end
+    local ok, v = pcall(IsInInstance)
+    return ok and not api.IsSecret(v) and v and true or false
+end
+
 -- True if this player is in your party or raid. On WoW Forever a full name
 -- comes as "First-Last" (trades) or "First Last" (chat), and UnitInParty
 -- takes the part after "-" for a realm, so it can say no to someone standing

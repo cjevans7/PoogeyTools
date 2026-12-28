@@ -43,6 +43,9 @@ Main areas (one line each):
   with Trade buttons, canned whispers, the recipe sender, the mats helper
   next to the trade window, a ledger of every trade, Regulars, Break
   (short/long AFK), and Thanks when you finish a customer.
+  **Inviter** (`AutoInvite.lua`, Dec 28; its on/off button is beside Auto, he asked): invites
+  buyers the moment they post. He loses customers to faster inviters, but finds inviting
+  the wrong people worse, so unclear posts get none. A plain "LF enchanter" does (he said yes).
 - **Sales tab**: hours worked, gold per hour/day per service, and Enchants
   (sold, asked for and the change, in one table with a week-by-week chart;
   the separate Demand view went into it on Dec 25).

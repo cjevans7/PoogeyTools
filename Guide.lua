@@ -75,7 +75,7 @@ local SECTIONS = {
         },
         more = {
             "*Break*: click for a short break (tells your group, sets /afk), Shift-click for a long one (sets /dnd). Both pause work. Press *Back* when you return.",
-            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. Changing layers? Click *Auto on* at the top of Conversations to switch both off (amber *Auto off*), then again when you're done. For good: *Settings* > Automatic.",
+            "While clocked in, a whisper of just \"inv\" gets an invite, and group invites are declined for you. To also invite clear buyers the moment they post (\"LF crusader\"), click *Inviter off* at the top of Conversations (green *Inviter on*); hover a Board post to see if it would. Changing layers? Click *Auto on* at the top of Conversations to switch it all off (amber *Auto off*), then again when you're done.",
             "*Enchant popup* and tag colours: green = you have the mats, blue = needs the mats they put in, gold = short of mats, red = missing mats, or an enchant you don't know. Already enchanted? Click the same row again to replace it.",
             "*Tip?* on the popup whispers a polite nudge when they've put in no gold. *Shout* posts the party line again. Change every message in *Settings* > Your messages.",
             "Regulars get a gold star from their 2nd visit.",

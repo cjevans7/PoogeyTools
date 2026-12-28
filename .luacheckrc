@@ -36,6 +36,7 @@ read_globals = {
     -- UIParent.lua's window layout (MoveFrames.lua): type-checked before use
     "UpdateUIPanelPositions",
     -- Region and ruleset for armory links: only via api.Region / api.Ruleset, existence-checked
+    "IsInInstance", "ERR_DECLINE_GROUP_S",   -- existence-checked (Compat.lua, AutoInvite.lua)
     "GetCurrentRegion", "GetCVar", "C_CVar", "C_GameRules", "Enum",
     -- Heading fonts (Skin.lua): existence-checked
     "CreateFont",

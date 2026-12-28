@@ -71,6 +71,10 @@ Drag a window by its title, resize it by the bottom-right corner, close it with 
 5. **Break** when you step away (Shift-click for a long one). `/poogey out` when you're finished.
    Changing layers? Click **Auto on** at the top to switch auto-invite and auto-decline
    off without a Break; click it again (amber **Auto off**) when you're done.
+   Losing buyers to faster enchanters? Click **Inviter off** next to it, so it says
+   **Inviter on**: anyone who clearly asks for an enchant you know, or for an
+   enchanter, gets an invite the moment they post. Hover a Board post to see whether it
+   counts and why not.
 
 On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.
@@ -331,6 +335,9 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
   Start roll; one made while they were loading has to be added by hand.
   Two hard reserves on one item block its rolls until one is removed.
 - **Auto-invite** reads whole words in short whispers, so "can I inv you?" still gets an invite.
+  From chat posts it skips anything unclear and most posts not in English, invites someone
+  once per half hour, and never while you're in a raid or dungeon. The people it invites
+  didn't whisper you first, so a few may mind.
 - **Mixed versions** still share characters, but newer features need both accounts updated.
 
 ## Development
