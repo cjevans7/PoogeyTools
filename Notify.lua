@@ -16,8 +16,25 @@ local api = ns.API
 -- of game sound instead, and ours go out on the Master channel, which none
 -- of those switches touch.
 ---------------------------------------------------------------------------
-local INVITE_SOUND = SOUNDKIT and SOUNDKIT.IG_PLAYER_INVITE or 880
-local WHISPER_SOUND = SOUNDKIT and SOUNDKIT.TELL_MESSAGE or 3081
+-- What you can pick from: { the game's name for it, ours }. Short sounds
+-- only, and at most nine, so the list fits on one page. Not the raid warning
+-- or the map ping: cooldown alerts and party chat use those.
+local SOUNDS = {
+    { "IG_PLAYER_INVITE", "Party invite" },
+    { "TELL_MESSAGE", "Whisper" },
+    { "READY_CHECK", "Ready check" },
+    { "LOOT_WINDOW_COIN_SOUND", "Coins" },
+    { "IG_QUEST_LIST_COMPLETE", "Quest complete" },
+    { "AUCTION_WINDOW_OPEN", "Auction house" },
+    { "UI_BNET_TOAST", "Battle.net message" },
+    { "PVP_THROUGH_QUEUE", "Battleground ready" },
+    { "UI_EPICLOOT_TOAST", "Epic loot" },
+}
+-- which -> its setting (nil = the default), and the default with its number.
+local PICKS = {
+    invite = { setting = "inviteSoundPick", key = "IG_PLAYER_INVITE", id = 880 },
+    whisper = { setting = "whisperSoundPick", key = "TELL_MESSAGE", id = 3081 },
+}
 local INVITE_GAP, WHISPER_GAP = 1, 4   -- seconds between two of the same
 local KINDS = { "Sound_EnableSFX", "Sound_EnableMusic", "Sound_EnableAmbience", "Sound_EnableDialog" }
 local QUIET = {   -- what Keep WoW quiet sets; the old values are in settings.quietOld
@@ -39,6 +56,21 @@ function ns.PlaySound(kit)
         ok, will = pcall(PlaySound, kit)
     end
     return ok and will ~= false
+end
+
+-- The sound picked for "invite" or "whisper": its key and its number.
+local function Picked(which)
+    local p = PICKS[which]
+    local key = ns.db.settings[p.setting]
+    for _, s in ipairs(SOUNDS) do
+        if s[1] == key and SOUNDKIT and SOUNDKIT[key] then return key, SOUNDKIT[key] end
+    end
+    return p.key, SOUNDKIT and SOUNDKIT[p.key] or p.id
+end
+
+local function PlayPicked(which)
+    local _, id = Picked(which)
+    ns.PlaySound(id)
 end
 
 local function ApplyQuiet()
@@ -91,7 +123,7 @@ end)
 local function OnInviteSent()
     if not ns.db or ns.db.settings.inviteSound == false or GetTime() - lastInvite < INVITE_GAP then return end
     lastInvite = GetTime()
-    ns.PlaySound(INVITE_SOUND)
+    PlayPicked("invite")
 end
 if hooksecurefunc then
     if InviteUnit then pcall(hooksecurefunc, "InviteUnit", ns.Safe(OnInviteSent)) end
@@ -107,28 +139,59 @@ local function OnWhisper()
     if not (ns.QuietGame() or (ns.TradeWorking and ns.TradeWorking())) then return end
     if GetTime() - lastWhisper < WHISPER_GAP then return end
     lastWhisper = GetTime()
-    ns.PlaySound(WHISPER_SOUND)
+    PlayPicked("whisper")
 end
 ns.On("CHAT_MSG_WHISPER", OnWhisper)
 ns.On("CHAT_MSG_BN_WHISPER", OnWhisper)
 
--- The Test the sounds button in Settings.
-function ns.TestSounds()
+-- Can the game play our sounds now? If not, says why in chat.
+local function CanHear()
     if api.GetCVar("Sound_EnableAllSound") == "0" then
         ns.Print("the game's sound is off, so no addon can be heard. Tick Keep WoW quiet in Settings > Alerts and sounds, or press Ctrl+S.")
-        return
+        return false
     end
     if tonumber(api.GetCVar("Sound_MasterVolume") or "") == 0 then
         ns.Print("the game's Master Volume is at zero, so no addon can be heard. Turn it up in the game's Sound options.")
-        return
+        return false
     end
     if not ns.QuietGame() and api.GetCVar("Sound_EnableSFX") == "0" then
         ns.Print("the game's sound effects are off, and Poogey Tools goes with them. Tick Keep WoW quiet in Settings > Alerts and sounds to hear it anyway.")
-        return
+        return false
     end
-    ns.PlaySound(INVITE_SOUND)
-    C_Timer.After(1.5, ns.Safe(function() ns.PlaySound(WHISPER_SOUND) end))
+    return true
+end
+
+-- The Test the sounds button in Settings.
+function ns.TestSounds()
+    if not CanHear() then return end
+    PlayPicked("invite")
+    C_Timer.After(1.5, ns.Safe(function() PlayPicked("whisper") end))
     ns.Print("playing the invite sound, then the whisper sound. Heard nothing? Right-click the speaker icon in Windows, open the volume mixer and unmute World of Warcraft.")
+end
+
+-- For the sound buttons in Settings. which: "invite" or "whisper".
+-- The list, as Skin.Choose wants it: { name, key, is it the one }.
+function ns.SoundChoices(which)
+    local now, list = Picked(which), {}
+    for _, s in ipairs(SOUNDS) do
+        if s[1] == PICKS[which].key or (SOUNDKIT and SOUNDKIT[s[1]]) then
+            list[#list + 1] = { s[2], s[1], s[1] == now }
+        end
+    end
+    return list
+end
+function ns.SoundName(which)
+    local now = Picked(which)
+    for _, s in ipairs(SOUNDS) do
+        if s[1] == now then return s[2] end
+    end
+    return ""
+end
+-- Saves a pick and plays it, even with its tick box off.
+function ns.PickSound(which, key)
+    local p = PICKS[which]
+    ns.db.settings[p.setting] = key ~= p.key and key or nil
+    if CanHear() then PlayPicked(which) end
 end
 
 local CHECK_INTERVAL = 30   -- seconds between ready checks

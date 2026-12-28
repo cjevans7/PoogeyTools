@@ -19,6 +19,7 @@ local charPage                   -- the Characters section, which grows with its
 local pages = {}                 -- the sections, in order: { id, title, frame, button }
 local shownPage                  -- the section showing
 local boxes, checks = {}, {}
+local soundButtons = {}          -- the sound pickers: their text is redrawn on refresh
 local charRows = {}
 local charTop = 0                -- y of the first character row
 local charSig                    -- what the character list last drew
@@ -345,6 +346,28 @@ local function Build(parent)
         return Check(label, get, set, tip)
     end
 
+    -- A button that picks a sound, on the row of the tick box just made.
+    -- The list opens again after a pick, so several can be tried in a row.
+    local function SoundPick(which, tip)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(150, 20)
+        b:SetPoint("TOPLEFT", 236, y + 23)
+        b:SetText(ns.SoundName(which))
+        local function Open()
+            ns.Skin.Choose(b, ns.SoundChoices(which), ns.Safe(function(key)
+                ns.PickSound(which, key)
+                b:SetText(ns.SoundName(which))
+                Open()
+            end))
+        end
+        b:SetScript("OnClick", ns.Safe(Open))
+        b.which = which
+        TipOn(b, "Choose the sound", tip)
+        ns.Skin.Button(b)
+        ns.Skin.ChoiceButton(b)
+        soundButtons[#soundButtons + 1] = b
+    end
+
     -- A button with what it does written beside it. `run` is a function or
     -- a slash command; `ask` (a question) makes it ask first.
     local function Action(label, text, tip, run, ask)
@@ -539,9 +562,12 @@ local function Build(parent)
             .. "Tick or untick it on both accounts. It's set again each time you log in; untick it to get your old sound settings back. Still silent with this off? Tick and untick it once.")
     GCheck("Sound when an invite goes out", "inviteSound",
         "Plays when you or the Inviter invite someone. Inviting several at once makes one sound.")
+    SoundPick("invite", "Click a sound to hear it and keep it. The list stays open so you can try more: click outside it when you're done. Each account has its own choice.")
     Check("Sound when someone whispers me",
         function() return S().whisperSound end, function(v) S().whisperSound = v end,
         "Plays for every whisper while you're clocked in. With Keep WoW quiet on it plays off the clock too, as the game's own whisper sound is off then.")
+    SoundPick("whisper", "Click a sound to hear it and keep it. The list stays open so you can try more: click outside it when you're done. Each account has its own choice. "
+        .. "Without Keep WoW quiet, the game also plays its own whisper sound, and this can't change that one. New Board posts keep the standard whisper sound.")
     Check("Sound for new Board posts and group requests while working",
         function() return S().sound end, function(v) S().sound = v end,
         "A short sound when someone new posts on the Board, invites you, or asks to join your group.")
@@ -701,6 +727,7 @@ function ns.RefreshSettingsPanel()
         .. "    Auto-join crew " .. state(ns.CrewAutoGroup and ns.CrewAutoGroup())
         .. "    Recruiting text " .. state(ns.CrewTalkSharing and ns.CrewTalkSharing()))
     for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
+    for _, b in ipairs(soundButtons) do b:SetText(ns.SoundName(b.which)) end
     for _, eb in ipairs(boxes) do
         if not eb:HasFocus() then
             local v = eb.Get()
