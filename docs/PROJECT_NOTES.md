@@ -48,6 +48,7 @@ Main areas (one line each):
   the wrong people worse, so unclear posts get none. A plain "LF enchanter" does (he said yes).
   Names show first and last (Dec 28, picked for him; `ns.PlayerFullName`, for show only: keys stay as they
   were). Message buttons work as on the Raid tab: Shift-click edits first, right-click opens Settings.
+  With Party picked, the five under the chat post to party or raid chat instead (Dec 28, he asked; click only).
 - **Sales tab**: hours worked, gold per hour/day per service, and Enchants
   (sold, asked for and the change, in one table with a week-by-week chart;
   the separate Demand view went into it on Dec 25).
