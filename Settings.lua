@@ -381,6 +381,7 @@ local function Build(parent)
     Row("Mats + tip", "Your price line, whispered by Mats + tip when they ask what it costs. Blank = none.", "price")
     Row("Crusader price", "Whispered by Crusader price in Conversations, or /poogey cru. Blank = none.", "crusader")
     Row("Tip", "A friendly tip nudge, whispered by Tip reminder in Conversations and Tip? on the enchant popup. Blank = none, and hides Tip?.", "tipAsk")
+    Row("Location", "Where to find you, whispered by Location in Conversations. Change it when you stand somewhere else. Blank = none.", "whereMsg")
     Row("Thanks", "Your thank-you, whispered once per person when you click Thanks (or press its key). Blank = Thanks only marks them done.", "thanks")
     Row("Heads-up", "Posted to party or raid chat by Heads-up once your group has 4 or more (get your mats ready). Blank = none.", "partyReady")
     Row("Shout-out", "Posted to party or raid chat after each enchant you do, for anyone, and by Shout. Needs you in a party or raid. "

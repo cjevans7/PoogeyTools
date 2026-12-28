@@ -74,6 +74,9 @@ local function S()
     if t.tipAsk == nil then t.tipAsk = "No pressure, but tips are appreciated if you can spare a little :)" end
     if t.ask == nil then t.ask = "Hey! What enchant are you looking for?" end
     if t.price == nil then t.price = "Just your mats + a tip!" end
+    if t.whereMsg == nil then
+        t.whereMsg = "I'm on the rock across the street from the auction house, near the Warsong emissaries :)"
+    end
     if t.crusader == nil then
         t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
     end
@@ -2150,6 +2153,25 @@ ACTIONS.tip = {
         return "Whisper " .. e.name .. " a tip reminder right now:\n\"" .. strtrim(S().tipAsk or "") .. "\"\n(Change it in Settings.)"
     end,
 }
+-- "Location": where to find you, for anyone, any time.
+ACTIONS.where = {
+    label = function() return "Location" end,
+    ok = function(e, kind)
+        if strtrim(S().whereMsg or "") == "" then return false end
+        return kind ~= "party" or e.online
+    end,
+    run = function(e)
+        local msg = strtrim(S().whereMsg or "")
+        local now, key = GetTime(), "where:" .. e.name
+        if msg == "" or (lastAsk[key] and now - lastAsk[key] < 3) then return end
+        lastAsk[key] = now
+        Whisper(msg, e.name)
+    end,
+    text = function() return S().whereMsg end,
+    tip = function(e)
+        return "Whisper " .. e.name .. " where to find you right now:\n\"" .. strtrim(S().whereMsg or "") .. "\"\n(Change it in Settings.)"
+    end,
+}
 -- The party shout-out for someone you enchanted, with first and last names
 -- and the item linked: "Poogey Tools enchanted Bob Smith's [Mallet] with
 -- Crusader!".
@@ -2380,7 +2402,7 @@ end
 
 -- Right-click menu order.
 -- The buttons above the chat cover the canned whispers (Ask, Got you, Cru,
--- Mats + tip, Tip reminder), so the menu only lists the rest.
+-- Mats + tip, Tip reminder, Location), so the menu only lists the rest.
 local MENU_ORDER = { "inv", "invite", "recipes", "findRecipe", "link", "thanks", "shout", "done", "block", "remove", "kick" }
 
 -- Finds the entry again by name: by the time a click lands, the row may
@@ -2414,7 +2436,7 @@ end
 do
     -- Actions that need nothing but a name (for someone on neither list).
     local LOOSE = { inv = true, gotyou = true, ask = true, price = true, tip = true, cru = true, cruAny = true, link = true,
-        shout = true }
+        shout = true, where = true }
 
     -- What an action works on for `name`: their request, else their Board
     -- post, else a stand-in that only the LOOSE actions accept.

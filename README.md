@@ -81,7 +81,7 @@ On any name: click to whisper, Ctrl-click to invite, Shift-click for your
 Enchanting link, Alt-click to finish them, right-click for the rest.
 **Waiting** (green) means they want your answer; a red **NEW** counts messages you haven't read.
 
-On any message button (**Got you**, **Ask**, **Mats + tip**, **Thanks**...): a click sends it
+On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Thanks**...): a click sends it
 straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
 **Clear**, above your party chat, empties what's shown there (whispers and trades stay).
 

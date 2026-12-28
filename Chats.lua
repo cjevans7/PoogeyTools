@@ -679,6 +679,7 @@ local BUTTONS = {
     { key = "cru", w = 104, text = "Crusader price", alt = "cruAny" },
     { key = "price", w = 80, text = "Mats + tip" },
     { key = "tip", w = 96, text = "Tip reminder" },
+    { key = "where", w = 72, text = "Location" },
 }
 local STEP_GAP = 4
 
@@ -2908,6 +2909,7 @@ local function Build()
                 thanks = "Only for people on Requests.",
                 price = "No price message set (Settings), or their request is done.",
                 tip = "No tip reminder set (Settings > Your messages).",
+                where = "No location message set (Settings > Your messages).",
                 shout = "Needs you in a party or raid, an enchant you gave them in a trade in the last 3 hours, "
                     .. "and a shout-out line under Settings > Your messages.",
             }
