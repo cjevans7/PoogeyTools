@@ -86,23 +86,27 @@ end
 
 -- Links and colours out of a raw chat line. Item links go completely (an
 -- item called "Crusader..." isn't the enchant); enchant links keep their
--- name. Returns the text, whether an item was linked, whether a profession.
+-- name. Returns the text, whether an item was linked, whether a profession,
+-- and the names of the linked items as words.
 local function Clean(raw)
-    local item, prof = false, false
+    local item, prof, items = false, false, " "
     local text = raw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", "")
     text = text:gsub("|H([^:|]+)[^|]*|h(.-)|h", function(kind, label)
         if kind == "trade" then prof = true end
         if kind == "item" then
             item = true
             local l = label:lower()
-            if not (l:find("formula", 1, true) or l:find("recipe", 1, true)) then return " " end
+            if not (l:find("formula", 1, true) or l:find("recipe", 1, true)) then
+                items = items .. l:gsub("['`]", ""):gsub("[^%w]+", " ") .. " "
+                return " "
+            end
         end
         return label
     end)
     text = text:gsub("|[hr]", ""):lower()
     -- "[Enchanting]" on its own is a profession link however it was sent.
     if text:find("[enchanting]", 1, true) then prof = true end
-    return text, item, prof
+    return text, item, prof, items
 end
 
 -- "Need enchants? Whisper me": an offer, unless they also say it's for them.
@@ -140,14 +144,28 @@ local GEAR = Phrases([[glove, gloves, hands, bracer, bracers, wrist, wrists, boo
     neck, necklace, amulet, weapon, wep, 2h, 1h, staff, sword, mace, axe, dagger, offhand, ring, rings,
     trinket, belt, waist, helm, helmet, head, legs, leggings, pants, shoulder, shoulders, robe, robes, tunic, gear, item, items]])
 local SURE = Phrases([[to, on, mats, crusader, crus, fiery, lifesteal, lifestealing, icy, unholy, minor speed, run speed]])
--- Nothing you enchant goes on these.
-local NO_ENCHANT = Phrases([[ring, rings, trinket, trinkets, belt, helm, helmet, legs, leggings, pants, shoulder, shoulders, robe, robes]])
+-- No Enchanting recipe goes on these slots: helm, leg and shoulder enchants
+-- come from items (arcanums, librams). The slots recipes do cover: weapon,
+-- shield, bracer, gloves, boots, chest, cloak and necklace. Any mention means
+-- no invite, even beside an enchant you do have.
+local NO_ENCHANT = Phrases([[helm, helms, helmet, helmets, head, hat, hood, headpiece, leg, legs, legging, leggings, pant, pants, trousers,
+    shoulder, shoulders, sholder, sholders, shoulderpad, shoulderpads, pauldron, pauldrons,
+    spaulder, spaulders, belt, belts, waist, ring, rings,
+    trinket, trinkets, arcanum, arcanums, libram, librams]])
+-- "I can head to org" isn't a helm.
+local GOING = { can = true, could = true, will = true, ill = true, gonna = true, ["then"] = true }
+local function WrongSlot(words, items)
+    local said = words:gsub("(%S+) head ", function(w) if GOING[w] then return w .. " " end end)
+    -- A linked helm counts too ("LF enchanter for [Lionheart Helm]").
+    return HasAny(said, NO_ENCHANT) ~= nil or HasAny(items, NO_ENCHANT) ~= nil
+end
+local ROBE = Phrases([[robe, robes]])
 local STAT = {}
 for w in ("agi agility str strength stam stamina sta int intellect spi spirit stats stat all sp spell healing heal speed hp health mana def defense armor resist damage dmg skinning herb mining fishing"):gmatch("%a+") do
     STAT[w] = true
 end
 local function MaybeGear(text, words)
-    if HasAny(words, NO_ENCHANT) and not text:find("[enchant", 1, true) then return true end
+    if HasAny(words, ROBE) and not text:find("[enchant", 1, true) then return true end
     if not HasAny(words, GEAR) or HasAny(words, SURE) or text:find("[enchant", 1, true) then return false end
     for w in words:gmatch("%d+ ?(%a+)") do if STAT[w] then return false end end   -- "+9 str bracers"
     for w in words:gmatch("%S+") do if NOUN[w] or w == "enchanting" then return false end end
@@ -233,7 +251,7 @@ end
 -- it came. Returns true, or false and the reason in a few words.
 function ns.BuyerAsk(raw)
     if type(raw) ~= "string" or api.IsSecret(raw) then return false, "can't be read" end
-    local text, item, prof = Clean(raw)
+    local text, item, prof, items = Clean(raw)
     local words = " " .. text:gsub("['`]", ""):gsub("[^%w\128-\255]+", " ") .. " "
     words = words:gsub("%s+", " "):gsub(" dm me ", " ")   -- not Dire Maul
 
@@ -256,6 +274,7 @@ function ns.BuyerAsk(raw)
 
     if not HasAny(words, ASK) then return false, "isn't clearly asking for an enchant" end
     if OnlyOtherCity(words) then return false, "wants it in Undercity or Thunder Bluff" end
+    if WrongSlot(words, items) then return false, "names a slot enchanters can't do" end
 
     local wants, dropped, fixed = {}, {}, {}
     if ns.EnchantsIn then wants, dropped, fixed = ns.EnchantsIn(text) end
