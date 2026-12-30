@@ -96,7 +96,7 @@ local SECTIONS = {
             "*List* (left): everyone you're talking to, coloured by status. A green *Waiting* wants your answer, a red *NEW* is unread; the buttons above filter the list.",
             "*Board* (top right): buyers from chat, newest first, each with *Got you* and *Ask* (Ctrl-click a post to invite).",
             "*Chat*: check their name and status before replying. For one known enchant, *Ready* or *Missing mats* checks your bags. Read as the wrong enchant? Click the grey enchant behind their message, or *Asked for* at the top, and pick the right one.",
-            "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. *Location*, under the chat, whispers where you're standing. *Missing* turns gold when they're short on mats, and whispers which and how many. With *Party* picked, the buttons under the chat post to your party. On any message button, *Shift-click* edits it before sending and *right-click* changes the wording for good.",
+            "The four big buttons are the steps: *Got you*, *Trade* (stand close), *Shout*, *Thanks*. The gold one usually comes next. *Location*, under the chat, whispers where you're standing. *Missing* turns gold when they're short on mats, and whispers which and how many. With *Party* picked, the buttons under the chat post to your party (*Missing* only whispers). On any message button, *Shift-click* edits it before sending and *right-click* changes the wording for good.",
             "Under the Board: your *group*, with a *Trade* button each. Below it: *Recipes* (search and send) and *Trades* (your history with them). *Compact* hides the right side.",
         },
         more = {
@@ -195,7 +195,7 @@ local SECTIONS = {
             "*Keybinds*: on the account whose keys you like, click *Copy to other account* in *Settings* > Accounts & tools and accept on the other. *Put old keybinds back* undoes it.",
             "*PC sync*: PCs never in game at the same time? Double-click *Set-Up-PC-Sync.bat* on each and pick 1. All your Poogey Tools data then follows you through a shared folder (OneDrive, or one on a computer at home), sent when you quit WoW and taken when you start it, from Battle.net too (wait a few seconds on the character screen). *PC sync status* in *Settings* > Accounts & tools shows how it's doing.",
             "If the updater says *restart WoW*, quit the game fully and start it again.",
-            "The .bat files need the addon folder to be a git checkout, which yours are.",
+            "The PC sync and update .bat files only come with a git copy of the addon. With WowUp or the zip, update the usual way.",
         },
     },
     {

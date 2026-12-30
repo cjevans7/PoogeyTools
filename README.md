@@ -91,7 +91,7 @@ lists them all, ready to copy and send, so they can be fixed for everyone.
 
 On any message button (**Got you**, **Ask**, **Mats + tip**, **Location**, **Missing**, **Thanks**...): a click sends it
 straight away, Shift-click puts it in the reply box to edit first, right-click opens its wording in Settings.
-With **Party** picked, the buttons under the chat post to party chat instead (raid chat in a raid). **Clear**, above your party chat, empties what's shown there (whispers and trades stay).
+With **Party** picked, the buttons under the chat post to party chat instead (raid chat in a raid; **Missing** only whispers). **Clear**, above your party chat, empties what's shown there (whispers and trades stay).
 
 Change every message in Settings > Your messages, and what runs by itself in Settings > Automatic.
 
@@ -197,7 +197,8 @@ older ones still sync their own characters.
 
 #### PC sync: the same data on every PC
 
-For PCs that are never in game at the same time. It keeps all your Poogey
+The files for this only come with a git copy of the addon folder, not the zip or
+WowUp. For PCs that are never in game at the same time. It keeps all your Poogey
 Tools data the same through a shared folder (OneDrive by default).
 
 1. On each PC, double-click `Set-Up-PC-Sync.bat` in the PoogeyTools folder and pick **1**.
@@ -225,8 +226,9 @@ account** in Settings > Accounts & tools, and accept the popup on the other.
 A gold **Update!** note appears in the window when your other account, or a
 guild or group mate, runs a newer version. Double-click
 **Update-PoogeyTools.bat** in the addon folder, then `/reload`, or fully
-restart WoW if it says so. It never forces anything. Installs from WowUp or a
-zip update the usual way.
+restart WoW if it says so. It never forces anything. The updater files
+only come with a git copy of the addon folder: installs from WowUp or a zip
+update the usual way.
 
 ### Automatic updates
 
