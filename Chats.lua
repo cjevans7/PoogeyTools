@@ -689,7 +689,7 @@ local BUTTONS = {
     { key = "shout", text = "Shout", step = true, color = "ffbd59" },   -- party chat, not a whisper
     { key = "thanks", text = "Thanks", step = true, color = "70ef94" },
     { key = "ask", w = 38, text = "Ask" },
-    { key = "cru", w = 98, text = "Crusader price", alt = "cruAny" },
+    { key = "cru", w = 98, text = "Minimum tip", alt = "cruAny" },
     { key = "price", w = 74, text = "Mats + tip" },
     { key = "tip", w = 88, text = "Tip reminder" },
     { key = "where", w = 66, text = "Location" },
@@ -708,7 +708,7 @@ local function PartyText(key)
     return text ~= "" and text or nil
 end
 
--- Which action a button runs right now (Cru: either Crusader action;
+-- Which action a button runs right now (Minimum tip: cru or cruAny;
 -- the rest: their own action).
 local function ButtonAction(b)
     if b.def.alt and not ns.TradeAction(b.def.key, selected) then return b.def.alt end
@@ -2974,7 +2974,7 @@ local function Build()
                 inv = "They're offline.",
                 gotyou = "Their request is done.",
                 ask = "Their request is done, or no Ask message is set (Settings).",
-                cru = "No Crusader message set (Settings).",
+                cru = "No Minimum tip message set (Settings > Your messages).",
                 thanks = "Only for people on Requests.",
                 price = "No price message set (Settings), or their request is done.",
                 tip = "No tip reminder set (Settings > Your messages).",

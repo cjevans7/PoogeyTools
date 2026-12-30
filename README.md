@@ -297,7 +297,7 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 | `/poogey sales [reset]` | Open the Sales tab (`reset`, typed twice: erase its history) |
 | `/poogey regulars` | Open your repeat customers (the Customers view on the Sales tab) |
 | `/poogey ready` | Post your party heads-up (get your mats ready) to party chat |
-| `/poogey cru [name]` | Whisper your Crusader price message to that player (no name: your target) |
+| `/poogey cru [name]` | Whisper your **Minimum tip** line (Crusader and +4 stats) to that player (no name: your target) |
 | `/poogey chats [name]` | Open or close the Conversations window (on that player, if you name one) |
 | `/poogey chats min` | Shrink Conversations to a small faint bar (still clocked in), or bring it back; also a key binding |
 | `/poogey thanks [name]` (or `ty`) | Thanks for the person picked in Conversations (or named): thank-you whisper (once per person), done, into the Archive; also a key binding |

@@ -78,8 +78,16 @@ local function S()
         t.whereMsg = "I'm on the rock across the street from the auction house, near the Warsong emissaries :)"
     end
     if t.missMsg == nil then t.missMsg = "For {enchant} you're still missing: {mats}" end
-    if t.crusader == nil then
-        t.crusader = "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
+    -- Minimum tip: one line for Crusader and +4 stats. Once: the older Crusader
+    -- wordings become it, unless you wrote your own.
+    local minTip = "For Crusader and +4 stats it's your mats + a 3g minimum tip, thanks! :)"
+    if t.crusader == nil then t.crusader = minTip end
+    if not t.minTipWords then
+        t.minTipWords = true
+        if t.crusader == "Crusader is just your mats + a tip! Customary is 3-5g, but I'll happily take whatever you feel like :)"
+            or t.crusader == "Crusader is just your mats + a tip! Usual is 4-6g, but I'll happily take whatever you feel like :)" then
+            t.crusader = minTip
+        end
     end
     -- The party shout-out after an enchant (blank = off). The older joke lines
     -- (partyShout, partyShout2-5) are left in saved data; they're only read
@@ -286,7 +294,7 @@ local function Ask(name)
     Whisper(ask, name)
 end
 
--- "Cru": whispers your Crusader price message (Setup), with the same
+-- "Cru": whispers your Minimum tip line (Settings; Crusader, +4 stats), with the same
 -- double-click guard. Only ever called from a click or /poogey cru.
 local lastCru = {}
 local cruSent = {}   -- who has had it this session (hides their Cru)
@@ -1981,16 +1989,16 @@ local ACTIONS = {
             return "Whisper " .. e.name .. " your price right now:\n\"" .. strtrim(S().price or "") .. "\"\n(Change it in Settings.)"
         end,
     },
-    -- Cru: your Crusader price message, for people asking for Crusader.
+    -- Cru: your Minimum tip line, for people asking for Crusader.
     cru = {
-        label = function() return "|cffffd100Cru|r" end,   -- gold
+        label = function() return "|cffffd100Minimum tip|r" end,   -- gold
         ok = function(e, kind)
             return (kind == "board" or (kind == "requests" and e.status ~= "done")) and WantsCrusader(e)
         end,
         run = function(e) SendCrusader(e.name) end,
         text = function() return S().crusader end,
         tip = function(e)
-            return "Whisper " .. e.name .. " your Crusader price right now:\n\""
+            return "Whisper " .. e.name .. " your minimum tip line (Crusader, +4 stats) right now:\n\""
                 .. strtrim(S().crusader or "") .. "\"\n(Change it in Settings.)"
         end,
     },
@@ -2121,11 +2129,11 @@ ACTIONS.kick = {
     tip = function(e) return "Kick " .. e.name .. " out of your group (asks you to confirm first)." end,
 }
 
--- "Crusader price" in the right-click menu: the Cru whisper for anyone,
--- whenever the gold Cru button isn't showing (their post didn't name
--- Crusader, they already had it, a finished request, a party member).
+-- The same whisper for anyone, whenever `cru` doesn't apply (their post
+-- didn't name Crusader, they already had it, a finished request, a party
+-- member). The Minimum tip button in Conversations falls back to this.
 ACTIONS.cruAny = {
-    label = function() return "|cffffd100Crusader price|r" end,   -- gold, like Cru
+    label = function() return "|cffffd100Minimum tip|r" end,   -- gold, like cru
     ok = function(e, kind)
         if strtrim(S().crusader or "") == "" then return false end
         if kind == "party" and not e.online then return false end
@@ -3083,10 +3091,10 @@ end
 ns.AddCommand("ready", "post your party heads-up (get your mats ready) to party chat", function()
     if SendReady() then ns.Print("heads-up sent to your group.") end
 end)
-ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your target)", function(arg)
+ns.AddCommand("cru", "[name] whisper your minimum tip line for Crusader and +4 stats (no name: your target)", function(arg)
     local msg = strtrim(S().crusader or "")
     if msg == "" then
-        ns.Print("no Crusader message set: add one under Settings.")
+        ns.Print("no Minimum tip message set: add one under Settings.")
         return
     end
     local name = strtrim(arg or "")
@@ -3103,7 +3111,7 @@ ns.AddCommand("cru", "[name] whisper your Crusader price message (no name: your 
         ns.Print("usage: /poogey cru Name, or target a player on your side and type /poogey cru")
         return
     end
-    if SendCrusader(name) then ns.Print("sent your Crusader price to " .. name .. ".") end
+    if SendCrusader(name) then ns.Print("sent your minimum tip line to " .. name .. ".") end
 end)
 ns.AddCommand("recipe", "[name] open Conversations on a player (or your target), with the Recipe sender", function(arg)
     if ns.ChatsSetCompact then ns.ChatsSetCompact(false) end
