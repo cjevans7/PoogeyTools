@@ -5,7 +5,8 @@
 -- PCs' copies into PCSyncData.lua, which the .toc loads just before this
 -- file. At login this reads their Demand and Sales and merges them the same
 -- way the in-game sync would (salesLog.remote / askLog.remote under their
--- account ID). Nothing else is taken from their data.
+-- account ID), and their characters and bags/bank through the in-game
+-- sync's own rules (ImportChars). Nothing else is taken from their data.
 --   ns.db.pcLinks = { [accountId] = { from = "<PC>-<account>", at = time } }
 --   accounts met this way; their copies count like a linked account's.
 -- Their saved data is read in an empty sandbox: it can only set its own
@@ -72,6 +73,90 @@ local function ImportDemand(account, askLog)
     return ns.DemandImport(account, pick)
 end
 
+-- Their characters (gold, level, reputations, cooldowns) and bags/bank,
+-- through the in-game sync's own rules (Sync.lua / Bank.lua): the character
+-- you're on is never touched, and one played on both PCs takes the newer
+-- stats. rescueId (a PC sync backup of this account, see Run): characters
+-- that install owned are ours, so one we don't have comes back whole (chats,
+-- ledger, gold history, recipes). Returns how many records changed here.
+local MAX_CHARS = 300
+-- Fields a held record lacks are taken from the backup, and chats and ledger
+-- people it has no entry for (per person, never replacing one).
+local function FillIn(held, rec)
+    for k, v in pairs(rec) do
+        if held[k] == nil and k ~= "account" then held[k] = v end
+    end
+    for _, f in ipairs({ "chats", "ledger" }) do
+        if type(held[f]) == "table" and type(rec[f]) == "table" then
+            for name, v in pairs(rec[f]) do
+                if held[f][name] == nil then held[f][name] = v end
+            end
+        end
+    end
+end
+
+local SYNCED = { "class", "level", "faction", "lastSeen", "gold", "guid", "repsScanned", "reps", "cooldowns" }
+
+local function Adopt(key, rec)
+    local db = ns.db
+    if type(rec.name) ~= "string" or type(rec.realm) ~= "string" or key ~= rec.realm .. "-" .. rec.name then
+        return false
+    end
+    local last = tonumber(rec.lastSeen) or 0
+    local deletedAt = tonumber(db.deleted[key])
+    if deletedAt and last <= deletedAt then return false end
+    local held = db.chars[key]
+    if type(held) == "table" and (held.account == db.accountId or key == ns.CharKey()) then
+        -- Ours already (or the character you're on): keep its own data, add
+        -- what only the backup has, then take newer stats (never for the
+        -- character you're on: the game is the truth for that one).
+        FillIn(held, rec)
+        if key ~= ns.CharKey() then ns.SyncImportChar(key, rec, "pcsync", true) end
+        return true
+    end
+    -- Missing, or only a stats copy from another install: the backup's own
+    -- record is the real one. Keep that copy's stats if they're newer.
+    if type(held) == "table" and (tonumber(held.lastSeen) or 0) > last then
+        for _, f in ipairs(SYNCED) do
+            if held[f] ~= nil then rec[f] = held[f] end
+        end
+    end
+    rec.account = db.accountId
+    if type(rec.reps) ~= "table" then rec.reps = {} end
+    if type(rec.cooldowns) ~= "table" then rec.cooldowns = {} end
+    db.chars[key] = rec
+    db.deleted[key] = nil
+    return true
+end
+
+local function ImportChars(account, chars, inv, rescueId)
+    if type(chars) ~= "table" or not ns.SyncImportChar then return 0 end
+    local n, seen = 0, 0
+    for key, rec in pairs(chars) do
+        seen = seen + 1
+        if seen > MAX_CHARS then break end
+        local ok, took
+        if rescueId and type(key) == "string" and type(rec) == "table" and rec.account == rescueId then
+            ok, took = pcall(Adopt, key, rec)
+        else
+            ok, took = pcall(ns.SyncImportChar, key, rec, account)
+        end
+        if ok and took then n = n + 1 end
+    end
+    if type(inv) == "table" and ns.InvImport then
+        seen = 0
+        for key, e in pairs(inv) do
+            seen = seen + 1
+            if seen > MAX_CHARS then break end
+            if type(key) == "string" and type(ns.db.chars[key]) == "table" then
+                local ok, took = pcall(ns.InvImport, key, e, account)
+                if ok and took then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
 local function Run()
     local inbox = ns.pcSyncInbox
     ns.pcSyncInbox = nil   -- the copies are big: let them go once read
@@ -80,18 +165,32 @@ local function Run()
     -- skipped until it changes, so login stays quick.
     if type(ns.db.pcSeen) ~= "table" then ns.db.pcSeen = {} end
     local seen = ns.db.pcSeen
+    local inInbox = {}
     for _, entry in ipairs(inbox) do
         local from = type(entry) == "table" and entry.from
         local s = type(from) == "string" and seen[from]
-        if type(from) == "string" and not (type(s) == "table" and s.at == entry.at and entry.at) then
+        if type(from) == "string" then inInbox[from] = true end
+        -- A backup of the other WoW account on this PC: not ours to merge.
+        local owner = type(entry) == "table" and entry.owner
+        local mine = not (type(owner) == "string" and owner ~= "none" and owner ~= ns.db.accountId)
+        if type(from) == "string" and mine and not (type(s) == "table" and s.at == entry.at and entry.at and s.v == 2) then
             local db = ReadCopy(entry.text)
             entry.text = nil
             local id = db and db.accountId
-            s = { at = entry.at }
+            s = { at = entry.at, v = 2, rescue = entry.rescue and true or nil }   -- v 2: characters are read too
             seen[from] = s
             if not db then
                 s.at = nil   -- half synced: try again next login
                 s.note = "couldn't be read (still syncing?)"
+            elseif id == ns.db.accountId and entry.rescue then
+                -- A backup of this very install from a session that clashed
+                -- with the other PC's (PCSync.ps1 kept the newer file): take
+                -- back its characters where they're newer.
+                s.note = "was a clashing session's backup: its newer characters were merged"
+                local n = ImportChars("pcsync", db.chars, db.inv, id)
+                if n > 0 then
+                    ns.Print(string.format("PC sync: took %d character/bag update(s) from %s (a session that clashed with your other PC's).", n, from))
+                end
             elseif id == ns.db.accountId then
                 -- The WTF folder was copied between the PCs: both say they're
                 -- the same install, so there's nothing to tell apart.
@@ -112,13 +211,19 @@ local function Run()
                 -- data (from an earlier sync), which would then count twice.
                 local sales = ImportSales(id, db.salesLog)
                 local demand = ImportDemand(id, db.askLog)
-                if sales > 0 or demand > 0 then
+                local chars = ImportChars(id, db.chars, db.inv, entry.rescue and id or nil)
+                if sales > 0 or demand > 0 or chars > 0 then
                     link.merged = time()
-                    ns.Print(string.format("PC sync: got %d day(s) of Sales and %d week(s) of Demand from %s.",
-                        sales, demand, from))
+                    ns.Print(string.format(
+                        "PC sync: got %d character/bag update(s), %d day(s) of Sales and %d week(s) of Demand from %s.",
+                        chars, sales, demand, from))
                 end
             end
         end
+    end
+    -- Backups PCSync.ps1 has deleted (after 14 days) needn't be remembered.
+    for from, s in pairs(seen) do
+        if type(s) == "table" and s.rescue and not inInbox[from] then seen[from] = nil end
     end
     if ns.RefreshUI then ns.RefreshUI() end
 end
@@ -132,7 +237,7 @@ ns.AddCommand("pcsync", "show PC sync status (forget: stop counting other PCs' d
     arg = strtrim(arg or ""):lower()
     if arg == "forget" then
         ns.db.pcLinks, ns.db.pcSeen = {}, {}
-        ns.Print("PC sync: other PCs' Demand and Sales are hidden now. They come back at your next login or /reload while PC sync is still set up (double-click Set-Up-PC-Sync.bat and pick 4 to turn it off).")
+        ns.Print("PC sync: other PCs' Demand and Sales are hidden now (characters that came over stay: delete one from its tab to remove it). They come back at your next login or /reload while PC sync is still set up (double-click Set-Up-PC-Sync.bat and pick 4 to turn it off).")
         if ns.RefreshUI then ns.RefreshUI() end
         return
     end
@@ -154,6 +259,6 @@ ns.AddCommand("pcsync", "show PC sync status (forget: stop counting other PCs' d
         end
     end
     if not any then
-        ns.Print("PC sync: no data from another PC yet. Double-click Set-Up-PC-Sync.bat in the PoogeyTools folder on each PC (see Guide > PC sync).")
+        ns.Print("PC sync: no characters, Demand or Sales from another PC yet. Double-click Set-Up-PC-Sync.bat in the PoogeyTools folder on each PC (see Guide > PC sync).")
     end
 end)

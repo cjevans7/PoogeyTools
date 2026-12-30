@@ -1,0 +1,29 @@
+## Interface: 16001
+## Title: Poogey Raid
+## Notes: Build raids with friends: find people, share whispers, the roster and loot (works with Poogey Tools).
+## Author: Poogey
+## Version: 2.13.0
+## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_01
+## SavedVariables: PoogeyRaidDB
+## OptionalDeps: atrocityEssentials
+
+# Only RaidCore.lua and RaidUI.lua live in this folder. Every other file is
+# the same file as Poogey Tools' own: the release (release.yml, package.ps1)
+# copies each one listed here from the Poogey Tools folder. Don't edit a
+# copy; edit the ones in the Poogey Tools folder.
+RaidCore.lua
+Compat.lua
+Skin.lua
+QuickChat.lua
+Group.lua
+Crew.lua
+RaidPlan.lua
+RaidGroups.lua
+CrewTalk.lua
+RaidInbox.lua
+RaidLootData.lua
+RaidLoot.lua
+RaidLootUI.lua
+GroupRaid.lua
+RaidTest.lua
+RaidUI.lua

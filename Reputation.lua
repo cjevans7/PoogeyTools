@@ -225,7 +225,7 @@ local function Watched()
     local s = ns.db.settings
     s.watchedFactions = s.watchedFactions or {}
     -- Added once, on top of anything already watched. After that the list is
-    -- yours: /poogey unwatch removes a default for good.
+    -- yours: taking a default off removes it for good.
     if not s.defaultWatchSeeded then
         for _, name in ipairs(DEFAULT_WATCHED) do s.watchedFactions[name] = true end
         s.defaultWatchSeeded = true
@@ -257,6 +257,33 @@ local function ResolveOrComplain(query)
     end
 end
 
+-- The watched factions as text ("Argent Dawn, Timbermaw Hold"), for the box
+-- on the Settings page.
+function ns.WatchedFactionsText()
+    local names = {}
+    for name in pairs(Watched()) do names[#names + 1] = tostring(name) end
+    table.sort(names)
+    return table.concat(names, ", ")
+end
+
+-- That box, saved: the list becomes exactly these. A name already on it
+-- stays even when no character has met that faction; a new one can be part
+-- of a name. What can't be told is left out, with a chat line saying so.
+function ns.SetWatchedFactionsText(text)
+    local w, keep = Watched(), {}
+    local lower = {}
+    for name in pairs(w) do lower[tostring(name):lower()] = name end
+    for part in tostring(text or ""):gmatch("[^,]+") do
+        part = strtrim(part)
+        if part ~= "" then
+            local name = lower[part:lower()] or ResolveOrComplain(part)
+            if name then keep[name] = true end
+        end
+    end
+    wipe(w)
+    for name in pairs(keep) do w[name] = true end
+end
+
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
@@ -269,7 +296,7 @@ ns.AddCommand("rep", "[faction] one faction across alts, or all watched factions
     local names = {}
     for name in pairs(Watched()) do table.insert(names, name) end
     if #names == 0 then
-        ns.Print("no watched factions. Use /poogey rep <faction>, or /poogey watch <faction>.")
+        ns.Print("no watched factions. Add some in Settings > Characters.")
         return
     end
     table.sort(names)

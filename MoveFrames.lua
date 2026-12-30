@@ -163,7 +163,8 @@ ns.AddCommand("windows", "show which game windows can be dragged (for bug report
     end
 end)
 
-ns.AddCommand("resetwindows", "put the trade and Enchanting windows back where the game puts them", function()
+ns.AddCommand("resetwindows", "put the trade and Enchanting windows and the Leveling arrow back where they started", function()
     if ns.db and type(ns.db.settings) == "table" then ns.db.settings.movedFrames = nil end
-    ns.Print("trade and Enchanting windows go back to the game's spots the next time they open.")
+    if ns.LevelArrowReset then ns.LevelArrowReset() end
+    ns.Print("trade and Enchanting windows go back to the game's spots the next time they open. The Leveling arrow is back at the top.")
 end)

@@ -1,27 +1,44 @@
-New in 2.12.0:
+New in 2.13.0:
 
-Conversations
-- Archive: people you've finished with move to the Archive filter with their chat and trades. Restore brings them back; a double Alt-click forgets them. The Archive keeps up to 2000 people per character with their trades; after 30 days only their last 5 chat lines stay. It is saved in the addon's file (and goes along with PC sync).
-- Search box: find people by name, chat, items and enchants traded, or recipes sent.
-- One Thanks button (and `/poogey thanks` or `/poogey ty`, plus a key binding): thank-you whisper once per person, marks them done and archives them. Only from your click or key, never on its own. Quiet thanked rows tidy themselves into the Archive.
-- The reply box runs /commands: /p, /w Name, /pt, emotes, game and addon commands (secure ones are refused).
-- Trades box: items one per line under Got and Gave, a one-line summary, a thin rule between trades, recipes as grey notes.
-- Fixes: trades no longer mix up people who share a first name, waiting requests aren't archived, Escape minimizes while you're clocked in, invites only add people while you're working, Keep history and Board click can be ticked back on, `/poogey chats Name` finds existing names.
+The biggest update so far. After installing, fully restart WoW (a /reload isn't enough, there are new files). If you use two linked accounts, update both.
 
-Trade button
-- Finds group members whose names come as "Name Realm" (WoW Forever's cross-realm format).
+The whole addon
+- Five tabs: Characters, Sales, Raid, Guide and Settings. The Conversations button beside them opens your trade window (`/ptrade` does too).
+- A new near-black look.
+- Every setting is on one Settings tab, in seven sections. The Guide and README are much shorter, and `/poogey help` lists only the everyday commands.
 
-Demand and Sales
-- What people ask for now comes from real conversations and trades: whispers naming an enchant and enchants you gave. Board posts no longer count, so past weeks can show lower numbers. Update both accounts so they agree.
+Conversations (selling enchants)
+- New layout: the people on the left, the chat in the middle, the Board and your group on the right, and four step buttons: Got you, Trade, Shout, Thanks.
+- Recipes you send say what the mats cost, from Auctionator prices, plus your own price for mats that bind to you (My BoP prices).
+- New message buttons: Location says where you're standing (right-click it to write your own spot first), Missing says which mats they still owe. In the Party view the message buttons post to your group (Missing only whispers). Shift-click any message button to edit it first, right-click to change its wording.
+- Read as the wrong enchant? Click it and pick the right one. It can remember that for next time.
+- Inviter (off until you turn it on) invites people the moment they clearly ask for an enchant you know. The Auto button switches auto-invite and auto-decline off without a break.
+- In a party or raid, each enchant you do posts a one-line shout-out to the group by itself. It's on by default, clocked in or not; you can change the wording or turn it off in Settings.
+- One row per player, clearer trade history, and a Clear button for party chat.
 
-Recipes Book
-- Shows the character you're on, no false "all missing" before Enchanting was read, more than four enchanters, Shift-click a name into chat.
-- AH price and BoP tags, read from the game once it has seen the formula item. Search for "ah", "tradeable" or "bop".
+Characters
+- Leveling: the cheapest route to raise a crafting profession, with a shopping list and an arrow to the next trainer or vendor.
+- Cooldowns ready box: click a line to make the item. The Cooldowns view also shows which raids each character is saved to.
 
-Recipe sender
-- Spots typos and split words in what the customer asked for, and tells you when they want a recipe you don't have, with where to get it.
+Raid (new)
+- Raid Builder: find people, whisper them, plan the groups, and run soft reserves, rolls and loot history. Friends who run the addon can share the plan.
+- Consumables: what to bring, how many you have, and when the price is good. Priests only so far.
+- Raid mode: potion and rune cooldowns and missing buffs on screen, and a Boss report after the pull.
+- Raid logs: look back at every pull from your combat log.
+- Poogey Raid: a separate, smaller addon with just the raid tools, for friends (its own zip below).
+
+Sales
+- What people ask for and what you sold are now one list: Sales > Enchants.
+
+Sounds
+- Hear whispers and the invites you send while the rest of WoW stays quiet, and pick the sound for each. With that on, Ctrl+S mutes and unmutes everything.
 
 Disenchant
-- The key binding does nothing while the window is closed.
-- Epics, enchanted gear and items worth more than their mats need Shift + a mouse click (Protect value checkbox).
-- Left-click a row to skip it for now; an item the game refuses twice is skipped so the queue can't jam.
+- Counts mats properly with fast looting, and protects blue gear you've worn and items worth more than their mats.
+
+Two accounts and PCs
+- A full Auctionator scan is shared with your linked account.
+- PC sync keeps all your Poogey Tools data the same on every PC. It needs a git copy of the addon folder; it isn't in the zip or WowUp download.
+
+Removed
+- The trade Post ad button and its key bindings (the raid ad in Raid Builder is new and stays), the Poor button, and the separate thank-you for regulars.

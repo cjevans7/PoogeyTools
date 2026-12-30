@@ -7,11 +7,12 @@ local _, ns = ...
 --
 -- Saved per character in chars[key].ledger = { [name] = { entries } }, each
 -- entry { t = time, got = { gold, items = { "2x Name", ... } },
--- gave = { gold, items, enchant }, recipes = "Crusader, ..." }.
+-- gave = { gold, items, enchant, on, spent = { "4x Illusion Dust", ... } },
+-- recipes = "Crusader, ..." }.
 -- New optional data: no migration, not synced.
 ---------------------------------------------------------------------------
 local MAX_PEOPLE = 2000   -- the Archive in Conversations keeps everyone; trades are small
-local MAX_ENTRIES = 10   -- per person, newest kept (keeps the saved file small)
+local MAX_ENTRIES = 24   -- per person, newest kept: a job is often 3-4 trades (keeps the saved file small)
 local MAX_ENTRIES_OLD = 5   -- past a year: only their last 5 trades
 local SLOTS = 6                 -- slot 7 is "will not be traded"
 
@@ -168,8 +169,20 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     if Empty(s) then last.result = "nothing captured: the trade window read empty every time"; return end
     local name = s.name or (ns.TradePartnerName and ns.TradePartnerName())
     if type(name) ~= "string" then last.result = "no trade partner name"; return end
+    -- The mats your enchant used: only for the enchant you cast this trade.
+    if type(s.gave) == "table" and s.gave.enchant and not s.gave.spent and ns.TradeGivenEnchant
+            and ns.EnchantReagents then
+        local recipe, _, cast = ns.TradeGivenEnchant()
+        if cast and recipe then s.gave.spent = ns.EnchantReagents(recipe) end
+    end
     Add(name, { got = s.got, gave = s.gave })
     last.result = "saved under " .. name
+    -- Trade.lua: the party shout-out for the enchant you just put on.
+    -- Only with their item still in the slot (gave.on), so an enchant they
+    -- took back out is never announced.
+    if type(s.gave) == "table" and type(s.gave.enchant) == "string" and s.gave.on and ns.TradeShoutTrade then
+        last.shout = ns.TradeShoutTrade(name, s.gave.enchant, s.gave.on)
+    end
 end)
 
 ns.AddCommand("tradelog", "show what the trade list captured on your last trade (for bug reports)", function()
@@ -180,6 +193,7 @@ ns.AddCommand("tradelog", "show what the trade list captured on your last trade 
     ns.Print("Trade list, last trade at " .. date("%H:%M:%S", last.at) .. ": " .. tostring(last.result))
     ns.Print(string.format("  window reads %d; used the %s (accept snapshot %s, fullest %s)", last.reads, last.from,
         tostring(last.frozen), tostring(last.full)))
+    ns.Print("  shout-out: " .. tostring(type(last.shout) == "table" and last.shout.result or "no enchant seen on their item"))
     local s = last.snap
     if type(s) == "table" then
         local function List(side)
@@ -187,6 +201,9 @@ ns.AddCommand("tradelog", "show what the trade list captured on your last trade 
             if Num(side.gold) > 0 then t[#t + 1] = (ns.LedgerGold and ns.LedgerGold(side.gold)) or tostring(side.gold) end
             for _, it in ipairs(side.items or {}) do t[#t + 1] = tostring(it) end
             if side.enchant then t[#t + 1] = "enchant " .. tostring(side.enchant) end
+            if type(side.spent) == "table" then
+                for _, it in ipairs(side.spent) do t[#t + 1] = "used " .. tostring(it) end
+            end
             return #t > 0 and table.concat(t, ", ") or "nothing"
         end
         ns.Print("  got: " .. List(s.got))
@@ -211,20 +228,6 @@ local function Gold(c)
     return table.concat(parts, " ")
 end
 ns.LedgerGold = Gold
-
--- One side as text: "4g 50s, 2x Large Brilliant Shard, enchant Crusader".
-local function Side(side, sign)
-    if type(side) ~= "table" then return nil end
-    local bits = {}
-    if Num(side.gold) > 0 then bits[#bits + 1] = (sign or "") .. Gold(Num(side.gold)) end
-    for _, it in ipairs(type(side.items) == "table" and side.items or {}) do
-        if type(it) == "string" then bits[#bits + 1] = it end
-    end
-    if type(side.enchant) == "string" then
-        bits[#bits + 1] = "enchant " .. side.enchant .. (type(side.on) == "string" and (" on " .. side.on) or "")
-    end
-    return #bits > 0 and table.concat(bits, ", ") or nil, bits
-end
 
 -- Is this the same person, however the name came: "Name", "Name-Last",
 -- "Name Last" (any case)? Two different last names are two people; a name
@@ -255,54 +258,102 @@ function ns.LedgerForget(name)
     end
 end
 
--- For Chats.lua: { { t, text } } in time order, for `name`'s chat, and a
--- one-line total ("2 trades · +9g · 5 items · 2 enchants"), or nil.
+-- For the Trades tab (Chats.lua): everything with `name`, oldest first, each
+-- { t = time, recipes = "Crusader, ..." } or { t = time, raw = the entry }.
 function ns.LedgerFor(name)
+    local out = {}
     local led = Ledger(false)
-    if not led or type(name) ~= "string" then return {}, nil end
+    if not led or type(name) ~= "string" then return out end
+    for key, l in pairs(led) do
+        if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
+            for _, e in ipairs(l) do
+                if type(e) == "table" then
+                    out[#out + 1] = e.recipes and { t = Num(e.t), recipes = tostring(e.recipes) }
+                        or { t = Num(e.t), raw = e }
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.t < b.t end)
+    return out
+end
+
+-- For the Missing button (ns.BuyerMissing, TradeMats.lua): what's left of
+-- the mats `name` handed you in trades since `since` (a time()), as
+-- { [item name] = how many }. Second result: false when that isn't certain
+-- (an item that never loaded, or an enchant whose mats weren't noted).
+local handedFor = {}   -- { name, rev, list }: Conversations asks every second
+function ns.LedgerHanded(name, since)
+    if handedFor.name ~= name or handedFor.rev ~= revision then
+        handedFor.name, handedFor.rev, handedFor.list = name, revision, ns.LedgerFor(name)
+    end
+    local left, sure = {}, true
+    local function Each(list, fn)
+        for _, s in ipairs(type(list) == "table" and list or {}) do
+            if type(s) == "string" then
+                local n, rest = s:match("^(%d+)x (.+)$")
+                rest = rest or s
+                local link = rest:match("|H(item:[^|]+)|h")
+                local item
+                if link then item = rest:match("|h%[(.-)%]|h")
+                else item = rest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+                if link and (not item or item == "") then item = ns.API.ItemDetails(link).name end
+                fn(item, tonumber(n) or 1)
+            end
+        end
+    end
+    local function Off(item, n)
+        if item then left[item] = math.max(0, (left[item] or 0) - n) end
+    end
+    for _, e in ipairs(handedFor.list) do   -- oldest first
+        if type(e.raw) == "table" and e.t >= Num(since) then
+            local got = type(e.raw.got) == "table" and e.raw.got or {}
+            local gave = type(e.raw.gave) == "table" and e.raw.gave or {}
+            if gave.enchant and type(gave.spent) ~= "table" then sure = false end
+            -- What came in first: they may pay you back in the same trade
+            -- for an enchant done with your own mats.
+            Each(got.items, function(item, n)
+                if not item or item == "" or item == "an item" then sure = false return end
+                left[item] = (left[item] or 0) + n
+            end)
+            Each(gave.spent, Off)
+            Each(gave.items, Off)
+        end
+    end
+    return left, sure
+end
+
+-- For the party shout-out (Trade.lua): the enchants you put on `name`'s
+-- items in trades since `since` (a time()), oldest first, each named once.
+-- Second result: those items (links), each once.
+function ns.LedgerEnchantsSince(name, since)
+    local out, items, seenLabel = {}, {}, {}
+    local led = Ledger(false)
+    if not led or type(name) ~= "string" then return out, items end
     local list = {}
     for key, l in pairs(led) do
         if type(key) == "string" and type(l) == "table" and ns.SamePerson(key, name) then
             for _, e in ipairs(l) do
-                if type(e) == "table" then list[#list + 1] = e end
+                if type(e) == "table" and Num(e.t) >= Num(since) and type(e.gave) == "table"
+                        and type(e.gave.enchant) == "string" and e.gave.enchant ~= "" then
+                    list[#list + 1] = e
+                end
             end
         end
     end
-    if #list == 0 then return {}, nil end
     table.sort(list, function(a, b) return Num(a.t) < Num(b.t) end)
-    local out, trades, gotGold, gaveGold, enchants, items, recipes = {}, 0, 0, 0, 0, 0, 0
     for _, e in ipairs(list) do
-        if type(e) == "table" then
-            if e.recipes then
-                recipes = recipes + 1
-                out[#out + 1] = { t = Num(e.t), text = "You sent recipes: " .. tostring(e.recipes), recipes = tostring(e.recipes) }
-            else
-                trades = trades + 1
-                local got, gotList = Side(e.got, "|cff40ff40+|r")   -- money in: green +
-                local gave, gaveList = Side(e.gave, "|cffff5050-|r")   -- money out: red -
-                if type(e.got) == "table" then
-                    gotGold = gotGold + Num(e.got.gold)
-                    items = items + (type(e.got.items) == "table" and #e.got.items or 0)
-                end
-                if type(e.gave) == "table" then
-                    gaveGold = gaveGold + Num(e.gave.gold)
-                    if e.gave.enchant then enchants = enchants + 1 end
-                end
-                out[#out + 1] = { t = Num(e.t), text = "Trade: they gave " .. (got or "nothing")
-                    .. ";  you gave " .. (gave or "nothing"), got = got, gave = gave,
-                    gotList = gotList, gaveList = gaveList }
-            end
+        if not seenLabel[e.gave.enchant] then
+            seenLabel[e.gave.enchant] = true
+            out[#out + 1] = e.gave.enchant
+        end
+        local on = e.gave.on
+        if type(on) == "string" and on ~= "" and not seenLabel["item:" .. on] then
+            seenLabel["item:" .. on] = true
+            items[#items + 1] = on
         end
     end
-    -- One short line: "2 trades · +3g · 5 items · 1 enchant · 1 recipe".
-    local bits, Plural = {}, function(n, word) return n .. " " .. word .. (n > 1 and "s" or "") end
-    if trades > 0 then bits[#bits + 1] = Plural(trades, "trade") end
-    if gotGold > 0 then bits[#bits + 1] = "|cff40ff40+|r" .. Gold(gotGold) end
-    if gaveGold > 0 then bits[#bits + 1] = "|cffff5050-|r" .. Gold(gaveGold) end
-    if items > 0 then bits[#bits + 1] = Plural(items, "item") end
-    if enchants > 0 then bits[#bits + 1] = Plural(enchants, "enchant") end
-    if recipes > 0 then bits[#bits + 1] = Plural(recipes, "recipe") .. " sent" end
-    return out, #bits > 0 and table.concat(bits, " |cff666666·|r ") or nil, gotGold, gaveGold
+    return out, items
 end
 
 -- For the Archive search (Chats.lua): the people with a trade or recipe

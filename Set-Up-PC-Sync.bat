@@ -1,5 +1,5 @@
 @echo off
-rem Sets up Poogey Tools PC sync on this PC: Demand and Sales pass between
+rem Sets up Poogey Tools PC sync on this PC: all your Poogey Tools saved data stays the same between
 rem your PCs through a shared folder (OneDrive by default), even though the
 rem PCs are never in game at the same time. Double-click it once on each PC.
 setlocal
@@ -9,7 +9,7 @@ set "PS=powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0PCSync.ps1
 
 echo Poogey Tools PC sync
 echo.
-echo  1  Turn on background sync (every 5 minutes) and sync now
+echo  1  Turn on background sync (when WoW starts and closes, every 5 minutes) and sync now
 echo  2  Sync now only
 echo  3  Use a different shared folder (instead of OneDrive)
 echo  4  Turn off background sync

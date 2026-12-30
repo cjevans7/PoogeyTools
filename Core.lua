@@ -10,7 +10,7 @@ ns.DB_VERSION = 4
 -- (Update.lua). Keep it a plain number, not a string. Kept here, not in the
 -- .toc, because the game only re-reads the .toc on a full restart, not on
 -- /reload.
-ns.BUILD = 202612161834
+ns.BUILD = 202612300700
 ns.TITLE = "Poogey Tools"
 ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r: "
 
@@ -131,6 +131,15 @@ function ns.CharFullName(c, key)
         return name .. " " .. c.realm
     end
     return name
+end
+
+-- Another player's name for show: "Bob Stone" when the last name is known,
+-- else what we have. Where the second part is a real realm: `plain`, or the
+-- name as it is. Never a key: whispers, links and saved data keep theirs.
+function ns.PlayerFullName(name, plain)
+    if type(name) ~= "string" or ns.API.IsSecret(name) then return name end
+    if not ns.RealmIsSurname() then return plain or name end
+    return (ns.API.WhisperName(name):gsub("%-", " ", 1))
 end
 
 ---------------------------------------------------------------------------
@@ -428,27 +437,55 @@ end
 local commands = {}
 local defaultCommand
 
+-- The everyday commands, in the order /poogey help and the Guide show
+-- them. Every other command still works when typed; most also have a button
+-- (Settings > Accounts & tools, or their own tab), and /poogey help all
+-- lists them. Keep this list short: a new command stays out of it unless
+-- it's one a player types most days.
+local EVERYDAY = {}
+for i, name in ipairs({ "show", "in", "out", "trade", "de", "raid", "raidmode", "settings", "help" }) do
+    EVERYDAY[name] = i
+end
+-- Second names for a command. They work when typed and are never listed.
+local ALIASES = {
+    config = "settings", options = "settings",
+    ty = "thanks", brb = "break", kb = "keybinds", disenchant = "de",
+}
+
 function ns.AddCommand(name, help, fn, isDefault)
     commands[name] = { help = help, fn = fn }
     if isDefault then defaultCommand = name end
 end
 
--- Every registered command, sorted: { { name =, help = }, ... } (read-only
--- copy, for the Guide tab's command list).
+-- Every registered command: { { name =, help =, typed = "/poogey de",
+-- hidden = }, ... }, the everyday ones first, the rest (hidden) A to Z
+-- (read-only copy, for the Guide tab's command list).
 function ns.CommandList()
     local list = {}
-    for n, c in pairs(commands) do list[#list + 1] = { name = n, help = c.help } end
-    table.sort(list, function(a, b) return a.name < b.name end)
+    for n, c in pairs(commands) do
+        if not ALIASES[n] then
+            list[#list + 1] = { name = n, help = c.help, hidden = not EVERYDAY[n],
+                typed = n == defaultCommand and "/poogey" or ("/poogey " .. n) }
+        end
+    end
+    table.sort(list, function(a, b)
+        local ea, eb = EVERYDAY[a.name] or 99, EVERYDAY[b.name] or 99
+        if ea ~= eb then return ea < eb end
+        return a.name < b.name
+    end)
     return list
 end
 
-ns.AddCommand("help", "show this list", function()
-    ns.Print("commands:")
-    local names = {}
-    for n in pairs(commands) do table.insert(names, n) end
-    table.sort(names)
-    for _, n in ipairs(names) do
-        DEFAULT_CHAT_FRAME:AddMessage("  /poogey " .. n .. " - " .. commands[n].help)
+ns.AddCommand("help", "[all] the everyday commands (all: every command)", function(arg)
+    local all = strtrim((arg or ""):lower()) == "all"
+    ns.Print(all and "every command:" or "everyday commands:")
+    for _, c in ipairs(ns.CommandList()) do
+        if all or not c.hidden then
+            DEFAULT_CHAT_FRAME:AddMessage("  " .. c.typed .. " - " .. c.help)
+        end
+    end
+    if not all then
+        DEFAULT_CHAT_FRAME:AddMessage("  Nearly everything else has a button: see the Guide and Settings tabs. /poogey help all lists every command.")
     end
 end)
 
@@ -490,9 +527,9 @@ SLASH_POOGEYTOOLS3 = "/alts"   -- old AltLedger command, kept as a shortcut
 SlashCmdList["POOGEYTOOLS"] = function(msg)
     msg = strtrim(msg or "")
     local cmd, rest = msg:match("^(%S*)%s*(.-)$")
-    cmd = (cmd or ""):lower()
+    cmd = (cmd or ""):lower():gsub("^/+", "")   -- "/pt /trade" works like "/pt trade"
     if cmd == "" then cmd = defaultCommand or "help" end
-    local entry = commands[cmd]
+    local entry = commands[ALIASES[cmd] or cmd]
     if entry then
         local ok, err, stack = ns.Call(entry.fn, rest or "")
         if not ok then ns.ReportError(err, stack) end

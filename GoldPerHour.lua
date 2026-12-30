@@ -55,21 +55,21 @@ local function Refresh()
     local s = Session()
     if not win or not s then return end
     local perHour = PerHour(s)
-    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s)))
+    win.time:SetText((s.segStart and "" or "|cffffd100on break|r  ") .. FormatDuration(Elapsed(s))
+        .. (s.autoOff and "  |cffff9955auto off|r" or ""))
     win.earned:SetText("Earned: " .. ns.FormatMoney(s.earned))
     win.spent:SetText("Spent: " .. ns.FormatMoney(s.spent))
     win.net:SetText("Net: " .. SignedMoney(s.earned - s.spent))
     win.rate:SetText(perHour and (SignedMoney(perHour) .. " |cffaaaaaa/ hour|r")
         or "|cffaaaaaarate after 1 minute|r")
-    win.pause:SetText(s.segStart and "Lunch break" or "Back to work")
+    if ns.RefreshBreakButton then ns.RefreshBreakButton(win.pause) end
     if ns.TradeSummary then win.trade.text:SetText(ns.TradeSummary()) end
-    if win.ad and ns.RefreshAdButton then ns.RefreshAdButton(win.ad) end
 end
 
 local function CreateWindow()
     win = CreateFrame("Frame", "PoogeyToolsGphFrame", UIParent,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
-    win:SetSize(200, 176)
+    win:SetSize(200, 152)
     win:SetFrameStrata("MEDIUM")
     win:SetClampedToScreen(true)
     win:SetMovable(true)
@@ -88,7 +88,7 @@ local function CreateWindow()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        win:SetBackdropColor(0.05, 0.05, 0.07, 0.92)   -- solid, like every tab
+        win:SetBackdropColor(ns.Skin.Color("window"))   -- solid, like every tab
     end
 
     local pos = ns.db.settings.gphWindow
@@ -98,7 +98,7 @@ local function CreateWindow()
         win:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
     end
 
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local title = win:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     title:SetPoint("TOPLEFT", 10, -9)
     title:SetText("Working trade")
 
@@ -128,24 +128,9 @@ local function CreateWindow()
     win.trade:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     win.trade:SetScript("OnClick", function() if ns.ShowTrade then ns.ShowTrade() end end)
 
-    -- Post ad (TradeAds.lua): one click = one post to Trade.
-    if ns.CreateAdButton then
-        win.ad = ns.CreateAdButton(win, 184, 20)
-        win.ad:SetPoint("BOTTOMLEFT", 8, 31)
-    end
-
-    win.pause = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.pause:SetSize(92, 20)
+    -- Break / Back (Brb.lua): the same button as in Conversations.
+    win.pause = ns.CreateBreakButton(win, 92, 20)
     win.pause:SetPoint("BOTTOMLEFT", 8, 7)
-    win.pause:SetScript("OnClick", function() ns.GphPause() end)
-    win.pause:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(ns.GphPaused() and "Back to work: the gold count, auto-decline and auto-invite start again."
-            or "Lunch break: pauses the gold count, auto-decline of group invites and auto-invite on \"inv\". Board and Requests keep filling. Also sets /dnd with your lunch auto-reply, if you have one (Trade > Setup).",
-            1, 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    win.pause:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local reset = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
     reset:SetSize(80, 20)
@@ -163,7 +148,6 @@ local function CreateWindow()
     -- atrocityEssentials look, when it's installed (see Skin.lua).
     ns.Skin.Panel(win)
     ns.Skin.Close(close)
-    ns.Skin.Button(win.pause)
     ns.Skin.Button(reset)
     ns.Skin.Fonts(win, 0)
 
@@ -177,17 +161,16 @@ local function CreateWindow()
     end)
 end
 
--- The floating window can be turned off (Trade tab > Setup);
+-- The floating window can be turned off (Settings > Automatic);
 -- tracking keeps running either way.
 local function WindowWanted()
     return ns.db.settings.gphShowWindow ~= false
 end
 
--- It also steps aside while the Trade panel is on screen, which shows the
--- same things, and while Conversations is (both call ns.GphRefreshWindow as
--- they show and hide).
+-- It also steps aside while Conversations is on screen, which shows the
+-- same things (it calls ns.GphRefreshWindow as it shows and hides).
 local function ShowWindow()
-    if not WindowWanted() or (ns.tradeOldBoard and ns.TradeShown and ns.TradeShown()) or (ns.ChatsShown and ns.ChatsShown()) then
+    if not WindowWanted() or (ns.ChatsShown and ns.ChatsShown()) then
         if win then win:Hide() end
         return
     end
@@ -199,7 +182,6 @@ end
 local function Changed()
     Refresh()
     if ns.RefreshUI then ns.RefreshUI() end
-    if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- Trade pop-out
 end
 
 function ns.GphRefreshWindow()
@@ -265,7 +247,7 @@ function ns.GphStop()
     ns.CurrentChar().gph = nil
     if win then win:Hide() end
     Changed()
-    -- Every way of clocking out also closes the popped-out Trade window.
+    -- Every way of clocking out also closes Conversations.
     if ns.TradeClockedOut then ns.TradeClockedOut() end
 end
 
@@ -273,9 +255,9 @@ end
 -- ns.GphPaused), so the chat line says which of those are on.
 local function SayPaused(paused, replied)
     local extra = ns.TradePauseNote and ns.TradePauseNote(paused)
-    ns.Print((paused and "on lunch break: the gold count is paused" or "back to work: the gold count is running again")
+    ns.Print((paused and "on a break: the gold count is paused" or "back to work: the gold count is running again")
         .. (extra and ("; " .. extra) or "")
-        .. (replied and "; whispers get your lunch auto-reply (/dnd; change or blank it in Trade > Setup)" or "") .. ".")
+        .. (replied and "; whispers get your long-break auto-reply (/dnd; change or blank it in Settings > Your messages)" or "") .. ".")
 end
 
 -- noReply: BRB pausing under its own /afk reply.
@@ -310,6 +292,28 @@ function ns.GphPaused()
     return s ~= nil and s.segStart == nil and not s.resume
 end
 
+-- The Auto button in Conversations: auto-invite and auto-decline off for
+-- now (to change layers, say) while you stay clocked in. Kept with the
+-- session: a /reload keeps it, the next clock-in starts with them on.
+function ns.GphAutoOff()
+    local s = Session()
+    return s ~= nil and s.autoOff == true
+end
+
+function ns.GphSetAutoOff(off)
+    local s = Session()
+    if not s then return end
+    s.autoOff = off and true or nil
+    if off then
+        ns.Print("auto-invite and auto-decline are off: group invites get the normal popup. You're still clocked in. Click Auto off to turn them back on.")
+    else
+        ns.Print("auto-invite and auto-decline are back to your Settings"
+            .. (s.segStart and "." or " once your break ends."))
+    end
+    Changed()
+    if ns.ChatsRefresh then ns.ChatsRefresh() end
+end
+
 -- Starting the count over keeps a paused session paused.
 function ns.GphReset()
     local s = Session()
@@ -318,6 +322,7 @@ function ns.GphReset()
     if ns.SalesSessionEnd then ns.SalesSessionEnd(s) end   -- Sales.lua work log
     local new = NewSession()
     if paused then new.segStart = nil; new.dnd = s.dnd end
+    new.autoOff = s.autoOff
     ns.CurrentChar().gph = new
     Changed()
 end

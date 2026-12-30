@@ -280,7 +280,7 @@ local function BagsStr(v)
     if type(v) == "string" and #v <= 120 and v:match("^[%d:,]*$") then return v end
 end
 
-local function Merge(_, p)
+local function Merge(_, p, quiet)
     local key, rev = p.key, tonumber(p.r)
     if type(key) ~= "string" or #key > 80 or not key:match("^.+%-[^%-]+$") then return end
     if not rev or type(p.d) ~= "string" or #p.d > 30000 then return end
@@ -324,10 +324,21 @@ local function Merge(_, p)
         bank = newBank, bankAt = bankAt,
         bagsSpace = bagsSpace, bagsBags = bagsBags, bankSpace = bankSpace, bankBags = bankBags }
     dataVer = dataVer + 1
-    if ns.RefreshUI then ns.RefreshUI() end
+    if ns.RefreshUI and not quiet then ns.RefreshUI() end
 end
 
 if ns.SyncRegister then ns.SyncRegister("INV", Merge) end
+
+-- A bags/bank snapshot read from another PC's saved data (PCSync.lua),
+-- merged like an INV message from that install (newer rev wins).
+function ns.InvImport(key, e, account)
+    local p = Payload(key, e)
+    if not p then return false end
+    local before = Store()[key]
+    p.account = account
+    Merge(nil, p, true)   -- PCSync redraws once at the end
+    return Store()[key] ~= before
+end
 
 -- Live updates of the character you're on, picked up by Sync.lua's live
 -- tick (ns.InvLive) and sent only to installs that understand them. A bank
@@ -386,6 +397,15 @@ ns.On("GET_ITEM_INFO_RECEIVED", function()
         if ns.RefreshBankPanel then ns.RefreshBankPanel() end
     end)
 end)
+
+ns.BankItemInfo = Info   -- also used by Consumables.lua
+
+-- A character's saved bags and bank (read only; nil when there's none),
+-- and a number that goes up whenever anyone's changes.
+function ns.InvOf(key)
+    local e = key and Store()[key]
+    return type(e) == "table" and e or nil, dataVer
+end
 
 local function QualityHex(q)
     local c = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -577,6 +597,17 @@ local function Build(parent)
         panel.scopes[s[1]] = b
     end
 
+    -- Disenchant what's in your bags: its own window (Disenchant.lua).
+    local de = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    de:SetSize(84, 20)
+    de:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -14 - #SCOPES * 48, -6)
+    de:SetText("Disenchant")
+    de:SetScript("OnClick", ns.Safe(function()
+        if ns.ToggleDisenchant then ns.ToggleDisenchant() end
+    end))
+    Tip(de, { "Disenchant", "Opens or closes the Disenchant window: the green and blue gear in this character's bags, one click per item. Also: /poogey de." })
+    ns.Skin.Button(de)
+
     -- Items / Space switch, at the right end of the search row.
     panel.modes = {}
     for i, m in ipairs(MODES) do
@@ -594,7 +625,7 @@ local function Build(parent)
     end
 
     -- Search box.
-    local label = Text(panel, "GameFontNormalSmall")
+    local label = Text(panel, ns.Skin.HEAD_SMALL)
     label:SetPoint("TOPLEFT", 8, -40)
     label:SetText("Search:")
     local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -626,7 +657,7 @@ local function Build(parent)
     for c, col in ipairs(COLUMNS) do
         local h = CreateFrame("Frame", nil, panel)
         h:SetSize(math.max(col[3], 10), 14)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         h.text:SetText(col[2])
         if col[4] then h.text:SetJustifyH("RIGHT") end
@@ -637,7 +668,7 @@ local function Build(parent)
     for c, col in ipairs(SPACE_COLUMNS) do
         local h = CreateFrame("Frame", nil, panel)
         h:SetSize(math.max(col[3], 10), 14)
-        h.text = Text(h, "GameFontNormalSmall")
+        h.text = Text(h, ns.Skin.HEAD_SMALL)
         h.text:SetAllPoints()
         h.text:SetText(col[2])
         if col[4] then h.text:SetJustifyH("RIGHT") end

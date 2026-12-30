@@ -54,6 +54,7 @@ local function Refresh()
         if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- no-op when hidden
         UpdatePanel()
         UpdatePopup()
+        if ns.RecipeSenderRefresh then ns.RecipeSenderRefresh() end   -- mats costs
     end))
 end
 
@@ -169,7 +170,80 @@ end
 --   msg      the text to send, or nil when nothing could be put in it
 --   sent     recipe names that went in
 --   left     recipe names that didn't fit, or have neither link nor mats
+--   noPrice  why a price didn't go in, for you to read (nil: they all did,
+--            or prices are switched off in Settings)
+-- What each one's mats cost at the auction house goes behind it when
+-- there's room ("[link] (mats ~34g on AH)"), else one price for all of
+-- them. A link is never left out to make room for a price.
 local MAX_MSG = 255
+
+-- Prices go in messages unless switched off (Settings > Your messages).
+local function SayCosts()
+    local s = ns.TradeSettings and ns.TradeSettings()
+    return type(s) ~= "table" or s.sendCost ~= false
+end
+
+local function SlotOf(name) return name:match("^Enchant (.-) %- ") or name end
+
+-- What goes behind a recipe for its mats' cost, fullest wording first (always
+-- three), or nil and why there's no price:
+--   " (mats ~34g on AH)"
+--   " (mats ~34g on AH, plus 10g for my Skin of Shadow, for a total of ~44g)"
+-- `all`: "both" or "all 3" when it's one price for several recipes.
+local function CostForms(names, all)
+    local costs, why = ns.EnchantCostSay(names, all)
+    if not costs then return nil, why end
+    local out = {}
+    for i, text in ipairs(costs) do out[i] = " (mats " .. text .. ")" end
+    return out
+end
+
+-- The recipes' texts (`pieces`, for the recipe names `sent`) as one
+-- message with prices, in the fullest wording that fits, and why any price
+-- is missing.
+local function WithCosts(pieces, sent)
+    local bare = table.concat(pieces, " / ")
+    if not SayCosts() then return bare end
+    local costs, why, all = {}, nil, true
+    for i, name in ipairs(sent) do
+        local forms, reason = CostForms({ name })
+        if forms then
+            costs[i] = forms
+        else
+            all = false
+            why = why or reason
+        end
+    end
+    for form = 1, 3 do
+        local out = {}
+        for i, piece in ipairs(pieces) do out[i] = piece .. (costs[i] and costs[i][form] or "") end
+        local msg = table.concat(out, " / ")
+        if #msg <= MAX_MSG then return msg, why end
+    end
+    -- One price for all of them, shared mats bought together. Not when two
+    -- are for the same slot: they'll want one or the other, not both.
+    if all and #sent > 1 then
+        local slots, clash = {}, false
+        for _, name in ipairs(sent) do
+            if slots[SlotOf(name)] then clash = true end
+            slots[SlotOf(name)] = true
+        end
+        local forms = not clash and CostForms(sent, #sent == 2 and "both" or ("all " .. #sent))
+        for _, form in ipairs(forms or {}) do
+            if #bare + #form <= MAX_MSG then return bare .. form end
+        end
+    end
+    -- As many of the prices as fit, each behind its own recipe.
+    local out, len = {}, #bare
+    for i, piece in ipairs(pieces) do
+        local add = costs[i] and costs[i][3] or ""
+        if len + #add > MAX_MSG then add = "" end
+        len = len + #add
+        out[i] = piece .. add
+    end
+    return table.concat(out, " / "), why or "no room left in the message"
+end
+
 function ns.EnchantRecipeMessage(names)
     local pieces, sent, left = {}, {}, {}
     local len = 0
@@ -187,7 +261,55 @@ function ns.EnchantRecipeMessage(names)
         end
     end
     if #pieces == 0 then return nil, sent, left end
-    return table.concat(pieces, " / "), sent, left
+    local msg, noPrice = WithCosts(pieces, sent)
+    return msg, sent, left, noPrice
+end
+
+-- Puts a link you Shift-clicked into one of the addon's own reply boxes. A
+-- recipe brings its mats cost, which you can still change before you send.
+-- Anything else (items, a "Formula: ..." scroll, a recipe without a price)
+-- goes in as it is. When a link no longer fits, the prices in the box make
+-- room for it.
+local function LinkCost(text, room)
+    if not SayCosts() or not text:find("|H", 1, true) or text:find("|Hitem:", 1, true) then return "" end
+    local name = text:match("%[(.-)%]")
+    name = name and name:gsub("^Enchanting: ", "")
+    if not MatsFor(name) then return "" end
+    for _, form in ipairs(CostForms({ name }) or {}) do
+        if #form <= room then return form end
+    end
+    return ""
+end
+function ns.InsertChatLink(edit, text)
+    local now = edit:GetText() or ""
+    local add = ns.db and LinkCost(text, MAX_MSG - #now - #text) or ""
+    if #now + #text > MAX_MSG then
+        local bare = now:gsub(" %(mats ~[^%)]*%)", "")
+        if bare ~= now and #bare + #text <= MAX_MSG then edit:SetText(bare) end
+    end
+    edit:Insert(text .. add)
+end
+
+-- " Mats cost: Crusader ~34g, Agility ~3g 40s" for behind your Enchanting
+-- link: the recipes in `names` that have a price, as many as fit in `room`
+-- bytes. "" when none do.
+function ns.EnchantCostList(names, room)
+    local out = ""
+    if not SayCosts() then return out end
+    for _, name in ipairs(names) do
+        local costs, _, bop = ns.EnchantCostSay({ name })
+        if costs then
+            local head = (out == "" and " Mats cost: " or ", ") .. (ns.EnchantLabel and ns.EnchantLabel(name) or name) .. " "
+            -- With your own mats in it, the fullest wording that fits.
+            for _, text in ipairs(bop and { "(" .. costs[1] .. ")", "(" .. costs[2] .. ")", costs[3] } or { costs[3] }) do
+                if #out + #head + #text <= room then
+                    out = out .. head .. text
+                    break
+                end
+            end
+        end
+    end
+    return out
 end
 
 -- Recipes with a saved link but no effect text (this client's window gave
@@ -223,7 +345,11 @@ function ns.EnchantRecipeSearch(query, max)
     local words, numbers = {}, {}
     -- Little words people type ("+10 to bracers") are skipped.
     local filler = { to = true, ["for"] = true, on = true, the = true, a = true, an = true, of = true, ["in"] = true }
-    for w in tostring(query or ""):lower():gmatch("%S+") do
+    -- Slot names are interchangeable ("wrist" finds bracers, "hands" gloves,
+    -- "back" cloaks, "neck" necklaces): TradeAds.lua rewrites them.
+    local q = tostring(query or ""):lower()
+    if ns.EnchantSlotWords then q = ns.EnchantSlotWords(q) end
+    for w in q:gmatch("%S+") do
         local n = w:match("^%+?(%d+)%%?$")
         if n then numbers[#numbers + 1] = tostring(tonumber(n))
         elseif not filler[w] then words[#words + 1] = w end
@@ -402,9 +528,9 @@ local function CreatePanel()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        f:SetBackdropColor(0, 0, 0, 0.85)
+        f:SetBackdropColor(ns.Skin.Color("window"))
     end
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", 10, -10)
     f.title:SetPoint("TOPRIGHT", -10, -10)
     f.title:SetJustifyH("LEFT")
@@ -413,6 +539,25 @@ local function CreatePanel()
     f.text:SetPoint("TOPRIGHT", f.title, "BOTTOMRIGHT", 0, -6)
     f.text:SetJustifyH("LEFT")
     f.text:SetJustifyV("TOP")
+    -- Change: they want another enchant now, or it was read wrong.
+    f.title:SetPoint("TOPRIGHT", -74, -10)
+    if f.title.SetWordWrap then f.title:SetWordWrap(false) end
+    f.text:SetPoint("TOPRIGHT", f.title, "BOTTOMRIGHT", 64, -6)
+    local change = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    change:SetSize(60, 20)
+    change:SetPoint("TOPRIGHT", -8, -6)
+    change:SetText("Change")
+    change:SetScript("OnClick", ns.Safe(function()
+        if f.target and ns.EnchantFixOpen then ns.EnchantFixOpen(f.target, { trading = true }) end
+    end))
+    change:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Change what they asked for, when they want another enchant after all (or it was read wrong). "
+            .. "Pick the new one in the list that opens. Nothing is sent to them, and it doesn't put an enchant on their item.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    change:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.Skin.Button(change)
     f:Hide()
     ns.Skin.Panel(f)
     ns.Skin.Fonts(f, 0)
@@ -490,6 +635,18 @@ UpdatePanel = function()
             lines[#lines + 1] = line
         end
     end
+    -- Always there with a buyer, so Change is too.
+    local buyer = not (ns.TradeIsOwnChar and (ns.TradeIsOwnChar(target) or ns.TradeIsOwnChar((target:gsub("%-.*$", "")))))
+    if #wants == 0 and buyer then
+        lines[#lines + 1] = "|cffffffffAsked for:|r |cff999999no enchant named yet|r"
+    end
+    -- What this trade will be saved as (Trades, Sales): the enchant that's
+    -- really on their item, whatever they asked for.
+    local slot7 = (type(TRADE_ENCHANT_SLOT) == "number" and TRADE_ENCHANT_SLOT) or ENCHANT_SLOT
+    local _, giving = ns.TradeGivenEnchant()
+    if giving and api.TradeTargetEnchant(slot7) then
+        lines[#lines + 1] = "|cffffffffYou're giving:|r |cff40ff40" .. giving .. "|r"
+    end
 
     -- Known enchants their mats could make (at least one reagent theirs).
     if AnyOffered(offered) then
@@ -539,7 +696,7 @@ UpdatePanel = function()
     end
 
     -- Nothing useful to say (no tags, and nothing their items could make).
-    local useful = #wants > 0
+    local useful = #wants > 0 or buyer
     for _, l in ipairs(lines) do
         if l:find("Their mats could make", 1, true) then useful = true end
     end
@@ -552,6 +709,12 @@ UpdatePanel = function()
     panel.text:SetText(table.concat(lines, "\n"))
     panel:SetHeight(panel.text:GetStringHeight() + panel.title:GetStringHeight() + 28)
     panel:Show()
+end
+
+-- What they want was changed (EnchantFix.lua): show it straight away.
+function ns.TradeMatsRedraw()
+    UpdatePanel()
+    UpdatePopup()
 end
 
 -- Always noted, so switching working (or the Setup box) on mid-trade
@@ -626,11 +789,16 @@ local function SlotEnchants(itemLink, offered, wants, got)
                 name = name, status = status, parts = parts, asked = asked[name] or false,
                 given = (got and got[name]) and true or nil,
                 label = ns.EnchantLabel and ns.EnchantLabel(name) or name,
+                skill = ns.EnchantSkillNeeded and ns.EnchantSkillNeeded(name) or 0,
             }
         end
     end
+    -- Asked for, then ones there are mats for, best recipes first: only
+    -- POPUP_ROWS fit, and bracers alone have some 30 recipes.
     table.sort(list, function(a, b)
         if a.asked ~= b.asked then return a.asked end
+        if (a.status == "short") ~= (b.status == "short") then return b.status == "short" end
+        if a.skill ~= b.skill then return a.skill > b.skill end
         local ra, rb = RANK[a.status] or 9, RANK[b.status] or 9
         if ra ~= rb then return ra < rb end
         return a.label < b.label
@@ -881,9 +1049,9 @@ local function CreatePopup()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 },
         })
-        f:SetBackdropColor(0, 0, 0, 0.85)
+        f:SetBackdropColor(ns.Skin.Color("window"))
     end
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", 10, -10)
     f.title:SetPoint("TOPRIGHT", -26, -10)
     f.title:SetJustifyH("LEFT")
@@ -957,7 +1125,7 @@ local function CreatePopup()
     ns.Skin.Button(accept)
     f.accept = accept
 
-    -- Tip?: whispers your tip nudge (Trade > Setup) to who you're trading.
+    -- Tip?: whispers your tip nudge (Settings) to who you're trading.
     -- Only from your click, once per person per 10 min; a blank message hides it.
     local TIP_W = 62
     local function TipMsg()
@@ -1005,7 +1173,7 @@ local function CreatePopup()
         elseif not EnchantOn() then
             GameTooltip:AddLine("Works once the enchant is on their item.", 1, 0.82, 0, true)
         end
-        GameTooltip:AddLine("Change it, or blank it to hide this button, under Trade > Setup.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Change it, or blank it to hide this button, under Settings.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1048,7 +1216,7 @@ local function HidePopup()
 end
 
 local POPUP_W = 250
-local BESIDE_W = 320                -- beside the Working window: room for long names
+local BESIDE_W = 320                -- beside Conversations: room for long names
 local GAP = 4
 local SHORT_H = ROWS_TOP + 16 + 10 + 28     -- title, one line, Accept
 local ENCHANT_FRAMES = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "TradeFrame" }
@@ -1319,7 +1487,9 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
 end)
 
 -- A recipe name you know (or have mats for) that matches `text`, which
--- may be the recipe name itself or just its effect ("Crusader").
+-- may be the recipe name itself or just its effect ("Crusader"). A bare
+-- effect only counts for the kind of item enchanted (given.itemID): "Spell
+-- Power" on a necklace isn't the weapon one.
 local function KnownRecipe(text)
     if type(text) ~= "string" or text == "" then return nil end
     local known = ns.CurrentChar().enchants
@@ -1327,9 +1497,11 @@ local function KnownRecipe(text)
     local mats = Mats()
     if known[text] or mats[text] then return text end
     local suffix = " - " .. text
+    local slots = given.itemID and EQUIP_SLOT[api.ItemEquipLoc(given.itemID) or ""]
     for _, src in ipairs({ known, mats }) do
         for name in pairs(src) do
-            if type(name) == "string" then
+            local slot = type(name) == "string" and name:match("^Enchant (.-) %- ")
+            if type(name) == "string" and (not slots or not slot or slots[slot]) then
                 if name:sub(-#suffix) == suffix then return name end
                 if ns.EnchantLabel and ns.EnchantLabel(name) == text then return name end
             end
@@ -1348,9 +1520,12 @@ function ns.TradeLastOffer()
     return given.items or 0, given.money
 end
 
+-- A third value is true when the recipe is the one you actually cast this
+-- trade (not guessed from the effect text): Ledger.lua only counts the mats
+-- used then.
 function ns.TradeGivenEnchant()
     local text = given.text
-    if not text then return nil, nil end
+    if not text then return nil, nil, false end
     -- The enchant you cast this trade, when it fits what the window shows
     -- (a bare effect like "Agility" could be boots or gloves).
     local cast, recipe = given.cast, nil
@@ -1358,12 +1533,537 @@ function ns.TradeGivenEnchant()
             or (ns.EnchantLabel and ns.EnchantLabel(cast) == text)) then
         recipe = cast
     end
+    local matched = recipe ~= nil   -- what you cast is what's on their item
     recipe = recipe or KnownRecipe(text)
     if not recipe and type(given.cast) == "string" and given.cast:find("^Enchant ") then
         recipe = given.cast
     end
     if not recipe and text:find("^Enchant ") then recipe = text end
-    return recipe, recipe and (ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe) or text
+    return recipe, recipe and (ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe) or text,
+        matched
+end
+
+-- One cast's reagents for a recipe, as new "4x [Illusion Dust]" strings
+-- (the item's link when the game has it, else its name), or nil when the
+-- recipe or its mats aren't known (learned from your Enchanting window).
+function ns.EnchantReagents(recipe)
+    local list = MatsFor(recipe)
+    if not list then return nil end
+    local out = {}
+    for _, r in ipairs(list) do
+        if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+            local n = tonumber(r.count) or 1
+            local link
+            if tonumber(r.id) and GetItemInfo then
+                local ok, _, l = pcall(GetItemInfo, tonumber(r.id))
+                if ok and type(l) == "string" and not api.IsSecret(l) then link = l end
+            end
+            out[#out + 1] = (n > 1 and (n .. "x ") or "") .. (link or r.name)
+        end
+    end
+    return #out > 0 and out or nil
+end
+
+---------------------------------------------------------------------------
+-- What an enchant's mats cost to buy: the Recipe sender shows it, and it
+-- goes along when you send someone a recipe. Prices are Auctionator's, from
+-- your last auction house scan (ns.AHPrice, ns.AHHistory in Disenchant.lua),
+-- or a vendor's for the few mats one sells for less. Mats that bind when
+-- picked up can't be bought: you set one price per enchant for those
+-- (My BoP prices, BopPrices.lua).
+---------------------------------------------------------------------------
+do
+    -- What a vendor asks for one, in copper, on this client.
+    local VENDOR = {
+        [10938] = 800,      -- Lesser Magic Essence
+        [10940] = 800,      -- Strange Dust
+        [247786] = 10,      -- Mote of Magic
+        -- The rest is for the Leveling view (Leveling.lua). Seen at vendors in
+        -- game, at the full price (some vendors give a discount).
+        [159] = 5, [1179] = 25, [1205] = 100, [1645] = 400, [1708] = 200, [2320] = 10, [2321] = 100, [2324] = 25,
+        [2325] = 1000, [2594] = 1500, [2596] = 120, [2604] = 50, [2605] = 100, [2678] = 2, [2692] = 40, [2723] = 50,
+        [2880] = 100, [3371] = 4, [3372] = 40, [3466] = 2000, [3713] = 160, [3857] = 500, [4289] = 50, [4291] = 500,
+        [4340] = 350, [4341] = 500, [4342] = 2500, [4399] = 200, [4400] = 2000, [4470] = 38, [4536] = 5, [4605] = 25,
+        [6217] = 124, [6260] = 50, [6261] = 1000, [6530] = 100, [8343] = 2000, [8766] = 800, [8925] = 500, [10284] = 200,
+        [10290] = 2500, [10647] = 2000, [10648] = 500, [11291] = 4500, [14341] = 5000, [17034] = 200, [17035] = 400,
+        [18256] = 6000, [18567] = 150000,
+    }
+    -- Below this share of its usual price on earlier days, today's cheapest
+    -- one is likely a lone bargain: the rest will cost more.
+    local BARGAIN = 0.7
+    local MAX_DAYS = 3      -- an auction price older than this isn't told to anyone
+    ns.COST_MAX_DAYS = MAX_DAYS
+
+    local function Price(v)
+        v = not api.IsSecret(v) and tonumber(v) or nil
+        if v and v > 0 and v < math.huge then return v end
+        return nil
+    end
+
+    -- An item at the auction house: { each, days = how many days old the
+    -- price is or nil, listed = how many were for sale or nil, bargain }, or
+    -- false. Kept for the current frame: a redraw asks for the same mats
+    -- many times.
+    local seen, seenAt = {}, nil
+    local function Auction(id)
+        if seenAt ~= GetTime() then wipe(seen); seenAt = GetTime() end
+        if seen[id] ~= nil then return seen[id] end
+        local each = ns.AHPrice and Price(ns.AHPrice(nil, id))
+        seen[id] = false
+        if not each then return false end
+        local a = { each = each }
+        local rows, days
+        if ns.AHHistory then rows, days = ns.AHHistory(id) end
+        a.days = days
+        local v1 = type(_G["Auctionator"]) == "table" and type(_G["Auctionator"].API) == "table" and _G["Auctionator"].API.v1
+        if type(v1) == "table" and type(v1.GetAuctionAgeByItemID) == "function" then
+            local ok, d = pcall(v1.GetAuctionAgeByItemID, "PoogeyTools", id)
+            if ok and tonumber(d) then a.days = tonumber(d) end
+        end
+        if rows then
+            a.listed = rows[1].n
+            local before = {}
+            for i = 2, #rows do before[#before + 1] = rows[i].low end
+            table.sort(before)
+            local usual = before[math.floor(#before / 2) + 1]
+            a.bargain = usual ~= nil and each < usual * BARGAIN
+            a.usual = usual
+        end
+        seen[id] = a
+        return a
+    end
+
+    -- Copper for n of an item, where from ("vendor" or "auc"), how many are
+    -- for sale when that's fewer than n, the price's age in days, and true
+    -- when buying n will likely cost more.
+    local function BuyCost(id, n)
+        local a, vendor = Auction(id), VENDOR[id]
+        -- The vendor also when the auction price is shaky: that one always holds.
+        if vendor and (not a or vendor <= a.each or not a.days or a.days > MAX_DAYS
+                or (a.listed and a.listed < n) or (n > 1 and a.bargain)) then
+            return vendor * n, "vendor"
+        end
+        if not a then return nil end
+        return a.each * n, "auc", a.listed and a.listed < n and a.listed or nil, a.days, n > 1 and a.bargain or nil
+    end
+
+    -- For the Leveling view, which buys many: copper for one of an item (the
+    -- usual price when today's cheapest is a lone bargain), "vendor" or
+    -- "auc", and the auction price's age in days. nil = no price.
+    function ns.MatEach(id)
+        local a, vendor = Auction(id), VENDOR[id]
+        local each = a and (a.bargain and a.usual or a.each)
+        if vendor and (not each or vendor <= each or not a.days or a.days > MAX_DAYS) then return vendor, "vendor" end
+        if each then return each, "auc", a.days end
+        return nil
+    end
+
+    -- A mat saved without its item id: the same mat in another recipe has it.
+    local function IdFor(name)
+        for _, list in pairs(Mats()) do
+            if type(list) == "table" then
+                for _, r in ipairs(list) do
+                    if type(r) == "table" and r.name == name and tonumber(r.id) then return tonumber(r.id) end
+                end
+            end
+        end
+        return nil
+    end
+
+    -- The mats that bind to you, counted at the top of Conversations too.
+    -- Known here so they're listed before the game has loaded them; any other
+    -- one is found by asking the game about the mats of your saved recipes.
+    ns.BOP_MATS = {
+        { 12735, "Frayed Abomination Stitching" },
+        { 13180, "Stratholme Holy Water" },
+        { 12938, "Blood of Heroes" },
+        { 12753, "Skin of Shadow" },
+    }
+    local MAX_BOP = 10000 * 10000    -- 10000g: more is a typing mistake
+
+    -- What you ask for all the mats in an enchant that bind to you, in copper
+    -- (0 = free), or nil. Saved in the Trade settings as
+    -- bopPrice = { [recipe name] = copper }.
+    local function BopPrice(recipe)
+        local s = ns.TradeSettings and ns.TradeSettings()
+        local t = type(s) == "table" and type(s.bopPrice) == "table" and s.bopPrice or nil
+        local v = t and tonumber(t[recipe])
+        if v and v >= 0 and v <= MAX_BOP then return v end
+        return nil
+    end
+
+    -- Does this mat of `recipe` bind when picked up (or is it a quest item)?
+    -- The game's answer once it has loaded the item. Until then: one of the
+    -- four above, or one nobody sells in a recipe you've set a price for.
+    local binds = {}
+    local function IsBop(id, recipe)
+        if binds[id] == nil then binds[id] = api.ItemBind(id) end
+        if binds[id] then return binds[id] == 1 or binds[id] == 4 end
+        for _, d in ipairs(ns.BOP_MATS) do if d[1] == id then return true end end
+        return BopPrice(recipe) ~= nil and not Auction(id) and not VENDOR[id]
+    end
+
+    -- For My BoP prices: every saved recipe with mats that bind to you, by name:
+    -- { recipe, name = "Gloves - Arcane Power", id = the first such mat's,
+    -- mats = "1 Skin of Shadow, 2 Blood of Heroes" }.
+    function ns.BopEnchants()
+        local out, ids = {}, {}
+        for recipe, list in pairs(Mats()) do
+            local e
+            for _, r in ipairs(type(recipe) == "string" and type(list) == "table" and list or {}) do
+                if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+                    local id = tonumber(r.id) or ids[r.name]
+                    if id == nil then id = IdFor(r.name) or false; ids[r.name] = id end
+                    if id and IsBop(id, recipe) then
+                        local text = (tonumber(r.count) or 1) .. " " .. r.name
+                        if e then
+                            e.mats = e.mats .. ", " .. text
+                        else
+                            e = { recipe = recipe, name = recipe:gsub("^Enchant ", ""), id = id, mats = text }
+                            out[#out + 1] = e
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out
+    end
+
+    -- Copper to the last coin, in plain text: "12g 50s".
+    local function Exact(c)
+        local parts = {}
+        for _, p in ipairs({ { math.floor(c / 10000), "g" }, { math.floor(c % 10000 / 100), "s" }, { c % 100, "c" } }) do
+            if p[1] > 0 then parts[#parts + 1] = p[1] .. p[2] end
+        end
+        return table.concat(parts, " ")
+    end
+
+    -- Your price for one enchant's as text you can type back in: "12g 50s",
+    -- "free", "" when not set.
+    function ns.BopPriceText(recipe)
+        local c = BopPrice(recipe)
+        if not c then return "" end
+        return c == 0 and "free" or Exact(c)
+    end
+
+    -- Saves it from typed text: "10" (gold), "2.5", "2g 50s", "80s", "free"
+    -- or 0, blank = not set. False when it can't be read (nothing changes).
+    function ns.SetBopPrice(recipe, text)
+        text = strtrim(text or ""):lower()
+        local c
+        if text == "free" then
+            c = 0
+        elseif text:find("^%d*%.?%d+$") then
+            c = tonumber(text) * 10000
+        elseif text ~= "" then
+            local left = text
+            c = 0
+            for _, u in ipairs({ { "g", 10000 }, { "s", 100 }, { "c", 1 } }) do
+                local n, rest = left:match("^(%d*%.?%d+)%s*" .. u[1] .. "%s*(.*)$")
+                if n then c, left = c + tonumber(n) * u[2], rest end
+            end
+            if left ~= "" then return false end
+        end
+        c = c and math.floor(c + 0.5)
+        if c and c > MAX_BOP then return false end
+        local s = ns.TradeSettings()
+        if type(s.bopPrice) ~= "table" then s.bopPrice = {} end
+        s.bopPrice[recipe] = c
+        if ns.RecipeSenderRefresh then ns.RecipeSenderRefresh() end
+        return true
+    end
+
+    -- For a list of recipes, one cast each, with shared mats bought
+    -- together: { total = copper (0 when nothing has a price), missing =
+    -- mats without a price, unknown = recipes whose mats aren't saved,
+    -- lines = { { name, n, cost, from, listed, days, atLeast, bop } } (bop: it
+    -- binds to you, so it has no cost of its own), own = what you ask for
+    -- those (nil: none in it), unset = recipes you haven't set that for
+    -- (each counts as a missing mat too), auc = true when an
+    -- auction price is in it, days = age of the oldest one (nil: unknown),
+    -- atLeast = true when it will likely cost more }.
+    function ns.EnchantCost(recipes)
+        local out = { total = 0, missing = 0, unknown = 0, lines = {}, unset = {} }
+        if not ns.db then return out end
+        local byMat = {}
+        for _, recipe in ipairs(recipes) do
+            local list = MatsFor(recipe)
+            if not list then out.unknown = out.unknown + 1 end
+            local bop = false
+            for _, r in ipairs(list or {}) do
+                if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+                    local id = tonumber(r.id) or IdFor(r.name)
+                    local key = id or r.name
+                    local line = byMat[key]
+                    if not line then
+                        line = { name = r.name, id = id, n = 0 }
+                        line.bop = id and IsBop(id, recipe) or false
+                        byMat[key] = line
+                        out.lines[#out.lines + 1] = line
+                    end
+                    line.n = line.n + (tonumber(r.count) or 1)
+                    bop = bop or line.bop
+                end
+            end
+            if bop then
+                local ask = BopPrice(recipe)
+                out.own = (out.own or 0) + (ask or 0)
+                if not ask then out.unset[#out.unset + 1] = recipe end
+            end
+        end
+        for _, line in ipairs(out.lines) do
+            if line.id and not line.bop then
+                line.cost, line.from, line.listed, line.days, line.atLeast = BuyCost(line.id, line.n)
+            end
+            if line.cost then
+                out.total = out.total + line.cost
+                if line.from == "auc" then
+                    out.auc = true
+                    if line.days and line.days > (out.days or -1) then out.days = line.days end
+                end
+                out.atLeast = out.atLeast or line.atLeast
+            elseif not line.bop then
+                out.missing = out.missing + 1
+            end
+        end
+        out.total = out.total + (out.own or 0)
+        out.missing = out.missing + #out.unset
+        return out
+    end
+
+    -- The Missing button (Trade.lua): the mats `name` still owes you for the
+    -- enchants they asked for, as { { name, n }, ... } and those enchants'
+    -- labels; or nil and why not. Counts what's in the open trade and what
+    -- they handed over in the last 3 hours, not your own bags. Mats that
+    -- bind to you are left out: only you can bring those.
+    local HANDED_BACK = 3 * 3600
+    local function Missing(name)
+        local got = ns.TradeGotten and ns.TradeGotten(name) or {}
+        local wants, slots, asked, unknown = {}, {}, 0, nil
+        for _, recipe in ipairs(ns.TradeWantsFor and ns.TradeWantsFor(name) or {}) do
+            asked = asked + 1
+            if not got[recipe] then
+                local label = ns.EnchantLabel and ns.EnchantLabel(recipe) or recipe
+                if ns.EnchantKnown and ns.EnchantKnown(recipe) == false then
+                    unknown = label
+                else
+                    local slot = SlotOf(recipe)
+                    if slots[slot] then   -- "crusader or fiery": one job, not two
+                        return nil, "They named two enchants for the same slot (" .. slots[slot] .. " and " .. label
+                            .. "), so it can't tell which mats they need."
+                    end
+                    slots[slot] = label
+                    wants[#wants + 1] = { recipe = recipe, label = label }
+                end
+            end
+        end
+        if #wants == 0 then
+            if unknown then return nil, unknown .. " isn't in your enchant list." end
+            return nil, asked > 0 and "They have every enchant they asked for." or "They haven't named an enchant yet."
+        end
+
+        local lines, byMat = {}, {}
+        for _, w in ipairs(wants) do
+            local list = MatsFor(w.recipe)
+            if not list then return nil, "The mats for " .. w.label .. " aren't known yet: open Enchanting once." end
+            for _, r in ipairs(list) do
+                if type(r) == "table" and type(r.name) == "string" and r.name ~= "" then
+                    local id = tonumber(r.id) or IdFor(r.name)
+                    local bop = id and IsBop(id, w.recipe) or false
+                    for _, d in ipairs(ns.BOP_MATS) do bop = bop or d[2] == r.name end
+                    if not bop then
+                        local line = byMat[r.name]
+                        if not line then
+                            line = { name = r.name, id = id, n = 0, by = {} }
+                            byMat[r.name] = line
+                            lines[#lines + 1] = line
+                        end
+                        line.n = line.n + (tonumber(r.count) or 1)
+                        line.by[w.label] = true
+                    end
+                end
+            end
+        end
+
+        local partner = TradeFrame and TradeFrame:IsShown() and ns.TradePartnerName and ns.TradePartnerName()
+        local trading = partner and ns.SamePerson and ns.SamePerson(partner, name) or false
+        local offered
+        if trading then
+            local loading
+            offered, loading = Offered()
+            if loading then return nil, "The game is still loading what they put in. Try again in a second." end
+        end
+        local handed, sure = {}, true
+        if ns.LedgerHanded then handed, sure = ns.LedgerHanded(name, time() - HANDED_BACK) end
+        if not sure then
+            return nil, "It can't tell how much is left of the mats they gave you earlier. See Trades for what they handed over."
+        end
+        local out, short, any = {}, {}, trading
+        for _, line in ipairs(lines) do
+            local had = handed[line.name] or 0
+            if had > 0 then any = true end
+            if offered then had = had + ((line.id and offered.ids[line.id]) or offered.names[line.name] or 0) end
+            if had < line.n then
+                out[#out + 1] = { name = line.name, n = line.n - had }
+                for label in pairs(line.by) do short[label] = true end
+            end
+        end
+        if not any then return nil, "Open a trade with them first: it counts what they put in." end
+        if #out == 0 then return nil, "They're not missing anything." end
+        local labels = {}
+        for _, w in ipairs(wants) do if short[w.label] then labels[#labels + 1] = w.label end end
+        return out, labels
+    end
+    -- Kept for the current frame: one redraw asks more than once.
+    local missSeen, missAt = {}, nil
+    function ns.BuyerMissing(name)
+        if type(name) ~= "string" or not ns.db then return nil, "Pick someone first." end
+        if missAt ~= GetTime() then wipe(missSeen); missAt = GetTime() end
+        local m = missSeen[name]
+        if not m then
+            m = { Missing(name) }
+            missSeen[name] = m
+        end
+        return m[1], m[2]
+    end
+
+    -- A cost in plain text, short: "34g", "3g 40s", "40s", "35c".
+    function ns.ShortMoney(c)
+        if c < 100 then return math.max(1, math.floor(c + 0.5)) .. "c" end
+        if c >= 100000 then return math.floor(c / 10000 + 0.5) .. "g" end
+        local s = math.floor(c / 100 + 0.5)
+        local g = math.floor(s / 100)
+        s = s % 100
+        if g == 0 then return s .. "s" end
+        return g .. "g" .. (s > 0 and (" " .. s .. "s") or "")
+    end
+
+    -- What these recipes' mats cost as told to someone else: three wordings,
+    -- fullest first, and true as the third value when mats that bind to you
+    -- are in it. What's bought and what you ask for yours are always told
+    -- apart, then the total of the two as shown. Only a price that holds up:
+    -- nil and why when a mat has none, too few are for sale (it would come
+    -- out too low), or the scan is old. "34g+" when it could cost more
+    -- (today's cheapest one is far below its usual price).
+    -- `all`: "both" or "all 3", said with the price of several recipes.
+    function ns.EnchantCostSay(recipes, all)
+        local cost = ns.EnchantCost(recipes)
+        if cost.unknown > 0 or #cost.lines == 0 then
+            return nil, "mats not known yet, open your Enchanting window once"
+        end
+        if #cost.unset > 0 then
+            return nil, "you haven't set your BoP price for " .. (ns.EnchantLabel and ns.EnchantLabel(cost.unset[1]) or cost.unset[1])
+                .. " (click the mat counts at the top of Conversations)"
+        end
+        local mine = {}
+        for _, l in ipairs(cost.lines) do
+            if l.bop then mine[#mine + 1] = (l.n > 1 and (l.n .. " ") or "") .. l.name end
+            if not l.cost and not l.bop then return nil, "no auction price for " .. l.name end
+            if l.listed then return nil, "only " .. l.listed .. " " .. l.name .. " for sale in your last scan" end
+            if l.from == "auc" then
+                if not l.days then return nil, "can't tell how old the price of " .. l.name .. " is" end
+                if l.days > MAX_DAYS then
+                    return nil, "the price of " .. l.name .. " is " .. math.floor(l.days) .. " days old, scan the auction house"
+                end
+            end
+        end
+        if cost.total <= 0 then return nil, "its mats cost nothing" end
+        all = all and (" for " .. all) or ""
+        local own, more = cost.own or 0, cost.atLeast and "+" or ""
+        local buy = cost.total - own
+        local text = "~" .. (buy > 0 and ns.ShortMoney(buy) or "") .. more .. all
+        local where = cost.auc and all == "" and " on AH" or ""
+        if #mine == 0 then return { text .. where, text, text }, nil, false end
+        mine = table.concat(mine, " + ")
+        if own == 0 then
+            return { text .. where .. ", my " .. mine .. " free", text .. ", my BoP mats free", text }, nil, true
+        end
+        local ask = Exact(own)
+        if buy <= 0 then
+            text = "~" .. ask .. all .. (all ~= "" and "," or "")
+            return { text .. " for my " .. mine, text .. " for my BoP mats", text .. " for my BoP mats" }, nil, true
+        end
+        -- The total of the two as they read (ShortMoney rounds).
+        local unit = buy >= 100000 and 10000 or buy >= 100 and 100 or 1
+        local total = "~" .. Exact(math.max(1, math.floor(buy / unit + 0.5)) * unit + own) .. more
+        return {
+            text .. where .. ", plus " .. ask .. " for my " .. mine .. ", for a total of " .. total,
+            text .. ", plus " .. ask .. " for my BoP mats, total " .. total,
+            text .. " plus " .. ask .. " BoP = " .. total,
+        }, nil, true
+    end
+
+    local matDays, matKnown, matAt   -- see FreshestMat
+    ns.On("PLAYER_LOGIN", function()
+        if ns.OnAHPrices then ns.OnAHPrices(function() matAt = nil end) end   -- new prices: look again
+    end)
+
+    -- When Auctionator last started a full scan (it keeps the time for every
+    -- way it scans, for the whole account), or nil.
+    local function ScanTime()
+        local a = _G["Auctionator"]
+        local st = type(a) == "table" and type(a.SavedState) == "table" and a.SavedState or nil
+        local last
+        for _, k in ipairs({ "TimeOfLastReplicateScan", "TimeOfLastBrowseScan", "TimeOfLastGetAllScan" }) do
+            local t = st and Price(st[k])
+            if t and t <= time() + 60 and (not last or t > last) then last = t end
+        end
+        return last
+    end
+
+    -- Days since any of your enchants' mats got a price here, and whether
+    -- any mats are known at all. Read again every 10 seconds.
+    local function FreshestMat()
+        if matAt and GetTime() - matAt < 10 then return matDays, matKnown end
+        matDays, matKnown, matAt = nil, false, GetTime()
+        for _, list in pairs(Mats()) do
+            for _, r in ipairs(type(list) == "table" and list or {}) do
+                local id = type(r) == "table" and tonumber(r.id)
+                if id then
+                    matKnown = true
+                    local a = Auction(id)
+                    if a and a.days and (not matDays or a.days < matDays) then matDays = a.days end
+                end
+            end
+        end
+        return matDays, matKnown
+    end
+
+    -- How old your auction prices are, for Conversations: { text = "3h old",
+    -- old = true when it's time to scan again (buyers aren't told prices
+    -- this old), at = when the scan was or nil, by = who did it, when that's
+    -- known (a linked account's scan too, AHShare.lua), none = no prices here,
+    -- off = no Auctionator }.
+    -- The scan time counts for every character, the prices only for this
+    -- auction house: when those are clearly older (the last scan was
+    -- somewhere else, or failed), their day counts instead.
+    function ns.AHPricesAge()
+        if not (ns.HasAHPrices and ns.HasAHPrices()) then return { text = "Auctionator is off", off = true } end
+        local at, by = ScanTime(), nil
+        if ns.AHShareInfo then
+            local t, who = ns.AHShareInfo()
+            if t and t <= time() + 600 and t > (at or 0) then at, by = t, who end
+        end
+        local days, known = FreshestMat()
+        if not days and (known or not at) then
+            return { text = at and "none here" or "no scan yet", old = true, none = true }
+        end
+        local scanDays = at and math.floor(time() / 86400) - math.floor(at / 86400)
+        -- One day of slack: Auctionator works out its day at login.
+        if not at or (days and days > scanDays + 1) then
+            return { text = days == 0 and "from today" or days == 1 and "1 day old" or days .. " days old", old = days > MAX_DAYS }
+        end
+        local s = math.max(0, time() - at)
+        local text = s < 60 and "just scanned" or s < 3600 and math.floor(s / 60) .. "m old"
+            or s < 86400 and math.floor(s / 3600) .. "h old" or math.floor(s / 86400) .. "d old"
+        return { text = text, old = math.max(scanDays, days or 0) > MAX_DAYS, at = at, by = by }
+    end
+
+    -- For /poogey debug.
+    function ns.EnchantCostDebug()
+        return "mats prices: " .. (ns.HasAHPrices and ns.HasAHPrices() and "Auctionator found" or "Auctionator not loaded")
+    end
 end
 
 -- /poogey debug line.
@@ -1391,4 +2091,5 @@ function ns.MatsDebugInfo()
         .. ", tradeskill " .. Scan(api.TradeSkillReagents)
         .. "; C_TradeSkillUI GetRecipeSchematic=" .. Has("GetRecipeSchematic")
         .. " GetRecipeNumReagents=" .. Has("GetRecipeNumReagents")
+        .. "; " .. ns.EnchantCostDebug()
 end

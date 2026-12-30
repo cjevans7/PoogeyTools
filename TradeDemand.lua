@@ -1,6 +1,6 @@
 -- PoogeyTools: Trade demand
 -- Counts what buyers ask for while you work trade, week by week, so you can
--- see which enchants are wanted and tune your ad. Shown on the Demand view (Sales tab).
+-- see which enchants are wanted. Shown on Enchants (Sales tab).
 -- Only what really happened between you and a buyer counts:
 --   * Whispers to you naming an enchant ("w"), working or not, so "ty",
 --     guild chat and your other characters don't count as demand. Your
@@ -16,8 +16,7 @@
 --     like a week with less demand ("per hour" on the chart).
 -- Saved account-wide in ns.db.askLog. Linked accounts share it through
 -- Sync.lua (hidden addon messages, merged so nobody counts twice). Nothing
--- here ever sends a chat message. Unrelated to settings.trade.demand (the ad's enchant ranking
--- in TradeAds.lua).
+-- here ever sends a chat message.
 
 local _, ns = ...
 
@@ -25,7 +24,6 @@ local KEEP_WEEKS = 26        -- weeks of history kept
 local CHART_WEEKS = 8        -- bars on the chart
 local WEEK_START = 3         -- os.date wday: 1 = Sunday, so 3 = Tuesday (local midnight)
 local TICK = 60              -- seconds between "hours worked" ticks
-local ROW_H = ns.Skin.ROW_H
 local CHART_H = 48           -- bar area height
 
 local tradeTarget            -- who the open trade window is with
@@ -87,7 +85,7 @@ do
         { "last", "Last wk", 56, "Count only last week (Tuesday to Monday)." },
         { "4", "4 wk", 40, "Count the last 4 weeks, this one included." },
         { "12", "12 wk", 44, "Count the last 12 weeks, this one included." },
-        { "all", "All", 34, "Count everything kept (Sales keeps a year, Demand 26 weeks)." },
+        { "all", "All", 34, "Count everything kept (a year of sales, 26 weeks of asks)." },
     }
     local picked   -- a single week picked this session (not saved)
 
@@ -202,7 +200,7 @@ do
         P.Set(k)
     end
 
-    local SHARED = " Sales and Demand use the same pick."
+    local SHARED = " The other views on Sales use the same pick (Customers always counts everything)."
 
     local function BarTip(frame, title, text)
         frame:SetScript("OnEnter", function(self)
@@ -255,7 +253,7 @@ do
         ns.Skin.Font(bar.label)
         BarTip(box, "Days counted", function()
             return P.Label() .. ". Weeks run Tuesday to Monday (your computer's clock). Click a week on "
-                .. "Weekly totals or the Demand chart to show just that week." .. SHARED
+                .. "Weekly totals or the Enchants chart to show just that week." .. SHARED
         end)
         bar.width = 20 + 58 + 58 + 42 + 46 + 36 + 22 + 6 + 96
 
@@ -266,7 +264,7 @@ do
             if ShiftKey(p.to, -1) >= ShiftKey(WeekKey(), -MAX_BACK) then bar.prev:Enable() else bar.prev:Disable() end
             -- One week picked with < >: "Week of 11/25" in gold.
             if p.single and p.value ~= "week" and p.value ~= "last" then
-                bar.label:SetText("|cffffd100Week of " .. P.KeyDate(p.from) .. "|r")
+                bar.label:SetText("Week of " .. P.KeyDate(p.from))
             else
                 bar.label:SetText("|cffaaaaaa" .. P.Label(p) .. "|r")
             end
@@ -400,8 +398,9 @@ local function Week(key)
                 if type(p.e) == "table" then
                     for r, f in pairs(p.e) do
                         if type(r) == "string" and type(f) == "string" then
-                            local me = m.e[r] or {}
-                            m.e[r] = me
+                            local now = ns.EnchantNameNow and ns.EnchantNameNow(r) or r
+                            local me = m.e[now] or {}
+                            m.e[now] = me
                             me.w = me.w or f:find("w", 1, true) ~= nil
                             -- Each account records its own trades: add them up.
                             me.g = (me.g or 0) + GiveCount(p, r, f)
@@ -434,10 +433,6 @@ local function Week(key)
     end
     cache[key] = view
     return view
-end
-
-local function Asks(w)
-    return w and w.asks or nil
 end
 
 -- How many different people asked for `recipe` (nil: anything) that week.
@@ -488,13 +483,21 @@ local function Span(from, to)
     return any and out or nil
 end
 
--- For the Sales tab's Top sellers: { [recipe] = { n = asked, g = given } }
+-- For Enchants on the Sales tab: { [recipe] = { n = asked, g = given } }
 -- for weeks from..to, or nil when nothing was recorded then.
 function ns.DemandTotals(from, to)
     if not ns.db then return nil end
     local s = Span(from, to)
     if not s or s.people == 0 then return nil end
     return s.asks
+end
+
+-- The same for the weeks just before the period, when they're all still
+-- kept and have something to compare with; else nil.
+function ns.DemandBefore(p)
+    local b = ns.Period.Before(p)
+    if not b or b.from < OldestKept() then return nil end
+    return ns.DemandTotals(b.from, b.to)
 end
 
 -- Changes whenever demand data changes (the Sales tab redraws on it).
@@ -544,11 +547,13 @@ local function AddFlags(key, name, source, tags)
     if not p then return false end
     local changed = false
     if not p.a then p.a, changed = true, true end
+    local no = type(p.no) == "table" and p.no or {}
     for _, r in ipairs(tags) do
         local f = p.e[r]
-        if type(f) ~= "string" then
+        local skip = no[r]   -- you said it was a misread (ns.DemandFix)
+        if type(f) ~= "string" and not skip then
             if CountKeys(p.e) < MAX_RECIPES then p.e[r], changed = source, true end
-        elseif not f:find(source, 1, true) then
+        elseif not skip and not f:find(source, 1, true) then
             p.e[r], changed = f .. source, true
         end
     end
@@ -559,6 +564,46 @@ local function AddFlags(key, name, source, tags)
         if key == WeekKey() then MarkPending(key, name) end
     end
     return changed
+end
+
+-- A misread you corrected (EnchantFix.lua): the ask moves from `wrong` to
+-- `right` (nil: they asked for nothing there) in the week it was written
+-- (`at`, nil = now). An enchant you gave them stays given. p.no keeps the
+-- login re-read of saved whispers from adding it back; never sent, and a
+-- linked account that has the ask already keeps it.
+function ns.DemandFix(name, wrong, right, at)
+    if type(name) ~= "string" or type(wrong) ~= "string" then return end
+    local key = WeekKey(tonumber(at))
+    local w = OwnWeek(key)
+    local p = w and w.who[name]
+    if w and type(p) ~= "table" then
+        for n, q in pairs(w.who) do
+            if type(n) == "string" and type(q) == "table" and n:gsub("[%s%-]", ""):lower() == name:gsub("[%s%-]", ""):lower() then
+                name, p = n, q
+                break
+            end
+        end
+    end
+    local logged = type(p) == "table" and type(p.e) == "table" and p.e[wrong]
+    -- The work session counts asks even with Record off here.
+    if key == WeekKey() and ns.SalesFixAsk and not (type(logged) == "string" and logged:find("g", 1, true)) then
+        ns.SalesFixAsk(name, wrong, right)
+    end
+    if not w or not Recording() then return end
+    if type(p) ~= "table" then return end
+    if type(p.e) ~= "table" or p.e[wrong] == nil then return end   -- never counted
+    if type(p.no) ~= "table" then p.no = {} end
+    p.no[wrong] = true
+    if right then p.no[right] = nil end
+    local f = type(p.e[wrong]) == "string" and p.e[wrong] or ""
+    local given = f:find("g", 1, true)
+    p.e[wrong] = given and "g" or nil
+    for _, source in ipairs(right and { "w", "b" } or {}) do
+        if f:find(source, 1, true) then AddFlags(key, name, source, { right }) end
+    end
+    w.rev = math.max(time(), Num(w.rev) + 1)
+    if key == WeekKey() then MarkPending(key, name) end
+    Changed()
 end
 
 -- Logs one ask. source: "b" (Board, saved but not counted) or "w"
@@ -843,9 +888,9 @@ local function OnRequestsList(name)
 end
 
 -- The enchant you put on their item counts as given (every time; per
--- enchant per week), working or not, as long as recording is on. It also
--- nudges the trade ad's ranking (TradeAds.lua). Only enchants matched to a
--- known recipe count; anything else just shows on their Requests row.
+-- enchant per week), working or not, as long as recording is on. Only
+-- enchants matched to a known recipe count; anything else just shows on
+-- their Requests row.
 local function NoteGiven(name, recipe)
     if type(recipe) ~= "string" or #recipe > 80 then return end
     local key = WeekKey()
@@ -879,8 +924,6 @@ ns.On("UI_INFO_MESSAGE", function(_, a, b)
     tradeTarget = nil
     if not name or IsOwnChar(name) then return end
     local recipe = ns.TradeGivenEnchant and (ns.TradeGivenEnchant()) or nil
-    -- The ad's ranking learns from it even with Record unticked.
-    if type(recipe) == "string" and ns.AdNoteGiven then ns.AdNoteGiven(recipe) end
     -- Getting an enchant counts as asking for it on the Sales tab's work
     -- session too (it only counts while you're working, and once a person).
     if type(recipe) == "string" and #recipe <= 80 and ns.SalesNoteAsk then ns.SalesNoteAsk(name, { recipe }) end
@@ -1051,11 +1094,10 @@ ns.On("PLAYER_LOGIN", function()
 end)
 
 ---------------------------------------------------------------------------
--- Demand tab
+-- The chart under Enchants on the Sales tab (the table there is Sales.lua's)
 ---------------------------------------------------------------------------
--- Everything counts over the period picked on the shared bar (ns.Period,
--- top of this file). The table is one flat list, sorted by the column
--- header clicked (settings.demandSort / demandSortAsc).
+-- Counts over the period picked on the shared bar (ns.Period, top of this
+-- file).
 ---------------------------------------------------------------------------
 local function Hours(w)
     return Num(w and w.secs) / 3600
@@ -1125,7 +1167,7 @@ local function Text(parent, template)
 end
 
 -- Names on this tab say the slot: "Enchant Weapon - Crusader" shows as
--- "Weapon: Crusader". (The ad keeps its short names, ns.EnchantLabel.)
+-- "Weapon: Crusader". (Tags use the short names, ns.EnchantLabel.)
 local SLOT_RANK = {}
 for i, s in ipairs({ "Weapon", "2H Weapon", "Off-Hand", "Shield", "Chest", "Cloak", "Bracer",
     "Gloves", "Boots", "Necklace" }) do SLOT_RANK[s] = i end
@@ -1155,95 +1197,6 @@ end
 local function Label(recipe)
     local slot, effect = SlotOf(recipe)
     return slot and (slot .. ": " .. effect) or effect
-end
-
--- Sorting: the column picked, its direction (names A-Z first, numbers
--- biggest first, until clicked again).
-local SORTS = { name = true, asks = true, given = true, prev = true, change = true }
-local function SortKey()
-    local s = ns.db.settings.demandSort
-    return SORTS[s] and s or "asks"
-end
-local function SortAsc()
-    local a = ns.db.settings.demandSortAsc
-    if a == nil then return SortKey() == "name" end
-    return a == true
-end
-local function SortBy(key)
-    local s = ns.db.settings
-    if SortKey() == key then
-        s.demandSortAsc = not SortAsc()
-    else
-        s.demandSort, s.demandSortAsc = key, nil
-    end
-    Changed()
-end
-
-local SORT_HINT = "Click to sort by this; click again to reverse."
-
--- Table columns: title, width, right-aligned, header tooltip, sort key.
--- The before pair shows only when the weeks before have something to
--- compare with.
-local COLUMNS = {
-    { "Enchant", 230, false, { "Enchant", "What buyers whispered you for or got from you, with its slot. "
-        .. "Click a row to chart it week by week. Hover a row for whispers vs enchants given.", SORT_HINT }, "name" },
-    { "Asks", 56, true, { "Asks", "People who whispered you for it, or got it from you in a trade, in the "
-        .. "weeks picked, added up week by week (each person counts once a week).", SORT_HINT }, "asks" },
-    { "Given", 56, true, { "Given", "How many times you actually put it on someone's item in a completed "
-        .. "trade (read from the trade window; two weapons = 2).", SORT_HINT }, "given" },
-    { "Before", 74, true, nil, "prev" },
-    { "Change", 60, true, { "Change", "Asks now minus asks in the weeks before.", SORT_HINT }, "change" },
-}
-local OPTIONAL_FROM = 4   -- columns from here on are the comparison pair
-
-local function BeforeTip()
-    local p = ns.Period.Get()
-    local lines = { "Asks before", p.weeks == 1 and "People who asked for it the week before."
-        or ("People who asked for it in the " .. Num(p.weeks) .. " weeks before.") }
-    if p.to == WeekKey() then
-        lines[#lines + 1] = "This week isn't over yet, so it usually looks lower than the weeks before."
-    end
-    lines[#lines + 1] = SORT_HINT
-    return lines
-end
-
-local function SetupRow(parent, i)
-    local row = CreateFrame("Button", nil, parent)
-    row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    row.sel = row:CreateTexture(nil, "BACKGROUND")
-    row.sel:SetAllPoints()
-    row.sel:SetTexture("Interface\\Buttons\\WHITE8x8")
-    row.sel:SetVertexColor(0.45, 0.6, 0.9, 0.25)
-    row.cells = {}
-    local x = 2
-    for c, col in ipairs(COLUMNS) do
-        local fs = Text(row)
-        fs:SetPoint("LEFT", x, 0)
-        fs:SetWidth(col[2] - 4)
-        if col[3] then fs:SetJustifyH("RIGHT") end
-        row.cells[c] = fs
-        x = x + col[2]
-    end
-    row:SetScript("OnClick", function(self)
-        if not self.recipe then return end
-        selRecipe = (selRecipe ~= self.recipe) and self.recipe or nil
-        Changed()
-    end)
-    Tip(row, function(self)
-        if not self.recipe then return nil end
-        local e = self.counts or {}
-        return { nowrap = true, Label(self.recipe),
-            "Whispered you for it: " .. Num(e.w),
-            "Given: " .. Num(e.g),
-            "Recipe: " .. self.recipe,
-            "In your ad as: " .. ns.EnchantLabel(self.recipe),
-            selRecipe == self.recipe and "Click to chart everyone asking again."
-                or "Click to show this enchant on the chart." }
-    end)
-    return row
 end
 
 local function CreateBars(chart)
@@ -1279,7 +1232,7 @@ local function CreateBars(chart)
             if not selRecipe and w then
                 lines[#lines + 1] = "Customers traded: " .. Num(w.customers)
             end
-            lines[#lines + 1] = "Click to show just this week (here and on Sales)."
+            lines[#lines + 1] = "Click to show just this week."
             return lines
         end)
         col:SetScript("OnMouseUp", ns.Safe(function(self)
@@ -1301,47 +1254,6 @@ local function Reset(btn)
     end
 end
 
--- Stat tiles under the top line: big number, small label, a tooltip.
-local TILES = {
-    { "asks", "Asks" }, { "given", "Given" }, { "traded", "Traded" }, { "perhour", "Per hour" },
-}
-local TILE_TIPS = {
-    asks = function()
-        return { "Asks",
-            "People who whispered you naming an enchant, or got one from you in a trade, in the weeks "
-                .. "picked, added up week by week. Read from your Conversations (Archive included) and "
-                .. "your trades; Board posts in trade chat don't count.",
-            "Includes what your linked account recorded; each buyer counts once a week." }
-    end,
-    given = function()
-        return { "Given",
-            "Enchants you actually put on someone's item in a completed trade in the weeks picked "
-                .. "(read from the trade window). Every enchant counts: two weapons = 2." }
-    end,
-    traded = function()
-        return { "Traded",
-            "People who asked (or got an enchant) and finished a trade with you while you were working, "
-                .. "added up week by week." }
-    end,
-    perhour = function(w)
-        local lines = { ChartGiven() and "Enchants given per hour worked" or "Asks per hour worked",
-            string.format("Hours worked: %.1f (working trade, not paused)", Hours(w)) }
-        if w and w.secs > w.ownSecs then
-            lines[#lines + 1] = string.format("This account %.1f h, linked account %.1f h.",
-                w.ownSecs / 3600, (w.secs - w.ownSecs) / 3600)
-        end
-        lines[#lines + 1] = "Shows - until 10 minutes have been worked."
-        return lines
-    end,
-}
-
-local function MakeTile(i, id, label)
-    local t = ns.Skin.Tile(panel, label, { 0.45, 0.6, 0.9 })
-    t:SetPoint("TOPLEFT", 4 + (i - 1) * (ns.Skin.TILE_W + ns.Skin.TILE_GAP), -26)
-    Tip(t, function() return TILE_TIPS[id](panel.shown) end)
-    return t
-end
-
 local function Check(anchor, label, onClick, tip)
     local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     cb:SetSize(22, 22)
@@ -1361,46 +1273,28 @@ end
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
 
-    -- Solid dark background, so the game world doesn't show through.
-    panel.bg = panel:CreateTexture(nil, "BACKGROUND")
-    panel.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    panel.bg:SetVertexColor(0.05, 0.05, 0.07, 0.92)
-    panel.bg:SetAllPoints()
-
-    -- Top line: recording switch, chart options, reset.
-    panel.rec = Check(nil, "Record", function(on)
+    -- First line, always there: what's counted and what's charted.
+    panel.rec = Check(nil, "Count asks", function(on)
         ns.db.settings.demandOff = (not on) and true or nil
         -- Turned off: whispers from now on stay uncounted (the login scan
         -- skips them too). Turning it on leaves unread history alone.
         if not on then MarkAllScanned() end
-    end, "Count what buyers whisper you for and the enchants you give them. Untick to stop recording "
+    end, "Count what buyers whisper you for and the enchants you give them. Untick to stop counting "
         .. "(history is kept; whispers while it's off never count).")
-    panel.per = Check(panel.rec.text, "Per hour", function(on)
-        ns.db.settings.demandPerHour = on
-    end, "Chart asks per hour worked instead of the total, so a week you worked less isn't mistaken for a quiet week. "
-        .. "Whispers count whenever they came, so this is a rough guide.")
-    panel.giv = Check(panel.per.text, "Given", function(on)
+    panel.giv = Check(panel.rec.text, "Chart given", function(on)
         ns.db.settings.demandGiven = on
     end, "Chart the enchants you actually gave (put on their item in a completed trade) "
         .. "instead of what people asked for.")
-
-    panel.reset = Button(panel, "Reset", 70, Reset,
-        "Erase all demand history, every week, on this account. Click twice to confirm. "
+    panel.per = Check(panel.giv.text, "Per hour", function(on)
+        ns.db.settings.demandPerHour = on
+    end, "Chart them per hour worked instead of the total, so a week you worked less isn't mistaken for a quiet week. "
+        .. "Whispers count whenever they came, so this is a rough guide.")
+    panel.reset = Button(panel, "Reset asks", 84, Reset,
+        "Erase what people asked for and what you gave them, every week, on this account. Sold and gold stay. Click twice to confirm. "
         .. "A linked account keeps its own copy and sends it back when you next sync: reset there too to start over.")
     panel.reset:SetPoint("TOPRIGHT", -4, 0)
 
-    -- Stat tiles.
-    panel.tiles = {}
-    for i, t in ipairs(TILES) do panel.tiles[t[1]] = MakeTile(i, t[1], t[2]) end
-    panel.off = Text(panel)
-    panel.off:SetPoint("LEFT", panel.tiles.perhour, "RIGHT", 10, 0)
-    panel.off:SetText("|cffff6060Recording is off|r")
-
-    -- The weeks counted (shared with the Sales view).
-    panel.period = ns.Period.Bar(panel)
-    panel.period:SetPoint("TOPLEFT", 4, -58)
-
-    -- Chart at the bottom.
+    -- The chart, when there's room for it.
     local chart = CreateFrame("Frame", nil, panel)
     chart:SetPoint("BOTTOMLEFT", 4, 0)
     chart:SetPoint("BOTTOMRIGHT", -4, 0)
@@ -1416,122 +1310,7 @@ local function Build(parent)
     chart.base:SetPoint("BOTTOMRIGHT", 0, 13)
     CreateBars(chart)
     panel.chart = chart
-
-    -- Table between the bar and the chart: headers (click to sort), then a
-    -- scroll list.
-    panel.heads = {}
-    local x = 6
-    for c, col in ipairs(COLUMNS) do
-        local h = CreateFrame("Frame", nil, panel)
-        h:SetSize(col[2], 14)
-        h:SetPoint("TOPLEFT", x, -84)
-        h:EnableMouse(true)
-        h.text = Text(h, "GameFontNormalSmall")
-        h.text:SetAllPoints()
-        if col[3] then h.text:SetJustifyH("RIGHT") end
-        h.sortKey = col[5]
-        h:SetScript("OnMouseUp", ns.Safe(function(self) SortBy(self.sortKey) end))
-        Tip(h, col[4] or BeforeTip)
-        panel.heads[c] = h
-        x = x + col[2]
-    end
-
-    local scroll = CreateFrame("ScrollFrame", "PoogeyToolsDemandScroll", panel, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -100)
-    scroll:SetPoint("BOTTOMRIGHT", chart, "TOPRIGHT", -22, 6)
-    local list = CreateFrame("Frame", nil, scroll)
-    list:SetSize(1, 1)
-    scroll:SetScrollChild(list)
-    ns.Skin.Scroll(scroll)
-    panel.scroll, panel.list, panel.rows = scroll, list, {}
     return panel
-end
-
-local function Change(now, before)
-    if before == 0 and now > 0 then return "|cff60c060new|r" end
-    local d = now - before
-    if d > 0 then return "|cff60c060+" .. d .. "|r" end
-    if d < 0 then return "|cffe07070" .. d .. "|r" end
-    return "|cff8888880|r"
-end
-
--- Every enchant asked for or given in the period, one flat list, sorted by
--- the column picked. Ties go by name, so the order is always the same.
-local function Lines(w, last, compare)
-    local recipes, seen = {}, {}
-    for recipe, e in pairs(Asks(w) or {}) do
-        if type(recipe) == "string" and type(e) == "table" and (Num(e.n) > 0 or Num(e.g) > 0) then
-            recipes[#recipes + 1] = recipe
-            seen[recipe] = true
-        end
-    end
-    -- Keep a charted enchant listed even when nobody asked for it.
-    if selRecipe and not seen[selRecipe] then recipes[#recipes + 1] = selRecipe end
-    local lines = {}
-    for _, r in ipairs(recipes) do
-        local e = Asks(w) and Asks(w)[r]
-        local n, g = Count(w, r), Given(w, r)
-        local before = compare and Count(last, r) or 0
-        lines[#lines + 1] = { recipe = r, counts = type(e) == "table" and e or {}, name = Label(r):lower(),
-            asks = n, given = g, prev = before, change = n - before,
-            Label(r), tostring(n), g > 0 and ("|cff60c060" .. g .. "|r") or "0",
-            tostring(before), Change(n, before) }
-    end
-    local key, asc = SortKey(), SortAsc()
-    if not compare and (key == "prev" or key == "change") then key, asc = "asks", false end
-    table.sort(lines, function(a, b)
-        local va, vb = a[key], b[key]
-        if va ~= vb then
-            if asc then return va < vb end
-            return va > vb
-        end
-        if a.name ~= b.name then return a.name < b.name end
-        return a.recipe < b.recipe
-    end)
-    return lines
-end
-
-local function DrawTable(p, w, last, compare)
-    local lines = Lines(w, last, compare)
-    if #lines == 0 then
-        lines[1] = { note = true, (p.to == WeekKey())
-            and "|cff888888Nothing yet. Enchants buyers whisper you for, and ones you give, show here.|r"
-            or "|cff888888Nothing recorded in these weeks.|r" }
-    end
-
-    -- Headers: the sort column gets v (biggest first) or ^ (smallest first).
-    local key, asc = SortKey(), SortAsc()
-    if not compare and (key == "prev" or key == "change") then key, asc = "asks", false end
-    for c, h in ipairs(panel.heads) do
-        local title = COLUMNS[c][1]
-        if c == OPTIONAL_FROM then title = p.weeks == 1 and "Wk before" or ("Prev " .. Num(p.weeks) .. " wk") end
-        if h.sortKey == key then title = title .. (asc and " ^" or " v") end
-        h.text:SetText(title)
-        h:SetShown(c < OPTIONAL_FROM or compare)
-    end
-    local full = math.max(100, panel.scroll:GetWidth() - 8)
-    local rows = panel.rows
-    for i, line in ipairs(lines) do
-        local row = rows[i] or SetupRow(panel.list, i)
-        rows[i] = row
-        local isRecipe = not line.note
-        row.recipe = isRecipe and line.recipe or nil
-        row.counts = isRecipe and line.counts or nil
-        row:EnableMouse(isRecipe)
-        row.sel:SetShown(isRecipe and line.recipe == selRecipe)
-        for c, fs in ipairs(row.cells) do
-            fs:SetText(line[c] or "")
-            fs:SetShown(c == 1 or (isRecipe and (c < OPTIONAL_FROM or compare)))
-        end
-        row.cells[1]:SetWidth(isRecipe and (COLUMNS[1][2] - 4) or full)
-        row:Show()
-    end
-    for i = #lines + 1, #rows do
-        rows[i].recipe, rows[i].counts = nil, nil
-        rows[i]:Hide()
-    end
-    panel.list:SetWidth(math.max(1, panel.scroll:GetWidth()))
-    panel.list:SetHeight(math.max(1, #lines * ROW_H))
 end
 
 local function HasData(w)
@@ -1545,7 +1324,7 @@ local function DrawChart(p)
         or (selRecipe and Label(selRecipe) or "Everyone asking")
     chart.title:SetText("|cffd0d0d0" .. what
         .. (perHour and ", per hour worked" or "") .. "|r  |cff888888- bright = weeks counted. "
-        .. (selRecipe and "Click its row again for everyone." or "Click an enchant to chart it.") .. "|r")
+        .. (selRecipe and "Click its row again for everyone." or "Click an enchant above to chart it.") .. "|r")
 
     -- Of the 8 weeks ending with the last one counted, only those with
     -- something recorded (that last week always).
@@ -1590,11 +1369,11 @@ local function DrawChart(p)
     end
 end
 
-function ns.CreateDemandPanel(parent)
+-- The strip under the table on Sales > Enchants (Sales.lua places it).
+ns.DEMAND_CHART_H, ns.DEMAND_LINE_H = CHART_H + 56, 24   -- with the chart, and without
+function ns.CreateDemandChart(parent)
     if not panel then Build(parent) end
     ns.Skin.Fonts(panel, 3)
-    -- Keep the tile numbers big when the theme font is applied.
-    for _, t in pairs(panel.tiles) do ns.Skin.Font(t.num, 16) end
     -- Clicking a box's words ticks it too: stretch each box's click area
     -- over its label (measured now, after the theme font is applied).
     for _, cb in ipairs({ panel.rec, panel.per, panel.giv }) do
@@ -1605,24 +1384,23 @@ function ns.CreateDemandPanel(parent)
     return panel
 end
 
-function ns.RefreshDemandPanel()
+-- The enchant charted (its recipe name), or nil for everyone asking.
+function ns.DemandCharted() return selRecipe end
+function ns.DemandChart(recipe)
+    selRecipe = recipe
+    Changed()
+end
+
+-- Redraws the strip. bars: false = only its first line.
+function ns.RefreshDemandChart(bars)
     if not panel or not panel:IsShown() then return end
     local p = ns.Period.Get()
     -- The window refreshes every second; only redraw when something changed.
     local sig = table.concat({ dirty, p.value, p.to, selRecipe or "", tostring(ns.db.settings.demandPerHour),
-        tostring(ns.db.settings.demandGiven), SortKey(), tostring(SortAsc()),
-        tostring(ns.db.settings.demandOff), math.floor(panel:GetWidth() + 0.5),
-        tostring(panel.reset.armed), date("%Y-%m-%d") }, "|")
+        tostring(ns.db.settings.demandGiven), tostring(ns.db.settings.demandOff), tostring(bars),
+        math.floor(panel:GetWidth() + 0.5), tostring(panel.reset.armed), date("%Y-%m-%d") }, "|")
     if sig == drawnSig then return end
     drawnSig = sig
-
-    local w = Span(p.from, p.to)
-    -- The weeks before, when they're all still kept.
-    local b = ns.Period.Before(p)
-    local last = b and b.from >= OldestKept() and Span(b.from, b.to) or nil
-    local compare = last ~= nil and (Num(last.people) > 0 or Num(last.given) > 0)
-    panel.shown = w
-    panel.period.Update()
     panel.rec:SetChecked(Recording())
     panel.per:SetChecked(ns.db.settings.demandPerHour == true)
     panel.giv:SetChecked(ChartGiven())
@@ -1630,24 +1408,18 @@ function ns.RefreshDemandPanel()
         panel.reset:SetText("|cffff6060Sure?|r")
     else
         panel.reset.armed = nil
-        panel.reset:SetText("Reset")
+        panel.reset:SetText("Reset asks")
     end
-
-    local h = Hours(w)
-    local tiles = panel.tiles
-    tiles.asks.num:SetText(tostring(Count(w)))
-    tiles.given.num:SetText("|cff60c060" .. Num(w and w.given) .. "|r")
-    tiles.traded.num:SetText(tostring(Num(w and w.customers)))
-    local perN = ChartGiven() and Num(w and w.given) or Count(w)
-    tiles.perhour.num:SetText(h >= 1 / 6 and Fmt(math.floor(perN / h * 10 + 0.5) / 10) or "-")
-    panel.off:SetShown(not Recording())
-
-    DrawTable(p, w, last, compare)
-    DrawChart(p)
+    panel.chart:SetShown(bars)
+    for _, cb in ipairs({ panel.giv, panel.per }) do
+        cb:SetShown(bars)
+        cb.text:SetShown(bars)
+    end
+    if bars then DrawChart(p) end
 end
 
 local resetArmed
-ns.AddCommand("demand", "open the Demand view on the Sales tab (what buyers ask for, week by week); 'reset' erases it", function(arg)
+ns.AddCommand("demand", "open Enchants on the Sales tab (what sells and what buyers ask for); 'reset' erases it", function(arg)
     if (arg or ""):lower() == "reset" then
         -- Typed twice within 10 seconds, so a stray command can't erase it.
         if resetArmed and GetTime() - resetArmed < 10 then

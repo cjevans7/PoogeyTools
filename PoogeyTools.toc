@@ -2,7 +2,7 @@
 ## Title: Poogey Tools
 ## Notes: Poogey's toolbox: alt gold, reputation, craft cooldowns, a trade/enchanting work mode (gold per hour, trade chat board, whisper requests) and cross-account sync.
 ## Author: Poogey
-## Version: 2.12.0
+## Version: 2.13.0
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## SavedVariables: PoogeyToolsDB
 ## OptionalDeps: atrocityEssentials
@@ -14,30 +14,58 @@ QuickChat.lua
 Gold.lua
 Reputation.lua
 Cooldowns.lua
+CooldownCraft.lua
 UI.lua
 Notify.lua
 GoldPerHour.lua
 Trade.lua
 TradeAds.lua
+AutoInvite.lua
 RecipeData.lua
 RecipeBook.lua
 Brb.lua
 TradeMats.lua
 RecipeBasket.lua
+BopPrices.lua
 Chats.lua
+EnchantFix.lua
+TradeClick.lua
 TradeDemand.lua
 Sales.lua
 Ledger.lua
 Regulars.lua
 Group.lua
+Crew.lua
+RaidPlan.lua
+RaidGroups.lua
+CrewTalk.lua
+RaidInbox.lua
+RaidLootData.lua
+RaidLoot.lua
+RaidLootUI.lua
+GroupRaid.lua
+RaidTest.lua
 Sync.lua
 Update.lua
 Errors.lua
 Keybinds.lua
 Disenchant.lua
+AHShare.lua
 Bank.lua
+Consumables.lua
+LevelData.lua
+LevelPlaces.lua
+Leveling.lua
+LevelArrow.lua
+LevelPage.lua
+RaidMode.lua
+RaidFight.lua
+RaidReview.lua
+RaidLogData.lua
+RaidLogs.lua
 MoveFrames.lua
 Options.lua
+Settings.lua
 Guide.lua
 PCSyncData.lua
 PCSync.lua

@@ -26,22 +26,38 @@ $version = (Select-String -Path $toc -Pattern '^## Version:\s*(.+)$').Matches[0]
 $interface = (Select-String -Path $toc -Pattern '^## Interface:\s*(\d+)').Matches[0].Groups[1].Value
 
 # The .toc lists every Lua file the game loads; ship those plus the .toc,
-# Bindings.xml (the game loads it by name, it isn't in the .toc), README and
-# the one-time AltLedger migration script.
+# Bindings.xml (the game loads it by name, it isn't in the .toc), README, the
+# raid logs reader and the one-time AltLedger migration script.
 $luaFiles = Get-Content $toc | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
-$files = @('PoogeyTools.toc', 'Bindings.xml', 'README.md', 'migrate-from-altledger.ps1') + $luaFiles
+$files = @('PoogeyTools.toc', 'Bindings.xml', 'LevelArrow.tga', 'README.md', 'Get-Raid-Logs.bat', 'RaidLogs.ps1', 'migrate-from-altledger.ps1') + $luaFiles
 
-# PCSyncData.lua is made on each PC by PCSync.ps1 and holds that PC's other
-# PCs' data: never ship it. The zip gets an empty one instead.
-$stubName = 'PCSyncData.lua'
-$stub = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
-[IO.File]::WriteAllText($stub, "local _, ns = ...`nns.pcSyncInbox = {}`n")
+# Made on each PC, with that PC's own data (PCSync.ps1, RaidLogs.ps1): never
+# ship them. The zip gets empty ones instead.
+$stubs = @{
+    'PCSyncData.lua' = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+    'RaidLogData.lua' = "local _, ns = ...`nns.raidLogs = {}`n"
+}
+$stubFiles = @{}
+foreach ($name in $stubs.Keys) {
+    $stubFiles[$name] = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-" + [guid]::NewGuid() + ".lua")
+    [IO.File]::WriteAllText($stubFiles[$name], $stubs[$name])
+}
 
 foreach ($f in $files) {
-    if ($f -eq $stubName) { continue }
+    if ($stubs.ContainsKey($f)) { continue }
     if (-not (Test-Path (Join-Path $src $f))) { throw "Missing file to package: $f" }
 }
-$tracked = @($files | Where-Object { $_ -ne $stubName })
+# Poogey Raid's files come from its own .toc: a file in PoogeyRaid\ if it's
+# there, otherwise the same file from this folder (one source for both).
+$raidTocPath = Join-Path $src 'PoogeyRaid\PoogeyRaid.toc'
+$raidFiles = @(@('PoogeyRaid\PoogeyRaid.toc', 'PoogeyRaid/PoogeyRaid.toc'), @('PoogeyRaid\README.md', 'PoogeyRaid/README.md'))
+foreach ($f in (Get-Content $raidTocPath | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() })) {
+    $own = 'PoogeyRaid\' + $f
+    $from = if (Test-Path (Join-Path $src $own)) { $own } else { $f }
+    $raidFiles += ,@($from, ("PoogeyRaid/" + $f))
+}
+$tracked = @($files | Where-Object { -not $stubs.ContainsKey($_) }) +
+    @($raidFiles | ForEach-Object { $_[0] })
 
 # Runs git/gh with errors from their stderr not stopping the script; returns
 # the exit code. (Windows PowerShell 5.1 treats native stderr as an error.)
@@ -96,7 +112,7 @@ try {
     try {
         foreach ($f in $files) {
             $entry = 'PoogeyTools/' + ($f -replace '\\', '/')
-            $from = if ($f -eq $stubName) { $stub } else { Join-Path $src $f }
+            $from = if ($stubs.ContainsKey($f)) { $stubFiles[$f] } else { Join-Path $src $f }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $entry)
         }
     }
@@ -112,8 +128,33 @@ $releaseJson = '{"releases":[{"name":"PoogeyTools","version":"' + $version + '",
     '.zip","nolib":false,"metadata":[' + $meta + ']}]}'
 [IO.File]::WriteAllText($json, $releaseJson)
 
-Remove-Item -LiteralPath $stub -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath @($stubFiles.Values) -ErrorAction SilentlyContinue
 Write-Output "Built $zip ($($files.Count) files) and release.json"
+
+# Poogey Raid: the raid-only addon for friends. Its Crew.lua is the one in
+# this folder (one source), its version is Poogey Tools'. Not in
+# release.json, so WowUp keeps installing Poogey Tools.
+$raidZip = Join-Path $OutDir "PoogeyRaid-$version.zip"
+if (Test-Path $raidZip) { Remove-Item $raidZip }
+$raidToc = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyRaid-" + [guid]::NewGuid() + ".toc")
+$tocText = [IO.File]::ReadAllText((Join-Path $src 'PoogeyRaid\PoogeyRaid.toc')) -replace '(?m)^## Version:.*$', "## Version: $version"
+[IO.File]::WriteAllText($raidToc, $tocText)
+$stream = [IO.File]::Open($raidZip, [IO.FileMode]::CreateNew)
+try {
+    $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($pair in $raidFiles) {
+            $from = if ($pair[1] -eq 'PoogeyRaid/PoogeyRaid.toc') { $raidToc }
+                else { Join-Path $src $pair[0] }
+            if (-not (Test-Path $from)) { throw "Missing file to package: $($pair[0])" }
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $from, $pair[1])
+        }
+    }
+    finally { $archive.Dispose() }
+}
+finally { $stream.Dispose() }
+Remove-Item -LiteralPath $raidToc -ErrorAction SilentlyContinue
+Write-Output "Built $raidZip"
 
 if ($Publish) {
     Push-Location $src
@@ -123,13 +164,14 @@ if ($Publish) {
         if ((Invoke-Native 'git' @('push')) -ne 0) { throw "git push failed; nothing was published." }
         if (-not $Notes) { $Notes = "Poogey Tools $version for the WoW Forever client." }
         $Notes += "`n`n**Install:** download PoogeyTools-$version.zip below and unzip it into ``_forever_\Interface\AddOns``. " +
-            "Or, in WowUp, use **Get Addons > Install from URL** with $repoUrl"
+            "Or, in WowUp, use **Get Addons > Install from URL** with $repoUrl" +
+            "`n`n**Friends who only raid with you:** download PoogeyRaid-$version.zip instead and unzip it into the same folder (you get ``Interface\AddOns\PoogeyRaid``). ``/praid`` opens it."
         # Notes go through a file: Windows PowerShell 5.1 mangles double quotes
         # in arguments passed to programs.
         $notesFile = Join-Path ([IO.Path]::GetTempPath()) ("PoogeyTools-notes-" + [guid]::NewGuid() + ".md")
         [IO.File]::WriteAllText($notesFile, $Notes)
         try {
-            $code = Invoke-Native $gh @('release', 'create', "v$version", $zip, $json,
+            $code = Invoke-Native $gh @('release', 'create', "v$version", $zip, $raidZip, $json,
                 '--title', "Poogey Tools $version", '--notes-file', $notesFile, '--target', $commit)
         }
         finally { Remove-Item $notesFile -ErrorAction SilentlyContinue }

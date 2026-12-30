@@ -9,6 +9,9 @@
 --     spotted in it. Click a recipe to take it out; search (names or
 --     numbers, "+9 bracer") or Shift-click a recipe in your Enchanting book
 --     to add one.
+--   * Ctrl-click a recipe (a match or one in the basket) sends just that one
+--     right away. Mats + tip whispers your price line. Neither changes who
+--     it's for, your search or the basket.
 --   * Send whispers ONE message per click, packed with as many links as fit
 --     (255 characters); the button then says how many are left.
 --   * When you added a recipe by searching for words the buyer used ("+10
@@ -21,6 +24,11 @@
 --     hand, swaps the last person's guesses for the new person's, and
 --     clears the "sent" marks, so a half-sent stack can go to the next
 --     buyer (a fully sent basket has already emptied itself).
+--   * Shows what each recipe's mats cost to buy, and the whole basket's
+--     (ns.EnchantCost, TradeMats.lua). The price goes in the message too,
+--     unless that's switched off in Settings > Your messages.
+--   * Right-click a recipe with mats that bind to you to change your price
+--     for them (My BoP prices, BopPrices.lua).
 -- Nothing is sent except from your click or Enter.
 
 local _, ns = ...
@@ -29,6 +37,7 @@ local W = 300                    -- wide; the height follows what it shows (Layo
 local PAD = 8
 local MAX_ITEMS = 10            -- recipes in the basket (2 columns x 5)
 local RESULT_ROWS, ROW_H = 6, 18
+local CLEAR_W, PRICE_W = 48, 78  -- the buttons beside the basket's header
 local SEND_GUARD = 1.5          -- seconds between two sends (double-click)
 
 local f                         -- the window, made on first use
@@ -63,6 +72,85 @@ local function Has(r)
     for _, it in ipairs(items) do if it.r == r then return it end end
 end
 
+-- Mats prices, short to fit a basket row, with coloured coins.
+local COIN = { g = "|cffffd700g|r", s = "|cffc7c7cfs|r", c = "|cffeda55fc|r" }
+local function Coins(c)
+    return (ns.ShortMoney(c):gsub("[gsc]", COIN))
+end
+
+-- A cost as shown: "+" when it could be more (a mat has no price, or is
+-- far cheaper than usual right now); nil when none has.
+local function CostText(cost)
+    if not cost then return nil end
+    if cost.total <= 0 then   -- all of it your own mats, given away
+        return #cost.lines > 0 and cost.missing == 0 and cost.unknown == 0 and "free" or nil
+    end
+    return Coins(cost.total) .. ((cost.missing > 0 or cost.unknown > 0 or cost.atLeast) and "+" or "")
+end
+
+local function CostOf(recipes)
+    return ns.EnchantCost and #recipes > 0 and ns.EnchantCost(recipes) or nil
+end
+
+-- Right-click on a recipe: your price for its mats that bind to you, if it
+-- has any. True when the click was a right-click, whatever it did.
+local function BopClick(button, r, from)
+    if button ~= "RightButton" then return false end
+    local cost = r and CostOf({ r })
+    if cost and cost.own and ns.ToggleBopPrices then ns.ToggleBopPrices(from, r) end
+    return true
+end
+local function BopTip(r)
+    local cost = CostOf({ r })
+    return cost and cost.own and "\nRight-click to change your BoP price for it." or ""
+end
+
+local function AllRecipes()
+    local out = {}
+    for i, it in ipairs(items) do out[i] = it.r end
+    return out
+end
+
+-- The tooltip's lines for a cost: every mat, then where the prices are from.
+local function CostLines(cost)
+    if not cost then return "" end
+    if #cost.lines == 0 then
+        return "\n|cff999999Mats not known yet: open your Enchanting window once.|r"
+    end
+    local t = "\n\n|cffffd100Mats:|r " .. (CostText(cost) or "|cff999999no price|r")
+    local noScan = false   -- a mat you'd buy has no price
+    for _, l in ipairs(cost.lines) do
+        if not l.cost and not l.bop then noScan = true end
+        t = t .. "\n  " .. l.n .. "x " .. l.name .. "  "
+            .. (l.cost and Coins(l.cost) or l.bop and "|cff999999yours, binds to you|r" or "|cffff9933no price|r")
+            .. (l.from == "vendor" and " |cff999999(vendor)|r" or "")
+            .. (l.listed and (" |cffff9933(only " .. l.listed .. " for sale)|r") or "")
+    end
+    if cost.own and (cost.own > 0 or #cost.unset == 0) then
+        t = t .. "\n  What you ask for yours  " .. (cost.own > 0 and Coins(cost.own) or "free")
+    end
+    for _, r in ipairs(cost.unset) do
+        t = t .. "\n|cffff9933No BoP price set for " .. Label(r) .. ".|r"
+    end
+    if cost.unknown > 0 then
+        t = t .. "\n|cffff9933" .. cost.unknown .. " more with mats not known yet: open your Enchanting window once.|r"
+    end
+    if cost.auc then
+        local old = cost.days and cost.days > ns.COST_MAX_DAYS
+        t = t .. "\n" .. (old and "|cffff9933" or "|cff999999") .. "Prices: Auctionator, "
+            .. (not cost.days and "your last scan" or cost.days < 1 and "scanned today"
+                or ("scanned " .. math.floor(cost.days) .. (cost.days < 2 and " day ago" or " days ago")))
+            .. (old and " (old: scan again)" or "") .. "|r"
+    end
+    if cost.atLeast then
+        t = t .. "\n|cffff9933One of these is far cheaper than usual right now: more than one will likely cost more.|r"
+    end
+    if cost.total <= 0 and noScan then
+        t = t .. "\n|cff999999Prices need the Auctionator addon and an auction house scan.|r"
+    end
+    return t .. "\n|cff999999Doesn't count mats in your bags or theirs.|r"
+end
+
 local function Unsent()
     local out = {}
     for _, it in ipairs(items) do if not it.sent then out[#out + 1] = it.r end end
@@ -78,8 +166,6 @@ end
 local Draw   -- below
 
 -- Remembered between sessions, in the Trade settings:
---   senderOpen  = true while you keep the Recipe sender open (it comes
---                 back with the Trade board, also after /reload)
 --   senderPos   = { x, y } where you dragged it (its top-left corner from
 --                 the bottom-left of the screen); nil = under the window
 --   senderDock  = { frame, x, y } docked to that profession window (moves
@@ -112,11 +198,6 @@ local function SaveStack()
         if not it.guess then list[#list + 1] = it.r end
     end
     s.senderStack = list
-end
-
-local function SetOpen(open)
-    local s = Settings()
-    if s then s.senderOpen = open or nil end
 end
 
 ---------------------------------------------------------------------------
@@ -179,6 +260,101 @@ local function Learn(it)
     if ns.RecipeAliasAdd(key, it.r) then return key end
 end
 
+-- Sends `msg` to who it's for: a whisper, or your group's chat (raid chat
+-- in a raid). True if it went out, else it says why on the status line.
+-- Only ever called from a click or Enter.
+local function Deliver(msg)
+    if target == PARTY_T then
+        if not ns.API.InGroup() then
+            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
+            return false
+        end
+        if not pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY") then
+            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
+            return false
+        end
+        return true
+    end
+    if ns.TradeWhisper and ns.TradeWhisper(msg, target) then return true end
+    SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
+    return false
+end
+
+-- Is it clear who it's for? Not while To: holds a name you haven't picked
+-- yet: that would go to the person before.
+local function HasTarget()
+    if picking and strtrim(f.to:GetText() or "") ~= ToText() then
+        SetStatus("Pick who it's for first: Enter in To: takes the top name.", 1, 0.44, 0.44)
+        return false
+    end
+    if target then return true end
+    SetStatus("Nothing sent: pick who it's for in To: first."
+        .. (lastTo and " (Send empties To: once everything went out.)" or ""), 1, 0.44, 0.44)
+    return false
+end
+
+local SendOne, SendPrice
+do
+local AGAIN = 3        -- seconds before the same thing goes to the same person again
+local ANY = 0.5        -- and between any two (a double-click that lands on another row)
+local sentAt, lastAny = {}, 0
+
+-- A double-click? Quiet when `what` itself just went to who it's for;
+-- otherwise the status line says it didn't go out.
+local function TooSoon(what, label)
+    local now, at = GetTime(), sentAt[target .. "|" .. what]
+    if at and now - at < AGAIN then return true end
+    if now - lastAny >= ANY then return false end
+    SetStatus("Too quick: " .. label .. " wasn't sent. Click it again.", 1, 0.6, 0.2)
+    return true
+end
+local function Mark(what)
+    lastAny = GetTime()
+    sentAt[target .. "|" .. what] = lastAny
+end
+
+-- Ctrl-click on a recipe: sends just that one now. Who it's for, the search,
+-- the list and the basket all stay as they are, for the next one.
+-- `query`: your search, when this was its only match (see Learn).
+function SendOne(r, query)
+    if not HasTarget() then return end
+    if TooSoon(r, Label(r)) then return end
+    local msg, noPrice, _
+    if ns.EnchantRecipeMessage then msg, _, _, noPrice = ns.EnchantRecipeMessage({ r }) end
+    if not msg then
+        SetStatus("Nothing saved for " .. Label(r) .. ": open your Enchanting window once.", 1, 0.44, 0.44)
+        return
+    end
+    if not Deliver(msg) then return end
+    Mark(r)
+    if target ~= PARTY_T and ns.LedgerRecipes then ns.LedgerRecipes(target, { Label(r) }) end
+    local text = "Sent " .. Label(r) .. " to " .. Short(target) .. "."
+    local it = Has(r)
+    if it and not it.sent then text = text .. " It's still in the basket." end
+    if noPrice then text = text .. " No mats price went along: " .. noPrice .. "." end
+    local key = query and Learn({ r = r, query = query })
+    if key then text = text .. "\nLearned \"" .. key .. "\" = " .. Label(r) .. "." end
+    SetStatus(text, 0.25, 1, 0.25)
+end
+
+-- The Mats + tip button: your price line, to who it's for. Changes nothing else.
+function SendPrice()
+    if not HasTarget() then return end
+    local msg = ns.TradePriceText and ns.TradePriceText() or ""
+    if msg == "" then
+        SetStatus("Your Mats + tip line is empty: write one in Settings > Your messages.", 1, 0.44, 0.44)
+        return
+    end
+    -- The same line may just have gone out from the button over the reply box.
+    if target ~= PARTY_T and ns.TradePriceSoon and ns.TradePriceSoon(target) then return end
+    if TooSoon("price", "your Mats + tip line") then return end
+    if not Deliver(msg) then return end
+    Mark("price")
+    if target ~= PARTY_T and ns.TradePriceSoon then ns.TradePriceSoon(target, true) end
+    SetStatus("Sent your Mats + tip line to " .. Short(target) .. ".", 0.25, 1, 0.25)
+end
+end -- do (Ctrl-click and Mats + tip)
+
 local function Send()
     if not target then
         SetStatus("Pick who gets them first: type a name in To:, or right-click their row > Pick recipes to send...", 1, 0.44, 0.44)
@@ -191,8 +367,8 @@ local function Send()
         SetStatus("Nothing left to send.", 0.8, 0.8, 0.8)
         return
     end
-    local msg, sent
-    if ns.EnchantRecipeMessage then msg, sent = ns.EnchantRecipeMessage(names) end
+    local msg, sent, noPrice, _
+    if ns.EnchantRecipeMessage then msg, sent, _, noPrice = ns.EnchantRecipeMessage(names) end
     if not msg then
         local labels = {}
         for _, r in ipairs(names) do labels[#labels + 1] = Label(r) end
@@ -201,21 +377,7 @@ local function Send()
         return
     end
     lastSend = now
-    if target == PARTY_T then
-        -- Your group's chat (raid chat in a raid), from this click only.
-        if not ns.API.InGroup() then
-            SetStatus("You're not in a group: pick someone to whisper in To:.", 1, 0.44, 0.44)
-            return
-        end
-        local okS = pcall(ns.API.SendChat, msg, ns.API.InRaid() and "RAID" or "PARTY")
-        if not okS then
-            SetStatus("Couldn't send that to your party.", 1, 0.44, 0.44)
-            return
-        end
-    elseif not (ns.TradeWhisper and ns.TradeWhisper(msg, target)) then
-        SetStatus("Couldn't send that whisper (see chat).", 1, 0.44, 0.44)
-        return
-    end
+    if not Deliver(msg) then return end
     local labels, learned = {}, {}
     for _, r in ipairs(sent or {}) do
         local it = Has(r)
@@ -242,12 +404,15 @@ local function Send()
     if #rest == 0 then
         -- Picking them again won't put back what they just got.
         lastTo, lastSent = target, {}
+        local cost = CostText(CostOf(AllRecipes()))
+        if cost then text = text .. " Mats" .. (#items > 1 and (" for all " .. #items) or "") .. ": " .. cost .. "." end
         for _, it in ipairs(items) do lastSent[it.r] = true end
         items = {}
         -- ...and forgets who it was for: To: is empty for the next one.
         target, plain, saidLines, missingAsks = nil, "", {}, {}
         text = text .. " Basket and To: cleared."
     end
+    if noPrice then text = text .. " Not every price went along: " .. noPrice .. "." end
     if #learned > 0 then text = text .. "\nLearned " .. table.concat(learned, ", ") .. "." end
     SetStatus(text, 0.25, 1, 0.25)
     Draw()
@@ -256,12 +421,20 @@ end
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
+-- How many matches it lists. Inside Conversations it stays put and hangs
+-- below the window while a list is open, so low on the screen it's fewer.
+local function MaxRows()
+    local top = host and f:GetTop()
+    if not top then return RESULT_ROWS end
+    return math.max(2, math.min(RESULT_ROWS, math.floor((top - 190 - math.ceil(#items / 2) * 20) / ROW_H)))
+end
+
 -- People for the "To:" list matching what's typed (any part of the name,
 -- any case), exact matches first; the last row is always the typed name
 -- as-is, for someone who isn't on your lists.
 local function People(typed)
     local list = ns.TradePeople and ns.TradePeople() or {}
-    local low = typed:lower()
+    local low, maxRows = typed:lower(), MaxRows()
     local exact, rest = {}, {}
     for _, p in ipairs(list) do
         local n = p.name:lower()
@@ -279,13 +452,13 @@ local function People(typed)
             table.insert(exact, 1, row)
             low = PARTY_T   -- no "as typed" row for it
         elseif low == "" then
-            table.insert(exact, math.min(#exact + 1, RESULT_ROWS), row)
+            table.insert(exact, math.min(#exact + 1, maxRows), row)
         end
     end
     local out = {}
-    for i = 1, math.min(#exact, RESULT_ROWS) do out[i] = exact[i] end
+    for i = 1, math.min(#exact, maxRows) do out[i] = exact[i] end
     if typed ~= "" and not (exact[1] and (exact[1].name:lower() == low or Short(exact[1].name):lower() == low)) then
-        out[math.min(#out + 1, RESULT_ROWS)] = { name = typed, typed = true }
+        out[math.min(#out + 1, maxRows)] = { name = typed, typed = true }
     end
     return out
 end
@@ -298,6 +471,7 @@ local function FillPeople()
     for i, b in ipairs(f.rows) do
         local p = list[i]
         b.recipe, b.person = nil, p
+        b.cost:SetText("")
         if p then
             local text
             if p.party then
@@ -328,6 +502,7 @@ local function FillResults()
     for i, b in ipairs(f.rows) do
         local r = names[i]
         b.recipe, b.person = r, nil
+        b.cost:SetText(r and CostText(CostOf({ r })) or "")
         if r then
             local mark = Has(r) and "  |cff40ff40(in basket)|r" or ""
             b.text:SetText((i == 1 and "|cffffd100" or "|cffffffff") .. Label(r) .. "|r  |cff999999"
@@ -355,7 +530,8 @@ function Draw()
             end
             c.text:SetText(Label(it.r))
             c.text:SetTextColor(r, g, b)
-            c.mark:SetText(it.sent and "|cff40ff40sent|r" or "|cffff5050x|r")
+            local cost = not it.sent and CostText(CostOf({ it.r }))
+            c.mark:SetText(it.sent and "|cff40ff40sent|r" or ((cost and (cost .. "  ") or "") .. "|cffff5050x|r"))
             c:Show()
         else
             c:Hide()
@@ -413,17 +589,27 @@ local function SetTarget(name)
     missingAsks = {}
     local function Slot(r) return (r:match("^Enchant (.-) %- ") or ""):lower() end
     for _, w in ipairs(words) do
-        local found, slots = ns.EnchantsIn and ns.EnchantsIn(w) or {}, {}
+        local found, slots, gone = {}, {}, {}
+        if ns.EnchantsIn then found, gone = ns.EnchantsIn(w) end
+        -- Not what you corrected for them (EnchantFix.lua).
+        local function Kept(list) return ns.TradeKeepAsked and ns.TradeKeepAsked(name, list, w) or list end
+        local function TakenOff(r)
+            for _, k in ipairs(Kept({ r })) do if k == r then return false end end
+            return true
+        end
+        found = Kept(found)
         for _, r in ipairs(found) do
             Guess(r)
-            slots[Slot(r)] = true
+            if not ns.EnchantKnown or ns.EnchantKnown(r) ~= false then slots[Slot(r)] = true end
         end
         -- A looser look over every recipe in the Book (typos, split words,
         -- recipes outside the popular list). One you have is only added when
         -- the tags above found nothing in that line; one you don't have is
-        -- noted, unless the tags already picked an enchant for that slot.
+        -- noted, unless the tags picked one you have for that slot.
         for _, a in ipairs(ns.RecipesAskedFor and ns.RecipesAskedFor(w) or {}) do
-            if a.have == true then
+            if gone[a.name] or TakenOff(a.name) then
+                a.have = nil   -- you said it isn't this one
+            elseif a.have == true then
                 if #found == 0 then Guess(a.name) end
             elseif a.have == false and not slots[a.slot] then
                 local seen = false
@@ -495,6 +681,14 @@ local function Tip(frame, text)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- The Ctrl-click line in a recipe's tooltip.
+local function OneTip()
+    if not target then return "Ctrl-click sends just this one right away: pick who gets it in To: first." end
+    return (target == PARTY_T and "Ctrl-click to say just this one in party chat (raid chat in a raid) right now."
+        or ("Ctrl-click to whisper just this one to " .. Short(target) .. " right now."))
+        .. " The search and basket stay as they are."
+end
+
 -- A one-line small font string; Layout places it.
 local function Small(text, grey)
     local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -555,6 +749,7 @@ local function Build()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) if not host then self:StartMoving() end end)
     f:SetScript("OnDragStop", ns.Safe(function(self)
+        if host then return end   -- in Conversations it never moved
         self:StopMovingOrSizing()
         if self.SetUserPlaced then self:SetUserPlaced(false) end
         local s, x, y = Settings(), self:GetLeft(), self:GetTop()
@@ -584,25 +779,20 @@ local function Build()
     -- Solid (not see-through), with a thin edge, so it reads cleanly on
     -- top of the Enchanting book or anything else you drag it over.
     local winBg = ns.Skin.DarkBg(f)
-    if winBg then winBg:SetVertexColor(0.05, 0.05, 0.07, 1) end
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
-            { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local t = f:CreateTexture(nil, "BORDER")
-        t:SetTexture("Interface\\Buttons\\WHITE8x8")
-        t:SetVertexColor(0.32, 0.32, 0.38, 1)
-        t:SetPoint(side[1])
-        t:SetPoint(side[2])
-        if side[1] == "TOPLEFT" and side[2] == "BOTTOMLEFT" or side[2] == "BOTTOMRIGHT" and side[1] == "TOPRIGHT" then
-            t:SetWidth(1)
-        else
-            t:SetHeight(1)
-        end
+    winBg:SetVertexColor(ns.Skin.Color("window"))
+    -- Docked in Conversations it blends into the tab panel (dark, its thin
+    -- line, no bottom line); on its own it stands out over other windows.
+    local edges = ns.Skin.Edge(f, "popEdge")
+    f.Docked = function(docked)
+        winBg:SetVertexColor(ns.Skin.Color(docked and "panel" or "window"))
+        for _, t in ipairs(edges) do t:SetVertexColor(ns.Skin.Color(docked and "edge" or "popEdge")) end
+        edges[2]:SetShown(not docked)
     end
     f:Hide()
     -- Not closed by Escape: it stays until you close it (X or Recipes).
     -- Escape in its boxes just lets go of the keyboard.
 
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.title:SetPoint("TOPLEFT", PAD, -8)
     f.title:SetPoint("TOPRIGHT", -26, -8)
     f.title:SetJustifyH("LEFT")
@@ -611,7 +801,7 @@ local function Build()
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", -3, -3)
     f.close = close
-    close:SetScript("OnClick", function() SetOpen(false); f:Hide() end)
+    close:SetScript("OnClick", function() f:Hide() end)
     Tip(close, "Close the Recipe sender (it stays closed until you press Recipes again). Nothing is sent; your stacked recipes are kept.")
     ns.Skin.Close(close)
 
@@ -670,18 +860,41 @@ local function Build()
     end)
     saidHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- The basket: a header like the Trade board's, with Clear on its right,
+    -- The basket: a header with Mats + tip and Clear on its right,
     -- then the recipes in two columns.
-    f.basketHead = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.basketHead = f:CreateFontString(nil, "OVERLAY", ns.Skin.HEAD)
     f.basketHead:SetJustifyH("LEFT")
+    if f.basketHead.SetWordWrap then f.basketHead:SetWordWrap(false) end
     ns.Skin.Font(f.basketHead)
-    local clear = Btn("Clear", 56, function()
+    local clear = Btn("Clear", CLEAR_W, function()
         items, armed = {}, false
         SetStatus("Basket emptied.", 0.8, 0.8, 0.8)
         Draw()
     end)
     f.clear = clear
     Tip(clear, "Take every recipe out of the basket (sends nothing). Otherwise the recipes you added are kept until they're all sent, even after /reload.")
+    -- Stays clickable with nobody picked: the click says what's missing.
+    f.price = Btn("Mats + tip", PRICE_W, function() SendPrice() end)
+    f.price:SetPoint("RIGHT", clear, "LEFT", -4, 0)
+    Tip(f.price, function()
+        local msg = ns.TradePriceText and ns.TradePriceText() or ""
+        if msg == "" then return "Your Mats + tip line is empty: write one in Settings > Your messages." end
+        if not target then return "Sends your Mats + tip line. Pick who gets it in To: first." end
+        return (target == PARTY_T and "Say your price line in party chat (raid chat in a raid) right now:"
+            or ("Whisper " .. target .. " your price line right now:"))
+            .. "\n\"" .. msg .. "\"\nThe basket stays as it is. (Change the line in Settings.)"
+    end)
+    -- The header shows the whole basket's mats cost; hover it for the list.
+    local headHit = CreateFrame("Frame", nil, f)
+    f.headHit = headHit
+    headHit:SetPoint("TOPLEFT", f.basketHead, "TOPLEFT")
+    headHit:SetPoint("BOTTOMLEFT", f.basketHead, "BOTTOMLEFT")
+    headHit:EnableMouse(true)
+    Tip(headHit, function()
+        if #items == 0 then return nil end
+        return "What the mats for the whole basket cost, with your price for the ones that bind to you. Only you see this. Bought together, the cheapest ones "
+            .. "run out sooner, so it can be more than the recipes added up." .. CostLines(CostOf(AllRecipes()))
+    end)
     f.empty = Small("Empty: search below, or Shift-click a recipe.", true)
     f.chips = {}
     for i = 1, MAX_ITEMS do
@@ -701,7 +914,15 @@ local function Build()
         if c.text.SetWordWrap then c.text:SetWordWrap(false) end
         ns.Skin.Font(c.text)
         ns.Skin.Font(c.mark)
-        c:SetScript("OnClick", ns.Safe(function(self) Remove(self.index) end))
+        c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        c:SetScript("OnClick", ns.Safe(function(self, button)
+            if BopClick(button, items[self.index] and items[self.index].r, self) then return end
+            if IsControlKeyDown() then
+                if items[self.index] then SendOne(items[self.index].r) end
+                return
+            end
+            Remove(self.index)
+        end))
         Tip(c, function(self)
             local it = items[self.index]
             if not it then return nil end
@@ -711,7 +932,7 @@ local function Build()
                 t = t .. "\n|cffff9933No link saved: goes as its mats in plain text.|r"
             end
             if it.guess then t = t .. "\n|cff999999Spotted in what they wrote.|r" end
-            return t .. "\nClick to take it out of the basket (sends nothing)."
+            return t .. "\nClick to take it out of the basket (sends nothing).\n" .. OneTip() .. BopTip(it.r) .. CostLines(CostOf({ it.r }))
         end)
         c:Hide()
         f.chips[i] = c
@@ -748,7 +969,7 @@ local function Build()
         end
     end))
     Tip(e,"Search your saved recipes by name or number (\"crus\", \"boots agi\", \"+9 bracer\"). "
-        .. "Click a match, or Enter adds the top one; Enter again on an empty box sends. "
+        .. "Click a match, or Enter adds the top one; Ctrl-click a match sends just that one right away. Enter again on an empty box sends. "
         .. "While this box has the cursor, Shift-clicking a recipe in your Enchanting book adds it too.")
     ns.Skin.Edit(e)
     Placeholder(e, "Add a recipe: crus, boots agi, +9 bracer")
@@ -763,14 +984,22 @@ local function Build()
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", 6, 0)
-        b.text:SetPoint("RIGHT", -6, 0)
+        b.cost = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.cost:SetPoint("RIGHT", -6, 0)
+        ns.Skin.Font(b.cost)
+        b.text:SetPoint("RIGHT", b.cost, "LEFT", -4, 0)
         b.text:SetJustifyH("LEFT")
         if b.text.SetWordWrap then b.text:SetWordWrap(false) end
         ns.Skin.Font(b.text)
         -- A row is a person or a recipe, as it was drawn.
-        b:SetScript("OnClick", ns.Safe(function(self)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", ns.Safe(function(self, button)
+            if BopClick(button, self.recipe, self) then return end
             if self.person then
                 PickPerson(self.person)
+            elseif self.recipe and IsControlKeyDown() then
+                -- Its name is only learned when the search meant this one alone.
+                SendOne(self.recipe, #f.results == 1 and strtrim(e:GetText() or "") or nil)
             elseif self.recipe then
                 Add(self.recipe, strtrim(e:GetText() or ""))
                 e:SetText("")
@@ -783,7 +1012,7 @@ local function Build()
                     .. ". Picks them; nothing is sent until you press Send."
             end
             if not self.recipe then return nil end
-            return self.recipe .. "\nClick to add it to the basket (sends nothing yet)."
+            return self.recipe .. "\nClick to add it to the basket (sends nothing yet).\n" .. OneTip() .. BopTip(self.recipe) .. CostLines(CostOf({ self.recipe }))
         end)
         b:Hide()
         f.rows[i] = b
@@ -795,8 +1024,12 @@ local function Build()
         if not target then return "Pick who gets them first (To:), then this whispers them the recipes in the basket." end
         local how = target == PARTY_T and "Say the recipes in the basket in party chat (raid chat in a raid) right now: one line per click, "
             or ("Whisper " .. target .. " the recipes in the basket right now: one whisper per click, ")
-        return how
+        local t = how
             .. "with as many links as fit (clicking a link shows its mats). Grey ones are already sent."
+        local msg, _, _, noPrice = ns.EnchantRecipeMessage(Unsent())
+        if msg then t = t .. "\n\n|cffffd100They'll read:|r " .. Visible(msg) end
+        if msg and noPrice then t = t .. "\n|cffff9933Not every price goes along: " .. noPrice .. ".|r" end
+        return t
     end)
     f.send = send
 
@@ -809,7 +1042,10 @@ local function Build()
     -- Stacks what's in use from the top, with no gaps for what isn't, and
     -- makes the window just tall enough.
     Layout = function()
-        local y = -30
+        -- Inside Conversations the Recipes tab already names it.
+        local y = host and -8 or -30
+        f.title:SetShown(not host)
+        local maxRows = MaxRows()
         local function At(obj, x, h, right)
             obj:ClearAllPoints()
             obj:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
@@ -819,7 +1055,8 @@ local function Build()
         end
         local function List()
             local shown = 0
-            for _, b in ipairs(f.rows) do
+            for i, b in ipairs(f.rows) do
+                if i > maxRows then b:Hide() end
                 if b:IsShown() then
                     At(b, 4, ROW_H, -4)
                     shown = shown + 1
@@ -833,7 +1070,7 @@ local function Build()
             if shown > 0 then y = y - 2 end
             -- People: always room for a full list, so the window doesn't
             -- jump on every key you type in To:.
-            if picking then y = y - (RESULT_ROWS - shown) * ROW_H end
+            if picking then y = y - (maxRows - shown) * ROW_H end
         end
 
         -- To:
@@ -850,12 +1087,18 @@ local function Build()
 
         -- Basket
         y = y - 4
-        f.basketHead:SetText(#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
+        local cost = CostText(CostOf(AllRecipes()))
+        f.basketHead:SetText((#items > 0 and ("Basket (" .. #items .. ")") or "Basket")
+            .. (cost and ("   |cffffffff" .. cost .. "|r") or ""))
+        -- Only as wide as its text: the rest stays background you can drag.
+        -- Never over the buttons.
+        f.headHit:SetWidth(math.min(math.max(f.basketHead:GetStringWidth() or 0, 1), W - 2 * PAD - CLEAR_W - PRICE_W - 12))
+        f.headHit:SetShown(#items > 0)
         f.clear:ClearAllPoints()
         f.clear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y + 1)
         if #items > 0 then f.clear:Enable() else f.clear:Disable() end
         At(f.basketHead, PAD, 24)
-        f.basketHead:SetPoint("BOTTOMRIGHT", f.clear, "BOTTOMLEFT", -8, 0)
+        f.basketHead:SetPoint("BOTTOMRIGHT", f.price, "BOTTOMLEFT", -8, 0)
         if #items == 0 then
             At(f.empty, PAD + 2, 18, -PAD)
         else
@@ -894,13 +1137,39 @@ local function Build()
         e:ClearFocus()
         to:ClearFocus()
         picking = false
-        if ns.TradeRecipesButton then ns.TradeRecipesButton:UnlockHighlight() end
-    end)
-    f:SetScript("OnShow", function()
-        if ns.TradeRecipesButton and not host then ns.TradeRecipesButton:LockHighlight() end
     end)
     f:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then e:SetFocus() end end)
 end
+
+-- You corrected what someone asked for: `wrong` goes, `right` comes (either
+-- can be nil). What you sent, took out or added yourself stays as it is.
+function ns.RecipeSenderReread(name, wrong, right)
+    if not f or not target or target == PARTY_T or not ns.SamePerson(target, name) then return end
+    local was, sent, guardAt = {}, {}, lastSend
+    for _, it in ipairs(items) do
+        if it.r ~= wrong or not it.guess then was[#was + 1] = it; sent[it] = it.sent end
+    end
+    SetTarget(target)
+    lastSend = guardAt
+    local new
+    for _, it in ipairs(items) do if it.r == right then new = it end end
+    for _, it in ipairs(was) do
+        it.sent = sent[it]
+        if it.r == right then new = nil end
+    end
+    if new and #was < MAX_ITEMS then was[#was + 1] = new end
+    items = was
+    Draw()
+end
+
+-- New mats or prices: redraws it if it's on screen (not while you're
+-- picking a person, so the list can't change under a click).
+function ns.RecipeSenderRefresh()
+    if f and f:IsShown() and not picking then Draw() end
+end
+-- After a scan: Auctionator says so, or else once you leave the auction house.
+ns.On("PLAYER_LOGIN", function() if ns.OnAHPrices then ns.OnAHPrices(ns.Safe(ns.RecipeSenderRefresh)) end end)
+ns.On("AUCTION_HOUSE_CLOSED", ns.RecipeSenderRefresh)
 
 -- Shift-clicking a recipe in your Enchanting book while the search box has
 -- the cursor adds it (QuickChat.lua tells us about the click).
@@ -1063,8 +1332,7 @@ end
 
 -- Opens it for `name` (nil: the Recipe sender as you left it) under the
 -- window `from` belongs to. `name` becomes the recipient, keeping the
--- recipes you added yourself. It then stays open, also after /reload,
--- until you close it. `quiet` (coming back with the Trade board): no
+-- recipes you added yourself. `quiet`: no
 -- keyboard grab, no status change.
 function ns.OpenRecipeBasket(name, from, quiet)
     if name ~= nil and (type(name) ~= "string" or name == "" or ns.API.IsSecret(name)) then return end
@@ -1086,7 +1354,6 @@ function ns.OpenRecipeBasket(name, from, quiet)
     elseif not f:IsShown() and not quiet then
         SetStatus(target and "" or "Search and stack recipes, then pick who gets them in To:.", 0.8, 0.8, 0.8)
     end
-    if not quiet and not host then SetOpen(true) end
     f.title:SetText("Recipe sender")
     if not quiet then f.edit:SetText("") end
     Draw()
@@ -1096,35 +1363,10 @@ function ns.OpenRecipeBasket(name, from, quiet)
     if target then f.edit:SetFocus() else f.to:SetFocus() end
 end
 
--- The Recipes button on the Trade toolbar: opens it (and keeps it open),
--- or closes it for good.
-function ns.ToggleRecipeSender(from)
-    if host then
-        ns.Print("the Recipe sender is inside your Conversations window right now.")
-        return
-    end
-    if f and f:IsShown() then
-        SetOpen(false)
-        f:Hide()
-    else
-        ns.OpenRecipeBasket(nil, from)
-    end
-end
-
--- Trade.lua, whenever the Board view is on screen: brings the Recipe
--- sender back if you left it open (it hides with the Trade window).
--- Not while it sits inside Conversations.
-function ns.RecipeSenderSync(from)
-    local s = Settings()
-    if host or not (s and s.senderOpen) or (f and f:IsShown()) then return end
-    ns.OpenRecipeBasket(nil, from, true)
-end
-
 -- Chats.lua: the Recipe sender lives inside the Conversations window while
--- that's open, in the frame `area` (top-right corner), for whoever is
+-- that's open, in the frame `area` (its Recipes tab), for whoever is
 -- picked there. It can't be dragged or closed there; Release puts it back
--- to normal when Conversations closes (and the Trade board brings it back
--- if you had it open). `name` (optional) becomes who it's for.
+-- to normal when Conversations closes. `name` (optional) becomes who it's for.
 function ns.RecipeSenderEmbed(area, name)
     if type(area) ~= "table" or not area.GetFrameLevel then return end
     if not f then Build() end
@@ -1134,7 +1376,9 @@ function ns.RecipeSenderEmbed(area, name)
     f:SetParent(area)
     f:SetFrameStrata(area:GetFrameStrata())
     f:SetFrameLevel(area:GetFrameLevel() + 5)
+    f:SetClampedToScreen(false)   -- or it would slide up over the tabs while a list is open
     if f.close then f.close:Hide() end
+    f.Docked(true)
     ns.OpenRecipeBasket(name, area, true)
 end
 
@@ -1145,7 +1389,9 @@ function ns.RecipeSenderRelease()
     f:Hide()
     f:SetParent(UIParent)
     f:SetFrameStrata("FULLSCREEN")
+    f:SetClampedToScreen(true)
     if f.close then f.close:Show() end
+    f.Docked(false)
     f.anchor, f.from = nil, nil
     if ns.RefreshTradePanel then ns.RefreshTradePanel() end   -- back on the Trade board, if you had it open
 end
@@ -1153,13 +1399,6 @@ end
 -- Chats.lua: is the sender sitting with window `top`?
 function ns.RecipeSenderWith(top)
     return f ~= nil and f:IsShown() and top ~= nil and (f.anchor == top or host == top)
-end
-
--- Trade.lua, on the Ad and Setup views: steps aside (stays "open", so it
--- comes back on the Board). Inside Conversations it stays put.
-function ns.RecipeSenderAway()
-    if host then return end
-    if f and f:IsShown() then f:Hide() end
 end
 
 ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forgets all, 'clear <name>' one", function(arg)
@@ -1185,9 +1424,3 @@ ns.AddCommand("aliases", "list the names the Recipe sender learned; 'clear' forg
     for _, a in ipairs(list) do ns.Print("  \"" .. a[1] .. "\" = " .. Label(a[2])) end
 end)
 
--- Chats.lua: the sender's bottom edge while it sits in `area` (so the
--- "Your group" box below it can stop short of it), else nil.
-function ns.RecipeSenderBottom(area)
-    if not f or host ~= area or not f:IsShown() then return nil end
-    return f:GetBottom()
-end

@@ -5,7 +5,8 @@
 # It only ever touches this addon folder, through git. It never reads or
 # writes WTF or SavedVariables, and it never forces anything: if the update
 # can't go through cleanly (files edited by hand, local commits, no internet)
-# it changes nothing and writes why in AutoUpdate.log.
+# it leaves the code alone and writes why in AutoUpdate.log. It also adds an
+# empty PCSyncData.lua and RaidLogData.lua when missing (Add-MissingDataFiles).
 #
 # While WoW is running it still updates the addon's code (a /reload picks it
 # up), but it waits with an update that adds or removes files, because the
@@ -114,8 +115,46 @@ function Test-GameRunning {
     return $false
 }
 
+# The .toc lists files that are made on each PC and never come from git:
+# PC sync writes one, Get-Raid-Logs.bat the other. Without them the game
+# reports an "Error loading" at every login, so a PC that doesn't use them
+# gets empty ones (the release zip ships empty ones too). CreateNew never
+# replaces a file that is there.
+function Add-MissingDataFiles {
+    $stubs = @{
+        'PCSyncData.lua' = "local _, ns = ...`nns.pcSyncInbox = {}`n"
+        'RaidLogData.lua' = "local _, ns = ...`nns.raidLogs = {}`n"
+    }
+    foreach ($name in $stubs.Keys) {
+        $path = Join-Path $addon $name
+        if (Test-Path -LiteralPath $path) { continue }
+        try {
+            $bytes = [Text.Encoding]::ASCII.GetBytes($stubs[$name])
+            $fs = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
+            try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
+            Write-Log "Added an empty $name (quit and restart WoW once if it is open: the game only looks for new files at start-up)."
+        } catch { Write-LogOnce ("Could not add an empty ${name}: " + $_.Exception.Message) }
+    }
+}
+
+# Raid Sync (the raid website link) was removed in Dec 2026. A PC that had
+# it set up still has its hidden task, whose script is gone: take it away.
+function Remove-OldRaidSync {
+    try {
+        $t = Get-ScheduledTask -TaskName 'Poogey Raid Sync' -ErrorAction SilentlyContinue
+        if (-not $t) { return }
+        # Poogey Raid had the same task: leave one whose script is still there.
+        if ("$(@($t.Actions)[0].Arguments)" -notmatch '([A-Za-z]:\\.*RaidSync\.vbs)') { return }
+        if (Test-Path -LiteralPath $Matches[1]) { return }
+        Unregister-ScheduledTask -TaskName 'Poogey Raid Sync' -Confirm:$false
+        Write-Log 'Removed the old Raid Sync task: the raid website link is no longer part of Poogey Tools.'
+    } catch { Write-LogOnce ('Could not remove the old Raid Sync task: ' + $_.Exception.Message) }
+}
+
 # One update. Everything it does goes to the log.
 function Invoke-Update([int]$fetchSeconds) {
+    Add-MissingDataFiles
+    Remove-OldRaidSync
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         Write-LogOnce 'Not updating: Git for Windows is not installed (winget install --id Git.Git -e).'
         return
@@ -278,6 +317,16 @@ try {
     if ($Play) {
         # Keep the wait short: playing matters more than updating.
         try { Invoke-Update 15 } catch { Write-Log ('Update before playing failed: ' + $_.Exception.Message) }
+        # PC sync set up here? Take the newest saved data before WoW starts.
+        $pcSync = Join-Path $addon 'PCSync.ps1'
+        if ((Test-Path -LiteralPath $pcSync) -and
+            (Get-ScheduledTask -TaskName 'PoogeyTools PC Sync' -ErrorAction SilentlyContinue)) {
+            try {
+                $p = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $pcSync + '"'), '-Quiet')
+                if (-not $p.WaitForExit(60000)) { Write-Log 'PC sync before playing took too long; starting anyway.' }
+            } catch { Write-Log ('PC sync before playing failed: ' + $_.Exception.Message) }
+        }
         $target = Get-LaunchTarget
         if ($target) {
             # Its own folder, so Battle.net doesn't keep the addon folder in use.

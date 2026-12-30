@@ -104,6 +104,38 @@ function api.SpellName(spellID)
     if GetSpellInfo then return (GetSpellInfo(spellID)) end
 end
 
+-- The ability's icon, or nil.
+function api.SpellIcon(spellID)
+    if C_Spell and C_Spell.GetSpellTexture then return (C_Spell.GetSpellTexture(spellID)) end
+    local old = _G["GetSpellTexture"]
+    return old and (old(spellID)) or nil
+end
+
+-- Where you stand: yards north, yards west and the continent, or nil when the
+-- game won't say (in a dungeon, or a secret value).
+function api.PlayerSpot()
+    if type(UnitPosition) ~= "function" then return nil end
+    local ok, x, y, _, continent = pcall(UnitPosition, "player")
+    if not ok or api.IsSecret(x) or api.IsSecret(y) or api.IsSecret(continent) then return nil end
+    if type(x) ~= "number" or type(y) ~= "number" or type(continent) ~= "number" then return nil end
+    return x, y, continent
+end
+
+-- Which way you face: 0 is north, growing to the left. nil when unknown.
+function api.Facing()
+    if type(GetPlayerFacing) ~= "function" then return nil end
+    local ok, f = pcall(GetPlayerFacing)
+    if not ok or api.IsSecret(f) or type(f) ~= "number" then return nil end
+    return f
+end
+
+-- A map's name in the game's language, or nil.
+function api.MapName(id)
+    if not (C_Map and C_Map.GetMapInfo) then return nil end
+    local ok, info = pcall(C_Map.GetMapInfo, id)
+    return ok and type(info) == "table" and info.name or nil
+end
+
 -- Returns start, duration (GetTime() based), like the classic API.
 -- Returns nil when the game won't tell us right now (secret values).
 function api.SpellCooldown(spellID)
@@ -231,6 +263,50 @@ function api.ProfessionRank(name)
     return nil
 end
 
+-- True while your own Enchanting window is open and showing its recipes (not
+-- another profession, someone's linked one, or the overview page).
+local ENCHANTING_LINE, ENCHANTING_SPELL = 333, 7411
+function api.EnchantingOpen()
+    local shown
+    for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
+        local fr = _G[name]
+        if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+            local book = fr.BookPage   -- this client's overview of all professions
+            if not (type(book) == "table" and book.IsVisible and book:IsVisible()) then shown = fr end
+        end
+    end
+    if not shown then return false end
+    local function Yes(fn)
+        if not fn then return false end
+        local ok, v = pcall(fn)
+        return ok and not api.IsSecret(v) and v and true or false
+    end
+    if Yes((T and T.IsTradeSkillLinked) or IsTradeSkillLinked) or Yes(T and T.IsTradeSkillGuild)
+        or Yes(T and T.IsNPCCrafting) then return false end
+    if T and T.GetBaseProfessionInfo then
+        local ok, info = pcall(T.GetBaseProfessionInfo)
+        local id = ok and type(info) == "table" and info.professionID
+        if not api.IsSecret(id) and type(id) == "number" and id ~= 0 then return id == ENCHANTING_LINE, shown end
+    end
+    local want = api.SpellName(ENCHANTING_SPELL)
+    for _, fn in ipairs({ GetCraftDisplaySkillLine or false, GetTradeSkillLine or false }) do
+        if fn and want then
+            local ok, name = pcall(fn)
+            if ok and not api.IsSecret(name) and name == want then return true, shown end
+        end
+    end
+    return false
+end
+
+-- Opens your Enchanting window. Call ONLY from a click, out of combat.
+-- Returns false when the game has no way to, or said no.
+function api.OpenEnchanting()
+    if api.InCombat() or not (T and T.OpenTradeSkill) then return false end
+    local ok, opened = pcall(T.OpenTradeSkill, ENCHANTING_LINE)
+    if not ok then return false end
+    return api.IsSecret(opened) or opened ~= false
+end
+
 -- Item id from an item link, or nil.
 local function LinkID(link)
     if type(link) ~= "string" or api.IsSecret(link) then return nil end
@@ -306,6 +382,25 @@ local function RecipeReagents(recipeID)
         end
     end
     return #list > 0 and list or nil
+end
+
+-- One recipe's mats by its id, { {id, name, count}, ... }, also while the
+-- profession window is closed. nil when the game hasn't loaded them (asking
+-- loads them for next time).
+function api.RecipeMats(recipeID)
+    if not T then return nil end
+    local ok, list = pcall(RecipeReagents, recipeID)
+    return ok and list or nil
+end
+
+-- Opens the profession on this recipe and makes one of it. Call ONLY from a
+-- click: this client refuses crafting from a timer. With the window closed
+-- the same click still makes one (never more, so only ever ask for one).
+-- False when this client can't; true only means the game was asked.
+function api.CraftOne(recipeID)
+    if api.InCombat() or not (T and T.CraftRecipe) then return false end
+    if T.OpenRecipe then pcall(T.OpenRecipe, recipeID) end
+    return (pcall(T.CraftRecipe, recipeID, 1))
 end
 
 local function NewTradeSkillReagents()
@@ -780,9 +875,87 @@ end
 ---------------------------------------------------------------------------
 -- Newer engines move SendChatMessage into C_ChatInfo. Public channels only
 -- accept it during a click or key press, so call this straight from one.
+-- WoW Forever characters have a first and a last name, and the server only
+-- finds a player by both: a whisper or invite to "Zimm" alone answers "No
+-- player named 'Zimm'", and a space cuts the name short the same way. The
+-- form that works is the one chat hands out, "First-Last". The addon keys
+-- players by first name, so every full name it sees is remembered here
+-- (this session) and put back when it whispers or invites.
+local fullNames = {}
+local function DashName(name)
+    return (strtrim(name):gsub("%s+", "-", 1))
+end
+function api.NoteName(name)
+    if type(name) ~= "string" or api.IsSecret(name) or #name > 60 then return end
+    local full = DashName(name)
+    local first = full:match("^([^%-]+)%-.")
+    if first then fullNames[first:lower()] = full end
+end
+-- The name to whisper or invite: "First-Last" when the last name is known.
+function api.WhisperName(name)
+    if type(name) ~= "string" or api.IsSecret(name) then return name end
+    local full = DashName(name)
+    if full:find("-", 1, true) then return full end
+    local known = fullNames[full:lower()]
+    if not known and ns.RaidInboxFull then
+        local ok, f = pcall(ns.RaidInboxFull, full)
+        if ok and type(f) == "string" and f:find("[%-%s]") then known = DashName(f) end
+    end
+    return known or full
+end
+
 function api.SendChat(msg, chatType, language, target)
+    if chatType == "WHISPER" then target = api.WhisperName(target) end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     return send(msg, chatType, language, target)
+end
+
+---------------------------------------------------------------------------
+-- Where this character plays, for links to websites. WoW Forever has no
+-- realms, only a region and a ruleset.
+-- "us", "eu", "kr" or "tw"; nil when the client doesn't say.
+function api.Region()
+    local ok, id = pcall(function() return GetCurrentRegion and GetCurrentRegion() end)
+    local region = ok and not api.IsSecret(id) and ({ "us", "kr", "eu", "tw" })[id or 0] or nil
+    if region then return region end
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local okP, portal = pcall(function() return get and get("portal") end)
+    portal = okP and type(portal) == "string" and portal:lower() or ""
+    return ({ us = "us", eu = "eu", kr = "kr", tw = "tw" })[portal]
+end
+
+-- A game setting (console variable) as text; nil when it can't be read.
+function api.GetCVar(name)
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    if not get then return nil end
+    local ok, v = pcall(get, name)
+    if not ok or api.IsSecret(v) or type(v) ~= "string" then return nil end
+    return v
+end
+
+-- Sets one. True if the call went through.
+function api.SetCVar(name, value)
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if not set then return false end
+    return (pcall(set, name, value))
+end
+
+-- "normal", "pvp", "roleplay" or "roleplay-pvp" (Warcraft Logs' names for
+-- them); nil when the game rules can't be read, or on any other ruleset.
+function api.Ruleset()
+    local rules = Enum and Enum.GameRule
+    local active = C_GameRules and C_GameRules.IsGameRuleActive
+    if type(rules) ~= "table" or type(active) ~= "function" then return nil end
+    local function On(name)
+        if rules[name] == nil then return nil end
+        local ok, on = pcall(active, rules[name])
+        if not ok or type(on) ~= "boolean" or api.IsSecret(on) then return nil end
+        return on
+    end
+    local pvp, rp = On("PvPRuleset"), On("RPRuleset")
+    if pvp == nil or rp == nil or On("HardcoreRuleset") then return nil end
+    if rp then return pvp and "roleplay-pvp" or "roleplay" end
+    return pvp and "pvp" or "normal"
 end
 
 ---------------------------------------------------------------------------
@@ -834,7 +1007,44 @@ function api.CanInvite()
     return not (UnitIsGroupLeader or IsPartyLeader or IsRaidLeader)
 end
 
--- True if this player (name, or Name-Realm) is in your party or raid.
+-- True inside a dungeon, raid or battleground.
+function api.InInstance()
+    if not IsInInstance then return false end
+    local ok, v = pcall(IsInInstance)
+    return ok and not api.IsSecret(v) and v and true or false
+end
+
+-- True if this player is in your party or raid. On WoW Forever a full name
+-- comes as "First-Last" (trades) or "First Last" (chat), and UnitInParty
+-- takes the part after "-" for a realm, so it can say no to someone standing
+-- in your party. A full name it doesn't know is looked up among the group's
+-- own members, listed at most once per frame.
+local groupNames, groupNamesAt = {}, nil
+local function InRoster(name)
+    if type(name) ~= "string" or api.IsSecret(name) or not UnitName then return false end
+    name = strtrim(name)
+    if not name:find("[%s%-]") or not api.InGroup() then return false end
+    local function Norm(s) return (s:lower():gsub("[%s%-]", "")) end
+    local now = GetTime()
+    if groupNamesAt ~= now then
+        groupNames, groupNamesAt = {}, now
+        local kind = api.InRaid() and "raid" or "party"
+        for i = 1, kind == "raid" and 40 or 4 do
+            local ok, first, last = pcall(UnitName, kind .. i)
+            if ok and not api.IsSecret(first) and not api.IsSecret(last) and type(first) == "string" then
+                if type(last) == "string" and last ~= "" then first = first .. " " .. last end
+                groupNames[Norm(first)] = true
+                if not first:find("[%s%-]") then   -- shown without a last name
+                    local k = "first:" .. first:lower()
+                    groupNames[k] = (groupNames[k] or 0) + 1
+                end
+            end
+        end
+    end
+    if groupNames[Norm(name)] then return true end
+    -- A member the game shows by first name only: a match when it's the only one.
+    return groupNames["first:" .. (name:lower():match("^[^%s%-]+") or "")] == 1
+end
 function api.InGroupWith(name)
     for _, fn in ipairs({ UnitInParty or false, UnitInRaid or false }) do
         if fn then
@@ -842,7 +1052,7 @@ function api.InGroupWith(name)
             if ok and v and not api.IsSecret(v) then return true end
         end
     end
-    return false
+    return InRoster(name)
 end
 
 -- Safe single-value call: nil if the function is missing, errors, or
@@ -857,6 +1067,101 @@ end
 -- True if you're in a guild (unknown counts as no).
 function api.InGuild()
     return GroupCall(IsInGuild) and true or false
+end
+
+-- Guild members online now: { [lowercased first name] = name to whisper },
+-- or nil when this client can't tell (no guild, or no roster API). Asks
+-- the server for a fresh roster at most once a minute; the answer shows up
+-- on a later call. (Copied word for word in PoogeyRaid/RaidCore.lua: keep
+-- the two the same.)
+local guildAsked, guildCache, guildCacheAt = 0, nil, 0
+function api.GuildOnlineNames()
+    if not api.InGuild() then return nil end
+    local now = time()
+    if now - guildAsked >= 60 then
+        guildAsked = now
+        local ask = (C_GuildInfo and C_GuildInfo.GuildRoster) or _G.GuildRoster
+        if ask then pcall(ask) end
+    end
+    if guildCache and now - guildCacheAt < 5 then return guildCache end
+    if not GetNumGuildMembers or not GetGuildRosterInfo then return nil end
+    local ok, n = pcall(GetNumGuildMembers)
+    if not ok or api.IsSecret(n) or type(n) ~= "number" or n < 1 then return nil end
+    local out = {}
+    for i = 1, math.min(n, 1000) do
+        local ok2, name, _, _, _, _, _, _, _, online = pcall(GetGuildRosterInfo, i)
+        if ok2 and type(name) == "string" and not api.IsSecret(name) and not api.IsSecret(online) and online then
+            local short = name:match("^[^%-]+") or name
+            out[short:lower()] = short
+            api.NoteName(name)   -- "First-Last": whispers need it
+        end
+    end
+    guildCache, guildCacheAt = out, now
+    return out
+end
+
+-- /who for one player by name (RaidInbox.lua's class lookup). The game
+-- only takes a who search from a click or a typed command, and at most
+-- one every few seconds. The results go to WHO_LIST_UPDATE; the game's own
+-- Who window is kept from opening for this one search. Returns true when
+-- the search went out, or false and why.
+local whoAt, whoMuted, whoUi = 0, nil, false
+function api.WhoAsk(name)
+    local f = C_FriendList
+    local send = (type(f) == "table" and f.SendWho) or _G.SendWho
+    if type(send) ~= "function" or type(name) ~= "string" or name == "" or name:find("[%s\"|]") then
+        return false, "this client has no /who for addons."
+    end
+    if GetTime() - whoAt < 5 then return false, "the game allows one /who every few seconds. Try again in a moment." end
+    whoAt = GetTime()
+    local frame = _G.FriendsFrame
+    if not whoMuted and type(frame) == "table" and frame.IsEventRegistered and frame.UnregisterEvent then
+        local okR, reg = pcall(frame.IsEventRegistered, frame, "WHO_LIST_UPDATE")
+        if okR and reg == true and pcall(frame.UnregisterEvent, frame, "WHO_LIST_UPDATE") then whoMuted = frame end
+    end
+    local toUi = (type(f) == "table" and f.SetWhoToUi) or _G.SetWhoToUI
+    if type(toUi) == "function" then whoUi = pcall(toUi, true) end
+    local ok = pcall(send, "n-\"" .. name .. "\"")
+    if not ok then
+        api.WhoEnd()
+        return false, "the game refused the /who search."
+    end
+    return true
+end
+
+-- Put the game's Who window back the way it was (after the answer, or a timeout).
+function api.WhoEnd()
+    if whoMuted then
+        pcall(whoMuted.RegisterEvent, whoMuted, "WHO_LIST_UPDATE")
+        whoMuted = nil
+    end
+    if whoUi then
+        local f = C_FriendList
+        local toUi = (type(f) == "table" and f.SetWhoToUi) or _G.SetWhoToUI
+        if type(toUi) == "function" then pcall(toUi, false) end
+        whoUi = false
+    end
+end
+
+-- The last who search's results: { { name =, class = "MAGE", className = "Mage" }, ... }.
+function api.WhoResults()
+    local out = {}
+    local f = C_FriendList
+    local count = (type(f) == "table" and f.GetNumWhoResults) or _G.GetNumWhoResults
+    local info = (type(f) == "table" and f.GetWhoInfo) or _G.GetWhoInfo
+    if type(count) ~= "function" or type(info) ~= "function" then return out end
+    local ok, n = pcall(count)
+    if not ok or api.IsSecret(n) or type(n) ~= "number" then return out end
+    for i = 1, math.min(n, 50) do
+        local ok2, a, _, _, _, className, _, classFile = pcall(info, i)
+        if ok2 and type(a) == "table" then
+            a, className, classFile = a.fullName, a.classStr, a.filename
+        end
+        if ok2 and type(a) == "string" and not api.IsSecret(a) and type(classFile) == "string" and not api.IsSecret(classFile) then
+            out[#out + 1] = { name = a, class = classFile, className = type(className) == "string" and className or nil }
+        end
+    end
+    return out
 end
 
 -- True if your group is a raid (unknown: guessed from the raid size).
@@ -936,6 +1241,51 @@ function api.GroupMembers()
     return list
 end
 
+-- Everyone in your raid, you included: a list of { index, name, sub, rank
+-- (2 leader, 1 assistant, 0), class, me }. index is the raid index the
+-- move calls below take. Empty outside a raid.
+function api.RaidUnits()
+    local list = {}
+    if not GetRaidRosterInfo or not api.InRaid() then return list end
+    local mine = GroupCall(UnitName, "player")
+    if type(mine) ~= "string" then mine = nil end
+    for i = 1, 40 do
+        local ok, name, rank, sub, _, _, class = pcall(GetRaidRosterInfo, i)
+        if ok and type(name) == "string" and not api.IsSecret(name) and name ~= "" and not api.IsSecret(sub)
+            and tonumber(sub) then
+            list[#list + 1] = {
+                index = i, name = name, sub = tonumber(sub),
+                rank = (not api.IsSecret(rank) and tonumber(rank)) or 0,
+                class = (type(class) == "string" and not api.IsSecret(class)) and class or nil,
+                me = mine ~= nil and (name:match("^[^%-]+") or name) == mine,
+            }
+        end
+    end
+    return list
+end
+
+-- True if you may move people between raid groups: in a raid, and its
+-- leader or an assistant.
+function api.CanArrangeRaid()
+    if not api.InRaid() then return false end
+    return (GroupCall(UnitIsGroupLeader, "player") or GroupCall(IsRaidLeader)
+        or GroupCall(UnitIsGroupAssistant, "player") or GroupCall(IsRaidOfficer)) and true or false
+end
+
+-- Moves a raid member (by raid index) into a raid group with room, or
+-- swaps two members' groups. Only ever called straight from a click.
+-- Return true if the call went through. If the game blocks it, pcall
+-- can't stop its "addon blocked" popup; RaidGroups.lua watches
+-- ADDON_ACTION_FORBIDDEN and stops trying after the first one.
+function api.MoveRaidMember(index, sub)
+    if not SetRaidSubgroup then return false end
+    return (pcall(SetRaidSubgroup, index, sub))
+end
+function api.SwapRaidMembers(index1, index2)
+    if not SwapRaidSubgroup then return false end
+    return (pcall(SwapRaidSubgroup, index1, index2))
+end
+
 -- Removes a player from your group (you must lead it). Only ever called
 -- straight from a click. Returns true if the call went through.
 function api.Uninvite(name)
@@ -957,7 +1307,7 @@ end
 function api.Invite(name)
     local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
     if not fn then return false end
-    return (pcall(fn, name))
+    return (pcall(fn, api.WhisperName(name)))
 end
 
 -- The next "X requests to join your group" (or a party member's
@@ -981,8 +1331,9 @@ end
 -- clients have it (C_LFGList); older ones don't, and then this returns an
 -- empty list. Only reads whatever the last search in the game's own
 -- window found: it never searches, signs up or touches that window.
--- Returns a list of { leader, numMembers, age, comment, activity,
--- members = { { role, class } } }. Every field is checked: names or
+-- Returns a list of { leader, numMembers, max, age, comment, activity,
+-- class (the leader's), wants = { tank = true, ... } (what a player listed
+-- alone picked), counts = { tank, heal, dps } (nil when unknown) }. Every field is checked: names or
 -- text the client hides from addons (secret values) are left out.
 local ROLE_FROM_LFG = { TANK = "tank", HEALER = "heal", DAMAGER = "dps" }
 function api.HasGroupFinder()
@@ -1019,28 +1370,75 @@ local function ReadListing(L, id)
     local leader = Str(info.leaderName)
     if not leader then return nil end
     local r = { leader = leader, numMembers = Num(info.numMembers) or 1,
-        age = Num(info.age) or 0, comment = Str(info.comment), members = {} }
-    -- Activity name: one activity (activityID) or several (activityIDs).
-    local act = Num(info.activityID)
-    local ids = Clean(info.activityIDs)
-    if not act and type(ids) == "table" then act = Num(ids[1]) end
-    if act and type(L.GetActivityInfoTable) == "function" then
-        local okA, ai = pcall(L.GetActivityInfoTable, act)
-        ai = okA and Clean(ai)
-        if type(ai) == "table" then r.activity = Str(ai.fullName) or Str(ai.shortName) end
-    end
-    if type(L.GetSearchResultMemberInfo) == "function" then
-        for i = 1, math.min(r.numMembers, 40) do
-            local okM, role, class = pcall(L.GetSearchResultMemberInfo, id, i)
-            if okM then
-                role, class = Clean(role), Clean(class)
-                if type(role) == "table" then   -- newer clients: one table
-                    role, class = role.assignedRole or role.role, role.classFilename or role.class
-                end
-                r.members[#r.members + 1] = { role = ROLE_FROM_LFG[Str(role) or ""], class = Str(class) }
+        age = Num(info.age) or 0, comment = Str(info.comment) }
+    -- Activity name and size: one activity (activityID) or several
+    -- (activityIDs: the first one's name, the biggest one's size).
+    local acts = Clean(info.activityIDs)
+    if type(acts) ~= "table" or #acts == 0 then acts = { info.activityID } end
+    if type(L.GetActivityInfoTable) == "function" then
+        for i = 1, math.min(#acts, 20) do
+            local act = Num(acts[i])
+            local okA, ai
+            if act then okA, ai = pcall(L.GetActivityInfoTable, act) end
+            ai = okA and Clean(ai)
+            if type(ai) == "table" then
+                r.activity = r.activity or Str(ai.fullName) or Str(ai.shortName)
+                local max = Num(ai.maxNumPlayers)
+                if max and max > (r.max or 0) then r.max = max end
             end
         end
     end
+    -- Each part on its own: one the client won't let us read leaves the
+    -- rest of the listing standing.
+    pcall(function()
+        -- How many of each role are in it. WoW Forever counts them for us.
+        if type(L.GetSearchResultMemberCounts) == "function" then
+            local okC, mc = pcall(L.GetSearchResultMemberCounts, id)
+            mc = okC and Clean(mc)
+            if type(mc) == "table" then
+                local t, h, d = Num(mc.TANK), Num(mc.HEALER), Num(mc.DAMAGER)
+                -- All zero for a real group: the roles aren't known.
+                if t and h and d and t + h + d > 0 then r.counts = { tank = t, heal = h, dps = d } end
+            end
+        end
+    end)
+    pcall(function()
+        -- The members one by one: for the leader's class, and to count roles
+        -- when the client doesn't. WoW Forever has GetSearchResultPlayerInfo;
+        -- older clients GetSearchResultMemberInfo.
+        local memberFn = L.GetSearchResultPlayerInfo or L.GetSearchResultMemberInfo
+        if type(memberFn) == "function" then
+            local tally, known = { tank = 0, heal = 0, dps = 0 }, false
+            for i = 1, math.min(r.numMembers, 40) do
+                local okM, role, class = pcall(memberFn, id, i)
+                role, class = okM and Clean(role) or nil, okM and Clean(class) or nil
+                local lead, lfg = i == 1, nil
+                if type(role) == "table" then   -- one table per member
+                    local m = role
+                    if Clean(m.isLeader) ~= nil then lead = Clean(m.isLeader) == true or r.numMembers == 1 end
+                    lfg = Clean(m.lfgRoles)
+                    role, class = Clean(m.assignedRole) or Clean(m.role), Clean(m.classFilename) or Clean(m.class)
+                end
+                role = ROLE_FROM_LFG[Str(role) or ""]
+                if role then tally[role], known = tally[role] + 1, true end
+                if lead then
+                    r.class = Str(class)
+                    if r.numMembers == 1 then
+                        local w = {}
+                        if type(lfg) == "table" then
+                            w.tank = Clean(lfg.tank) == true or nil
+                            w.heal = Clean(lfg.healer) == true or nil
+                            w.dps = Clean(lfg.dps) == true or nil
+                        end
+                        -- Not assignedRole: that may be a default nobody picked.
+                        r.wants = next(w) and w or nil
+                    end
+                    if r.counts then break end
+                end
+            end
+            if not r.counts and known then r.counts = tally end
+        end
+    end)
     return r
 end
 
@@ -1066,6 +1464,36 @@ function api.GroupFinderResults()
     end
     api.groupFinderHidden = hidden
     return out
+end
+
+-- Run the game's Group Finder search again, with whatever is picked in
+-- the game's own Group Finder window (category and activities). Only from
+-- a click, and at most once every 10 seconds: the game locks searching
+-- out when it's asked too often. The results arrive by the usual event.
+-- Returns true when the search went out, or false and why.
+local finderSearchAt = 0
+function api.GroupFinderSearch()
+    local L = _G.C_LFGList
+    if not api.HasGroupFinder() or type(L.Search) ~= "function" then
+        return false, "this client has no Group Finder search for addons."
+    end
+    local wait = 10 - (GetTime() - finderSearchAt)
+    if wait > 0 then return false, "the game allows a search every 10 seconds. Try again in " .. math.ceil(wait) .. "s." end
+    -- The game's own Search Again button knows what is picked in its window.
+    local open = "Open the game's Group Finder window once, then Refresh repeats its search."
+    local rb, doSearch = _G.LFGBrowseFrameRefreshButton, _G.LFGBrowse_DoSearch
+    local ok, err
+    if type(rb) == "table" and type(rb.Click) == "function" then
+        finderSearchAt = GetTime()
+        ok, err = pcall(rb.Click, rb)
+    elseif type(doSearch) == "function" then
+        finderSearchAt = GetTime()
+        ok, err = pcall(doSearch)
+    else
+        return false, open
+    end
+    if not ok then return false, "the game refused the search: " .. tostring(err) end
+    return true
 end
 
 -- Opening the chat box from addon code. On clients with secret values
@@ -1134,17 +1562,6 @@ function api.DeclineInvite()
 end
 
 
-
--- The Trade channel's number and name, and how it was found; nil if you
--- aren't in it (it only exists in cities). Prefers the game's own channel
--- type (Trade is zone channel 2 in every language) over the English name.
--- Clients differ in how they report channels, so three sources are tried:
---   1. the channel a Trade message last arrived on (CHAT_MSG_CHANNEL says
---      which channel number and type it came from)
---   2. GetChannelList()   3. GetChannelName(1..n)
-local learned          -- { number, name } from incoming Trade messages
-local TRADE_ZONE_CHANNEL = 2
-
 local function Plain(v) return type(v) == "string" and not api.IsSecret(v) and v ~= "" end
 
 -- Every joined, active channel: list of { number, name }.
@@ -1181,87 +1598,20 @@ function api.JoinedChannels()
     return list
 end
 
-local function IsTradeName(name)
-    local n = name:lower()
-    -- "Trade - City" / "Trade - Orgrimmar" / "Trade"; not "Trade (Services)".
-    return n:find("^trade%s*%-") or n == "trade" or n:find("^trade%s*%(global")
-end
-
-function api.TradeChannel()
-    local joined = api.JoinedChannels()
-    -- 1. Learned from chat, if that number is still the same channel.
-    if learned then
-        for _, ch in ipairs(joined) do
-            if ch[1] == learned[1] and (ch[2] == learned[2] or IsTradeName(ch[2])) then
-                return ch[1], ch[2], "seen in chat"
-            end
-        end
-    end
-    -- 2. The game's channel type, then the English name.
-    local info = C_ChatInfo and C_ChatInfo.GetChannelInfoFromIdentifier
-    if info then
-        for _, ch in ipairs(joined) do
-            local ok, data = pcall(info, ch[2])
-            if ok and type(data) == "table" and data.zoneChannelID == TRADE_ZONE_CHANNEL then
-                return ch[1], ch[2], "channel type"
-            end
-        end
-    end
-    for _, ch in ipairs(joined) do
-        if IsTradeName(ch[2]) then return ch[1], ch[2], "name" end
-    end
-    -- Channel list unreadable on this client: trust what chat told us
-    -- (cleared when you leave the channel or change zone).
-    if learned and #joined == 0 then return learned[1], learned[2], "seen in chat" end
-    return nil
-end
-
--- Both events carry (arg1, sender, lang, channelName, target, flags,
--- zoneChannelID, channelNumber, channelBaseName, ...). For the NOTICE event
--- arg1 is what happened: YOU_JOINED, YOU_CHANGED, YOU_LEFT, SUSPENDED...
-local function IsTradeEvent(channelName, zoneID, baseName)
-    return zoneID == TRADE_ZONE_CHANNEL
-        or (Plain(baseName) and IsTradeName(baseName))
-        or (Plain(channelName) and IsTradeName((channelName:gsub("^%d+%.%s*", ""))))
-end
-
-local function Learn(channelName, number)
-    learned = { number, Plain(channelName) and (channelName:gsub("^%d+%.%s*", "")) or "Trade" }
-end
-
-local function ChannelArgs(zoneID, number)
-    if api.IsSecret(zoneID) or api.IsSecret(number) then return nil end
-    number = tonumber(number)
-    if not number or number <= 0 then return nil end
-    return number
-end
-
-ns.On("CHAT_MSG_CHANNEL", function(_, _, _, _, channelName, _, _, zoneID, number, baseName)
-    number = ChannelArgs(zoneID, number)
-    if number and IsTradeEvent(channelName, zoneID, baseName) then Learn(channelName, number) end
-end)
-
-ns.On("CHAT_MSG_CHANNEL_NOTICE", function(_, what, _, _, channelName, _, _, zoneID, number, baseName)
-    number = ChannelArgs(zoneID, number)
-    if not number or api.IsSecret(what) then return end
-    if what == "YOU_JOINED" or what == "YOU_CHANGED" then
-        if IsTradeEvent(channelName, zoneID, baseName) then Learn(channelName, number) end
-    elseif (what == "YOU_LEFT" or what == "SUSPENDED") and learned and learned[1] == number then
-        learned = nil   -- left it, or suspended (outside a city)
-    end
-end)
-
-ns.On("ZONE_CHANGED_NEW_AREA", function() learned = nil end)
-
 ---------------------------------------------------------------------------
 -- Items
 ---------------------------------------------------------------------------
 local getItemCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
 if getItemCD then
     -- Same as SpellCooldown: start, duration, or nil if secret/unavailable.
+    -- Third: the game's "enable" flag, 0 while a cooldown waits for the end
+    -- of the fight before it starts.
     function api.ItemCooldown(itemID)
-        local start, duration = getItemCD(itemID)
-        return Readable(start, duration)
+        local start, duration, enable = getItemCD(itemID)
+        start, duration = Readable(start, duration)
+        if not start then return nil end
+        if api.IsSecret(enable) then enable = nil end
+        return start, duration, enable
     end
 end
 api.ItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
@@ -1279,6 +1629,17 @@ function api.ItemEquipLoc(item)
     end
     return Try(C_Item and C_Item.GetItemInfoInstant, 4) or Try(GetItemInfoInstant, 4)
         or Try(GetItemInfo, 9)
+end
+
+-- How an item binds, as the game numbers it: 0 it doesn't, 1 when picked
+-- up, 2 when equipped, 3 when used, 4 quest item. nil when the item isn't
+-- loaded yet (asking makes the game load it).
+function api.ItemBind(id)
+    local info = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+    if not info then return nil end
+    local ok, bind = pcall(function() return (select(14, info(id))) end)
+    if not ok or api.IsSecret(bind) then return nil end
+    return tonumber(bind)
 end
 
 ---------------------------------------------------------------------------
@@ -1343,10 +1704,12 @@ function api.BagItem(bag, slot)
         local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
         if not ok then return nil end
         if type(info) ~= "table" or type(info.hyperlink) ~= "string" or api.IsSecret(info.hyperlink) then return nil end
+        local bound
+        if info.isBound ~= nil and not api.IsSecret(info.isBound) then bound = info.isBound and true or false end
         return { link = info.hyperlink, id = tonumber(info.itemID) or LinkID(info.hyperlink),
             count = tonumber(info.stackCount) or 1, quality = Quality(info.quality),
             locked = info.isLocked and true or false,
-            bound = (info.isBound ~= nil) and (info.isBound and true or false) or nil }
+            bound = bound }
     end
     if not (GetContainerItemLink and GetContainerItemInfo) then return nil end
     local okL, link = pcall(GetContainerItemLink, bag, slot)
@@ -1355,6 +1718,27 @@ function api.BagItem(bag, slot)
     if not ok then return nil end
     return { link = link, id = LinkID(link), count = tonumber(count) or 1, quality = Quality(quality),
         locked = locked and true or false }
+end
+
+-- The id of the one copy of an item in a bag slot: it stays the same when
+-- the item moves (a bag sort). nil when the client can't say.
+function api.BagItemGUID(bag, slot)
+    if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
+    local ok, guid = pcall(function()
+        local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+        if C_Item.DoesItemExist and not C_Item.DoesItemExist(loc) then return nil end
+        return C_Item.GetItemGUID(loc)
+    end)
+    if not ok or type(guid) ~= "string" or api.IsSecret(guid) or guid == "" then return nil end
+    return guid
+end
+
+-- The item id worn in an equipment slot (1-19), or nil.
+function api.WornItemID(slot)
+    if not GetInventoryItemID then return nil end
+    local ok, id = pcall(GetInventoryItemID, "player", slot)
+    if not ok or id == nil or api.IsSecret(id) then return nil end
+    return tonumber(id)
 end
 
 -- { name, quality, ilvl, sellPrice, classID, equipLoc, icon } for an item
@@ -1381,6 +1765,9 @@ function api.ItemDetails(item)
     end
     return d
 end
+
+-- Resolve raid loot IDs through the same cache and request path as reagents.
+function api.RaidItemName(id) return ItemName(id) end
 
 -- Whether the game's own equipment manager puts this bag slot in a set.
 -- Classic clients may have no equipment manager at all: then false.
@@ -1423,6 +1810,68 @@ function api.KnowsSpell(spellID)
     return known and true or false
 end
 
+-- Whether you know a profession recipe: true, false, or nil when this
+-- client can't say (KnowsSpell above says true then).
+function api.KnowsRecipe(spellID)
+    local sure
+    for _, fn in ipairs({ C_SpellBook and C_SpellBook.IsSpellKnown or false, IsPlayerSpell or false, IsSpellKnown or false }) do
+        if fn then
+            local ok, known = pcall(fn, spellID)
+            if ok and not api.IsSecret(known) then
+                if known then return true end
+                sure = false
+            end
+        end
+    end
+    return sure
+end
+
+-- Your crafting professions: { [skill line id] = { skill, highest it can go now } },
+-- or nil while the game hasn't loaded them (right after a loading screen).
+do
+    local SPELLS = { [171] = 2259, [164] = 2018, [185] = 2550, [333] = 7411, [202] = 4036, [129] = 3273,
+        [165] = 2108, [197] = 3908 }
+    local enteredAt
+    ns.On("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)
+
+    local function Fine(rank, cap)
+        return type(rank) == "number" and type(cap) == "number" and not api.IsSecret(rank) and not api.IsSecret(cap) and rank > 0
+    end
+
+    function api.ProfessionSkills()
+        local out, any = {}, false
+        if GetProfessions and GetProfessionInfo then
+            local slots = { pcall(GetProfessions) }
+            for i = 2, table.maxn(slots) do   -- the list has holes
+                if slots[1] and type(slots[i]) == "number" then
+                    local ok, _, _, rank, cap, _, _, line = pcall(GetProfessionInfo, slots[i])
+                    if ok and SPELLS[line] and Fine(rank, cap) then out[line] = { rank, cap }; any = true end
+                end
+            end
+        end
+        -- The skill list fills in what's still missing.
+        if GetNumSkillLines and GetSkillLineInfo then
+            local byName = {}
+            for line, spell in pairs(SPELLS) do
+                local name = api.SpellName(spell)
+                if name then byName[name] = line end
+            end
+            local okN, n = pcall(GetNumSkillLines)
+            for i = 1, (okN and type(n) == "number") and n or 0 do
+                local ok, name, isHeader, _, rank, _, _, cap = pcall(GetSkillLineInfo, i)
+                if ok and not isHeader and type(name) == "string" and not api.IsSecret(name) and byName[name]
+                    and not out[byName[name]] and Fine(rank, cap) then
+                    out[byName[name]] = { rank, cap }
+                    any = true
+                end
+            end
+        end
+        -- Still nothing a while after loading: this character has none.
+        if any or (enteredAt and GetTime() - enteredAt > 15) then return out end
+        return nil
+    end
+end
+
 -- True while you're casting or channelling anything.
 function api.IsCasting()
     local function Busy(fn)
@@ -1436,9 +1885,11 @@ end
 -- What's in the loot window right now: { { link, id, count, fromItem }, ... }.
 -- fromItem: true when the game says the loot came out of an item (a
 -- disenchant), false when it came from something else, nil if it can't say.
+-- Second result: how many slots the window has (more than the list when some
+-- have no link: coins, or already looted).
 function api.LootSlots()
     local list = {}
-    if not (GetNumLootItems and GetLootSlotLink) then return list end
+    if not (GetNumLootItems and GetLootSlotLink) then return list, 0 end
     local okN, n = pcall(GetNumLootItems)
     for i = 1, (okN and tonumber(n) or 0) do
         local okL, link = pcall(GetLootSlotLink, i)
@@ -1458,7 +1909,7 @@ function api.LootSlots()
             list[#list + 1] = { link = link, id = LinkID(link), count = math.max(count, 1), fromItem = fromItem }
         end
     end
-    return list
+    return list, okN and tonumber(n) or 0
 end
 
 ---------------------------------------------------------------------------
@@ -1538,6 +1989,199 @@ function api.InCombat()
 end
 
 ---------------------------------------------------------------------------
+-- Your own buffs (Raid mode). In combat this client hides them, and a
+-- hidden buff can look the same as no buff, so "missing" is only ever said
+-- while the game confirms buffs can be read.
+---------------------------------------------------------------------------
+-- A yes/no answer from C_Secrets, or nil when it can't be told.
+local function AskSecrets(name, ...)
+    local fn = C_Secrets and C_Secrets[name]
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or api.IsSecret(v) or type(v) ~= "boolean" then return nil end
+    return v
+end
+
+-- True while buffs (or this one: a spell id) can't be trusted to be readable.
+function api.BuffsHidden(spellID)
+    local hidden = AskSecrets("ShouldAurasBeSecret")
+    if hidden == nil then hidden = api.InCombat() end
+    if hidden and type(spellID) == "number" and AskSecrets("ShouldSpellAuraBeSecret", spellID) == false then
+        return false
+    end
+    return hidden
+end
+
+-- A buff on you, by spell id or by name: "up" and when it ends (GetTime()
+-- based, nil = no time limit), "missing", or nil when it can't be told.
+function api.PlayerBuff(which)
+    local A = C_UnitAuras
+    if not A then return nil end
+    local ok, aura
+    if type(which) == "number" then
+        if not A.GetPlayerAuraBySpellID then return nil end
+        ok, aura = pcall(A.GetPlayerAuraBySpellID, which)
+    else
+        if not A.GetAuraDataBySpellName then return nil end
+        ok, aura = pcall(A.GetAuraDataBySpellName, "player", which, "HELPFUL")
+    end
+    if not ok or api.IsSecret(aura) then return nil end
+    if type(aura) ~= "table" then
+        if api.BuffsHidden(which) then return nil end
+        return "missing"
+    end
+    local okE, ends = pcall(function() return aura.expirationTime end)
+    if not okE or api.IsSecret(ends) or (ends ~= nil and type(ends) ~= "number") then return nil end
+    return "up", ends and ends > 0 and ends or nil
+end
+
+-- Seconds left on the oil or stone on your main hand, false when there is
+-- none, nil when it can't be told.
+function api.WeaponEnchantLeft()
+    if C_Item and C_Item.GetWeaponEnchantInfo and Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand then
+        local ok, list = pcall(C_Item.GetWeaponEnchantInfo, Enum.WeaponSlot.MainHand)
+        if not ok or api.IsSecret(list) then return nil end
+        -- An empty answer only counts while buffs can be read.
+        local none = false
+        if api.BuffsHidden() then none = nil end
+        if type(list) ~= "table" then return none end
+        local temporary = Enum.ItemEnchantType and Enum.ItemEnchantType.Temporary
+        for _, e in ipairs(list) do
+            local has, kind, left = e.hasEnchant, e.enchantType, e.timeLeft
+            if api.IsSecret(has) or api.IsSecret(kind) or api.IsSecret(left) then return nil end
+            if has and type(left) == "number" and left > 0 and (temporary == nil or kind == temporary) then
+                return left / 1000
+            end
+        end
+        return none
+    end
+    if not GetWeaponEnchantInfo then return nil end
+    local ok, has, left = pcall(GetWeaponEnchantInfo)
+    if not ok or api.IsSecret(has) or api.IsSecret(left) then return nil end
+    if has and type(left) == "number" and left > 0 then return left / 1000 end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- The game's own damage meter (RaidFight.lua, RaidReview.lua). In combat the amounts in a
+-- session are secret: hand them to a widget, never compare or add them.
+---------------------------------------------------------------------------
+-- One fight's list for "DamageDone", "HealingDone", "DamageTaken",
+-- "Interrupts", "Dispels" or "Deaths": the current
+-- one, or by session id. A table with combatSources, or nil.
+function api.MeterSession(kind, id)
+    local M = C_DamageMeter
+    local kinds, sessions = Enum and Enum.DamageMeterType, Enum and Enum.DamageMeterSessionType
+    if not (M and kinds and sessions and kinds[kind]) then return nil end
+    local ok, s
+    if id then
+        if not M.GetCombatSessionFromID then return nil end
+        ok, s = pcall(M.GetCombatSessionFromID, id, kinds[kind])
+    else
+        if not (M.GetCombatSessionFromType and sessions.Current) then return nil end
+        ok, s = pcall(M.GetCombatSessionFromType, sessions.Current, kinds[kind])
+    end
+    if not ok or api.IsSecret(s) or type(s) ~= "table" then return nil end
+    if api.IsSecret(s.combatSources) or type(s.combatSources) ~= "table" then return nil end
+    return s
+end
+
+-- How long the current fight has lasted by the meter, or nil.
+function api.MeterSeconds()
+    local M, sessions = C_DamageMeter, Enum and Enum.DamageMeterSessionType
+    if not (M and M.GetSessionDurationSeconds and sessions and sessions.Current) then return nil end
+    local ok, v = pcall(M.GetSessionDurationSeconds, sessions.Current)
+    if not ok or api.IsSecret(v) or type(v) ~= "number" then return nil end
+    return v
+end
+
+-- The fights it remembers: { { id =, seconds = or nil when hidden }, ... }.
+function api.MeterSessions()
+    local out = {}
+    local M = C_DamageMeter
+    if not (M and M.GetAvailableCombatSessions) then return out end
+    local ok, list = pcall(M.GetAvailableCombatSessions)
+    if not ok or api.IsSecret(list) or type(list) ~= "table" then return out end
+    for _, s in ipairs(list) do
+        local id, seconds = s.sessionID, s.durationSeconds
+        if api.IsSecret(seconds) or type(seconds) ~= "number" then seconds = nil end
+        if not api.IsSecret(id) and type(id) == "number" then
+            out[#out + 1] = { id = id, seconds = seconds }
+        end
+    end
+    return out
+end
+
+-- The last hits and heals before a death in the meter's list, newest first:
+-- { spell, from, amount, heal, before (seconds before the newest one) }.
+-- Nil when there are none or the game keeps them secret.
+function api.DeathRecap(id)
+    local recaps = C_DeathRecap
+    if not (recaps and recaps.GetRecapEvents) or api.IsSecret(id) or type(id) ~= "number" or id <= 0 then return nil end
+    local ok, list = pcall(recaps.GetRecapEvents, id)
+    if not ok or api.IsSecret(list) or type(list) ~= "table" then return nil end
+    local function Known(v, kind)
+        if api.IsSecret(v) or type(v) ~= kind then return nil end
+        return v
+    end
+    local out, newest = {}, nil
+    local done = pcall(function()
+        for _, ev in ipairs(list) do
+            local kind, at = Known(ev.event, "string") or "", Known(ev.timestamp, "number")
+            local amount = Known(ev.amount, "number")
+            newest = newest or at
+            local spell = Known(ev.spellName, "string")
+            if not spell or spell == "" then
+                spell = kind:find("^SWING") and "Melee"
+                    or kind:find("^ENVIRONMENTAL") and (Known(ev.environmentalType, "string") or "Environment")
+                    or api.SpellName(Known(ev.spellId, "number") or 0)
+            end
+            out[#out + 1] = { spell = spell or "", from = Known(ev.sourceName, "string") or "",
+                amount = amount and math.abs(amount), heal = kind:find("_HEAL") ~= nil,
+                before = at and newest and math.max(0, newest - at) or 0 }
+        end
+    end)
+    return done and #out > 0 and out or nil
+end
+
+-- A unit's GUID, or nil while the game keeps it secret.
+function api.PlainGUID(unit)
+    local ok, v = pcall(UnitGUID, unit)
+    if not ok or api.IsSecret(v) or type(v) ~= "string" then return nil end
+    return v
+end
+
+-- Whether someone in the group is feigning death. Nil when it isn't said.
+function api.IsFeigning(unit)
+    if not UnitIsFeignDeath then return nil end
+    local ok, v = pcall(UnitIsFeignDeath, unit)
+    if not ok or api.IsSecret(v) then return nil end
+    return v and true or false
+end
+
+-- The first boss unit there is, and whether there are more; nil = none.
+function api.BossUnit()
+    local first
+    for i = 1, 5 do
+        local ok, there = pcall(UnitExists, "boss" .. i)
+        if ok and not api.IsSecret(there) and there then
+            if first then return first, true end
+            first = "boss" .. i
+        end
+    end
+    return first, false
+end
+
+-- Writes a unit's health as "41%" on a font string. The number may be
+-- secret, so it goes straight there. False when the game won't give it.
+function api.SetHealthPercent(fs, unit)
+    if not (UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100) then return false end
+    return (pcall(function()
+        fs:SetFormattedText("%d%%", UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+    end))
+end
+
+---------------------------------------------------------------------------
 -- /poogey debug: everything needed to diagnose tracking problems in one go.
 ---------------------------------------------------------------------------
 local function Has(path)
@@ -1549,6 +2193,9 @@ local function Has(path)
     return v ~= nil and "yes" or "no"
 end
 
+-- Poogey Raid ships this file too, but has none of the character helpers
+-- the debug command reads: it stays Poogey Tools only.
+if not ns.POOGEY_RAID then
 ns.AddCommand("debug", "print diagnostic info (send this when reporting a problem)", function()
     local function line(label, value)
         DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. label .. ":|r " .. tostring(value))
@@ -1565,6 +2212,9 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
         .. "'  UnitFullName realm='" .. tostring(fullRealm) .. "'  "
         .. (ns.RealmIsSurname() and "realm is treated as the surname" or "realm is a real realm"))
 
+    local px, py, continent = api.PlayerSpot()
+    line("position", px and string.format("%.0f, %.0f on %s, facing %.2f", px, py, tostring(continent), api.Facing() or -1) or "not given here")
+    line("region and ruleset", tostring(api.Region()) .. " / " .. tostring(api.Ruleset()))
     line("rep API", "C_Reputation.GetFactionDataByIndex=" .. Has("C_Reputation.GetFactionDataByIndex")
         .. "  GetFactionInfo=" .. Has("GetFactionInfo"))
     local okN, n = pcall(api.NumFactions)
@@ -1574,6 +2224,9 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     line("profession API", "GetTradeSkillInfo=" .. Has("GetTradeSkillInfo")
         .. "  C_TradeSkillUI.GetAllRecipeIDs=" .. Has("C_TradeSkillUI.GetAllRecipeIDs")
         .. "  C_TradeSkillUI.GetRecipeCooldown=" .. Has("C_TradeSkillUI.GetRecipeCooldown"))
+    line("craft from the ready box", "C_TradeSkillUI.OpenRecipe=" .. Has("C_TradeSkillUI.OpenRecipe")
+        .. "  C_TradeSkillUI.CraftRecipe=" .. Has("C_TradeSkillUI.CraftRecipe")
+        .. "  last: " .. (ns.lastCraftInfo or "none yet"))
     line("last profession scan", ns.cdScanInfo and ns.cdScanInfo.result or "?")
     line("cooldown fixes", string.format("%d saved repaired at login, %d bad readings skipped",
         ns.cdRepaired or 0, ns.cdBadReads or 0))
@@ -1611,13 +2264,13 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
     end
     line("group finder", api.HasGroupFinder() and ("yes (C_LFGList), " .. #api.GroupFinderResults() .. " results readable, "
         .. api.groupFinderHidden .. " hidden from addons") or "no")
-    if ns.AdDebugInfo then
-        local okA, info = pcall(ns.AdDebugInfo)
-        line("trade ad", okA and info or ("error: " .. tostring(info)))
-    end
     if ns.MatsDebugInfo then
         local okM, info = pcall(ns.MatsDebugInfo)
         line("enchant mats", okM and info or ("error: " .. tostring(info)))
+    end
+    if ns.RaidModeDebugInfo then
+        local okR, info = pcall(ns.RaidModeDebugInfo)
+        line("raid mode", okR and info or ("error: " .. tostring(info)))
     end
     line("unknown events", #ns.unknownEvents > 0 and table.concat(ns.unknownEvents, ", ") or "none")
     if #ns.errors > 0 then
@@ -1630,3 +2283,4 @@ ns.AddCommand("debug", "print diagnostic info (send this when reporting a proble
             .. (type(BugGrabber) == "table" and "BugSack" or "own catcher") .. "); /poogey errors to copy them")
     end
 end)
+end

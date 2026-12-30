@@ -340,4 +340,4 @@ local function KeybindsCommand(arg)
     end
 end
 ns.AddCommand("keybinds", "send | accept | undo  copy your keybinds to your linked account", KeybindsCommand)
-ns.AddCommand("kb", "short for /poogey keybinds", KeybindsCommand)
+

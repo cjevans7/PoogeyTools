@@ -10,5 +10,14 @@ PCSyncData.lua.tmp
 PCSync.cfg
 PCSync.log
 
+# Raid logs: made on each PC by Get-Raid-Logs.bat, never committed
+RaidLogData.lua
+RaidLogData.lua*.tmp
+
 # Auto-update log (AutoUpdate.ps1)
 AutoUpdate.log
+
+# Left over from Raid Sync (removed Dec 2026) on PCs that had it
+PoogeyWebData.lua
+PoogeyWebData.lua.tmp
+PoogeyRaid/PoogeyWebData.lua

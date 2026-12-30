@@ -314,6 +314,29 @@ local function Accept(key, c)
     return true
 end
 
+-- A character record read from another PC's saved data (PCSync.lua), taken
+-- through the same rules as one that came over the in-game sync: it is
+-- packed and unpacked like a DATA message, so only the synced fields come
+-- across. account = that PC's install ID. noOrigin: a backup of this very
+-- install (PC sync rescue), so the owner it names is ignored. Returns true
+-- if anything changed.
+function ns.SyncImportChar(key, raw, account, noOrigin)
+    if type(key) ~= "string" or #key > 80 or type(raw) ~= "table" or type(account) ~= "string" then return false end
+    if type(ns.db.chars) ~= "table" or type(ns.db.deleted) ~= "table" then return false end
+    local clean = {}
+    for k, v in pairs(raw) do clean[k] = v end
+    if type(clean.reps) ~= "table" then clean.reps = nil end
+    if type(clean.cooldowns) ~= "table" then clean.cooldowns = nil end
+    if noOrigin then clean.account = nil end
+    local c = Unpack(Pack(clean), account)
+    if not c then return false end
+    -- Nothing newer than what we hold: not an update (Accept would still
+    -- store an equal copy of another install's character).
+    local held = ns.db.chars[key]
+    if type(held) == "table" and (tonumber(held.lastSeen) or 0) >= c.lastSeen then return false end
+    return Accept(key, c) and true or false
+end
+
 ---------------------------------------------------------------------------
 -- Protocol
 --   PING      "are you there?"  -> reply HELLO
@@ -321,7 +344,7 @@ end
 --   DATA      one character record
 --   LINKREQ / LINKOK   one-time pairing of two accounts
 --   BYE       logging out
---   DEMAND    one page of a week of the Demand tab's history (TradeDemand.lua).
+--   DEMAND    one page of a week of the history of what people asked for (TradeDemand.lua).
 --             HELLO's dHave lists the weeks we already hold; versions
 --             without it get no DEMAND messages (and would ignore them).
 --   SALES     one day page of the Sales tab's log (Sales.lua). HELLO's sHave
@@ -329,6 +352,7 @@ end
 --   INV       one character's bank and bags (Bank.lua). HELLO's iHave lists
 --             the snapshots we hold ({ [key] = rev }); newer ones come back.
 --             Versions without it get no INV messages.
+--   AHOFFER / AHGET / AHPAGE   an Auctionator scan, asked for page by page (AHShare.lua)
 --   REGS      repeat customers (Regulars.lua): r = { [name] = "v:g:f:l" },
 --             plus optional p = { [name] = no-tips } (older versions ignore it).
 --             HELLO's rHave is the newest "last seen" we hold from that
@@ -434,6 +458,8 @@ handlers.HELLO = function(from, p)
             Send(from, page)
         end
     end
+    -- Last: the auction house scan we have (AHShare.lua). They ask for it if it's newer.
+    if ns.AHShareOffer then ns.AHShareOffer(from) end
 end
 
 handlers.SALES = function(from, p)
@@ -504,7 +530,7 @@ end
 StaticPopupDialogs["POOGEYTOOLS_LINK"] = {
     text = "%s wants to link Poogey Tools with this account.\n\n"
         .. "Only accept if that's your own other account: both accounts will "
-        .. "share every character's gold, reputation, cooldowns, bank and bags, the Demand and Sales history, and your regular customers.",
+        .. "share every character's gold, reputation, cooldowns, bank and bags, the Demand and Sales history, auction house scans, and your regular customers.",
     button1 = ACCEPT or "Accept",
     button2 = DECLINE or "Decline",
     OnAccept = function(_, data)
@@ -700,7 +726,7 @@ ns.AddCommand("unlink", "stop syncing with all linked accounts (keeps saved data
     wipe(demandPeers)
     wipe(salesPeers)
     wipe(invPeers)
-    ns.Print("unlinked. Characters already synced stay listed; delete them in /poogey config if you like.")
+    ns.Print("unlinked. Characters already synced stay listed; delete them in Settings > Characters if you like.")
 end)
 
 ns.AddCommand("sync", "look for your linked account now", function()
