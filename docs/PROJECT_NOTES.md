@@ -58,6 +58,7 @@ Main areas (one line each):
 - **Sounds** (`Notify.lua`, Dec 28): he plays with WoW muted and asked to hear invites, and maybe
   whispers (he wasn't sure, so each has a switch). Keep WoW quiet replaces the Windows mute.
   He picks the invite and whisper sounds from a short list (he asked for that the same day).
+  Ctrl+S mutes everything while it's on (Dec 30: he needs one easy way to full silence, and login must not undo it).
 - **Sales tab**: hours worked, gold per hour/day per service, and Enchants
   (sold, asked for and the change, in one table with a week-by-week chart;
   the separate Demand view went into it on Dec 25).

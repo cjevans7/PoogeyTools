@@ -149,7 +149,9 @@ tooltips), **Alerts and sounds**, **Raid crew**, **Characters** and
 Windows. Tick **Keep WoW quiet** in Alerts and sounds on both accounts, then
 unmute WoW in the Windows volume mixer. The game stays silent, but you hear
 invites, whispers and the other Poogey Tools sounds. You can choose the invite
-and whisper sounds there too. To undo it, untick it on
+and whisper sounds there too. Want no sound at all for a while? Press **Ctrl+S**,
+and again to bring it back (each WoW window has its own), or tick **Mute
+everything** there. To undo Keep WoW quiet, untick it on
 both accounts. Do that before removing the addon, or turn Sound Effects back on in the game's Sound options.
 
 ## Two WoW accounts

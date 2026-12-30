@@ -37,8 +37,11 @@ local PICKS = {
 }
 local INVITE_GAP, WHISPER_GAP = 1, 4   -- seconds between two of the same
 local KINDS = { "Sound_EnableSFX", "Sound_EnableMusic", "Sound_EnableAmbience", "Sound_EnableDialog" }
-local QUIET = {   -- what Keep WoW quiet sets; the old values are in settings.quietOld
-    Sound_EnableAllSound = "1", Sound_EnableSoundWhenGameIsInBG = "1",
+-- The game's Enable Sound. Off silences everything, ours too, so it's what
+-- Mute everything uses. Nothing here turns it on without a click or a key.
+local ALL_SOUND = "Sound_EnableAllSound"
+local QUIET = {   -- what Keep WoW quiet sets; the old values (and ALL_SOUND's) are in settings.quietOld
+    Sound_EnableSoundWhenGameIsInBG = "1",
     Sound_EnableSFX = "0", Sound_EnableMusic = "0", Sound_EnableAmbience = "0", Sound_EnableDialog = "0",
 }
 local lastInvite, lastWhisper = 0, 0
@@ -79,13 +82,21 @@ local function ApplyQuiet()
     end
 end
 
+function ns.SoundMuted()
+    return api.GetCVar(ALL_SOUND) == "0"
+end
+-- The Mute everything box in Settings.
+function ns.SetSoundMuted(on)
+    api.SetCVar(ALL_SOUND, on and "0" or "1")
+end
+
 -- Only from the tick box in Settings.
 function ns.SetQuietGame(on)
     local s = ns.db.settings
     if on then
         -- Remember how it was, unless it's silent already: the other account
         -- shares the game's settings, so that would be our own doing.
-        local old, silent = {}, true
+        local old, silent = { [ALL_SOUND] = api.GetCVar(ALL_SOUND) }, true
         for name in pairs(QUIET) do old[name] = api.GetCVar(name) end
         for _, name in ipairs(KINDS) do
             if old[name] ~= "0" then silent = false end
@@ -93,16 +104,19 @@ function ns.SetQuietGame(on)
         if not silent then s.quietOld = old end
         s.quietGame = true
         ApplyQuiet()
+        ns.SetSoundMuted(false)
         ns.Print("WoW is quiet now and Poogey Tools still plays its sounds. If WoW is muted in the Windows volume mixer, unmute it there. Do the same on your other account.")
         return
     end
     s.quietGame = nil
     local old = type(s.quietOld) == "table" and s.quietOld or nil
     s.quietOld = nil
+    local muted = ns.SoundMuted()   -- a mute stays
     if old then
         for name in pairs(QUIET) do
             if old[name] == "0" or old[name] == "1" then api.SetCVar(name, old[name]) end
         end
+        if old[ALL_SOUND] == "0" then ns.SetSoundMuted(true); muted = true end
         ns.Print("your old WoW sound settings are back. Untick it on your other account too.")
     else
         -- Nothing remembered: at least don't leave the game silent.
@@ -110,13 +124,51 @@ function ns.SetQuietGame(on)
         api.SetCVar("Sound_EnableDialog", "1")
         ns.Print("WoW's sound effects and voices are back on. Music and ambience are in the game's Sound options.")
     end
+    if muted then ns.Print("all sound is still off: untick Mute everything to hear the game.") end
 end
 
 -- Again at login: with two accounts open, the last one closed saves the sound
--- settings for both.
+-- settings for both. A mute stays, but says so: it can come from the other
+-- account, and then it looks as if the sounds broke.
 ns.On("PLAYER_LOGIN", function()
-    if ns.QuietGame() then ApplyQuiet() end
+    if not ns.QuietGame() then return end
+    ApplyQuiet()
+    if ns.SoundMuted() then
+        C_Timer.After(6, ns.Safe(function()
+            if ns.SoundMuted() then ns.Print("all sound is off, so you won't hear invites or whispers. Ctrl+S turns it back on.") end
+        end))
+    end
 end)
+
+-- The game's sound key (Ctrl+S). By itself it only flips effects, ambience
+-- and voices: with Keep WoW quiet on that brought the game's sounds back and
+-- never stopped ours. So then it mutes and unmutes everything instead. It
+-- also does nothing while Enable Sound is off; now it turns that on again.
+-- A post-hook: when sound is off here, the game's part changed nothing.
+local function OnSoundKey()
+    local quiet, muted = ns.QuietGame(), ns.SoundMuted()
+    if not quiet and not muted then return end   -- the game's own on/off
+    if quiet then ApplyQuiet() end
+    ns.SetSoundMuted(not muted)
+    local text
+    if ns.SoundMuted() then
+        text = "All sound off"
+    elseif quiet then
+        text = "Addon sounds on"
+    elseif api.GetCVar("Sound_EnableSFX") == "0" then
+        text = "Sound on, effects still off"
+    else
+        text = "Sound on"
+    end
+    -- In place of the game's own line in the middle of the screen.
+    if not (ActionStatus and ActionStatus.DisplayMessage and pcall(ActionStatus.DisplayMessage, ActionStatus, text)) then
+        ns.Print(text .. ".")
+    end
+    if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
+end
+if hooksecurefunc and Sound_ToggleSound then
+    pcall(hooksecurefunc, "Sound_ToggleSound", ns.Safe(OnSoundKey))
+end
 
 -- Any invite you send, clicked or by the Inviter. A post-hook: the invite
 -- itself is untouched. Invite all makes one sound.
@@ -146,8 +198,8 @@ ns.On("CHAT_MSG_BN_WHISPER", OnWhisper)
 
 -- Can the game play our sounds now? If not, says why in chat.
 local function CanHear()
-    if api.GetCVar("Sound_EnableAllSound") == "0" then
-        ns.Print("the game's sound is off, so no addon can be heard. Tick Keep WoW quiet in Settings > Alerts and sounds, or press Ctrl+S.")
+    if ns.SoundMuted() then
+        ns.Print("all sound is off, so no addon can be heard. Untick Mute everything in Settings > Alerts and sounds, or press Ctrl+S.")
         return false
     end
     if tonumber(api.GetCVar("Sound_MasterVolume") or "") == 0 then

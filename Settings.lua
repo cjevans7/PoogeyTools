@@ -555,11 +555,15 @@ local function Build(parent)
 
     ------------------------------------------------------------------ alerts
     Page("alerts", "Alerts and sounds", "Sounds, cooldown alerts and chat notices.")
+    Check("Mute everything",
+        function() return ns.SoundMuted ~= nil and ns.SoundMuted() end, function(v) if ns.SetSoundMuted then ns.SetSoundMuted(v) end end,
+        "Turns off all sound in this WoW window: the game, Poogey Tools and every other addon, boss warnings too. With Keep WoW quiet on, the game's sound key (normally Ctrl+S) does the same. "
+            .. "Your other WoW window has its own. A /reload keeps it; after closing WoW, the window you closed last decides for both accounts.")
     Check("Keep WoW quiet: only play addon sounds",
         function() return ns.QuietGame ~= nil and ns.QuietGame() end, function(v) if ns.SetQuietGame then ns.SetQuietGame(v) end end,
         "For playing with the sound off. Turns off the game's own music, effects (combat, spells, whispers), ambience and voices, so you still hear Poogey Tools, also while WoW is in the background. "
             .. "Other addons' alerts, such as boss warnings, may still play. WoW must not be muted in the Windows volume mixer. "
-            .. "Tick or untick it on both accounts. It's set again each time you log in; untick it to get your old sound settings back. Still silent with this off? Tick and untick it once.")
+            .. "Tick or untick it on both accounts. It's set again each time you log in, but a mute stays; untick it to get your old sound settings back. Still silent with this off? Untick Mute everything, or tick and untick this once.")
     GCheck("Sound when an invite goes out", "inviteSound",
         "Plays when you or the Inviter invite someone. Inviting several at once makes one sound.")
     SoundPick("invite", "Click a sound to hear it and keep it. The list stays open so you can try more: click outside it when you're done. Each account has its own choice.")

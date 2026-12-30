@@ -90,7 +90,7 @@ read_globals = {
     "GetNumFactions", "GetNumTradeSkills", "GetPlayerInfoByGUID", "GetRealmName",
     "GetSpellCooldown", "GetSpellInfo", "GetTime", "GetCursorPosition", "GetTradeSkillCooldown",
     "GetTradeSkillInfo", "InterfaceOptions_AddCategory",
-    "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "SetItemRef",
+    "InterfaceOptionsFrame_OpenToCategory", "InviteUnit", "PlaySound", "Sound_ToggleSound", "ActionStatus", "SetItemRef",
     "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage",
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
     "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit", "UnitIsConnected", "GetRaidRosterInfo", "UNKNOWNOBJECT",

@@ -39,7 +39,7 @@ local SECTIONS = {
         more = {
             "Drag the title to move a window, drag the bottom-right corner to resize it, press Escape to close it.",
             "Two WoW accounts? Link them once (see *Other PCs & accounts*) and both see every character.",
-            "Play with the sound off? Tick *Keep WoW quiet* in *Settings* > Alerts and sounds, then unmute WoW in the Windows volume mixer: you'll hear invites and whispers, but not the game. Pick each sound on the same page.",
+            "Play with the sound off? Tick *Keep WoW quiet* in *Settings* > Alerts and sounds, then unmute WoW in the Windows volume mixer: you'll hear invites and whispers, but not the game. `Ctrl+S` then mutes and unmutes everything. Pick each sound on the same page.",
             "Windows are near-black like atrocityUI. With atrocityEssentials installed, the buttons and font match it too.",
         },
     },
