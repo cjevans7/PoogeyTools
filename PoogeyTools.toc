@@ -64,6 +64,7 @@ RaidReview.lua
 RaidLogData.lua
 RaidLogs.lua
 MoveFrames.lua
+Carrot.lua
 Options.lua
 Settings.lua
 Guide.lua

@@ -506,6 +506,8 @@ local function Scan()
                 if Disenchantable(d, quality) then
                     if sets[it.id] or api.BagSlotInEquipmentSet(bag, slot) then
                         leftOut[#leftOut + 1] = { link = it.link, why = sets[it.id] or "equipment set" }
+                    elseif ns.CarrotKeeps and ns.CarrotKeeps(it.id) then
+                        leftOut[#leftOut + 1] = { link = it.link, why = "riding trinket swap" }
                     else
                         local e = { bag = bag, slot = slot, link = it.link, id = it.id, name = d.name or it.link,
                             quality = quality, icon = d.icon, bound = it.bound, locked = it.locked,
@@ -920,7 +922,7 @@ local function CreateWindow()
     Tip(win.tQueue, "To disenchant", function()
         local t = Totals()
         return { t.n .. " green" .. (ns.db.settings.deEpics and ", blue or purple" or " or blue")
-            .. " armor and weapons in your bags that a plain click takes (not ignored, not in an equipment set).",
+            .. " armor and weapons in your bags that a plain click takes (not ignored, not left out).",
             t.guarded > 0 and ("+" .. t.guarded .. " protected (epic, enchanted, worn by you or worth more than the mats): "
                 .. "Shift + mouse click for those. They aren't in the totals.") or nil }
     end)
@@ -993,8 +995,8 @@ local function CreateWindow()
     win.leftOut.text = win.leftOut:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     win.leftOut.text:SetPoint("RIGHT")
     win.leftOut.text:SetJustifyH("RIGHT")
-    Tip(win.leftOut, "Left out: in an equipment set", function()
-        if #leftOut == 0 then return "Nothing in your bags is in an equipment set." end
+    Tip(win.leftOut, "Left out: equipment sets and riding trinkets", function()
+        if #leftOut == 0 then return "Nothing in your bags is in an equipment set or part of the Carrot on a Stick swap." end
         local lines = {}
         for _, l in ipairs(leftOut) do lines[#lines + 1] = l.link .. "  " .. GREY .. l.why .. "|r" end
         return lines

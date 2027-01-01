@@ -142,8 +142,12 @@ Right-click a row to never disenchant that item.
 
 Seven sections: **Your messages** (what each button says, breaks, whisper
 history), **Board**, **Automatic** (invites, popups, floating windows,
-tooltips), **Alerts and sounds**, **Raid crew**, **Characters** and
+tooltips, riding trinket), **Alerts and sounds**, **Raid crew**, **Characters** and
 **Accounts & tools**.
+
+**Carrot on a Stick:** keep it in your bags and it goes in your bottom trinket
+slot when you mount. Your own trinket goes back when you get off. Turn it off in
+Automatic.
 
 **Playing with the sound off?** An addon can't be heard while WoW is muted in
 Windows. Tick **Keep WoW quiet** in Alerts and sounds on both accounts, then
@@ -349,6 +353,9 @@ second name: `config` for `settings`, `ty` for `thanks`, `brb` for `break`,
 - **Customers** are told apart by name only.
 - **Disenchant** results come from classic tables, so this server may differ.
   Gear you wore before Dec 24, 2026 isn't known: right-click old swap gear once.
+- **Carrot on a Stick:** the game doesn't allow gear swaps in combat, so if a fight
+  starts while you ride, your trinket comes back when it ends. A trinket you click
+  to use may need about 30 seconds after going back on.
 - **Leveling** counts are averages: with bad luck you need a few more crafts. No Mining.
   The arrow points in a straight line and only knows classic trainers and
   vendors, not ones new in WoW Forever. It has none in dungeons.

@@ -40,6 +40,7 @@ local SECTIONS = {
             "Drag the title to move a window, drag the bottom-right corner to resize it, press Escape to close it.",
             "Two WoW accounts? Link them once (see *Other PCs & accounts*) and both see every character.",
             "Play with the sound off? Tick *Keep WoW quiet* in *Settings* > Alerts and sounds, then unmute WoW in the Windows volume mixer: you'll hear invites and whispers, but not the game. `Ctrl+S` then mutes and unmutes everything. Pick each sound on the same page.",
+            "*Carrot on a Stick* in your bags? It goes on when you mount and your own trinket comes back when you get off (after the fight, if you're in one). Turn it off in *Settings* > Automatic.",
             "Windows are near-black like atrocityUI. With atrocityEssentials installed, the buttons and font match it too.",
         },
     },
@@ -170,7 +171,7 @@ local SECTIONS = {
         more = {
             "The game allows one disenchant per click or key press. The key only works while the window is open.",
             "Left-click a row to skip that item for now. Shift + left-click to do it next. Right-click to never disenchant it, on any character.",
-            "Items in an equipment set are left out.",
+            "Items in an equipment set, and the trinkets swapped for riding, are left out.",
             "Prices come from your last Auctionator scan; without it you get vendor prices.",
             "Hover any green or blue item anywhere to see what it disenchants into. Turn that off under *Settings* > Automatic.",
             "Turn on Auto Loot: the button waits while the loot window is open.",

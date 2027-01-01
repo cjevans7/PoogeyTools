@@ -507,7 +507,7 @@ local function Build(parent)
     end
 
     --------------------------------------------------------------- automatic
-    Page("auto", "Automatic", "What runs or shows up by itself: invites, popups, floating windows and item tooltips.")
+    Page("auto", "Automatic", "What runs or shows up by itself: invites, popups, floating windows, item tooltips and your riding trinket.")
     Note("Inviting and declining run only while you're clocked in. A Break or the Auto button in Conversations pauses both.")
     do
         local get, set = TradeOn("autoInvite")
@@ -552,6 +552,14 @@ local function Build(parent)
         "Everyone's damage or healing during the fight, and how they did after it. Off: open it with Boss report on the Raid tab (Consumables) or a click on a raid mode icon.",
         function() if ns.RaidReviewRefresh then ns.RaidReviewRefresh() end end)
     GCheck("Item tooltips: what an item disenchants into, and its value", "deTooltip", "Adds lines to green, blue and purple armor and weapon tooltips: each mat, its chance and the average value.")
+
+    y = y - 6
+    SubHeading("Riding")
+    GCheck("Wear Carrot on a Stick while riding (bottom trinket slot)", "carrot",
+        "Puts it on when you mount, if it's in your bags, and puts your own trinket back when you get off. "
+            .. "Gear can't be swapped in combat: if a fight starts while you ride, your trinket comes back when the fight ends. "
+            .. "A trinket you click to use may need about 30 seconds after going back on.",
+        function() if ns.CarrotChanged then ns.CarrotChanged() end end)
 
     ------------------------------------------------------------------ alerts
     Page("alerts", "Alerts and sounds", "Sounds, cooldown alerts and chat notices.")

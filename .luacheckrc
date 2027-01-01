@@ -95,6 +95,8 @@ read_globals = {
     "SendChatMessage", "StaticPopup_Show", "UnitClass", "UnitFactionGroup",
     "UnitFullName", "UnitGUID", "UnitLevel", "UnitName", "UnitExists", "UnitIsUnit", "UnitIsConnected", "GetRaidRosterInfo", "UNKNOWNOBJECT",
     -- Bags, loot, equipment sets (Disenchant.lua, existence-checked in Compat.lua)
+    -- Carrot on a Stick (Carrot.lua): only via api.Riding / EquipItem / TakeOff / HandsBusy / DeadOrGhost, existence-checked
+    "IsMounted", "UnitOnTaxi", "UnitIsDeadOrGhost", "CursorHasItem", "ClearCursor", "PickupInventoryItem", "PickupContainerItem",
     "C_EquipmentSet", "GetContainerNumSlots", "GetContainerItemLink", "GetContainerItemInfo",
     "GetContainerItemEquipmentSetInfo", "IsPlayerSpell", "IsSpellKnown", "UnitChannelInfo",
     "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetLootSourceInfo",

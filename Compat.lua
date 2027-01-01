@@ -1741,6 +1741,69 @@ function api.WornItemID(slot)
     return tonumber(id)
 end
 
+-- True only when the game says nothing is worn in that slot (not when it
+-- won't say).
+function api.WornSlotEmpty(slot)
+    if not GetInventoryItemID then return false end
+    local ok, id = pcall(GetInventoryItemID, "player", slot)
+    return ok and not api.IsSecret(id) and id == nil
+end
+
+-- True only when the game says that bag slot is empty.
+function api.BagSlotEmpty(bag, slot)
+    local fn = (C_Container and C_Container.GetContainerItemInfo) or GetContainerItemInfo
+    if not fn then return false end
+    local ok, info = pcall(fn, bag, slot)
+    return ok and not api.IsSecret(info) and info == nil
+end
+
+-- On your own mount (a flight path doesn't count).
+function api.Riding()
+    local function Yes(fn, ...)
+        if not fn then return false end
+        local ok, v = pcall(fn, ...)
+        return ok and not api.IsSecret(v) and v and true or false
+    end
+    return Yes(IsMounted) and not Yes(UnitOnTaxi, "player")
+end
+
+function api.DeadOrGhost()
+    if not UnitIsDeadOrGhost then return false end
+    local ok, v = pcall(UnitIsDeadOrGhost, "player")
+    return ok and not api.IsSecret(v) and v and true or false
+end
+
+-- True while gear shouldn't be swapped: casting, something on the cursor, or
+-- a spell waiting for a target.
+function api.HandsBusy()
+    if CursorHasItem then
+        local ok, v = pcall(CursorHasItem)
+        if ok and not api.IsSecret(v) and v then return true end
+    end
+    return api.IsCasting() or api.SpellTargeting()
+end
+
+-- Puts on an item from your bags, by id, in that slot. Out of combat only.
+-- True only means the game was asked: look at the slot to see if it worked.
+-- (This client has only the C_Item version.)
+function api.EquipItem(id, slot)
+    if api.InCombat() then return false end
+    local fn = (C_Item and C_Item.EquipItemByName) or _G["EquipItemByName"]
+    if not fn then return false end
+    return (pcall(fn, id, slot))
+end
+
+-- Takes off what's in that slot, into an empty bag slot. Out of combat only.
+function api.TakeOff(slot, bag, bagSlot)
+    local put = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
+    if api.InCombat() or not (put and PickupInventoryItem and CursorHasItem and ClearCursor) then return false end
+    local ok = pcall(PickupInventoryItem, slot) and pcall(put, bag, bagSlot)
+    -- Still holding it: put it back where it was.
+    local okC, held = pcall(CursorHasItem)
+    if okC and not api.IsSecret(held) and held then pcall(ClearCursor); return false end
+    return ok
+end
+
 -- { name, quality, ilvl, sellPrice, classID, equipLoc, icon } for an item
 -- link or id. Any field can be nil while the game is still loading it.
 function api.ItemDetails(item)

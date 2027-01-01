@@ -144,6 +144,8 @@ Main areas (one line each):
   reply, one page per click. Last reserve change uses picks and removals.
   RaidTest.lua keeps interactive replies in memory. Loot practice uses
   the normal roll checks and previews announcements locally.
+- **Carrot on a Stick** (`Carrot.lua`, Dec 31, he asked): worn while riding, his
+  own trinket back after. On by default; it does nothing without a carrot in the bags.
 - **Guide tab** and **Settings tab** (sections down the left, one showing at a
   time; Accounts & tools has buttons for the odd jobs that used to need typed
   commands).

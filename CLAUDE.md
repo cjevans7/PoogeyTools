@@ -165,6 +165,10 @@ it describes changes.
   30 minutes and not again after a decline; only as many as the party has
   room for; never in a raid or dungeon; never a whisper. Unclear posts get
   no invite: he cares more about not bothering people than about missing one.
+- Gear: **Carrot on a Stick** (Carrot.lua, Dec 2026, he asked) swaps one
+  trinket by itself on mounting and back on dismounting. Out of combat only,
+  the old trinket is saved before the swap, a few tries at most, and it stops
+  for the session if the game blocks it. Nothing else may swap gear.
 - No protected/secure functions from addon code (casting, targeting, moving,
   using items); they're blocked in combat and taint the UI.
 
@@ -235,6 +239,7 @@ it describes changes.
 | `Update-PoogeyTools.bat` | double-click updater for git checkouts (`git pull --ff-only`, then /reload) |
 | `AutoUpdate.ps1`, `AutoUpdate.vbs`, `Set-Up-Auto-Update.bat` | automatic updates for git checkouts: hidden scheduled task pulls `live` every 15 min (and adds an empty `PCSyncData.lua` or `RaidLogData.lua` if missing, as the .bat does, so the game doesn't report a load error), "Play WoW" desktop shortcut updates then opens Battle.net. Only touches the addon folder |
 | `MoveFrames.lua` | lets you drag the game's trade and Enchanting windows; remembers the spot (`/poogey resetwindows`) |
+| `Carrot.lua` | wears the Carrot on a Stick (bottom trinket slot) while riding and puts the old trinket back (`chars[key].carrotSwap`); switch in Settings > Automatic |
 | `Options.lua` | Interface Options entry and `/poogey settings` (`config` still works): both just open the Settings tab |
 | `Settings.lua` | Settings tab: every switch and message, one section at a time from the list on the left; Accounts & tools has a button for each command that isn't everyday |
 | `Guide.lua` | Guide tab: nine short topics with a folded "More details" (data at the top; keep it true and within its budget) |
